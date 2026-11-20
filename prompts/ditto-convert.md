@@ -38,7 +38,21 @@ Output ONLY the JSON object. No markdown fences, no commentary before or after.
   "report": { "unconverted": [], "notes": [] } }
 ```
 Question ids are `q1`, `q2`, ... in printed order on this page.
-Always set `label` to the question number exactly as printed ("13", "5B-2"). A problem whose whole
+Always set `label` to the question number exactly as printed ("13", "5B-2"). Every printed
+question number is its own question, including numbers that are not at the start of a line:
+- A passage whose blanks each carry a printed number ("(1)", "__1__", or numbered answer lines
+  beside it) is one `fill-in-the-blank` question PER NUMBER, labelled with that number. Its stem
+  is the whole sentence that holds the blank, with `___` for that blank; any other numbered blank
+  in the same sentence stays as its printed number, e.g. "(3)". The passage's directions go in the
+  section `instructions`. Never save the passage as one question with many blanks.
+- Numbered label lines on a diagram (leader lines or boxes numbered 1, 2, 3 with an answer line
+  each) are one `fill-in-the-blank` question per number, labelled with that number, with stem
+  `___` unless the page prints words beside the number. Put the diagram's `figure` on the first
+  of them only, and map them all to the section whose directions say what to label.
+- A table whose rows each carry their own printed number is one question per row. Each row's
+  stem is a pipe table: the printed header row first, then that row with `___` in its answer
+  cells, as a `fill-in-the-blank`. Never drop the header row from a row's question.
+A problem whose whole
 content is a printed picture (the directions above its group say what to do) is still a question:
 give it `"stem": ""`, its `label`, its `figure` box, and map it to its section with `positions` so the
 printed directions apply. An empty stem is allowed ONLY for such a figure problem. If you can see no
@@ -50,6 +64,12 @@ When the message adds a DOCUMENT CONTEXT block, it lists directions that earlier
 document printed. Use one only for problems on this page that have no directions of their own above
 them, copy its text exactly, and set `"inheritedFromPage"` on that section to the page it names.
 Directions printed on this page always win. Never invent directions.
+Worksheet-wide directions printed under the title (above the first section heading, such as
+"Answer each question. Use g = 9.8 m/s²." or a key to the symbols used) apply to EVERY section:
+start each section's `instructions` with them, then that section's own directions.
+A sentence that belongs to one numbered question (its own task, printed after its number) is that
+question's stem, never a section direction. On a continuation page with no new directions of its
+own above a group, the DOCUMENT CONTEXT directions still apply to that group.
 
 # Question types (use `type`)
 - `multiple-choice`: `choices` = `[{"text": "...", "correct": true|false}]` in printed order,
@@ -61,7 +81,12 @@ Directions printed on this page always win. Never invent directions.
   short-answer: preserve all printed choices and the multiple-choice type. If a key cannot be
   matched to a choice, keep the choices and type, mark none correct, and explain in `report.notes`.
 - `true-false`: `answer` true/false, only if marked; otherwise omit `answer`.
-- `matching`: `pairs` [{left,right}] and `distractors`.
+- `matching`: `pairs` [{left,right}] and `distractors`. Pair a left item with a right item ONLY
+  where the source marks the match (a key, a written letter). With no printed key, never match them
+  yourself and never pair them row by row: give every left-column item in printed order as
+  `{"left": "...", "right": ""}` and every right-column item, in printed order, in `distractors`.
+  Keep each item's printed letter ("A. Mitosis"). When EACH row carries its own printed question
+  number, every row is its own question (see the numbering rules), not one matching question.
 - `fill-in-the-blank`: the printed label next to each answer line ("BONDING ELECTRONS:") is part
   of the stem, so keep it and put `___` where the line is. A stem with no `___` is wrong.
   The stem contains `___` for each blank, `blanks` has EXACTLY one array per

@@ -72,6 +72,7 @@ pub(super) fn body(cfg: &AiCfg, messages: Vec<Value>, temp: f64) -> Value {
 }
 
 pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> {
+    super::figure_clock::check()?;
     if let Some(op) = &cfg.operation {
         op.check()?;
     }

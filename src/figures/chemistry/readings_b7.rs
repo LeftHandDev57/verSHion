@@ -437,6 +437,27 @@ mod tests {
     /// The 4-place analytical balance: the display shows exactly the mass to 4 places, its digits fit
     /// the display (clear of its "g") at every mass up to 610 g, and the key says the same.
     #[test]
+    fn beam_units_print_g_after_each_beams_last_number_only_when_asked() {
+        let plain = def("mass-reading").svg(&with("mass-reading", &[s("mag_show", "Beams only")]));
+        let units = def("mass-reading").svg(&with("mass-reading", &[s("mag_show", "Beams only"), b("beam_units", true)]));
+        let words = |svg: &str| texts(svg).into_iter().map(|t| t.4).collect::<Vec<_>>();
+        assert!(!words(&plain).iter().any(|t| t.ends_with(" g")));
+        let w = words(&units);
+        for want in ["100 g", "500 g", "10 g"] { assert!(w.iter().any(|t| t == want), "{want} in {w:?}"); }
+        assert_eq!(w.iter().filter(|t| t.ends_with(" g")).count(), 3);
+    }
+
+    #[test]
+    fn beams_without_the_stand_drop_the_post_and_pointer_but_keep_every_beam() {
+        let with_stand = def("mass-reading").svg(&with("mass-reading", &[s("mag_show", "Beams only"), f("mass", 293.7)]));
+        let bare = def("mass-reading").svg(&with("mass-reading", &[s("mag_show", "Beams only"), f("mass", 293.7), b("beam_stand", false), b("beam_units", true)]));
+        assert_ne!(with_stand, bare);
+        let words: Vec<_> = texts(&bare).into_iter().map(|t| t.4).collect();
+        for want in ["0", "50", "100 g", "300", "500 g", "5", "10 g"] { assert!(words.iter().any(|w| w == want), "{want} in {words:?}"); }
+        assert!(bare.contains("viewBox=\"0 0 366"), "{}", &bare[..200.min(bare.len())]);
+    }
+
+    #[test]
     fn four_places_fit_the_display_and_the_key_gives_four() {
         for m in [0.0, 0.0001, 0.2537, 9.9999, 24.73, 199.9999, 200.0, 609.9999, 610.0] {
             for extra in [vec![], vec![s("label_size", "Large")], vec![s("pan", "Beaker")]] {

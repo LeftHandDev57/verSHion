@@ -21,6 +21,7 @@ mod source_scope;
 mod directions;
 mod figure_failure;
 pub(crate) mod figure_observation;
+pub(crate) mod figure_clock;
 pub use figure_failure::FigureFailure;
 pub use directions::DirectionReviewTrace;
 pub use source_scope::SourceBoxReviewTrace;
@@ -1229,6 +1230,84 @@ fn record_figure_execution(run: &mut crate::figure_agent::AgentRun, stem: &str, 
     rejection
 }
 
+/// One cropped picture waiting for a redraw.
+struct FigureJob {
+    index: usize,
+    label: String,
+    printed_label: Option<String>,
+    stem: String,
+    crop: Vec<u8>,
+}
+
+/// What one redraw produced, before it is applied to its question.
+struct FigureDone {
+    run: crate::figure_agent::AgentRun,
+    executions: Vec<crate::figure_agent::ExecutionTrace>,
+    leak: Option<String>,
+    timed_out: bool,
+}
+
+/// One redraw: the figure agent, and one more try when its title copied the question text.
+async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
+    let request = figure_request_for_item(&job.stem, "", job.printed_label.as_deref());
+    let mut run = crate::figure_agent::run_model_async(&request, Some(&job.crop), cfg).await;
+    let mut executions = Vec::new();
+    let mut earlier_steps = Vec::new();
+    // A title that copies a line of the question text is how a crop that reached into the question
+    // used to look: ask once for the figure as printed, and do not accept it if the text stays.
+    let mut leak = record_figure_execution(&mut run, &job.stem, job.printed_label.as_deref(), &mut executions);
+    if let Some(problem) = leak.clone() {
+        earlier_steps = std::mem::take(&mut run.steps);
+        run = crate::figure_agent::run_model_async(&figure_request_for_item(&job.stem, &problem, job.printed_label.as_deref()), Some(&job.crop), cfg).await;
+        leak = record_figure_execution(&mut run, &job.stem, job.printed_label.as_deref(), &mut executions);
+    }
+    earlier_steps.append(&mut run.steps);
+    run.steps = earlier_steps;
+    FigureDone { run, executions, leak, timed_out: false }
+}
+
+/// Every redraw of one page. On the desktop they run a few at a time, each under its own time limit
+/// and all inside one page limit, so a stuck figure keeps its crop instead of stalling the document.
+/// Results come back in job order.
+async fn redraw_figures(jobs: Vec<FigureJob>, cfg: &AiCfg) -> Vec<(FigureJob, FigureDone)> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::time::Instant;
+        if jobs.is_empty() { return Vec::new(); }
+        let page_deadline = Instant::now() + figure_clock::per_page();
+        let next = AtomicUsize::new(0);
+        let slots: Vec<std::sync::Mutex<Option<FigureDone>>> = jobs.iter().map(|_| std::sync::Mutex::new(None)).collect();
+        std::thread::scope(|sc| {
+            for _ in 0..figure_clock::parallel().min(jobs.len()) {
+                sc.spawn(|| loop {
+                    let i = next.fetch_add(1, Ordering::SeqCst);
+                    let Some(job) = jobs.get(i) else { break };
+                    let deadline = (Instant::now() + figure_clock::per_figure()).min(page_deadline);
+                    let (mut done, hit) = figure_clock::with_deadline(deadline, || block_on(redraw_figure(job, cfg)));
+                    done.timed_out = hit;
+                    *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
+                });
+            }
+        });
+        jobs.into_iter().zip(slots).map(|(job, slot)| {
+            let done = slot.into_inner().unwrap_or_else(|e| e.into_inner()).unwrap_or_else(|| FigureDone {
+                run: crate::figure_agent::AgentRun { error: Some("The figure redraw did not run.".into()), ..Default::default() },
+                executions: Vec::new(), leak: None, timed_out: false });
+            (job, done)
+        }).collect()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut out = Vec::with_capacity(jobs.len());
+        for job in jobs {
+            let done = redraw_figure(&job, cfg).await;
+            out.push((job, done));
+        }
+        out
+    }
+}
+
 /// Parses one page's model reply into questions, crops its pictures and fits them to generators.
 async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>, source_box_review: Option<SourceBoxReviewTrace>) -> Result<Converted, String> {
     let text = extract_import_text(raw);
@@ -1243,6 +1322,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
     if let Some(review) = &source_box_review { source_scope::mark_unconfirmed(&mut r, review); }
     let mut redrawn = 0;
     let mut figure_runs = Vec::new();
+    let mut jobs = Vec::new();
     for (i, q) in r.doc.questions.iter_mut().enumerate() {
         if q.image.is_none() || q.figure.is_some() {
             continue;
@@ -1260,35 +1340,8 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
         }
         let crop = crate::store::read_media(&q.image.as_ref().expect("checked").file).unwrap_or_default();
         if cfg.native_tools {
-            let request = figure_request_for_item(&q.stem, "", printed_label.as_deref());
-            let mut run = crate::figure_agent::run_model_async(&request, Some(&crop), cfg).await;
-            let mut executions=Vec::new();
-            let mut earlier_steps = Vec::new();
-            // A title that copies a line of the question text is how a crop that reached into the question
-            // used to look: ask once for the figure as printed, and do not accept it if the text stays.
-            let mut leak = record_figure_execution(&mut run, &q.stem, printed_label.as_deref(), &mut executions);
-            if let Some(problem) = leak.clone() {
-                earlier_steps = std::mem::take(&mut run.steps);
-                run = crate::figure_agent::run_model_async(&figure_request_for_item(&q.stem, &problem, printed_label.as_deref()), Some(&crop), cfg).await;
-                leak = record_figure_execution(&mut run, &q.stem, printed_label.as_deref(), &mut executions);
-            }
-            earlier_steps.append(&mut run.steps);
-            run.steps = earlier_steps;
-            // A known mismatch must never replace the source crop. An unavailable review
-            // also stays unresolved rather than becoming an apparently verified redraw.
-            let mut accepted = false;
-            let mut failure = None;
-            if leak.is_none() && figure_import_verified(&run) && let (Some(spec), Some(png)) = (&run.spec, &run.png) {
-                match crate::store::put_image(png) {
-                    Ok(img) => { q.image = Some(img); q.figure = Some(spec.clone()); redrawn += 1; accepted = true; }
-                    Err(e) => failure = Some(FigureFailure::new("storage_error", format!("The rendered figure could not be saved: {e}"), Some(&spec.id))),
-                }
-            }
-            if !accepted {
-                let reason = failure.get_or_insert_with(|| figure_failure::from_run(&run, &executions, leak.as_deref()));
-                r.warnings.push(reason.warning(&label));
-            }
-            figure_runs.push(FigureImportTrace { executions, question_index: i, sees: run.sees, steps: run.steps, spec: run.spec, review: run.review, accepted, note: run.note, error: run.error.or(leak), failure });
+            // Redrawn below, a few at a time, each under its own time limit.
+            jobs.push(FigureJob { index: i, label, printed_label, stem: q.stem.clone(), crop });
             continue;
         }
         // Up to 3 attempts: a picture the first generator misses gets another generator.
@@ -1305,6 +1358,30 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             Err(e) => r.warnings.push(format!("Question {}: figure fitting failed ({e}), kept the cropped image.", i + 1)),
         }
     }
+    for (job, done) in redraw_figures(jobs, cfg).await {
+        let FigureDone { mut run, executions, leak, timed_out } = done;
+        let q = &mut r.doc.questions[job.index];
+        // A known mismatch must never replace the source crop. An unavailable review
+        // also stays unresolved rather than becoming an apparently verified redraw.
+        let mut accepted = false;
+        let mut failure = None;
+        if leak.is_none() && figure_import_verified(&run) && let (Some(spec), Some(png)) = (&run.spec, &run.png) {
+            match crate::store::put_image(png) {
+                Ok(img) => { q.image = Some(img); q.figure = Some(spec.clone()); redrawn += 1; accepted = true; }
+                Err(e) => failure = Some(FigureFailure::new("storage_error", format!("The rendered figure could not be saved: {e}"), Some(&spec.id))),
+            }
+        }
+        if !accepted {
+            if timed_out && failure.is_none() {
+                failure = Some(FigureFailure::new("figure_time_limit", figure_clock::TIME_LIMIT, run.spec.as_ref().map(|s| s.id.as_str())));
+            }
+            let reason = failure.get_or_insert_with(|| figure_failure::from_run(&run, &executions, leak.as_deref()));
+            r.warnings.push(reason.warning(&job.label));
+        }
+        let steps = std::mem::take(&mut run.steps);
+        figure_runs.push(FigureImportTrace { executions, question_index: job.index, sees: run.sees, steps, spec: run.spec, review: run.review, accepted, note: run.note, error: run.error.or(leak), failure });
+    }
+    figure_runs.sort_by_key(|f| f.question_index);
     Ok(Converted { doc: r.doc, warnings: r.warnings, cropped: r.figures, redrawn, raw_reply: raw.into(), figure_runs, items: r.items, context: context.cloned(), source_box_review, direction_review:None })
 }
 

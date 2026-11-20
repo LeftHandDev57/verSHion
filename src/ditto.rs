@@ -853,15 +853,10 @@ fn question(item: &Value) -> Result<Question, String> {
         "multiple-choice" => (stem, Kind::Mc { answers: choices(item)? }),
         "true-false" => (stem, Kind::Tf { correct: item.get("answer").and_then(Value::as_bool).unwrap_or(false) }),
         "matching" => {
-            let pairs: Vec<Pair> = item
-                .get("pairs")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().map(|p| Pair { left: text(p, "left").into(), right: text(p, "right").into() }).filter(|p| !p.left.is_empty() && !p.right.is_empty()).collect())
-                .unwrap_or_default();
+            let (pairs, distractors) = matching_columns(item);
             if pairs.len() < 2 {
                 return Err("a matching question needs at least two pairs.".into());
             }
-            let distractors = strings(item.get("distractors"));
             (stem, Kind::Matching { pairs, distractors })
         }
         "fill-in-the-blank" => blank(stem, item),
@@ -887,7 +882,8 @@ fn question(item: &Value) -> Result<Question, String> {
     q.explanation = Some(text(item, "explanation").to_string()).filter(|e| !e.is_empty());
     // A true/false item the page prints no answer for has no key: it keeps the placeholder `false`
     // and the keyless marker, never an invented True.
-    let unkeyed = |v: &Value| text(v, "type") == "true-false" && v.get("answer").and_then(Value::as_bool).is_none();
+    let unkeyed = |v: &Value| (text(v, "type") == "true-false" && v.get("answer").and_then(Value::as_bool).is_none())
+        || (text(v, "type") == "matching" && matching_columns(v).0.iter().any(|p| p.right.is_empty()));
     if q.explanation.is_none() && (unkeyed(item) || item.get("parts").and_then(Value::as_array).is_some_and(|ps| ps.iter().any(unkeyed))) {
         q.explanation = Some(crate::model::KEYLESS_SENTINEL.to_string());
     }
@@ -1169,6 +1165,30 @@ fn fix_table(run: &[&str], cols: usize, base: usize, total: usize, answer_counts
         lines.push(pipe_row(&cells));
     }
     Some((lines, gone))
+}
+
+/// A matching item's left column as pairs, and the rest of the right column. A page that prints no
+/// key gives its left items with an empty right side and its right column, in printed order, as
+/// `distractors`: the importer keeps both columns and never pairs them itself. A right item sent
+/// with no left side belongs to the right column too.
+fn matching_columns(item: &Value) -> (Vec<Pair>, Vec<String>) {
+    let mut pairs = Vec::new();
+    let mut extra = Vec::new();
+    for p in item.get("pairs").and_then(Value::as_array).into_iter().flatten() {
+        let (left, right) = (text(p, "left").trim().to_string(), text(p, "right").trim().to_string());
+        match (left.is_empty(), right.is_empty()) {
+            (false, _) => pairs.push(Pair { left, right }),
+            (true, false) => extra.push(right),
+            (true, true) => {}
+        }
+    }
+    let mut distractors = strings(item.get("distractors"));
+    distractors.extend(extra);
+    // Keyless pairs need the right column somewhere: with none printed there is nothing to match.
+    if pairs.iter().any(|p| p.right.is_empty()) && distractors.is_empty() && pairs.iter().all(|p| p.right.is_empty()) {
+        return (Vec::new(), Vec::new());
+    }
+    (pairs, distractors)
 }
 
 fn part(p: &Value) -> Option<Part> {
@@ -1501,6 +1521,27 @@ mod tests {
         assert!(crate::qcheck::check(&q1.stem, &q1.kind).iter().all(|i| i.at != crate::qcheck::Where::Stem));
         // The plain-text restatement is the typeset stem again, not a direction.
         assert!(got.doc.questions[1].stem.starts_with("Find $A^{-1}$"), "{}", got.doc.questions[1].stem);
+    }
+
+    #[test]
+    fn matching_without_a_printed_key_keeps_both_columns_unpaired() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"Bio","questions":[
+            {"id":"q1","label":"4","type":"matching","stem":"Match each term to its definition.",
+             "pairs":[{"left":"PCR","right":""},{"left":"Gel electrophoresis","right":""},{"left":"","right":"Separates DNA by size"}],
+             "distractors":["Copies DNA"]},
+            {"id":"q2","label":"5","type":"matching","stem":"Match.","pairs":[{"left":"A","right":"1"},{"left":"B","right":"2"}]}]}}).to_string();
+        let got = import_text(&reply,None,1,"w").unwrap();
+        let q = &got.doc.questions[0];
+        match &q.kind {
+            Kind::Matching { pairs, distractors } => {
+                assert_eq!(pairs.iter().map(|p| p.left.as_str()).collect::<Vec<_>>(), ["PCR", "Gel electrophoresis"]);
+                assert!(pairs.iter().all(|p| p.right.is_empty()), "the importer never pairs the columns");
+                assert_eq!(distractors, &["Copies DNA".to_string(), "Separates DNA by size".to_string()]);
+            }
+            k => panic!("{k:?}"),
+        }
+        assert!(crate::model::is_keyless(q));
+        assert!(!crate::model::is_keyless(&got.doc.questions[1]), "a printed key is kept");
     }
 
     #[test]
