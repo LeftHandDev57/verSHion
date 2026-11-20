@@ -4,6 +4,13 @@ use super::*;
 // Match the hosted service's per-call limit. Leaving this unset can reserve a
 // provider's entire output allowance and reject an affordable single-page job.
 const MAX_OUTPUT_TOKENS: u32 = 8192;
+// A figure redraw sent straight to a provider (not through the hosted service) may need a long drawing
+// spec in one reply, such as a strand of thirty labelled bases; cut off at 8192 it fails the figure.
+const FIGURE_OUTPUT_TOKENS: u32 = 16384;
+
+fn output_tokens(cfg: &AiCfg) -> u32 {
+    if super::figure_clock::in_redraw() && matches!(cfg.provider.as_str(), "custom" | "openrouter") { FIGURE_OUTPUT_TOKENS } else { MAX_OUTPUT_TOKENS }
+}
 
 pub(super) fn messages(turns: &[Turn], ollama: bool) -> Vec<Value> {
     turns.iter().map(|t| {
@@ -38,7 +45,7 @@ pub(super) fn body(cfg: &AiCfg, messages: Vec<Value>, temp: f64) -> Value {
         body["options"] = json!({"temperature":temp.clamp(0.0,1.0)});
         body.as_object_mut().unwrap().remove("temperature");
     } else {
-        body["max_tokens"] = json!(MAX_OUTPUT_TOKENS);
+        body["max_tokens"] = json!(output_tokens(cfg));
         match (cfg.output_mode, cfg.output.as_ref()) {
             (OutputMode::Schema, Some(s)) => {
                 body["response_format"] = s.response_format();
@@ -643,6 +650,19 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(second["response_format"]["type"], "json_schema");
         assert_eq!(second["max_tokens"], 8192);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_direct_provider_figure_redraw_gets_the_larger_output_cap_and_nothing_else_does() {
+        use super::super::figure_clock::with_deadline;
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let cap = |provider: &str| {
+            let cfg = AiCfg { provider: provider.into(), base: "http://x".into(), model: "m".into(), ..AiCfg::default() };
+            (body(&cfg, Vec::new(), 0.0)["max_tokens"].clone(), with_deadline(later, || body(&cfg, Vec::new(), 0.0)["max_tokens"].clone()).0)
+        };
+        assert_eq!(cap("custom"), (json!(8192), json!(16384)));
+        assert_eq!(cap("openrouter"), (json!(8192), json!(16384)));
+        assert_eq!(cap("workers"), (json!(8192), json!(8192)), "the hosted service keeps its per-call limit");
     }
     #[test]
     fn unrelated_schema_error_is_not_retried_as_a_reasoning_error() {

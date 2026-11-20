@@ -1936,3 +1936,13 @@ fn every_drawn_character_is_in_the_figure_font() {
     let bad: String = missing.iter().filter(|&&c| !allowed(c)).collect();
     assert!(bad.is_empty(), "characters that are not in the figure font and not known to fall back well: {bad}");
 }
+
+#[test]
+fn notes_off_draws_the_graph_without_the_reaction_line_or_caption() {
+    let on = all_text(&svg_of(&[]));
+    assert!(on.contains("Reaction:") && on.contains("schematic"), "defaults keep both");
+    let off_svg = svg_of(&[b("notes", false)]);
+    let off = all_text(&off_svg);
+    assert!(!off.contains("Reaction:") && !off.contains("schematic"), "{off}");
+    assert!(off_svg.contains("<path") && off.contains("Concentration"), "the graph itself stays");
+}

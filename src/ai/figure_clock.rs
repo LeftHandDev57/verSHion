@@ -55,6 +55,14 @@ pub fn with_deadline<R>(deadline: Instant, f: impl FnOnce() -> R) -> (R, bool) {
     (r, HIT.with(|h| h.replace(false)))
 }
 
+/// Whether this thread is running a figure redraw (its deadline is set). Always false on wasm.
+pub fn in_redraw() -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    return DEADLINE.with(|d| d.get()).is_some();
+    #[cfg(target_arch = "wasm32")]
+    false
+}
+
 /// Called before every model call: an error once this thread's figure deadline has passed.
 pub fn check() -> Result<(), String> {
     #[cfg(not(target_arch = "wasm32"))]
@@ -79,5 +87,7 @@ mod tests {
         assert!(check().is_ok(), "the deadline is cleared after the redraw");
         let (r, hit) = with_deadline(Instant::now() + Duration::from_secs(60), check);
         assert!(r.is_ok() && !hit);
+        assert!(!in_redraw());
+        assert!(with_deadline(Instant::now() + Duration::from_secs(60), in_redraw).0);
     }
 }

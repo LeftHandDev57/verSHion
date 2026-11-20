@@ -114,6 +114,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::int("sig", "Significant figures in answers", 2, 5, 3),
         ParamDef::bool("grid", "Grid lines", true),
         ParamDef::bool("readout", "Working under the graph", true),
+        ParamDef::bool("notes", "Reaction line and caption under the graph", true).hint("Off draws only the graph: no 'Reaction: ...' line and no caption, for a source that prints neither"),
         answers_param().hint("Off keeps the reaction, the givens, the axes and the curves, and turns x, K, the equilibrium values, Q, the direction and the new equilibrium into blanks"),
         svg::style_param(),
         svg::label_size_param(),
@@ -534,6 +535,8 @@ pub struct Setup {
     pub sig: usize,
     pub grid: bool,
     pub readout: bool,
+    /// The "Reaction: ..." line and the caption under the graph.
+    pub notes: bool,
 }
 
 impl Setup {
@@ -612,7 +615,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let t_d = bounded(p, "dist_time", "The disturbance time", 8.0, T_D_LO, T_D_HI, &mut nn);
     if dq { n.extend(nn); }
     let sig = match num(p, "sig") { Some(v) if v.is_finite() => v.round().clamp(2.0, 5.0) as usize, _ => 3 };
-    let st = Setup { mode, task, rx, names, c0, k_param, eq_i, eq_v, dk, d_i, d_amt, d_f, dh, t1, t2, t_d, sig, grid: bo(p, "grid", true), readout: bo(p, "readout", true) };
+    let st = Setup { mode, task, rx, names, c0, k_param, eq_i, eq_v, dk, d_i, d_amt, d_f, dh, t1, t2, t_d, sig, grid: bo(p, "grid", true), readout: bo(p, "readout", true), notes: bo(p, "notes", true) };
     (st, n)
 }
 
@@ -1630,7 +1633,7 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
 
     // ---- the curves are a picture of the rate law, not a measurement: say so, on the figure and in the editor
     let mut caption = String::new();
-    if show_curves {
+    if show_curves && st.notes {
         caption = "The curves are schematic mass-action kinetics in arbitrary time units; only the equilibrium values are exact.".to_string();
         if has_d && st.dk == DKind::Temp { caption.push_str(" Both rate constants change with temperature by the Arrhenius equation."); }
         notes.push("The curves are schematic mass-action kinetics on arbitrary time units; only the equilibrium values are exact.".into());
@@ -1643,7 +1646,7 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, w - 40.0)); }
     if !caption.is_empty() { wrapped.extend(wrap(&caption, fs_ro, w - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
-    let (eq_svg, eq_h) = equation_rows(st, 20.0, ph + 8.0, fs_ro, w, ink_c);
+    let (eq_svg, eq_h) = if st.notes { equation_rows(st, 20.0, ph + 8.0, fs_ro, w, ink_c) } else { (String::new(), 0.0) };
     let h = (ph + 8.0 + eq_h + 4.0 + if wrapped.is_empty() { 0.0 } else { wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
     let mut d = Doc::new(w, h);
     d.describe("Equilibrium graph", &describe(m, ans));

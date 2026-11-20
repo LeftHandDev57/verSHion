@@ -64,6 +64,12 @@ When the message adds a DOCUMENT CONTEXT block, it lists directions that earlier
 document printed. Use one only for problems on this page that have no directions of their own above
 them, copy its text exactly, and set `"inheritedFromPage"` on that section to the page it names.
 Directions printed on this page always win. Never invent directions.
+Directions printed above a group apply to that group only, up to the next printed directions;
+never carry one group's directions (for example "Answer the questions using the Pictograph below")
+onto a later group that prints its own ("... using the Bar graph below").
+Directions or a section heading printed at the BOTTOM of the page for questions that begin on the next
+page still get their own section, with its `title` and `instructions`, as the exam's last section with
+no positions.
 Worksheet-wide directions printed under the title (above the first section heading, such as
 "Answer each question. Use g = 9.8 m/s²." or a key to the symbols used) apply to EVERY section:
 start each section's `instructions` with them, then that section's own directions.
@@ -146,6 +152,13 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   backslashes in JSON. Keep every cell, sign, operator and surrounding grouping exactly;
   never compute a matrix operation or flatten its rows into a horizontal list.
   Escape a literal currency dollar as `\\$` in a JSON string, so it cannot open a math span.
+- Every printed subscript and superscript stays one, with its printed case, including letter
+  subscripts in names: V_T is `$V_T$` (capital T, never Vₜ), ΔH_fus is `$\Delta H_{fus}$`,
+  [A]₀ keeps its subscript zero, v₀ᵧ is `$v_{0y}$`. Use `$...$` with `_{}`/`^{}` whenever Unicode
+  has no sub/superscript of that exact character. Never move a printed subscript or superscript
+  onto the baseline.
+- A word or letter that wraps onto the next printed line still belongs to its item ("standard
+  deviation s" keeps its "s").
 - If the page prints a mark for a question (`[2]`, `(3 pts)`), set `points` to that whole number.
 
 # Figures (very important)
@@ -169,6 +182,11 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   on the parent, and never join boxes across intervening text. A question with both a shared
   picture and part pictures cannot be stored: preserve the printed text and report the pictures
   for review.
+- Attach each picture to the question whose text refers to it (by its labels, letters, title or
+  content), not to whichever question it happens to sit beside.
+- Multiple choice whose printed choices are pictures: keep the question, use the printed letters
+  as the choices ("A", "B", "C", "D") and give it ONE figure box that covers its own picture and
+  every choice drawing with its letter. Never drop it for lack of text choices.
 - `alt`: a short neutral description of what is drawn.
 - Do NOT write `[picture ...]` placeholders in stems.
 

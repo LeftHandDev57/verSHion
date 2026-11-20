@@ -410,6 +410,35 @@ impl DocContext {
         next.directions.drain(..extra);
         next
     }
+
+    /// Adds directions this page printed at its END for questions that start on the next page: an exam's
+    /// sections after its last mapped section that carry instructions but no questions. They become the most
+    /// recent direction, so the next page's opening problems continue them instead of an earlier group's.
+    pub fn with_trailing(mut self, page_no: usize, reply: &str) -> DocContext {
+        let Some(v) = json_object(reply) else { return self };
+        let exams = v.get("exams").or_else(|| v.pointer("/bank/exams")).and_then(Value::as_array).cloned().unwrap_or_default();
+        for exam in &exams {
+            let Some(sections) = exam.get("sections").and_then(Value::as_array) else { continue };
+            let mapped: Vec<usize> = exam.get("positions").and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|p| match p.get("section") { None if sections.len() == 1 => Some(0), Some(s) => s.as_u64().map(|n| n as usize), _ => None })
+                .collect();
+            let Some(&last) = mapped.iter().max() else { continue };
+            for section in sections.iter().skip(last + 1) {
+                let instruction = text(section, "instructions");
+                if instruction.is_empty() || section.get("inheritedFromPage").is_some_and(|p| !p.is_null()) { continue; }
+                let title = text(section, "title");
+                self.directions.retain(|d| d.text.trim() != instruction);
+                self.directions.push(ContextDirection {
+                    text: instruction.to_string(), page: page_no, labels: Vec::new(),
+                    headings: if title.is_empty() { Vec::new() } else { vec![title.to_string()] },
+                    heading_page: (!title.is_empty()).then_some(page_no),
+                });
+            }
+        }
+        let extra = self.directions.len().saturating_sub(4);
+        self.directions.drain(..extra);
+        self
+    }
 }
 
 /// Existing questions without any usable or conflicting explicit section mapping. The model
@@ -854,10 +883,23 @@ fn question(item: &Value) -> Result<Question, String> {
         "true-false" => (stem, Kind::Tf { correct: item.get("answer").and_then(Value::as_bool).unwrap_or(false) }),
         "matching" => {
             let (pairs, distractors) = matching_columns(item);
-            if pairs.len() < 2 {
-                return Err("a matching question needs at least two pairs.".into());
+            match pairs.len() {
+                0 => return Err("a matching question needs at least two pairs.".into()),
+                // One printed row of a shared matching list: a short answer that keeps the row and every
+                // option in printed order. A printed key becomes its sample answer; none is invented.
+                1 => {
+                    let row = &pairs[0];
+                    let mut options: Vec<&str> = Vec::new();
+                    if !row.right.is_empty() && !distractors.contains(&row.right) { options.push(&row.right); }
+                    options.extend(distractors.iter().map(String::as_str));
+                    if options.is_empty() {
+                        return Err("a matching question needs at least two pairs.".into());
+                    }
+                    let lead = if stem.contains(row.left.as_str()) { stem.clone() } else if stem.is_empty() { row.left.clone() } else { format!("{stem}\n\n{}", row.left) };
+                    (format!("{lead}\n\nChoices: {}", options.join("; ")), Kind::Short { sample: row.right.clone() })
+                }
+                _ => (stem, Kind::Matching { pairs, distractors }),
             }
-            (stem, Kind::Matching { pairs, distractors })
         }
         "fill-in-the-blank" => blank(stem, item),
         "short-answer" => (stem, Kind::Short { sample: text(item, "suggestedAnswer").to_string() }),
@@ -1521,6 +1563,34 @@ mod tests {
         assert!(crate::qcheck::check(&q1.stem, &q1.kind).iter().all(|i| i.at != crate::qcheck::Where::Stem));
         // The plain-text restatement is the typeset stem again, not a direction.
         assert!(got.doc.questions[1].stem.starts_with("Find $A^{-1}$"), "{}", got.doc.questions[1].stem);
+    }
+
+    #[test]
+    fn directions_printed_at_the_bottom_of_a_page_carry_to_the_next_page_last() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"G","questions":[]},"exams":[{"name":"G","sections":[
+            {"title":"","instructions":"Answer the questions using the Pictograph below."},
+            {"title":"XXII.","instructions":"Answer the questions using the Bar graph below."}],
+            "positions":[{"question":"q1","section":0}]}]}).to_string();
+        let c = DocContext { document: "d".into(), directions: vec![ContextDirection { text: "Answer the questions using the Pictograph below.".into(), page: 1, labels: vec!["45".into()], headings: Vec::new(), heading_page: None }] };
+        let next = c.clone().with_trailing(1, &reply);
+        let last = next.directions.last().unwrap();
+        assert_eq!(last.text, "Answer the questions using the Bar graph below.");
+        assert_eq!(last.headings, ["XXII."]);
+        assert_eq!(next.directions.len(), 2);
+        let only_mapped = serde_json::json!({"format":FORMAT,"exams":[{"sections":[{"title":"","instructions":"Solve."}],"positions":[{"question":"q1","section":0}]}]}).to_string();
+        assert_eq!(c.clone().with_trailing(1, &only_mapped), c, "a mapped section is already carried by after_page");
+    }
+
+    #[test]
+    fn a_single_matching_row_becomes_a_short_answer_with_every_option_and_no_key() {
+        let item = serde_json::json!({"type":"matching","stem":"13. Mass number","pairs":[{"left":"13. Mass number","right":""}],
+            "distractors":["A. protons + neutrons","B. protons","C. electrons"]});
+        let q = question(&item).unwrap();
+        assert!(q.stem.contains("13. Mass number") && q.stem.contains("Choices: A. protons + neutrons; B. protons; C. electrons"), "{}", q.stem);
+        match &q.kind { Kind::Short { sample } => assert!(sample.is_empty()), k => panic!("{k:?}") }
+        assert_eq!(q.explanation.as_deref(), Some(crate::model::KEYLESS_SENTINEL));
+        let none = serde_json::json!({"type":"matching","stem":"x","pairs":[{"left":"x","right":""}]});
+        assert!(question(&none).is_err(), "a lone row with no options has nothing to match");
     }
 
     #[test]

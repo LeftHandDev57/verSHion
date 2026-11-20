@@ -657,7 +657,7 @@ impl Ai {
                 match (&result,self.reading.take()) {
                     (Ok(c),Some((key,page)))=> {
                         let before=match &self.context { Some((k,last,c0)) if *k==key && last+1==page => c0.clone(), _=>crate::ditto::DocContext{document:key.clone(),directions:Vec::new()} };
-                        self.context=Some((key,page,before.after_page(page,&c.items)));
+                        self.context=Some((key,page,before.after_page(page,&c.items).with_trailing(page,&c.raw_reply)));
                     },
                     // A page that failed leaves the document's earlier context where it was.
                     _=> {},
@@ -1687,7 +1687,7 @@ pub async fn convert_document_async(pages: &[Vec<u8>], hint: &str, cfg: &AiCfg, 
     for (i, png) in pages.iter().enumerate() {
         let r = convert_page_in_async(png, "image/png", hint, cfg, i + 1, Some(&context)).await;
         if let Ok(c) = &r {
-            context = context.after_page(i + 1, &c.items);
+            context = context.after_page(i + 1, &c.items).with_trailing(i + 1, &c.raw_reply);
         }
         out.push(r);
         progress(i + 1, pages.len());

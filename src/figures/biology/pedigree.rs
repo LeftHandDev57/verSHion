@@ -65,7 +65,7 @@ pub fn params() -> Vec<ParamDef> {
         ParamDef::int("gens", "Generations", 2, 4, 3),
         ParamDef::choice("size", "Family size", &["Small", "Medium", "Large"], "Medium"),
         ParamDef::int("seed", "New pedigree (change the number for a different family)", 1, 9999, 3),
-        ParamDef::list("changes", "Overrides (person = status), e.g. II-3=affected", ""),
+        ParamDef::list("changes", "Overrides (person = status), e.g. II-3=affected", "").hint("Comma-separated person=flags, person = generation numeral, dash, number counted left to right (III-2). Flags, joined with +: affected, carrier, unaffected, deceased, proband, male, female, unknown, related. Example: III-1=female+carrier, III-3=male+affected. Sex and status of any drawn person can be set here; for a different family shape use family."),
         ParamDef::bool("carriers", "Show carriers (dot in the symbol)", false),
         ParamDef::bool("gen_labels", "Generation numerals", true).hint("I, II, III down the left."),
         ParamDef::bool("numbers", "Individual numbers", true).hint("1, 2, 3 under each person, left to right."),
@@ -79,7 +79,7 @@ pub fn params() -> Vec<ParamDef> {
         ParamDef::text("allele_letter", "Allele letter for genotypes", "A"),
         ParamDef::bool("answer", "Answer key", false).hint("Print the inheritance pattern under the figure."),
         // the family as changed by hand (see family.rs); empty = the generated family
-        ParamDef::text("family", "Family changed by hand", ""),
+        ParamDef::text("family", "Family changed by hand", "").hint("Optional exact family, drawn instead of the generated one. Text form: 1: (format version) then the founder couple, e.g. 1:m-f(mA-f(f,mA),f). Person = m, f or u (unknown) then flags A affected, C carrier, d deceased, p proband. Couple = person, - (or = when related), < if the partner is drawn on the left, partner, then (children left to right, comma-separated). A child who marries in the family is written as its own couple. Empty = the generated family."),
     ]
 }
 
@@ -1174,4 +1174,18 @@ mod tests {
         assert_eq!(l[..2], ["I-1", "I-2"]);
         assert_eq!(l.len(), family_of(&p).len());
     }
+
+    #[test]
+    fn the_documented_override_and_family_examples_work() {
+        let hint = |id: &str| params().into_iter().find(|q| q.key == id).map(|q| q.hint.to_string()).unwrap();
+        assert!(hint("family").contains("1:m-f(mA-f(f,mA),f)"));
+        let f = Family::parse("1:m-f(mA-f(f,mA),f)").expect("the hint's example parses");
+        assert_eq!(f.people().len(), 7);
+        let mut p = params_with(&[("family", s("1:m-f(m,m,f)"))]);
+        p.set_s("changes", "II-1=female+carrier, II-3=male+affected");
+        assert!(hint("changes").contains("III-1=female+carrier"));
+        let sexes: Vec<u8> = family_of(&p).people().iter().map(|q| q.sex).collect();
+        assert_eq!(sexes, [0, 1, 1, 0, 0], "overrides set the sex of a drawn person");
+    }
 }
+
