@@ -54,8 +54,10 @@ question number is its own question, including numbers that are not at the start
   cells, as a `fill-in-the-blank`. Never drop the header row from a row's question.
 - Several numbered answer lines that answer ONE printed task ("What are the three types of scales?"
   followed by lines 5, 6 and 7) are one question per number, and EVERY one of them repeats that task
-  sentence (and any word bank it uses) in its stem before its `___`. A number's stem is never just a
-  blank or a word bank: a student must see the task in each bank item.
+  sentence in its stem before its `___`. A number's stem is never just a blank.
+- A word bank, answer list or column of options printed once for a whole group of numbered items is
+  shared by EVERY item of that group, not only some: put it in that group's section `instructions`
+  (or in every one of the group's stems), never in just a few of them.
 A problem whose whole
 content is a printed picture (the directions above its group say what to do) is still a question:
 give it `"stem": ""`, its `label`, its `figure` box, and map it to its section with `positions` so the
@@ -74,6 +76,10 @@ onto a later group that prints its own ("... using the Bar graph below").
 Directions or a section heading printed at the BOTTOM of the page for questions that begin on the next
 page still get their own section, with its `title` and `instructions`, as the exam's last section with
 no positions.
+An introductory passage printed above a group that its items depend on (a definition of the term the
+items ask about, a key or legend to the symbols in their figure, data the items use) is part of that
+group's `instructions`, so every item carries it. Pure background reading the items do not need may be
+left out.
 Worksheet-wide directions printed under the title (above the first section heading, such as
 "Answer each question. Use g = 9.8 m/s²." or a key to the symbols used) apply to EVERY section:
 start each section's `instructions` with them, then that section's own directions.
@@ -90,6 +96,10 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   the other choices false. An answer-key line NEVER changes a multiple-choice question into
   short-answer: preserve all printed choices and the multiple-choice type. If a key cannot be
   matched to a choice, keep the choices and type, mark none correct, and explain in `report.notes`.
+  Choices printed as the ROWS of a table (each lettered row gives values under shared column
+  headings) are one choice per row, never one per cell: put the header row in the stem as a pipe
+  table header, and write each choice as its row's cells joined with ` | ` in column order
+  (`"text": "10 m/s | 20 m/s"`).
 - `true-false`: `answer` true/false, only if marked; otherwise omit `answer`.
 - `matching`: `pairs` [{left,right}] and `distractors`. Pair a left item with a right item ONLY
   where the source marks the match (a key, a written letter). With no printed key, never match them
