@@ -1278,6 +1278,23 @@ async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
     FigureDone { run, executions, leak, timed_out: false }
 }
 
+/// Text of a caught panic payload (`panic!` with a literal or a formatted message).
+#[cfg(not(target_arch = "wasm32"))]
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload.downcast_ref::<&str>().map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
+}
+
+/// One redraw with its panic caught: a generator that panics fails that figure, which keeps its crop like
+/// any failed redraw, instead of taking down every other figure and the page with it.
+#[cfg(not(target_arch = "wasm32"))]
+fn redraw_guarded(f: impl FnOnce() -> FigureDone) -> FigureDone {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| FigureDone {
+        run: crate::figure_agent::AgentRun { error: Some(format!("The figure redraw crashed ({}).", panic_text(&*p))), ..Default::default() },
+        executions: Vec::new(), leak: None, timed_out: false })
+}
+
 /// Every redraw of one page. On the desktop they run a few at a time, each under its own time limit
 /// and all inside one page limit, so a stuck figure keeps its crop instead of stalling the document.
 /// Results come back in job order.
@@ -1296,7 +1313,7 @@ async fn redraw_figures(jobs: Vec<FigureJob>, cfg: &AiCfg) -> Vec<(FigureJob, Fi
                     let i = next.fetch_add(1, Ordering::SeqCst);
                     let Some(job) = jobs.get(i) else { break };
                     let deadline = (Instant::now() + figure_clock::per_figure()).min(page_deadline);
-                    let (mut done, hit) = figure_clock::with_deadline(deadline, || block_on(redraw_figure(job, cfg)));
+                    let (mut done, hit) = figure_clock::with_deadline(deadline, || redraw_guarded(|| block_on(redraw_figure(job, cfg))));
                     done.timed_out = hit;
                     *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
                 });
@@ -1726,9 +1743,13 @@ pub fn convert_documents(documents: &[(String, Vec<Vec<u8>>)], hint: &str, cfg: 
             sc.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some((name, pages)) = documents.get(i) else { break };
-                let results = block_on(convert_document_async(pages, hint, cfg, name, &|_, _| {
+                // A panic while reading one document fails that document's pages, not the whole batch.
+                let results = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| block_on(convert_document_async(pages, hint, cfg, name, &|_, _| {
                     progress(done.fetch_add(1, Ordering::SeqCst) + 1, total);
-                }));
+                })))).unwrap_or_else(|p| {
+                    let e = format!("The page import crashed ({}).", panic_text(&*p));
+                    pages.iter().map(|_| Err(e.clone())).collect()
+                });
                 *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(results);
             });
         }
@@ -2414,5 +2435,15 @@ pub(crate) mod tests {
         assert_eq!(body["options"]["num_predict"], 8);
         assert_eq!(body.pointer("/messages/0/images").and_then(Value::as_array).map(Vec::len), Some(1));
         assert!(probe_png().starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn a_panicking_redraw_fails_only_its_figure() {
+        let done = super::redraw_guarded(|| panic!("index out of bounds: the len is 3 but the index is 3"));
+        let err = done.run.error.expect("a crash is a failed redraw");
+        assert!(err.contains("crashed") && err.contains("index out of bounds"), "{err}");
+        assert!(done.run.spec.is_none() && done.run.png.is_none() && !done.timed_out);
+        let ok = super::redraw_guarded(|| super::FigureDone { run: Default::default(), executions: Vec::new(), leak: None, timed_out: false });
+        assert!(ok.run.error.is_none());
     }
 }

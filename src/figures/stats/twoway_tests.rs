@@ -892,3 +892,15 @@ fn totals_left_blank_by_a_click_follow_later_edits() {
     q.set_s("cells", &edited);
     assert_eq!(Worked::new(&q).truth(Slot::ColTot(1)), Some(47.0), "20 + 27");
 }
+
+#[test]
+fn a_column_variable_without_a_total_column_spans_the_data_columns() {
+    for split in ["false", "true"] {
+        let p = with(&[("col_title", "Has a job"), ("row_title", "Class"), ("total_col", "false"), ("total_row", "true"), ("corner_split", split)]);
+        let svg = render(&p);
+        assert!(texts(&svg).iter().any(|t| t == "Has a job"), "{split}");
+    }
+    let with_total = render(&with(&[("col_title", "Has a job"), ("total_col", "true")]));
+    assert!(texts(&with_total).iter().any(|t| t == "Has a job") && texts(&with_total).iter().any(|t| t == "Total"));
+}
+
