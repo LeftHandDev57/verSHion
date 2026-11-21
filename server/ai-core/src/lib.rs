@@ -171,7 +171,7 @@ pub fn figure_observation() -> OutputSchema {
         "source_figure_observation_v4",
         object(json!({
             "structure":{"type":"string"},"labels":array(json!({"type":"string"})),
-            "marks":array(object(json!({"kind":{"type":"string","enum":["angle_arcs","side_ticks","parallel_arrows","right_angle","point","other"]},"count":{"type":["integer","null"],"minimum":0,"maximum":128},"locations":{"type":"string"}}))),
+            "marks":array(object(json!({"kind":{"type":"string","enum":["angle_arcs","side_ticks","parallel_arrows","right_angle","point","other"]},"count":{"type":["integer","null"],"minimum":0,"maximum":1024},"locations":{"type":"string"}}))),
             "connections":array(json!({"type":"string"})),"uncertain":array(json!({"type":"string"})),
             "plot":plot,
             "focus_box_xyxy_1000":nullable(json!({"type":"array","items":{"type":"number","minimum":0,"maximum":1000},"minItems":4,"maxItems":4})),
@@ -186,7 +186,7 @@ pub fn figure_observation() -> OutputSchema {
                     "id":{"type":"string","minLength":1,"maxLength":16},
                     "from":{"type":"string","minLength":1,"maxLength":16},
                     "to":{"type":"string","minLength":1,"maxLength":16},
-                    "stroke":{"type":"string","minLength":1,"maxLength":48}
+                    "stroke":{"type":"string","minLength":1,"maxLength":96}
                 }))},
                 "crossings":{"type":"array","maxItems":24,"items":object(json!({
                     "first":{"type":"string","minLength":1,"maxLength":16},

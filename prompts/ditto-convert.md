@@ -52,6 +52,10 @@ question number is its own question, including numbers that are not at the start
 - A table whose rows each carry their own printed number is one question per row. Each row's
   stem is a pipe table: the printed header row first, then that row with `___` in its answer
   cells, as a `fill-in-the-blank`. Never drop the header row from a row's question.
+- Several numbered answer lines that answer ONE printed task ("What are the three types of scales?"
+  followed by lines 5, 6 and 7) are one question per number, and EVERY one of them repeats that task
+  sentence (and any word bank it uses) in its stem before its `___`. A number's stem is never just a
+  blank or a word bank: a student must see the task in each bank item.
 A problem whose whole
 content is a printed picture (the directions above its group say what to do) is still a question:
 give it `"stem": ""`, its `label`, its `figure` box, and map it to its section with `positions` so the
@@ -170,10 +174,15 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   tight: include the whole drawing and its own labels, exclude the question text above it and
   the answer lines below it. `box` holds exactly four numbers written as a JSON array with commas and spaces, like
   `[270, 420, 370, 620]`, never run together; `alt` is a separate key.
-- Never write a figure for typed text, a table, an equation, an answer blank, or handwriting.
+- Never write a figure for typed text, a table (except the data tables below), an equation, an answer
+  blank, or handwriting.
   Blank grids, axes and curves provided as student workspaces ARE figures, including an
   unlabeled curve with tick marks. Keep supplied plotted curves; colored ink alone does not
   mean handwriting. Distinguish printed drawings from handwritten additions by their form.
+- Data tables are the one table exception: a printed frequency table, two-way (contingency) table or
+  ICE table, ruled as a grid, that a question is about gets a `figure` whose box covers the whole
+  printed table (title, header row and every column), IN ADDITION to the same table as a pipe table in
+  its stem. Only when that question has no other picture; other tables stay text only.
 - One figure attachment per question or part. A single supplied diagram containing several panels belongs
   in one box, with every panel and its labels included. In a multipart question, a picture shared by
   the whole question goes on the parent `figure`; a picture printed for one part goes on that part's

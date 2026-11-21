@@ -34,6 +34,30 @@ pub fn json_object(text: &str) -> Option<Value> {
     first_value(&text[a..]).or_else(|| salvage(&text[a..]))
 }
 
+/// A reply whose only fault is a closing bracket that matches no open one (`{"a":[{"b":1}}]}`, a model
+/// closing an array item twice): the same text with each such closer dropped. None when nothing was dropped,
+/// the brackets still don't balance, or a string is left open. Callers still validate the result's shape.
+pub fn drop_unmatched_closers(text: &str) -> Option<String> {
+    let (mut open, mut in_str, mut esc, mut dropped, mut out) = (Vec::new(), false, false, 0usize, String::with_capacity(text.len()));
+    for c in text.chars() {
+        if in_str {
+            if esc { esc = false } else if c == '\\' { esc = true } else if c == '"' { in_str = false }
+            out.push(c);
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '{' => open.push('}'),
+            '[' => open.push(']'),
+            '}' | ']' if open.last() == Some(&c) => { open.pop(); }
+            '}' | ']' => { dropped += 1; continue; }
+            _ => {}
+        }
+        out.push(c);
+    }
+    (dropped > 0 && dropped <= 8 && open.is_empty() && !in_str).then_some(out)
+}
+
 /// A reply that starts well and then breaks (a repetition loop until the token limit, a cut-off): the root object's members
 /// that were completed before the break. The text is cut after the last member of the root that closed, and the root closed.
 fn salvage(text: &str) -> Option<Value> {
@@ -517,10 +541,11 @@ fn range_text(labels: &[String]) -> String {
     } else {labels.join(", ")}
 }
 
-/// The printed question number in a label such as `13`, `13.`, `13)` or `Question 13`.
+/// The printed question number in a label such as `13`, `13.`, `13)`, `(13)` or `Question 13`.
 pub fn label_number(label: &str) -> Option<u32> {
     let t = label.trim();
     let t = t.get(..9).filter(|p| p.eq_ignore_ascii_case("question ")).map_or(t, |_| t[9..].trim_start());
+    let t = t.strip_prefix('(').and_then(|r| r.strip_suffix(')')).unwrap_or(t);
     t.trim_end_matches(['.', ')']).trim().parse().ok()
 }
 
@@ -1563,6 +1588,25 @@ mod tests {
         assert!(crate::qcheck::check(&q1.stem, &q1.kind).iter().all(|i| i.at != crate::qcheck::Where::Stem));
         // The plain-text restatement is the typeset stem again, not a direction.
         assert!(got.doc.questions[1].stem.starts_with("Find $A^{-1}$"), "{}", got.doc.questions[1].stem);
+    }
+
+    #[test]
+    fn a_closer_that_matches_no_open_bracket_is_dropped_and_nothing_else_changes() {
+        let bad = r#"{"figures":[{"key":"f0","endpoints":[{"key":"x","evidence":"a } in text"}},{"key":"y"}]}]}"#;
+        assert!(serde_json::from_str::<Value>(bad).is_err());
+        let fixed = drop_unmatched_closers(bad).unwrap();
+        let v: Value = serde_json::from_str(&fixed).unwrap();
+        assert_eq!(v["figures"][0]["endpoints"][1]["key"], "y");
+        assert_eq!(v["figures"][0]["endpoints"][0]["evidence"], "a } in text", "brackets inside strings are text");
+        assert_eq!(drop_unmatched_closers(r#"{"a":1}"#), None, "valid JSON needs no repair");
+        assert_eq!(drop_unmatched_closers(r#"{"a":[1,2}"#), None, "a missing closer is not invented");
+    }
+
+    #[test]
+    fn bracketed_printed_numbers_are_question_numbers() {
+        for (l, n) in [("13", Some(13)), ("13.", Some(13)), ("13)", Some(13)), ("(13)", Some(13)), (" (2) ", Some(2)), ("Question 4", Some(4)), ("(a)", None), ("(13", None), ("1a", None)] {
+            assert_eq!(label_number(l), n, "{l}");
+        }
     }
 
     #[test]

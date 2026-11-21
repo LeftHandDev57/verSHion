@@ -1205,7 +1205,19 @@ fn plain(s: &str) -> String {
 /// A visible figure title or caption that repeats a line of the question's own text, which a crop that
 /// reached into the question produces. A legitimate printed title is unlikely to equal a stem line.
 pub(crate) fn copied_question_text(spec: &crate::model::FigureSpec, stem: &str) -> Option<String> {
-    let lines: Vec<String> = stem.lines().map(plain).filter(|l| l.chars().count() >= 3).collect();
+    // The short heading lines stacked directly above a pipe table (its title, a spanning column header) are
+    // that table's printed text: a data table is kept both as the stem's table and as its figure, so the figure
+    // printing them copies nothing from the question. A sentence above a table is still question text.
+    let raw: Vec<&str> = stem.lines().collect();
+    let heading = |l: &str| { let t = l.trim(); !t.is_empty() && !t.contains(" | ") && t.chars().count() <= 40 && !t.ends_with(['.', '?', ':', '!']) };
+    let mut table_text = vec![false; raw.len()];
+    for (i, l) in raw.iter().enumerate() {
+        if l.contains(" | ") && (i == 0 || !raw[i - 1].contains(" | ")) {
+            let mut j = i;
+            while j > 0 && i - j < 3 && heading(raw[j - 1]) { j -= 1; table_text[j] = true; }
+        }
+    }
+    let lines: Vec<String> = raw.iter().enumerate().filter(|(i, _)| !table_text[*i]).map(|(_, l)| plain(l)).filter(|l| l.chars().count() >= 3).collect();
     for (key, value) in &spec.params {
         let lower = key.to_lowercase();
         if !(lower.contains("title") || lower.contains("caption")) || lower.ends_with("_mode") {
@@ -2095,6 +2107,13 @@ pub(crate) mod tests {
         assert!(copied_question_text(&spec("y \u{2265} \u{2212}2x + 3", "None"), stem).is_none(), "a title that is switched off is not drawn");
         assert!(copied_question_text(&spec("Projectile height", "Text"), stem).is_none(), "an unrelated printed title is kept");
         assert!(copied_question_text(&spec("", "Text"), stem).is_none());
+        let table = "Twenty students reported their siblings.\nNumber of Siblings\nValue | Frequency\n1 | ___\nNumber of Siblings";
+        let only_title = "Number of Siblings\nValue | Frequency\n1 | ___";
+        assert!(copied_question_text(&spec("Number of Siblings", "Text"), only_title).is_none(), "a data table's printed title appears above its pipe table and in its figure");
+        assert!(copied_question_text(&spec("Number of Siblings", "Text"), table).is_some(), "the same words as an ordinary stem line still count as copied");
+        let two_way = "The two-way table shows whether 100 students have a job.\nPart-time Jobs\nHas a job\nClass | Yes | No\nJuniors | 36 | 24";
+        assert!(copied_question_text(&spec("Part-time Jobs", "Text"), two_way).is_none(), "a title above a spanning header is table text");
+        assert!(copied_question_text(&spec("The two-way table shows whether 100 students have a job.", "Text"), two_way).is_some(), "a sentence above a table is question text");
     }
 
     #[test]

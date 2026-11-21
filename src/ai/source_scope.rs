@@ -103,8 +103,10 @@ fn grid_box(f: &Value) -> Option<[f64; 4]> {
 }
 
 fn decisions(text: &str, ts: &[Target], proposal: bool) -> Result<Value, String> {
-    let v: Value =
-        serde_json::from_str(text).map_err(|_| "The scope reply was not a valid JSON object.")?;
+    // A reply that only closes one bracket too many is read with that closer dropped; its shape is still validated.
+    let v: Value = serde_json::from_str(text)
+        .or_else(|e| crate::ditto::drop_unmatched_closers(text).and_then(|t| serde_json::from_str(&t).ok()).ok_or(e))
+        .map_err(|_| "The scope reply was not a valid JSON object.")?;
     vershion_ai_core::source_scope(proposal).validate(&v)?;
     let wanted: BTreeSet<_> = ts.iter().map(|t| t.key.as_str()).collect();
     let entries = v["figures"].as_array().expect("schema checked");
