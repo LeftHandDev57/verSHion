@@ -10,6 +10,9 @@ Output ONLY the JSON object. No markdown fences, no commentary before or after.
   even when it is the last thing on the page. Never drop a complete question, and never describe
   a question in `report.notes` instead of converting it: a handwritten answer is part of its
   question, not a reason to skip it.
+- A printed note, hint or boxed remark inside a question or right beside it (a callout box, a starred
+  "***" note) is part of that question: keep it word for word in its stem, or in the section
+  `instructions` when it covers several questions. Never leave such printed text in no question.
 - Handwriting that supplies an answer (an answer key filled in, a circled choice, a starred
   choice, a worked solution) is the SOURCE'S ANSWER: use it. Handwriting that is only a
   student's scratch work or a demonstration drawing, not an answer to a printed prompt, is not
@@ -49,6 +52,9 @@ question number is its own question, including numbers that are not at the start
   each) are one `fill-in-the-blank` question per number, labelled with that number, with stem
   `___` unless the page prints words beside the number. Put the diagram's `figure` on the first
   of them only, and map them all to the section whose directions say what to label.
+- Numbers printed beside the rows or parts of ONE drawing (the strands of one DNA/mRNA/tRNA ladder,
+  the layers or stages of one diagram) follow the same rule: ONE figure box around the whole drawing,
+  every row and its labels included, on the first of those numbers. Never one box per row.
 - A table whose rows each carry their own printed number is one question per row. Each row's
   stem is a pipe table: the printed header row first, then that row with `___` in its answer
   cells, as a `fill-in-the-blank`. Never drop the header row from a row's question.
@@ -202,7 +208,10 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   picture and part pictures cannot be stored: preserve the printed text and report the pictures
   for review.
 - Attach each picture to the question whose text refers to it (by its labels, letters, title or
-  content), not to whichever question it happens to sit beside.
+  content), not to whichever question it happens to sit beside. Before attaching, match the labels a
+  question names (the points, letters or symbols in its text) against the labels drawn in each
+  picture on the page; when they are in a picture printed beside another question, that picture is
+  still this question's.
 - Multiple choice whose printed choices are pictures: keep the question, use the printed letters
   as the choices ("A", "B", "C", "D") and give it ONE figure box that covers its own picture and
   every choice drawing with its letter. Never drop it for lack of text choices.
