@@ -55,6 +55,8 @@ question number is its own question, including numbers that are not at the start
 - Numbers printed beside the rows or parts of ONE drawing (the strands of one DNA/mRNA/tRNA ladder,
   the layers or stages of one diagram) follow the same rule: ONE figure box around the whole drawing,
   every row and its labels included, on the first of those numbers. Never one box per row.
+  For each numbered item, keep its own printed row or part label in its stem before `___`, even
+  when that label is also in the shared figure. Read across the row from the number to find its label.
 - A table whose rows each carry their own printed number is one question per row. Each row's
   stem is a pipe table: the printed header row first, then that row with `___` in its answer
   cells, as a `fill-in-the-blank`. Never drop the header row from a row's question.
@@ -159,6 +161,8 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
 - Tables are pipe tables, one line per row, cells separated by ` | `. The FIRST line is the
   header row exactly as printed and has NO blanks. Every body row has `___` in each answer cell
   and nothing else in that cell: never repeat the column heading in a row.
+  A printed question mark is a literal cell value. Keep it as `?` and do not create a blank
+  for it. Preserve text printed next to answer lines in other cells and in the stem.
   Right:  `Formula | Ionic or Covalent? | Name` then `KI | ___ | ___`
   Wrong:  `KI | Ionic or Covalent? ___ | Name ___`
   If the printed table has no header row, write the body rows only.
@@ -171,6 +175,9 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   matrix notation such as \begin{bmatrix}a&b\\c&d\end{bmatrix} inside the math span, escaping
   backslashes in JSON. Keep every cell, sign, operator and surrounding grouping exactly;
   never compute a matrix operation or flatten its rows into a horizontal list.
+  Check the JSON source of each matrix string. The complete two-row example is
+  `"$\\begin{bmatrix}a&b\\\\c&d\\end{bmatrix}$"`. Each row break needs four backslashes
+  in JSON so that the decoded stem contains two. Count the rows before submitting.
   Escape a literal currency dollar as `\\$` in a JSON string, so it cannot open a math span.
 - Every printed subscript and superscript stays one, with its printed case, including letter
   subscripts in names: V_T is `$V_T$` (capital T, never Vₜ), ΔH_fus is `$\Delta H_{fus}$`,

@@ -434,7 +434,7 @@ Finish:      {\"final\": {\"id\": \"...\", \"params\": {...}, \"note\": \"one se
 Give up:     {\"cannot\": \"why no generator here can make this\"}"
     };
     let range_rule = if has_reference {
-        "Source givens must not be substituted or rounded to fit a generator. If its range cannot preserve a visible given, inspect an explicit renderer that can; otherwise decline with the precise limitation."
+        "Source givens must not be substituted or rounded to fit a generator. If its range cannot preserve a visible given, inspect an explicit renderer that can; otherwise decline with the precise limitation. A clean editable schematic may simplify shading, background color, texture, and decorative housing or hardware that carries no given. If the rendered schematic preserves the readable scales, subdivisions, values, units, pointer positions, labels, and meaningful connections, those cosmetic differences are not a reason to decline. Keep caption and response-line ink included inside the source crop where it conveys part of the task."
     } else {
         "If a request asks for a value beyond a generator's range, use the nearest allowed value and name both the requested and used values in the note. Say cannot when no generator can make the requested kind of figure; never force a misleading figure."
     };
