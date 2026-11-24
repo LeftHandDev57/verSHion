@@ -184,6 +184,8 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   [A]₀ keeps its subscript zero, v₀ᵧ is `$v_{0y}$`. Use `$...$` with `_{}`/`^{}` whenever Unicode
   has no sub/superscript of that exact character. Never move a printed subscript or superscript
   onto the baseline.
+  An answer blank printed in a raised exponent position stays raised: write `× $10^{___}$`, never a
+  baseline `10___`.
 - A word or letter that wraps onto the next printed line still belongs to its item ("standard
   deviation s" keeps its "s").
 - If the page prints a mark for a question (`[2]`, `(3 pts)`), set `points` to that whole number.
@@ -195,7 +197,9 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   order `[ymin, xmin, ymax, xmax]`: y counts down from the TOP edge (0 = top, 1000 = bottom), x
   counts right from the LEFT edge (0 = left, 1000 = right), `ymin < ymax`, `xmin < xmax`. Be
   tight: include the whole drawing and its own labels, exclude the question text above it and
-  the answer lines below it. `box` holds exactly four numbers written as a JSON array with commas and spaces, like
+  the answer lines below it. The drawing's own labels include numbers or words printed beside its
+  rows or parts, a line of text printed inside the drawing, and the numbered answer lines drawn at
+  the ends of its leader lines. `box` holds exactly four numbers written as a JSON array with commas and spaces, like
   `[270, 420, 370, 620]`, never run together; `alt` is a separate key.
 - Never write a figure for typed text, a table (except the data tables below), an equation, an answer
   blank, or handwriting.
