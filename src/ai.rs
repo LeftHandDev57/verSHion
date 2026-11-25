@@ -1164,7 +1164,7 @@ fn figure_request(stem: &str, rejected: &str) -> String {
 fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&str>) -> String {
     let mut request = figure_request(stem, rejected);
     if let Some(marker) = source_item_marker(printed_label) {
-        request.push_str(&format!("\nApplication-owned source identification: {marker} is the external worksheet item number, not a diagram label. A padded crop or unverified source observation may include it; do not print that item marker in the recreated figure. Preserve actual dimensions, variables and point names."));
+        request.push_str(&format!("\nApplication-owned source identification: {marker} is the external worksheet item number, not a diagram label. A padded crop or unverified source observation may include it; do not print that item marker in the recreated figure. Exception: when the same number is printed inside the drawing beside one of its rows or parts (a numbered row of a ladder or table, a numbered leader), it is also that row's label: draw it there exactly as printed, like the other row numbers. Preserve actual dimensions, variables and point names."));
     }
     request.push_str("\nFor supplied scatter plots preserve marker size relative to grid spacing and visible mark-to-mark and mark-to-axis touching/overlap, as well as plotted positions. Do not move data points to compensate for marker sizes or frame proportions.");
     request.push_str("\nWhen source scale numbers are printed directly over gridlines without white backing, coordinate-grid's number_halo=false can preserve that grid/label contact. Read each sign literally; a nearby grid stub is not an extra minus sign. Use the option only to match the source, not to change supplied tick values.");

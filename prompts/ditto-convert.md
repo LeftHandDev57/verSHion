@@ -116,7 +116,8 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   Keep each item's printed letter ("A. Mitosis"). When EACH row carries its own printed question
   number, every row is its own question (see the numbering rules), not one matching question.
 - `fill-in-the-blank`: the printed label next to each answer line ("BONDING ELECTRONS:") is part
-  of the stem, so keep it and put `___` where the line is. A stem with no `___` is wrong.
+  of the stem, so keep it and put `___` where the line is. A unit printed after an answer line
+  ("___ kJ", "___ m/s") stays after its `___`, in every part that prints it. A stem with no `___` is wrong.
   The stem contains `___` for each blank, `blanks` has EXACTLY one array per
   `___`, in reading order (row by row, cell by cell). Each array lists ALTERNATIVE accepted
   answers for that one blank (usually just one). Never put the answers of two different blanks
