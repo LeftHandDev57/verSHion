@@ -526,6 +526,24 @@ pub(super) fn report(g: &Diagram, p: &Params) -> SemanticReport {
             .push(format!("{} ({})", l.through, quadrant(forward, o)));
     }
     let mut warnings = vec![];
+    // Ink past the canvas edge is cut off in the render; report it so it can be moved or the canvas enlarged.
+    let (w, h) = (p.f("width"), p.f("height"));
+    let off = |x: f64, y: f64| x < 0.0 || y < 0.0 || x > w || y > h;
+    for (name, q) in &g.nodes {
+        if off(q[0], q[1]) {
+            warn(&mut warnings, format!("Node {name:?} at ({:.0}, {:.0}) is outside the {w:.0} x {h:.0} canvas, so ink drawn to it is cut off. Enlarge the canvas or move the drawing inside it.", q[0], q[1]));
+        }
+    }
+    for e in &g.ellipses {
+        if (e.end - e.start).abs() < 360.0 {
+            continue;
+        }
+        if let Some(c) = g.nodes.get(&e.center) {
+            if off(c[0] - e.rx, c[1] - e.ry) || off(c[0] + e.rx, c[1] + e.ry) {
+                warn(&mut warnings, format!("The ellipse centred on {:?} (rx {:.0}, ry {:.0}) runs past the edge of the {w:.0} x {h:.0} canvas, so part of it is cut off. Enlarge the canvas or move the drawing inside it.", e.center, e.rx, e.ry));
+            }
+        }
+    }
     for c in &endpoint_near_host_check.candidates {
         warn(&mut warnings, format!(
             "Candidate endpoint {:?} of edge {:?} is near the interior of edge {:?} ({:?}→{:?}): centerline distance {:.4} px, combined half-stroke allowance {:.4} px, signed clearance {:.4} px ({}); no declared incidence. This reports authored geometry only, not source intent, mismatch or actual ink contact. If the source visibly joins here, use one shared node and collinear split host edges; preserve an intended nonjoin. No snapping is performed.",
