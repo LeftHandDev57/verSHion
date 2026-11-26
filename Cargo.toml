@@ -25,6 +25,11 @@ path = "src/web_main.rs"
 # Development only: typed pool server addresses in a release build. OFF by default; never ship
 # with it (anyone at the keyboard could point the app at their own server).
 pool-custom-server = []
+# Tests only: also run the slow figure sweeps and the tests that time a render (each marked
+# `cfg_attr(not(feature = "slow-tests"), ignore)`). A plain `cargo test --lib` skips them; the whole
+# suite is `cargo test --profile figtest --lib --features slow-tests` (optimised: the timed tests
+# set limits for optimised code, and several sweeps take minutes even then).
+slow-tests = []
 
 [build-dependencies]
 url = "2"   # build.rs checks VERSHION_POOL_URL
@@ -79,11 +84,19 @@ pollster = "0.4"
 hayro = { version = "0.8", default-features = false, features = ["embed-fonts"] }
 eframe ={ version = "0.36", default-features = false, features = ["default_fonts", "wgpu", "accesskit", "wayland", "x11", "links"] }
 rfd = "0.17"
+tempfile = "3"
 ureq = { version = "3", features = ["platform-verifier"] }
+# Driving a local Chrome over the DevTools protocol (src/mom/chrome.rs): adding questions to MyOpenMath.
+tungstenite = "0.27"
+base64 = "0.22"
 # Shared-pool refresh and device tokens live in the OS keychain (src/share/vault.rs): macOS Keychain,
 # Windows Credential Manager, or a Secret Service on Linux (GNOME Keyring, KWallet). The Linux store
 # is the pure-Rust zbus client, so building needs no libdbus headers; running needs a Secret Service.
 keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
+
+# Stopping the local question checker's process group (src/mom/localengine.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # getrandom (pulled in by the dependency graph) needs its JS backend on wasm32-unknown-unknown.
@@ -99,7 +112,7 @@ web-sys = { version = "0.3", features = [
     "Navigator", "Storage", "StorageManager", "Event", "EventTarget", "Headers", "Request", "RequestInit",
     "RequestMode", "Response", "ReadableStream", "ReadableStreamDefaultReader", "AbortSignal",
     "AbortController", "MediaQueryList", "Location", "Crypto", "SubtleCrypto", "Performance", "Node",
-    "RequestCredentials", "RequestRedirect", "History",
+    "RequestCredentials", "RequestRedirect", "History", "HtmlIFrameElement", "KeyboardEvent",
 ] }
 
 # Size first: Cloudflare Pages rejects any file over 25 MiB, and the web build's wasm is one file.

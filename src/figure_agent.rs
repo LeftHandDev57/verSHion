@@ -86,6 +86,7 @@ impl Chat for ModelChat<'_> {
     }
 }
 
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 struct BlockingChat<'a>(&'a mut dyn Chat);
 impl AsyncChat for BlockingChat<'_> {
     async fn chat(&mut self, turns: &[Turn]) -> Result<String,String> { self.0.chat(turns) }
@@ -251,6 +252,7 @@ fn source_geometry_candidate(id: &str) -> bool {
 
 /// Starts from the figure's opening state, then applies `over` (a JSON object) coerced to each
 /// parameter's own type and clamped to its range. Returns the params and what could not be applied.
+#[cfg_attr(not(test), allow(dead_code))]
 fn build_params(d: &FigureDef, over: &Json) -> (Params, Vec<String>) {
     build_params_context(d, over, false)
 }
@@ -472,6 +474,7 @@ pub(crate) fn render_png(id: &str, over: &Json) -> Result<(FigureSpec, Vec<u8>),
     render(id, over).map(|r| (r.spec, r.png))
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 fn render_args(args: &Json) -> Result<Rendered, String> {
     render_args_context(args, false)
 }
@@ -932,6 +935,7 @@ impl Judge for ModelJudge<'_> {
         { let _=(request,figure,reference); Err("Use the async figure judge in the browser.".into()) }
     }
 }
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 struct BlockingJudge<'a>(&'a mut dyn Judge);
 impl AsyncJudge for BlockingJudge<'_> {
     async fn judge(&mut self, request: &str, figure: &[u8], reference: Option<&[u8]>) -> Result<Verdict,String> { self.0.judge(request,figure,reference) }

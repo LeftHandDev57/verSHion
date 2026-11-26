@@ -160,6 +160,7 @@ impl Bx {
 }
 
 /// Whether segment a-b comes within `m` of the box (for the tests).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn seg_hits_box_pub(a: Pt, b: Pt, bx: &Bx, m: f64) -> bool { seg_hits_box(a, b, bx, m) }
 
 /// Whether segment a-b comes within `m` of the box.
@@ -275,6 +276,7 @@ pub struct Spec {
     pub anchors: Vec<Pt>,
     /// an angle's second choice, tried only when nothing inside the angle is free: beside its arc just past its
     /// reference line (never across its own arrow), nearest its own arc
+    #[allow(dead_code)]
     pub beside: Vec<Pt>,
     /// a label whose arrow is a point (a zero vector) or an axis letter: no line to be nearest
     pub zero: bool,
@@ -1134,9 +1136,11 @@ thread_local! {
 }
 
 /// Forgets the layouts worked out (the tests draw a figure cold).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn forget_layouts() { SEEN.with(|c| c.borrow_mut().clear()); }
 
 /// How many layouts this thread has worked out so far (the tests check the drawing, notes and handles share one).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn layouts_built() -> usize { BUILT.with(|b| b.get()) }
 
 /// The batch 8 drawing's layout, worked out once per figure (both copies, the notes and the handles share it).

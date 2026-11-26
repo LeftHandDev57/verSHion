@@ -295,6 +295,7 @@ impl Bx {
 }
 /// A new label above the line, placed: its text, centre x, box (y relative to the axis), its mark.
 #[derive(Clone, Debug)]
+#[allow(dead_code)]
 pub(super) struct Placed { pub txt: Txt, pub size: f64, pub bx: Bx, pub mark: (f64, f64), pub row: usize }
 
 /// Everything the drawing needs that is not a plain param: the range and step, how the rows read,

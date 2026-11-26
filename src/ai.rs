@@ -13,6 +13,7 @@ pub use crate::Settings;
 
 use serde_json::{Value, json};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 mod engine;
@@ -45,6 +46,7 @@ const CUSTOM_DEFAULT_MODEL: &str = "gemma4:31b";
 const WORKERS_DEFAULT_MODEL: &str = "@cf/google/gemma-4-26b-a4b-it";
 const WORKERS_KEY_ENV: &str = "VERSHION_RELAY_KEY";
 /// Images are slow, on small local GPUs especially.
+#[cfg(not(target_arch = "wasm32"))]
 const TIMEOUT: Duration = Duration::from_secs(300);
 
 const OPENROUTER_KEY_ENV: &str = "OPENROUTER_API_KEY";
@@ -128,11 +130,14 @@ pub struct AiCfg {
     pub output: Option<OutputSchema>,
     pub native_tools: bool,
     pub operation: Option<std::sync::Arc<OperationContext>>,
+    /// How much the model reasons before answering: "off", "on", "low", "medium" or "high". None leaves
+    /// the model's own default (DeepSeek and Gemma think unless told not to).
+    pub think: Option<String>,
 }
 
 impl Default for AiCfg {
     fn default() -> Self {
-        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None }
+        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None, think: None }
     }
 }
 
@@ -148,6 +153,9 @@ impl AiCfg {
             "workers" | "workers-ai" | "relay" => "workers",
             "account" => "account",
             "ollama-cloud" | "cloud" | "ollama cloud" => "cloud",
+            // An AI command-line tool on this computer (desktop): the teacher's own Claude or Codex.
+            "claude-cli" | "claude" => "claude-cli",
+            "codex-cli" | "codex" => "codex-cli",
             // Empty or unknown settings fall back to local Ollama.
             _ => "ollama",
         };
@@ -159,6 +167,10 @@ impl AiCfg {
                 "workers" => WORKERS_DEFAULT_MODEL.to_string(),
                 "account" => "server-managed".to_string(),
                 "cloud" => OLLAMA_CLOUD_DEFAULT_MODEL.to_string(),
+                // Sonnet: strong at question writing, and gentle on a subscription's limits.
+                "claude-cli" => "sonnet".to_string(),
+                // The CLI's own default model.
+                "codex-cli" => String::new(),
                 _ => OLLAMA_DEFAULT_MODEL.to_string(),
             }
         } else {
@@ -185,7 +197,7 @@ impl AiCfg {
                 _ => OutputMode::Json,
             },
             native_tools: provider == "chatgpt" || s.ai_native_tools,
-            provider: provider.to_string(), base, model, output: None, operation: None,
+            provider: provider.to_string(), base, model, output: None, operation: None, think: None,
         }
     }
 
@@ -206,7 +218,7 @@ impl AiCfg {
             "custom" => format!(
                 "A custom endpoint may need an API key. A key saved here is used first, otherwise the {CUSTOM_KEY_ENV} environment variable."
             ),
-            "account" => "The hosted AI runs on the verSHion server you signed in to. Each conversion costs credits from your account: 40 are free every week, and you can buy more on the Account screen.".to_string(),
+            "account" => "D.A.D AI runs on the school server you signed in to. Each conversion costs credits from your account: 40 are free every week, and you can buy more under Settings, then D.A.D account.".to_string(),
             "workers" => format!(
                 "A private relay keeps its AI provider key on the server. Use the relay key issued by its administrator (saved here first, otherwise {WORKERS_KEY_ENV}). The relay chooses the provider and model."
             ),
@@ -283,10 +295,10 @@ fn home_dir() -> Option<std::path::PathBuf> {
     std::env::var_os("HOME").map(std::path::PathBuf::from)
 }
 
-/// Browser keys live in memory for the page's lifetime: a page cannot write a protected file,
-/// and a key must never land in IndexedDB/localStorage.
 #[cfg(target_arch = "wasm32")]
 thread_local! {
+    /// Browser keys live in memory for the page's lifetime: a page cannot write a protected file,
+    /// and a key must never land in IndexedDB/localStorage.
     static WEB_KEYS: std::cell::RefCell<Keys> = std::cell::RefCell::new(Keys::default());
 }
 
@@ -313,9 +325,9 @@ pub fn set_key(provider: &str, key: Option<&str>) -> Result<(), String> {
 pub fn set_key(provider: &str, key: Option<&str>) -> Result<(), String> {
     WEB_KEYS.with(|keys| {
         let mut keys = keys.borrow_mut();
-        match key.map(str::trim).filter(|k| !k.is_empty()) {
+        match key.map(clean_key).filter(|k| !k.is_empty()) {
             Some(k) => {
-                keys.0.insert(provider.to_string(), k.to_string());
+                keys.0.insert(provider.to_string(), k);
             }
             None => {
                 keys.0.remove(provider);
@@ -325,13 +337,48 @@ pub fn set_key(provider: &str, key: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
+/// What a teacher pastes is often more than the key: a "Key:" or `API_KEY=` label, quotes or
+/// backticks from an email, a line break, a full stop. Keep only the key itself.
+pub fn clean_key(raw: &str) -> String {
+    let unquoted: String = raw.chars()
+        .filter(|c| !matches!(c, '"' | '\'' | '`' | '\u{201C}' | '\u{201D}' | '\u{2018}' | '\u{2019}' | '<' | '>'))
+        .collect();
+    let strip_label = |t: &str| -> String {
+        if let Some(i) = t.find([':', '=']) {
+            let (label, rest) = (t[..i].to_ascii_lowercase(), &t[i + 1..]);
+            if !rest.is_empty() && ["key", "token", "secret", "bearer"].iter().any(|w| label.contains(w)) {
+                return rest.to_string();
+            }
+        }
+        t.to_string()
+    };
+    // The key is the longest word left; labels ("Key:", "Bearer") and stray words are shorter.
+    unquoted.split_whitespace()
+        .map(|t| strip_label(t.trim_end_matches(['.', ',', ';'])))
+        .fold(String::new(), |best, t| if t.len() > best.len() { t } else { best })
+}
+
+/// One sentence when a pasted key can't belong to this AI (most often: a key from another site).
+pub fn key_shape_problem(provider: &str, key: &str) -> Option<String> {
+    let key = clean_key(key);
+    if key.is_empty() { return None; }
+    let (name, prefix) = match provider {
+        "openrouter" => ("OpenRouter", "sk-or-"),
+        "anthropic" => ("Anthropic", "sk-ant-"),
+        "openai" => ("OpenAI", "sk-"),
+        _ => return None,
+    };
+    (!key.starts_with(prefix))
+        .then(|| format!("This doesn't look like an {name} key: they start with {prefix}. Check that you copied the whole key."))
+}
+
 /// Atomic write (temp + rename) of the whole map, mode 0600 on unix from creation.
 pub fn set_key_in(dir: &std::path::Path, provider: &str, key: Option<&str>) -> Result<(), String> {
     use std::io::Write as _;
     let mut keys = load_keys_in(dir);
-    match key.map(str::trim).filter(|k| !k.is_empty()) {
+    match key.map(clean_key).filter(|k| !k.is_empty()) {
         Some(k) => {
-            keys.0.insert(provider.to_string(), k.to_string());
+            keys.0.insert(provider.to_string(), k);
         }
         None => {
             keys.0.remove(provider);
@@ -435,6 +482,12 @@ fn list_url(cfg: &AiCfg, base: &str) -> String {
     }
 }
 
+/// What the key test asks for. OpenRouter's model list is public, so it answers any key (or none);
+/// its `/key` route answers only a real key.
+fn probe_url(cfg: &AiCfg, base: &str) -> String {
+    if cfg.provider == "openrouter" { format!("{base}/key") } else { list_url(cfg, base) }
+}
+
 /// Cheap authenticated probe for the Settings "Test connection" button: GET {base}/models.
 /// Blocking; call from a thread. The reply never contains the key.
 #[cfg(not(target_arch = "wasm32"))]
@@ -443,7 +496,7 @@ pub fn test_connection(cfg: &AiCfg) -> Result<(), String> {
     if base.is_empty() {
         return Err("Set a base URL first.".to_string());
     }
-    let url = list_url(cfg, base);
+    let url = probe_url(cfg, base);
     let mut req = agent().get(&url);
     if let Some(k) = request_key(cfg) {
         req = req.header("Authorization", &format!("Bearer {k}"));
@@ -464,7 +517,7 @@ pub async fn test_connection_async(cfg: &AiCfg) -> Result<(), String> {
     if base.is_empty() {
         return Err("Set a base URL first.".to_string());
     }
-    let url = list_url(cfg, base);
+    let url = probe_url(cfg, base);
     let status = fetch_status_async(&url, request_key(cfg).as_deref())
         .await
         .map_err(|e| cloud_error_hint(cfg, e))?;
@@ -570,7 +623,7 @@ pub async fn list_models_async(cfg: &AiCfg) -> Result<Vec<String>, String> {
 }
 
 #[cfg(target_arch = "wasm32")]
-async fn get_json_async(url: &str, key: Option<&str>) -> Result<Value, String> {
+pub(crate) async fn get_json_async(url: &str, key: Option<&str>) -> Result<Value, String> {
     use wasm_bindgen::JsCast as _;
     let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
     let headers = web_sys::Headers::new().map_err(js)?;
@@ -980,19 +1033,47 @@ pub async fn check_models_async(cfg: &AiCfg, progress: &dyn Fn(usize, usize)) ->
     }
 }
 
-/// One message of a multi-turn chat (the figure agent's loop). `role` is "system", "user" or
-/// "assistant"; `images` are PNG bytes shown to the model alongside `text`.
+/// One message of a multi-turn chat (the figure agent's loop). `role` is "system", "user",
+/// "assistant" or "tool"; `images` are PNG bytes shown to the model alongside `text`.
 #[derive(Clone, Debug)]
 pub struct Turn {
     pub role: &'static str,
     pub text: String,
     pub images: Vec<Vec<u8>>,
     pub mime: String,
+    /// An assistant turn's function calls (native tool calling).
+    pub calls: Vec<ToolCall>,
+    /// A "tool" turn: the call whose result `text` is.
+    pub answers: Option<ToolCall>,
+}
+
+/// One function call a model asked for: `args` is the arguments object.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    pub args: Value,
+}
+
+/// A reply that may call tools instead of (or besides) answering in text.
+#[derive(Clone, Debug, Default)]
+pub struct ChatReply {
+    pub text: String,
+    pub calls: Vec<ToolCall>,
 }
 
 impl Turn {
     pub fn new(role: &'static str, text: impl Into<String>) -> Turn {
-        Turn { role, text: text.into(), images: Vec::new(), mime: "image/png".into() }
+        Turn { role, text: text.into(), images: Vec::new(), mime: "image/png".into(), calls: Vec::new(), answers: None }
+    }
+    /// The assistant's turn that called tools.
+    pub fn calling(text: impl Into<String>, calls: Vec<ToolCall>) -> Turn {
+        Turn { calls, ..Turn::new("assistant", text) }
+    }
+
+    /// The result of one tool call.
+    pub fn tool_result(call: &ToolCall, text: impl Into<String>) -> Turn {
+        Turn { answers: Some(call.clone()), ..Turn::new("tool", text) }
     }
 }
 
@@ -1004,6 +1085,7 @@ pub fn chat_turns(cfg: &AiCfg, turns: &[Turn], temp: f64) -> Result<String, Stri
     { let _ = (cfg, turns, temp); Err("Use the async AI API in the browser.".into()) }
 }
 
+#[allow(dead_code)]
 pub(crate) async fn figure_turn_async(cfg: &AiCfg, turns: &[Turn], saved: &mut std::collections::BTreeMap<usize,Value>) -> Result<String,String> {
     engine::figure(cfg,turns,saved).await
 }
@@ -1024,6 +1106,50 @@ pub(crate) async fn chat_turns_traced_async(cfg: &AiCfg, turns: &[Turn], temp: f
 
 pub async fn chat_turns_async(cfg: &AiCfg, turns: &[Turn], temp: f64) -> Result<String, String> {
     engine::chat(cfg, turns, temp).await
+}
+
+/// [`chat_turns`] with a free-text reply (no JSON mode), for answers that are mostly code.
+pub fn chat_turns_text(cfg: &AiCfg, turns: &[Turn], temp: f64) -> Result<String, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    { block_on(chat_turns_text_async(cfg, turns, temp)) }
+    #[cfg(target_arch = "wasm32")]
+    { let _ = (cfg, turns, temp); Err("Use the async AI API in the browser.".into()) }
+}
+
+/// The browser's [`chat_turns_text`].
+pub async fn chat_turns_text_async(cfg: &AiCfg, turns: &[Turn], temp: f64) -> Result<String, String> {
+    engine::chat_free(cfg, turns, temp, None).await.map(|reply| reply.text)
+}
+
+/// A conversation with function tools (`tools` is the "tools" array, the same shape for Ollama
+/// and OpenAI-style APIs): free text and any calls back.
+pub fn chat_turns_tools(cfg: &AiCfg, turns: &[Turn], temp: f64, tools: &Value) -> Result<ChatReply, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    { block_on(chat_turns_tools_async(cfg, turns, temp, tools)) }
+    #[cfg(target_arch = "wasm32")]
+    { let _ = (cfg, turns, temp, tools); Err("Use the async AI API in the browser.".into()) }
+}
+
+/// The browser's [`chat_turns_tools`].
+pub async fn chat_turns_tools_async(cfg: &AiCfg, turns: &[Turn], temp: f64, tools: &Value) -> Result<ChatReply, String> {
+    engine::chat_free(cfg, turns, temp, Some(tools)).await
+}
+
+/// A router model (openrouter/free, openrouter/auto) names the model that actually answered;
+/// DAD_LOG_SERVED prints it (never set in the browser).
+fn log_served(cfg: &AiCfg, reply: &Value) {
+    if std::env::var_os("DAD_LOG_SERVED").is_some()
+        && let Some(served) = reply.get("model").and_then(Value::as_str)
+        && served != cfg.model
+    {
+        eprintln!("served-by: {served}");
+    }
+}
+
+/// A JSON POST through the browser's fetch, for other modules (the D.A.D engine).
+#[cfg(target_arch = "wasm32")]
+pub async fn post_json_browser(url: &str, body: &Value) -> Result<Value, String> {
+    post_json_async(url, body, None).await
 }
 
 /// What one converted page yields.
@@ -1314,6 +1440,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
     }
     #[cfg(not(target_arch = "wasm32"))]
     let started = std::time::Instant::now();
+    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
     let mut first = run_redraws(&jobs, cfg).await;
     #[cfg(not(target_arch = "wasm32"))]
     retry_failed_redraws(&jobs, &mut first, started.elapsed().as_secs_f64(), cfg).await;
@@ -1360,6 +1487,7 @@ thread_local! {
 
 /// Which printed item a picture belongs to: a question split into one saved question per
 /// sub-figure keeps its printed label, so its sub-figures are siblings.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn sibling_key(job: &RedrawJob) -> String {
     job.printed_label.clone().unwrap_or_else(|| format!("#{}", job.question))
 }
@@ -1369,6 +1497,7 @@ fn sibling_key(job: &RedrawJob) -> String {
 /// not repeat (rounds 39-41: two or three different figures of 119 failed each run, a different
 /// set every time). Failures whose siblings (other pictures of the same printed item) were
 /// redrawn go first: their figure type is known to be drawable (holdout v11, v15).
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn failed_retries(jobs: &[RedrawJob], results: &[(RedrawOutcome, f64)], page_secs: f64, budget: f64) -> Vec<usize> {
     let drawn: std::collections::HashSet<String> = jobs.iter().zip(results).filter(|(_, r)| r.0.0.is_some()).map(|(j, _)| sibling_key(j)).collect();
     let mut failed: Vec<usize> = (0..jobs.len())
@@ -1473,12 +1602,14 @@ async fn run_redraws(jobs: &[RedrawJob], cfg: &AiCfg) -> Vec<(RedrawOutcome, f64
 const REDRAW_START_DEADLINE_SECS: f64 = 800.0;
 
 /// The trace of a redraw not started because the page reached its redraw deadline: the crop stays.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn out_of_time_redraw(job: &RedrawJob) -> FigureImportTrace {
     let detail = "Not redrawn: the page reached its time limit for figure redraws, so the source crop was kept.";
     FigureImportTrace { executions: Vec::new(), question_index: job.question, choice: job.choice, sees: None, steps: Vec::new(), spec: None, review: None, accepted: false, note: String::new(), error: Some(detail.into()), failure: Some(figure_failure::FigureFailure::new("page_time_limit", detail, None)) }
 }
 
 /// The trace of a redraw that panicked: no figure, the source crop stays.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn crashed_redraw(job: &RedrawJob) -> FigureImportTrace {
     let detail = "The figure drawing crashed before it finished; the source crop was kept.";
     FigureImportTrace { executions: Vec::new(), question_index: job.question, choice: job.choice, sees: None, steps: Vec::new(), spec: None, review: None, accepted: false, note: String::new(), error: Some(detail.into()), failure: Some(figure_failure::FigureFailure::new("generation_error", detail, None)) }
@@ -1565,7 +1696,7 @@ fn agent() -> ureq::Agent {
 }
 
 fn single_turn(prompt: &str, mime: &str, images: &[&[u8]]) -> Turn {
-    Turn { role: "user", text: prompt.into(), images: images.iter().map(|b| b.to_vec()).collect(), mime: mime.into() }
+    Turn { role: "user", text: prompt.into(), images: images.iter().map(|b| b.to_vec()).collect(), mime: mime.into(), calls: Vec::new(), answers: None }
 }
 
 fn ollama_chat(cfg: &AiCfg, prompt: &str, images: &[&[u8]], temp: f64) -> Result<String, String> {
@@ -1604,9 +1735,40 @@ pub async fn begin_service_async(cfg: &AiCfg, service: &str, pages: usize) -> Re
 /// The hosted AI has no address until the account is signed in: say so, instead of posting to a relative `/service`.
 fn account_signed_in_check(cfg: &AiCfg) -> Result<(), String> {
     if cfg.provider == "account" && (cfg.base.trim().is_empty() || !account_ai_ready()) {
-        return Err("Sign in on the Account screen first (or wait a moment if you just opened the page), then convert again.".to_string());
+        return Err("Sign in first: Settings, then D.A.D account (or wait a moment if you just opened the page), then try again.".to_string());
     }
     Ok(())
+}
+
+/// [`begin_service`] on either build: the desktop's blocking call is ready at once, the browser awaits fetch.
+pub async fn start_service(cfg: &AiCfg, service: &str, pages: usize) -> Result<Started, String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    { begin_service(cfg, service, pages) }
+    #[cfg(target_arch = "wasm32")]
+    { begin_service_async(cfg, service, pages).await }
+}
+
+/// What a refusal from the D.A.D server means for the teacher, in their words. Other AIs' errors pass
+/// through unchanged (the Questions screen has its own sentences for those). Every sentence here starts
+/// with "D.A.D" or "Your D.A.D", which the screen shows as it is.
+pub fn account_message(cfg: &AiCfg, err: &str) -> String {
+    if cfg.provider != "account" { return err.to_string(); }
+    if err.starts_with("Sign in first") || err.starts_with("D.A.D") || err.starts_with("Your D.A.D") { return err.to_string(); }
+    let status = err.find(" answered ").and_then(|i| err[i + 10..].get(..3)).and_then(|s| s.parse::<u16>().ok());
+    let lower = err.to_ascii_lowercase();
+    match status {
+        Some(401) => "Your D.A.D sign-in has ended. Sign in again: Settings, then D.A.D account.".into(),
+        Some(403) => "Your D.A.D account can't use D.A.D AI yet. Open Settings, then D.A.D account, to see why.".into(),
+        Some(402) if lower.contains("session") => "D.A.D AI stopped partway through. Press Write again; it starts a fresh try.".into(),
+        Some(429) if lower.contains("today") => "D.A.D AI has reached today's limit for everyone. Try again tomorrow, or pick another AI in Settings, then AI.".into(),
+        Some(429) => "D.A.D AI is busy right now. Wait a minute and try again.".into(),
+        Some(503) => "The D.A.D server isn't ready to write questions right now. Try again later, or pick another AI in Settings, then AI.".into(),
+        Some(500..=599) => "D.A.D AI didn't answer this time. Wait a minute and try again.".into(),
+        // A refused service carries the server's own count, without an " answered " prefix (credit_message).
+        _ if lower.contains("credits") && lower.contains("you have") => "D.A.D AI is out of credits for this week. Free credits come back every Monday, or you can buy more in Settings, then D.A.D account.".into(),
+        _ if lower.starts_with("can't reach") => "Couldn't reach the D.A.D server. Check your internet connection and try again.".into(),
+        _ => err.to_string(),
+    }
 }
 
 /// The relay's sentence for a refused service ("This needs 2 credits and you have 0 left this week.").
@@ -1681,7 +1843,7 @@ fn job_pages(job: &Value, total: usize) -> Vec<Result<String, String>> {
 
 /// One JSON GET, answered like [`post_json`].
 #[cfg(not(target_arch = "wasm32"))]
-fn get_json(url: &str, key: Option<&str>) -> Result<Value, String> {
+pub(crate) fn get_json(url: &str, key: Option<&str>) -> Result<Value, String> {
     let mut req = agent().get(url);
     if let Some(k) = key {
         req = req.header("Authorization", &format!("Bearer {k}"));
@@ -1735,6 +1897,7 @@ fn post_json(url: &str, body: Value, key: Option<&str>) -> Result<Value, String>
 
 /// The blocking path is not used in the browser; async callers use [`post_json_async`].
 #[cfg(target_arch = "wasm32")]
+#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 fn post_json(url: &str, _body: Value, _key: Option<&str>) -> Result<Value, String> {
     Err(format!("This build uses the async browser transport (cannot reach {url})"))
 }
@@ -2565,7 +2728,8 @@ pub(crate) mod tests {
         // The address comes from the signed-in account; without it the old code posted to a relative "/service".
         let cfg = AiCfg { provider: "account".into(), base: String::new(), model: "m".into(), ..AiCfg::default() };
         let err = begin_service(&cfg, "import", 1).unwrap_err();
-        assert!(err.starts_with("Sign in on the Account screen"), "{err}");
+        // It names a place the teacher can find: Settings, then D.A.D account.
+        assert!(err.starts_with("Sign in first: Settings, then D.A.D account"), "{err}");
     }
 
     #[test]
@@ -2586,6 +2750,37 @@ pub(crate) mod tests {
         let started=begin_service(&cfg, "import", 1).unwrap();
         openai_chat_once(&started.cfg, "p", "image/png", &[], 0.0).unwrap();
         assert!(!h.join().unwrap()[1].1.contains("session"));
+    }
+
+    #[test]
+    fn dad_ai_refusals_read_as_teacher_sentences() {
+        let dad = AiCfg { provider: "account".into(), base: "http://x/ai".into(), model: String::new(), ..AiCfg::default() };
+        let m = |e: &str| account_message(&dad, e);
+        assert!(m("This needs 1 credits and you have 0 left this week and 0 purchased.").starts_with("D.A.D AI is out of credits for this week."));
+        assert!(m("http://x/ai/chat/completions answered 401: Sign in first, or use the relay key.").starts_with("Your D.A.D sign-in has ended."));
+        assert!(m("http://x/ai/chat/completions answered 402: This AI session has ended or used its calls.").contains("Press Write again"));
+        assert!(m("http://x/ai/service answered 429: The AI allowance for today is used up.").contains("today's limit"));
+        assert!(m("http://x/ai/chat/completions answered 503: This deployment has no OpenRouter key.").starts_with("The D.A.D server isn't ready"));
+        assert!(m("Can't reach http://x/ai/service: Connection refused").starts_with("Couldn't reach the D.A.D server"));
+        // Every one is shown as written, not replaced by the general "out of credit with your AI provider" line.
+        for e in ["This needs 1 credits and you have 0 left this week and 0 purchased.", "x answered 401: no", "x answered 503: no", "Can't reach x: y"] {
+            assert_eq!(crate::mom::form::plain_error(&m(e)), m(e));
+        }
+        // Another AI's errors are not touched here.
+        let other = AiCfg { provider: "openrouter".into(), ..dad.clone() };
+        assert_eq!(account_message(&other, "x answered 401: bad key"), "x answered 401: bad key");
+    }
+
+    #[test]
+    fn relay_chat_asks_for_text_when_it_wants_text_and_carries_the_session() {
+        let dad = AiCfg { provider: "account".into(), base: "http://x/ai".into(), model: String::new(), ..AiCfg::default() };
+        let turns = [Turn::new("user", "hi".to_string())];
+        let text = engine::free_request(&dad, &turns, 0.2, None);
+        assert_eq!(text["response_format"], json!({"type": "text"}));
+        let json_req = engine::body(&dad, engine::messages(&turns, false), 0.2);
+        assert_eq!(json_req["response_format"], json!({"type": "json_object"}));
+        let other = AiCfg { provider: "openrouter".into(), ..dad };
+        assert!(engine::free_request(&other, &turns, 0.2, None).get("response_format").is_none());
     }
 
     #[test]
@@ -2794,6 +2989,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_pasted_key_keeps_only_the_key() {
+        for raw in ["  Key: sk-or-v1-abc123  ", "OPENROUTER_API_KEY=sk-or-v1-abc123", "\"sk-or-v1-abc123\"\n",
+                    "Your key is `sk-or-v1-abc123`.", "Bearer sk-or-v1-abc123", "sk-or-v1-abc123"] {
+            assert_eq!(clean_key(raw), "sk-or-v1-abc123", "{raw:?}");
+        }
+        // Base64-style keys keep their padding; a colon inside a key that has no label stays.
+        assert_eq!(clean_key("abcDEF123=="), "abcDEF123==");
+        assert_eq!(key_shape_problem("openrouter", "Key: sk-or-v1-abc"), None);
+        assert!(key_shape_problem("openrouter", "sk-ant-abc").unwrap().contains("sk-or-"));
+        assert_eq!(key_shape_problem("cloud", "anything"), None);
+    }
+
+    #[test]
     fn key_store_roundtrip_remove_and_perms() {
         let d = tmpdir("rt");
         assert!(load_keys_in(&d).get("cloud").is_none());
@@ -2926,6 +3134,44 @@ pub(crate) mod tests {
         assert_eq!(show_vision(&json!({"details": {}})), None);
     }
 
+
+    #[test]
+    fn think_setting_reaches_the_request() {
+        let turns = [Turn::new("user", "hi")];
+        let mut cfg = AiCfg { provider: "ollama".into(), base: "http://x".into(), model: "m".into(), ..AiCfg::default() };
+        let request = |cfg: &AiCfg| engine::free_request(cfg, &turns, 0.2, None);
+        assert!(request(&cfg).get("think").is_none());
+        cfg.think = Some("off".into());
+        assert_eq!(request(&cfg)["think"], json!(false));
+        cfg.think = Some("low".into());
+        assert_eq!(request(&cfg)["think"], json!("low"));
+        cfg.provider = "custom".into();
+        assert_eq!(request(&cfg)["reasoning_effort"], json!("low"));
+        cfg.think = Some("off".into());
+        assert_eq!(request(&cfg)["reasoning_effort"], json!("none"));
+    }
+
+    #[test]
+    fn tool_turns_and_calls_in_both_wire_shapes() {
+        let call = ToolCall { id: "c1".into(), name: "lookup".into(), args: json!({"kind": "macro", "query": "rand"}) };
+        let turns = [Turn::new("user", "q"), Turn::calling("", vec![call.clone()]), Turn::tool_result(&call, "doc")];
+        let tools = json!([{"type": "function", "function": {"name": "lookup"}}]);
+        let mut cfg = AiCfg { provider: "ollama".into(), base: "http://x".into(), model: "m".into(), ..AiCfg::default() };
+        let req = engine::free_request(&cfg, &turns, 0.2, Some(&tools));
+        assert_eq!(req["tools"], tools);
+        assert_eq!(req["messages"][1]["tool_calls"][0]["function"]["arguments"]["query"], "rand");
+        assert_eq!((req["messages"][2]["role"].as_str(), req["messages"][2]["tool_name"].as_str()), (Some("tool"), Some("lookup")));
+        let r = engine::free_reply(true, &json!({"message": {"content": "", "tool_calls": [{"function": {"name": "lookup", "arguments": {"kind": "check", "query": "x"}}}]}})).unwrap();
+        assert_eq!((r.calls[0].id.as_str(), r.calls[0].args["kind"].as_str()), ("call_0", Some("check")));
+        cfg.provider = "custom".into();
+        let req = engine::free_request(&cfg, &turns, 0.2, Some(&tools));
+        assert_eq!(req["messages"][1]["tool_calls"][0]["function"]["arguments"], json!(call.args.to_string()));
+        assert!(req["messages"][1]["content"].is_null());
+        assert_eq!(req["messages"][2]["tool_call_id"], "c1");
+        let r = engine::free_reply(false, &json!({"choices": [{"message": {"content": null, "tool_calls": [{"id": "z", "function": {"name": "lookup", "arguments": "{\"kind\":\"topic\",\"query\":\"syntax\"}"}}]}}]})).unwrap();
+        assert_eq!((r.calls[0].id.as_str(), r.calls[0].args["query"].as_str()), ("z", Some("syntax")));
+        assert!(engine::free_reply(false, &json!({"choices": [{"message": {"content": null}}]})).is_err());
+    }
     #[test]
     fn the_ping_is_one_tiny_picture_and_a_short_reply() {
         let cloud = AiCfg { provider: "cloud".into(), base: "https://ollama.com/v1/".into(), model: "x".into(), ..AiCfg::default() };
@@ -2940,5 +3186,170 @@ pub(crate) mod tests {
         assert_eq!(body["options"]["num_predict"], 8);
         assert_eq!(body.pointer("/messages/0/images").and_then(Value::as_array).map(Vec::len), Some(1));
         assert!(probe_png().starts_with(b"\x89PNG"));
+    }
+}
+
+/// AI command-line tools on the teacher's own computer, used as the AI: Claude Code (`claude -p`)
+/// and Codex (`codex exec`). A teacher with a Claude or ChatGPT subscription needs no API key, and
+/// nothing runs on our servers. Each call is non-interactive, with no saved session, in a private
+/// scratch folder containing only request attachments and the CLI's reply file.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod cli {
+    use super::{AiCfg, Turn};
+    use std::io::Write as _;
+    use std::path::PathBuf;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    /// The longest one answer may take (a long question file from a big model).
+    const TIMEOUT: Duration = Duration::from_secs(300);
+
+    pub fn is_cli(cfg: &AiCfg) -> bool {
+        matches!(cfg.provider.as_str(), "claude-cli" | "codex-cli")
+    }
+
+    /// `name` on PATH (with Windows' .cmd/.exe), if installed.
+    pub fn find(name: &str) -> Option<PathBuf> {
+        let path = std::env::var_os("PATH")?;
+        let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
+        std::env::split_paths(&path)
+            .flat_map(|d| exts.iter().map(move |e| d.join(format!("{name}{e}"))))
+            .find(|p| p.is_file())
+            .or_else(|| {
+                // Claude Code's own installer puts it in ~/.local/bin, which a desktop app's PATH may lack.
+                let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+                let p = PathBuf::from(home).join(".local").join("bin").join(if cfg!(windows) { format!("{name}.exe") } else { name.to_string() });
+                p.is_file().then_some(p)
+            })
+    }
+
+    /// Which AI tools this computer has, as provider names ("claude-cli", "codex-cli").
+    pub fn installed() -> Vec<&'static str> {
+        [("claude", "claude-cli"), ("codex", "codex-cli")].into_iter().filter(|(bin, _)| find(bin).is_some()).map(|(_, p)| p).collect()
+    }
+
+    /// The conversation as one prompt: a CLI run takes a single message.
+    pub fn transcript(turns: &[Turn]) -> (String, String) {
+        let system = turns.iter().filter(|t| t.role == "system").map(|t| t.text.as_str()).collect::<Vec<_>>().join("\n\n");
+        let rest: Vec<&Turn> = turns.iter().filter(|t| t.role != "system").collect();
+        if rest.len() == 1 {
+            return (system, rest[0].text.clone());
+        }
+        let mut p = String::from("This is a conversation so far. Reply to the last message, as the assistant.\n");
+        for t in rest {
+            let who = match t.role { "assistant" => "YOUR EARLIER REPLY", "tool" => "LOOKUP RESULT", _ => "MESSAGE" };
+            p.push_str(&format!("\n===== {who} =====\n{}\n", t.text));
+        }
+        (system, p)
+    }
+
+    pub fn chat(cfg: &AiCfg, turns: &[Turn]) -> Result<String, String> {
+        let images = turns.iter().flat_map(|t| &t.images);
+        if cfg.provider == "claude-cli" && images.clone().next().is_some() {
+            return Err("For PDFs or photos, choose Codex or a vision-capable AI in Your AI.".into());
+        }
+        let (system, prompt) = transcript(turns);
+        let dir = tempfile::Builder::new().prefix("dad-ai-").tempdir()
+            .map_err(|e| format!("Could not create a temporary AI workspace: {e}"))?;
+        match cfg.provider.as_str() {
+            "claude-cli" => {
+                let bin = find("claude").ok_or("Claude Code isn't installed on this computer.")?;
+                let mut cmd = Command::new(bin);
+                cmd.args(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands"]);
+                if !system.is_empty() { cmd.args(["--system-prompt", &system]); }
+                if !cfg.model.trim().is_empty() { cmd.args(["--model", cfg.model.trim()]); }
+                let out = run(cmd, dir.path(), &prompt)?;
+                let v: serde_json::Value = serde_json::from_str(out.trim())
+                    .map_err(|_| format!("Claude Code gave an unexpected answer: {}", out.chars().take(200).collect::<String>()))?;
+                if v["is_error"] == true {
+                    return Err(format!("Claude Code: {}", v["result"].as_str().unwrap_or("it failed")));
+                }
+                v["result"].as_str().map(str::to_string).ok_or_else(|| "Claude Code gave no answer.".into())
+            }
+            _ => {
+                let bin = find("codex").ok_or("Codex isn't installed on this computer.")?;
+                let last = dir.path().join("reply.txt");
+                let mut cmd = Command::new(bin);
+                cmd.args(["exec", "--skip-git-repo-check", "--ephemeral", "-s", "read-only", "--color", "never", "-o"]).arg(&last);
+                if !cfg.model.trim().is_empty() { cmd.args(["-m", cfg.model.trim()]); }
+                for (index, image) in images.enumerate() {
+                    let name = format!("worksheet-{}.png", index + 1);
+                    std::fs::write(dir.path().join(&name), image)
+                        .map_err(|e| format!("Could not attach the worksheet image: {e}"))?;
+                    cmd.args(["--image", &name]);
+                }
+                cmd.args(["--", "-"]);
+                let full = if system.is_empty() { prompt } else { format!("{system}\n\n{prompt}") };
+                run(cmd, dir.path(), &full)?;
+                std::fs::read_to_string(&last).map_err(|_| "Codex gave no answer.".to_string())
+            }
+        }
+    }
+
+    /// Runs the tool with `input` on stdin; its stdout, or a plain error.
+    fn run(mut cmd: Command, dir: &std::path::Path, input: &str) -> Result<String, String> {
+        cmd.current_dir(dir).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = cmd.spawn().map_err(|e| format!("Could not start the AI tool: {e}"))?;
+        fn drain(mut stream: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<Vec<u8>> {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                let _ = stream.read_to_end(&mut bytes);
+                bytes
+            })
+        }
+        let stdout = drain(child.stdout.take().expect("piped stdout"));
+        let stderr = drain(child.stderr.take().expect("piped stderr"));
+        if let Some(mut stdin) = child.stdin.take() {
+            let input = input.to_string();
+            std::thread::spawn(move || { let _ = stdin.write_all(input.as_bytes()); });
+        }
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? { break status; }
+            if start.elapsed() > TIMEOUT {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("The AI on this computer took too long to answer.".into());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        };
+        let stdout = String::from_utf8_lossy(&stdout.join().unwrap_or_default()).into_owned();
+        let stderr = stderr.join().unwrap_or_default();
+        if !status.success() && stdout.trim().is_empty() {
+            let err = String::from_utf8_lossy(&stderr);
+            let line = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("it stopped with an error");
+            // Checked first: Codex's usage-limit message comes with other stderr lines that mention
+            // "auth", and it read as "isn't signed in".
+            if err.to_ascii_lowercase().contains("usage limit") {
+                return Err(format!("The AI tool has reached its usage limit. ({line})"));
+            }
+            if err.contains("login") || err.contains("auth") || err.contains("API key") {
+                return Err(format!("The AI tool isn't signed in. Open a terminal and run it once to sign in. ({line})"));
+            }
+            return Err(format!("The AI tool failed: {line}"));
+        }
+        Ok(stdout)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn one_message_goes_as_is_and_a_conversation_is_laid_out() {
+            let (s, p) = transcript(&[Turn::new("system", "S"), Turn::new("user", "Q")]);
+            assert_eq!((s.as_str(), p.as_str()), ("S", "Q"));
+            let (_, p) = transcript(&[Turn::new("system", "S"), Turn::new("user", "Q"), Turn::new("assistant", "A"), Turn::new("user", "fix it")]);
+            assert!(p.contains("===== MESSAGE =====\nQ") && p.contains("===== YOUR EARLIER REPLY =====\nA") && p.trim_end().ends_with("fix it"), "{p}");
+        }
+
+        /// Needs Claude Code signed in: `cargo test --lib ai::cli -- --ignored`.
+        #[test]
+        #[ignore]
+        fn claude_code_answers() {
+            let cfg = AiCfg { provider: "claude-cli".into(), base: String::new(), model: "haiku".into(), ..AiCfg::default() };
+            let r = chat(&cfg, &[Turn::new("system", "Reply with only a number."), Turn::new("user", "17*23?")]).unwrap();
+            assert!(r.contains("391"), "{r}");
+        }
     }
 }

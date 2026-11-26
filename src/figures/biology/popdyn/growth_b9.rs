@@ -52,6 +52,7 @@ pub(super) struct InflRoom<'a> {
     pub k_line: Option<f64>,
     pub k_label: Option<(f64, f64, f64, f64)>,
     /// Minor gridlines per block.
+    #[allow(dead_code)]
     pub minor: i64,
 }
 

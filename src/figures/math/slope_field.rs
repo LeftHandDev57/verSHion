@@ -315,15 +315,22 @@ pub(super) struct Out {
     /// The start points drawn (index into the rows, px).
     pub pts_px: Vec<(usize, Pt)>,
     /// The field as drawn: (x, y, slope) at each grid point with a segment, and the grid points left out.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub field: Vec<(f64, f64, f64)>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub missing: Vec<(f64, f64)>,
     /// Solution curves drawn: (row, the run each way).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub runs: Vec<(usize, Vec<Run>)>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub equils: Option<Equils>,
     /// The matching choices (as written) and the right one's index.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub choices: Vec<String>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub answer: Option<usize>,
     /// Labels written on the graph that would not fit beside their point, so are written in the panel.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fallback: usize,
 }
 

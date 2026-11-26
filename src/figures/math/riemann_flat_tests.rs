@@ -32,6 +32,7 @@ impl Case {
         out
     }
     /// The crossings of f and g in the window (where f − g changes sign, or is 0 at a corner it does not stay at).
+    #[allow(dead_code)]
     fn crossings(&self) -> Vec<f64> {
         let k = self.knots(self.window.0, self.window.1);
         let d = |x: f64| self.fv(x) - self.gv(x);
@@ -212,6 +213,7 @@ fn check(c: &Case, strips: &str, rule: &str, n: usize) -> Vec<String> {
 }
 
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn riemann_flat_pieces_on_strip_levels() {
     let cs = cases();
     assert!(cs.len() >= 48, "{} cases", cs.len());

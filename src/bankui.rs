@@ -428,26 +428,17 @@ impl App {
 
     fn banks_body(&mut self, ui: &mut Ui, ctx: &egui::Context, key: UiId) {
         let total_q: usize = self.store.banks.iter().map(|b| b.questions.len()).sum();
-        let sub = format!(
-            "{} bank{} · {} question{}",
-            self.store.banks.len(),
-            if self.store.banks.len() == 1 { "" } else { "s" },
-            total_q,
-            if total_q == 1 { "" } else { "s" }
-        );
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                kit::page_header(ui, &["Home", "Banks"], "Question banks", Some(&sub));
-            });
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if crate::pageshell::primary(ui, "New bank").clicked() {
-                    let id = self.new_bank("Untitled Question Bank");
-                    self.open_bank(&id);
-                }
-                if crate::pageshell::outline(ui, "Import").clicked() {
-                    self.screen = crate::Screen::Imports;
-                }
-            });
+        // A count that is zero is left out, as on Home ("1 bank · 0 questions" read as something missing).
+        let sub = crate::pageshell::count_line(&[(self.store.banks.len(), "bank", "banks"), (total_q, "question", "questions")]);
+        crate::pageshell::header_with(ui, "", "Question banks", sub.as_deref(), |ui| {
+            if crate::pageshell::primary(ui, "New bank").clicked() {
+                let id = self.new_bank("Untitled Question Bank");
+                self.open_bank(&id);
+            }
+            // Named as Home's tile names it: the dock's Import is the MyOpenMath one.
+            if crate::pageshell::outline(ui, "Import into a question bank").clicked() {
+                self.screen = crate::Screen::Imports;
+            }
         });
         ui.add_space(12.0);
 
@@ -4440,7 +4431,7 @@ pub fn draw_popover(app: &mut App, ctx: &egui::Context) {
     let exam_name = exam_id.as_ref().and_then(|id| app.store.exam(id)).map(|e| e.name.clone());
     let vid = egui::ViewportId::from_hash_of("qs_bank_popover_window");
     let builder = egui::ViewportBuilder::default()
-        .with_title(format!("{} · verSHion", bank.name))
+        .with_title(format!("{} · D.A.D", bank.name))
         .with_inner_size([460.0, 720.0])
         .with_min_inner_size([340.0, 380.0]);
     let mut close = false;
@@ -5127,7 +5118,7 @@ mod tests {
     /// (and never opens the bank); Escape closes the list.
     #[test]
     fn plus_more_reveals_the_folded_types_and_never_opens_the_bank() {
-        use egui_kittest::kittest::{NodeT, Queryable};
+        use egui_kittest::kittest::Queryable;
         let tmp = std::env::temp_dir().join(format!("vs-more-test-{}", std::process::id()));
         crate::store::init(Box::new(crate::store::FsBackend::new(tmp)));
         let new_app = || {

@@ -42,6 +42,7 @@ mod tests {
         p
     }
     fn s(v: &str) -> Value { Value::S(v.into()) }
+    #[allow(dead_code)]
     fn b(v: bool) -> Value { Value::B(v) }
 
     /// The band rectangles drawn (34 wide), as (centre x, top y).

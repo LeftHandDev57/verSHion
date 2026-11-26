@@ -225,7 +225,7 @@ fn register(page: &Page, size: (f64, f64), anchors: &[&Seg]) -> Option<Fit> {
     // nearer the plain canvas mapping wins.
     let away = |f: (f64, f64, f64, f64)| (f.0 - 1.0).abs() + (f.1 - 1.0).abs() + f.2.abs() + f.3.abs();
     let mut wide = (0.0f64, (1.0, 1.0, 0.0, 0.0));
-    let mut consider = |f: (f64, f64, f64, f64), wide: &mut (f64, (f64, f64, f64, f64))| {
+    let consider = |f: (f64, f64, f64, f64), wide: &mut (f64, (f64, f64, f64, f64))| {
         let c = coverage(page, &fit(f.0, f.1, f.2, f.3), anchors);
         if c > wide.0 + 0.005 || (c >= wide.0 - 0.005 && away(f) < away(wide.1)) {
             *wide = (c.max(wide.0), f);
@@ -396,6 +396,7 @@ fn describe(f: &Finding) -> String {
 
 /// Solid gray strokes the reference draws dashed, described; empty means no contradiction was
 /// measured (not a source match).
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn solid_gray_over_dashes(params: &BTreeMap<String, Json>, reference: &[u8]) -> Vec<String> {
     measure(params, reference).iter().filter(|f| f.dashed()).map(|f| format!("Source dash check: {}.", describe(f))).collect()
 }

@@ -12,6 +12,8 @@ pub enum Task {
     Alternatives,
     AnswerKey,
     Grade,
+    /// D.A.D's question writer: one question's credits, charged before the model is asked.
+    Question,
 }
 impl Task {
     pub fn parse(id: &str) -> Option<Self> {
@@ -22,6 +24,7 @@ impl Task {
             "alternatives" => Self::Alternatives,
             "answer_key" => Self::AnswerKey,
             "grade" => Self::Grade,
+            "question" => Self::Question,
             _ => return None,
         })
     }

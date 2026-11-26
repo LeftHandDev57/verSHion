@@ -160,6 +160,10 @@ pub fn read_messages_with_tools(v: &Value, max_image_bytes: usize, tools: bool) 
 /// remain deployment-owned, and complex or external-reference schemas are refused.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
+    /// The client sent `response_format: {"type": "text"}` (D.A.D's question files are plain text, which JSON mode would
+    /// wrap): the reply is not asked to be JSON. JSON stays the default because every older client (imports, figures,
+    /// grading) expects it without asking.
+    pub text: bool,
     pub response_format: Option<Value>,
     pub tools: Option<Value>,
     pub tool_choice: Option<Value>,
@@ -172,6 +176,7 @@ pub fn read_options(body: &serde_json::Map<String,Value>, schemas: bool, tools: 
     if let Some(format)=body.get("response_format") {
         match format["type"].as_str() {
             Some("json_object") => {},
+            Some("text") => out.text = true,
             Some("json_schema") if schemas => {
                 let spec=&format["json_schema"];
                 let name=spec["name"].as_str().filter(|s| !s.is_empty() && s.len()<=64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b==b'_')).ok_or("Invalid schema name.")?;

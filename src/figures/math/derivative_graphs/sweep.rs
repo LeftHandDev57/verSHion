@@ -269,6 +269,7 @@ pub(super) fn option_sets(c: &(&str, f64, f64, bool, bool)) -> Vec<(&'static str
 }
 
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn every_label_belongs_to_its_own_thing_over_the_classroom_list() {
     use std::collections::BTreeMap;
     let mut counts: BTreeMap<(String, String, String), usize> = BTreeMap::new();

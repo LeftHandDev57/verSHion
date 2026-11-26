@@ -1054,9 +1054,9 @@ impl Model {
 // ───────────────────────── writing numbers ─────────────────────────
 
 pub(crate) fn decimals(p: &Params) -> Option<i64> { match p.s("rounding") { "1 decimal" => Some(1), "2 decimals" => Some(2), "3 decimals" => Some(3), _ => None } }
-/// A value as the Coordinates choice asks, with "≈" in front whenever it is not exact. Exact: the derived exact form
-/// (a value typed is written as typed; one with no derived form is a decimal with ≈). Rounded: the decimal, with ≈ unless
-/// the exact value has no more decimals than that. A nonzero value is never written 0.
+// A value as the Coordinates choice asks, with "≈" in front whenever it is not exact. Exact: the derived exact form
+// (a value typed is written as typed; one with no derived form is a decimal with ≈). Rounded: the decimal, with ≈ unless
+// the exact value has no more decimals than that. A nonzero value is never written 0.
 thread_local! {
     /// The function was typed in decimals (0.1x⁴ − 0.8x²): its values are written in decimals too, never mixed with fractions.
     pub(crate) static DECIMAL_TYPED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -1213,10 +1213,12 @@ pub(crate) fn seg_cross2(a: Pt, b: Pt, c: Pt, d: Pt) -> bool {
 pub(crate) enum PK { F, Fp, Fpp, One }
 
 /// One panel: the coordinate grid's layout of it, where it sits on the page, and its params for the grid.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct Panel { pub kind: PK, pub g: GridL, pub ox: f64, pub oy: f64, pub gp: Params, pub w: f64, pub h: f64, pub head_y: f64 }
 impl Panel {
     pub(crate) fn sx(&self, x: f64) -> f64 { self.ox + self.g.ml + (x - self.g.x0) * self.g.ux }
     pub(crate) fn sy(&self, y: f64) -> f64 { self.oy + self.g.mt + self.g.ph - (y - self.g.y0) * self.g.uy }
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn ix(&self, px: f64) -> f64 { self.g.x0 + (px - self.ox - self.g.ml) / self.g.ux }
     pub(crate) fn plot(&self) -> B4 { [self.ox + self.g.ml, self.oy + self.g.mt, self.ox + self.g.ml + self.g.pw, self.oy + self.g.mt + self.g.ph] }
     fn yr(&self) -> (f64, f64) { (self.g.y0, self.g.y1) }
@@ -1306,6 +1308,7 @@ fn place_rows(rows: &[(usize, Vec<String>)]) -> String {
 #[derive(Default, Clone)]
 pub(crate) struct Room { pub segs: Vec<(Pt, Pt)>, pub boxes: Vec<B4>, /** lines cut around text (guides, the tracer): a leader still may not cross them */ pub soft: Vec<(Pt, Pt)>, /** the marks: a label must be nearer its own than any other */ pub pts: Vec<Pt> }
 impl Room {
+    #[allow(dead_code)]
     fn clear(&self, b: &B4, skip_near: Option<Pt>) -> bool {
         let gb = grow(b, 1.5);
         !self.boxes.iter().any(|o| bhit(&gb, o)) && !self.segs.iter().any(|(a, c)| {
@@ -1458,11 +1461,16 @@ pub(crate) struct Built {
     pub stats: LabelStats,
     pub analysis: Option<Analysis>,
     /// every label drawn (text, box) and every stroke (segments) that labels must keep clear of, for the tests
+    #[cfg_attr(not(test), allow(dead_code))]
     pub labels: Vec<(String, B4, &'static str)>,
     /// each point label's mark (text, the point) and every mark drawn
+    #[cfg_attr(not(test), allow(dead_code))]
     pub anchors: Vec<(String, Pt)>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub dots: Vec<Pt>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub strokes: Vec<(Pt, Pt, &'static str)>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub size: (f64, f64),
     /// the work done (evaluations of the typed function, spots tried by the label placer), over every drawing tried
     pub work: u64,
@@ -1631,6 +1639,7 @@ pub(crate) fn build(p: &Params) -> Built {
     }
     done(best.unwrap(), work)
 }
+#[allow(dead_code)]
 pub(crate) fn build_at(p: &Params, tall: f64, wide: f64) -> Built {
     build_at_cached(p,tall,wide,&mut None)
 }
@@ -2184,7 +2193,7 @@ fn build_at_cached(p: &Params, tall: f64, wide: f64, cache: &mut Option<(Result<
     let mut tracer_pts: Vec<Pt> = vec![];
     let mut tracer_line: Option<(f64, f64, f64)> = None;
     let mut tangent: Option<(Pt, Pt)> = None;
-    if let (Some(m), Some(t)) = (&model, &tx) {
+    if let (Some(_m), Some(t)) = (&model, &tx) {
         let xpx = px_of(t.v);
         let top = panels[0].plot()[1];
         let bot = panels[panels.len() - 1].plot()[3];
@@ -2247,7 +2256,7 @@ fn build_at_cached(p: &Params, tall: f64, wide: f64, cache: &mut Option<(Result<
         for fi in 0..3 {
             let Some((_, _, c)) = curves_of.iter().find(|c| c.1 == fi) else { continue };
             let Some(text) = cap(fi) else { continue };
-            let w = tw(&text, fs);
+            let _w = tw(&text, fs);
             // try spots along the curve from the right, the label beside the curve
             let mut done = false;
             let pts: Vec<Pt> = c.iter().flat_map(|r| r.iter().copied()).collect();
@@ -2371,7 +2380,7 @@ fn build_at_cached(p: &Params, tall: f64, wide: f64, cache: &mut Option<(Result<
                 let pick = [words[k], short[k], sym_[k]].into_iter().find_map(|t| fit(t).map(|x| (t, x)));
                 match pick {
                     Some((t, x)) => {
-                        let w = adv(t, tfs);
+                        let _w = adv(t, tfs);
                         let cy = ly - tfs * 0.72;
                         extra.push_str(&text_el(x, cy, tfs, t, ink, "start", "interval"));
                         let bxx = inkb(x, cy, t, tfs);

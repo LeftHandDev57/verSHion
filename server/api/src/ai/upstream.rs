@@ -203,6 +203,7 @@ pub fn request_body(o: &Upstream, model: &str, messages: &[Message], max_tokens:
 
 async fn call_once<T: Transport>(t: &T, o: &Upstream, model: &str, messages: &[Message], max_tokens: i64, temperature: f64, options: &super::request::Options) -> ModelOut {
     let mut body = request_body(o, model, messages, max_tokens, temperature);
+    if options.text { if let Some(map) = body.as_object_mut() { map.remove("response_format"); } }
     if let Some(format)=&options.response_format { body["response_format"]=format.clone(); }
     if let Some(tools)=&options.tools {
         body.as_object_mut().unwrap().remove("response_format");

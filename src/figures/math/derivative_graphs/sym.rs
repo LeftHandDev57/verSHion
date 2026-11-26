@@ -226,6 +226,7 @@ fn ev_with(e: &Ex, x: f64, odd: bool) -> f64 {
 
 // ───────────────────────── building, with the plain simplifications ─────────────────────────
 
+#[allow(dead_code)]
 fn is_num(e: &Ex, v: f64) -> bool { matches!(e, Num(n) if *n == v) }
 pub(crate) fn num(v: f64) -> Ex { if v < 0.0 { Neg(bx(Num(-v))) } else { Num(v) } }
 fn val(e: &Ex) -> Option<f64> { match e { Num(v) => Some(*v), Neg(a) => match a.as_ref() { Num(v) => Some(-v), _ => None }, _ => None } }

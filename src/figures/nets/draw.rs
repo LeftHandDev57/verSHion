@@ -901,6 +901,7 @@ pub fn render_full(p: &Params) -> Rendered {
                 let hs: Vec<f64> = rows.iter().map(|r| r.1 * 1.05).collect();
                 let total = hs.iter().sum::<f64>() + 4.0 * (rows.len() as f64 - 1.0);
                 let width = rows.iter().map(|r| text_w(&r.0, r.1)).fold(0.0, f64::max);
+                #[allow(unused_assignments)]
                 let mut spot = c;
                 // the block over the face's own lines: whole inside the face if it can be, else at the face's middle as the
                 // reference centres it (nudged a little if that's on another text), so it always reads as its own face's;

@@ -27,6 +27,7 @@ fn open(over: &[(&str, &str)]) -> Params {
 // ------------------------------------------------------------------ reading the drawn SVG
 
 #[derive(Debug, Clone)]
+#[allow(dead_code)]
 struct Text { content: String, x0: f64, x1: f64, y0: f64, y1: f64, fill: String }
 #[derive(Debug, Clone)]
 struct Line { a: (f64, f64), b: (f64, f64), sw: f64, dashed: bool, stroke: String }
@@ -128,6 +129,7 @@ fn crosses(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> bool {
 }
 
 /// The start of the leader line ending at text `t` (the one ending nearest its box, within 6 px), if any.
+#[allow(dead_code)]
 fn leader_to(lines: &[Line], t: &Text) -> Option<(f64, f64)> {
     let gap = |q: (f64, f64)| (t.x0 - q.0).max(q.0 - t.x1).max(0.0).hypot((t.y0 - q.1).max(q.1 - t.y1).max(0.0));
     // a leader points at the centre of its own text
@@ -287,6 +289,7 @@ fn hard() -> Vec<Params> {
 }
 
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn crowded_labels_clear_of_everything() {
     let d = def();
     let mut cases = hard();
@@ -581,7 +584,9 @@ fn textbook_figures_leave_nothing_off() {
 // ------------------------------------------------------------------ batch 8 round 2: the realistic worksheet family
 
 /// Figures of the realistic family still leaving an angle value / a component name off at this commit (of 9,267).
+#[allow(dead_code)]
 const ANG_OFF: usize = 33;
+#[allow(dead_code)]
 const COMP_OFF: usize = 25;
 
 const FAM_ANGS: [f64; 11] = [0.0, 30.0, 45.0, 60.0, 90.0, 120.0, 135.0, 180.0, 210.0, 270.0, 300.0];
@@ -632,6 +637,7 @@ fn family() -> Vec<(String, Params)> {
 /// a component with no name; a value outside its own angle's sector widened by 10 degrees, further from its arc's
 /// centre than the radius and 1.5 text heights, or not plainly nearer its own arc (the one whose span it states) than
 /// any other. Returns (problems, leaders drawn).
+#[allow(dead_code)]
 fn sweep_problems(p: &Params, svg: &str) -> (Vec<String>, usize) {
     let (texts, lines, _) = read(svg);
     let mut out = vec![];
@@ -682,6 +688,7 @@ fn sweep_problems(p: &Params, svg: &str) -> (Vec<String>, usize) {
 
 /// Item 1: nothing addressed to the teacher is drawn, on the key or the student copy: notes go to the panel only.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn no_teacher_note_is_drawn() {
     let d = def();
     let mut cases: Vec<Params> = vec![open(&[("v2_ang", "90"), ("v2_comps", "true"), ("show_answers", "false")]), open(&[("v2_ang", "90"), ("v2_comps", "true")])];
@@ -754,6 +761,7 @@ fn plain_figures_use_no_leader() {
 /// Item 5: the layout is worked out once per figure (drawing, notes, handles and both copies share it) and the work
 /// is bounded, over the realistic family and the crowded four-vector figures.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn layout_is_shared_and_bounded() {
     let d = def();
     let p = open(&[("n", "3"), ("v1_ang", "37"), ("v2_ang", "151"), ("v3_ang", "263"), ("v1_mark", "true"), ("v2_comps", "true"), ("mark_angle", "true")]);
@@ -962,7 +970,7 @@ fn own_sweep() -> Vec<(String, Params)> {
     let mut seed: u64 = 0x5eed_b8_04;
     let mut next = |n: u64| { seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); (seed >> 33) % n };
     let mut out = vec![];
-    let mut one = |n: usize, bits: u32, next: &mut dyn FnMut(u64) -> u64| -> Params {
+    let one = |n: usize, bits: u32, next: &mut dyn FnMut(u64) -> u64| -> Params {
         let mut p = open(&[]);
         p.set_i("n", n as i64);
         let mut prev = next(360) as f64;
@@ -1015,6 +1023,7 @@ fn own_sweep() -> Vec<(String, Params)> {
 /// The hard rules over my sweep (3,000+ figures) and the checker's 15,534: no placement fault in any; the share left
 /// off reported by number of vectors, and small for one and two.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn placement_rules_hold_over_the_sweeps() {
     let d = def();
     let mine = own_sweep();
@@ -1076,6 +1085,7 @@ fn textbook_two_vector_figures_draw_in_full() {
 /// Item 3: the drawing depends on the params alone: A, then B (A with vector 1 turned 4 degrees), then A again, and A
 /// drawn cold after the layouts are forgotten, all byte-identical; over many figures.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn the_drawing_depends_on_the_params_alone() {
     let d = def();
     for (_, a) in own_sweep().into_iter().step_by(17).take(200) {

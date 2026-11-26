@@ -249,6 +249,7 @@ pub(crate) struct Curve {
     pub dg: Option<Node>,
     pub lo: Val,
     pub hi: Val,
+    #[allow(dead_code)]
     pub own_range: bool,
     pub dec_ok: bool,
 }
@@ -1159,6 +1160,7 @@ impl Scene {
             // (first, clear of the gridlines too: a label is not set along a gridline where it need not be)
             && !(self.strict && self.soft.any_hits(b, 0.5))
     }
+    #[allow(dead_code)]
     fn cost(&self, b: Bx) -> f64 {
         let out = (self.bounds.0 - b.0).max(0.0) + (b.2 - self.bounds.2).max(0.0) + (self.bounds.1 - b.1).max(0.0) + (b.3 - self.bounds.3).max(0.0);
         out * 100.0 + self.segs.near(b, 1.0).iter().filter(|(a, c)| seg_hits(*a, *c, b, 1.0)).count() as f64 * 3.0 + self.boxes.iter().filter(|o| overlap(b, **o, 0.0)).count() as f64 * 8.0
@@ -1344,10 +1346,14 @@ pub(crate) struct Out {
     pub tracer_px: Option<Pt>,
     pub curves: Vec<Curve>,
     pub points: Vec<Pp>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub region: Option<Region>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub tan: Option<Tan>,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub to_panel: Vec<String>,
     /// Labels with no room on the figure even for their letter (written in the panel only).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub bare: Vec<String>,
 }
 

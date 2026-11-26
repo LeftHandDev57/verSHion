@@ -13,6 +13,7 @@ use std::f64::consts::PI;
 
 // ───────────────────────── exact helpers ─────────────────────────
 
+#[allow(dead_code)]
 pub(crate) fn rat(p: i128, q: i128) -> Option<Ex> { Some(Ex::rat(R::new(p, q)?)) }
 pub(crate) fn pi_times(p: i128, q: i128) -> Option<Ex> {
     let r = R::new(p, q)?;

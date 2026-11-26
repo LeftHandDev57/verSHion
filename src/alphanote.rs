@@ -7,7 +7,7 @@ use egui::{Align2, Color32, CornerRadius, Margin, RichText, Stroke, Ui, Vec2};
 use crate::{kit, pageshell, theme};
 
 /// The notice, worded once: the popup and the sign-in card both show it.
-pub const TEXT: &str = "verSHion is in alpha and under active development, so things may be slow, change, or break.";
+pub const TEXT: &str = "D.A.D is in alpha and under active development, so things may be slow, change, or break.";
 
 /// What the person did this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,15 +48,17 @@ fn popup_modal(ctx: &egui::Context) -> Outcome {
             ui.set_width(440.0_f32.min(ctx.content_rect().width() - 80.0).max(240.0));
             kit::small_caps(ui, "Alpha");
             ui.add_space(2.0);
-            ui.label(theme::serif("verSHion is still being built").size(22.0));
+            ui.label(theme::serif("D.A.D is still being built").size(22.0));
             ui.add_space(8.0);
             ui.add(egui::Label::new(theme::text(TEXT)).wrap());
             ui.add_space(14.0);
+            // The button that closes the notice is the wide filled one; reporting is the quiet option.
             ui.horizontal_wrapped(|ui| {
-                if pageshell::primary(ui, "Got it").clicked() {
+                if pageshell::primary(ui, "Got It, Let's Start").clicked() {
                     out = Outcome::Closed;
                 }
-                if pageshell::outline(ui, &format!("{}  Report an issue", egui_phosphor::regular::BUG)).clicked() {
+                ui.add_space(4.0);
+                if kit::link(ui, "Report an issue", false).clicked() {
                     out = Outcome::Report;
                 }
             });
@@ -246,7 +248,7 @@ mod tests {
         h.run();
         assert!(h.query_by_label_contains("is in alpha and under active development").is_some());
         assert!(h.query_by_label_contains("Report an issue").is_some());
-        h.get_by_label("Got it").click();
+        h.get_by_label("Got It, Let's Start").click();
         h.run();
         assert_eq!(h.state().last, Outcome::Closed);
     }
@@ -265,7 +267,7 @@ mod tests {
         let mut h = harness(false);
         h.run();
         assert!(h.query_by_label_contains("is in alpha and under active development").is_none());
-        assert!(h.query_by_label("Got it").is_none());
+        assert!(h.query_by_label("Got It, Let's Start").is_none());
         h.get_by_label_contains("Report an issue").click();
         h.run();
         assert_eq!(h.state().last, Outcome::Report);

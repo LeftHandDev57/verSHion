@@ -178,7 +178,7 @@ fn issue_url(kind: usize, title: &str, desc: &str) -> String {
     let title = format!("[{}] {}", KINDS[kind.min(2)], title.trim());
     let desc: String = desc.trim().chars().take(1500).collect();
     let body = format!(
-        "{desc}\n\n---\n{}\nFiled from verSHion {}.",
+        "{desc}\n\n---\n{}\nFiled from D.A.D {}.",
         environment_line(),
         env!("CARGO_PKG_VERSION")
     );
@@ -328,7 +328,7 @@ fn hero_lead(ui: &mut egui::Ui, roomy: bool, w: f32) -> egui::Response {
 }
 
 const HERO_LEAD_TEXT: &str = "PDFs, scans, screenshots, old Word documents, questions you type \
-                              yourself: verSHion gathers them into Question Banks and lays \
+                              yourself: D.A.D gathers them into Question Banks and lays \
                               them out as a clean, printable exam.";
 
 /// "How it works" and its steps card in the column `ui` was given. Returns (heading, card).
@@ -771,7 +771,15 @@ pub fn toast(app: &mut crate::App, text: impl Into<String>, is_error: bool) {
 // ---------- frame router ----------
 
 /// The Account section's place in Settings' section list.
-pub const SETTINGS_ACCOUNT: usize = 0;
+pub const SETTINGS_ACCOUNT: usize = 4;
+/// The AI section's place in Settings' section list (first).
+pub const SETTINGS_AI: usize = 0;
+/// The saved MyOpenMath login's place in Settings' section list.
+pub const SETTINGS_MOM: usize = 1;
+/// The question storage section's place in Settings' section list.
+pub const SETTINGS_STORAGE: usize = 2;
+/// The help section's place in Settings' section list.
+pub const SETTINGS_HELP: usize = 3;
 
 impl crate::App {
     /// Draws the whole pass: the AI poll, the active screen, then the shell
@@ -796,7 +804,11 @@ impl crate::App {
                 self.screen = crate::Screen::Home;
             }
         }
+        if !matches!(self.screen, crate::Screen::Mom) {
+            crate::momui::leave();
+        }
         match &self.screen {
+            crate::Screen::Mom => self.draw_mom(ctx),
             crate::Screen::Welcome => self.draw_welcome(ctx),
             crate::Screen::Home => self.draw_home(ctx),
             crate::Screen::Banks | crate::Screen::BankEdit(_) => {
@@ -854,7 +866,9 @@ impl crate::App {
         self.draw_restore_confirm(ctx);
         self.draw_toasts(ctx);
         // Last, so the popup and the corner button sit over whatever screen is open.
-        self.draw_alpha_notice(ctx);
+        if !crate::momui::browser_workspace_open() {
+            self.draw_alpha_notice(ctx);
+        }
     }
 
     // ---------- shared mutations (pub: other screens reuse) ----------
@@ -1003,26 +1017,36 @@ impl crate::App {
             self.account.open_quiet();
         }
         let who = self.account.model.me.as_ref().map(|m| (initials_of(&m.display_name, &m.email), m.email.clone()));
-        let screens = [
-            crate::Screen::Home,
-            crate::Screen::Banks,
-            crate::Screen::Exams,
-            crate::Screen::Grade,
-            crate::Screen::Imports,
-            crate::Screen::Figures,
-            crate::Screen::Shared,
-            crate::Screen::Settings,
-        ];
-        let active = screens.clone().map(|target| match (&self.screen, &target) {
-            (crate::Screen::BankEdit(_), crate::Screen::Banks) => true,
-            (crate::Screen::ExamEdit(_), crate::Screen::Exams) => true,
-            (crate::Screen::Account, crate::Screen::Settings) => true,
-            (cur, t) => std::mem::discriminant(cur) == std::mem::discriminant(t),
-        });
+        use crate::momui::Destination;
+        use crate::Screen;
+        let destinations = [Destination::Questions, Destination::Convert, Destination::Import, Destination::Share];
+        let mut active = [false; DOCK_NAV.len()];
+        match self.screen {
+            Screen::Mom => {
+                let current = crate::momui::active_destination(root.ctx());
+                for (item, destination) in active.iter_mut().zip(destinations) { *item = destination == current; }
+            }
+            Screen::Figures => active[4] = true,
+            // The older import and sharing pages are reached through Import and Share too: the dock
+            // still says where you are.
+            Screen::Imports => active[2] = true,
+            Screen::Shared => active[3] = true,
+            Screen::Settings | Screen::Account => active[5] = true,
+            _ => {}
+        }
         let wants_report = crate::alphanote::wants_dock(root.ctx());
-        let out = draw_dock(root, active, who.as_ref(), wants_report, theme::is_dark());
+        // A job that keeps going while the teacher is elsewhere says so on the Questions item.
+        let working = crate::momui::job_label().filter(|(item, _)| !active[*item]);
+        let out = draw_dock(root, active, who.as_ref(), wants_report, theme::is_dark(), working);
         if let Some(i) = out.picked {
-            self.screen = screens[i].clone();
+            self.screen = match destinations.get(i) {
+                Some(destination) => {
+                    crate::momui::request_destination(root.ctx(), *destination);
+                    Screen::Mom
+                }
+                None if i == 4 => Screen::Figures,
+                None => Screen::Settings,
+            };
         }
         if out.theme_pressed {
             let ctx = root.ctx().clone();
@@ -1033,17 +1057,16 @@ impl crate::App {
 }
 
 /// The dock's nav items, in order: icon and visible label (also the accessible name).
-const DOCK_NAV: [(NavIcon, &str); 8] = [
-    (NavIcon::Home, "Home"),
-    (NavIcon::Banks, "Banks"),
-    (NavIcon::Exams, "Exams"),
-    (NavIcon::Grade, "Grade"),
+/// The two core jobs (write a question, convert a worksheet) come first.
+const DOCK_NAV: [(NavIcon, &str); 6] = [
+    (NavIcon::Pencil, "Questions"),
+    (NavIcon::Exams, "Convert"),
     (NavIcon::Import, "Import"),
+    (NavIcon::Shared, "Share"),
     (NavIcon::Figures, "Figures"),
-    (NavIcon::Shared, "Shared"),
-    // One item for the account and the settings: signed in, it wears the person's initials,
-    // a filled disc as Google does; signed out, the plain person icon.
-    (NavIcon::Account, "Account"),
+    // One item for the account and the settings, with the gear every app uses for Settings;
+    // signed in, it wears the person's initials in a filled disc, as Google does.
+    (NavIcon::Gear, "Settings"),
 ];
 
 /// What the dock drew and what was pressed this frame.
@@ -1059,7 +1082,7 @@ struct DockOut {
 /// The dock as a left panel of `root`: the [`DOCK_NAV`] items (`active` marks the current page),
 /// then at its floor the Report item (narrow, when `wants_report` and there is room) and the
 /// light/dark button (`dark` is the current mode).
-fn draw_dock(root: &mut egui::Ui, active: [bool; 8], who: Option<&(String, String)>, wants_report: bool, dark: bool) -> DockOut {
+fn draw_dock(root: &mut egui::Ui, active: [bool; DOCK_NAV.len()], who: Option<&(String, String)>, wants_report: bool, dark: bool, working: Option<(usize, &'static str)>) -> DockOut {
     // V4 dock: an 88 pt rounded rail inside a 10 pt app gutter; below ~900 pt a 72 pt rail
     // (still labelled, at a smaller size) whose gap to the page is 8 instead of 16, so the page
     // keeps the x and width it had beside the old 64 pt rail.
@@ -1096,7 +1119,8 @@ fn draw_dock(root: &mut egui::Ui, active: [bool; 8], who: Option<&(String, Strin
             ui.add_space(2.0);
 
             for (i, (icon, label)) in DOCK_NAV.into_iter().enumerate() {
-                let badge = if matches!(icon, NavIcon::Account) { who } else { None };
+                let badge = if matches!(icon, NavIcon::Gear) { who } else { None };
+                let label = working.filter(|(item, _)| *item == i).map_or(label, |(_, word)| word);
                 if dock_item(ui, icon, label, active[i], item_w, narrow, badge) {
                     out.picked = Some(i);
                 }
@@ -1107,7 +1131,8 @@ fn draw_dock(root: &mut egui::Ui, active: [bool; 8], who: Option<&(String, Strin
             // Narrow, the floating "Report an issue" pill sat over page content (Home's last bank
             // card), so it moves into the dock as an item over light/dark, when the dock has a
             // free item's height to spare above the nav. Too short a window keeps the pill.
-            let report = narrow && wants_report && ui.available_height() >= 2.0 * btn_h + 4.0 + DOCK_REPORT_CLEAR;
+            // At every width: the floating pill sat over page content and floating actions.
+            let report = wants_report && ui.available_height() >= 2.0 * btn_h + 4.0 + DOCK_REPORT_CLEAR;
             let reserve = if report { 2.0 * btn_h + 4.0 } else { btn_h };
             let floor = (ui.available_height() - reserve - 4.0).max(0.0);
             ui.allocate_at_least(Vec2::new(item_w, floor), egui::Sense::hover());
@@ -1546,48 +1571,18 @@ impl crate::App {
     fn draw_home_body(&mut self, ui: &mut egui::Ui) {
         use crate::kit;
         let fresh = self.store.banks.is_empty() && self.store.exams.is_empty();
-        // A first-run page holds far less than a full window; sit it in the upper middle
-        // instead of stacking everything against the top edge.
-        if fresh {
-            ui.add_space((ui.available_height() * 0.14).clamp(0.0, 96.0));
-        }
         let n_banks = self.store.banks.len();
         let n_exams = self.store.exams.len();
         let n_q: usize = self.store.banks.iter().map(|b| b.questions.len()).sum();
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                kit::page_header(
-                    ui,
-                    &["Home"],
-                    if fresh { "Welcome." } else { "Welcome back." },
-                    None,
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                for (n, one, many) in [(n_q, "question", "questions"), (n_exams, "exam", "exams"), (n_banks, "bank", "banks")] {
-                    let label = if n == 1 { one } else { many };
-                    // Fixed-size slot owns the direction (the parent row is right-to-left).
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(92.0, 58.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            Frame::new()
-                                .fill(theme::card())
-                                .stroke(Stroke::new(1.0, theme::border()))
-                                .corner_radius(CornerRadius::same(14))
-                                .inner_margin(Margin::symmetric(14, 7))
-                                .show(ui, |ui| {
-                                    ui.set_min_width(62.0);
-                                    ui.spacing_mut().item_spacing.y = 0.0;
-                                    ui.label(theme::serif(n.to_string()).size(kit::ty::SECTION));
-                                    ui.label(kit::meta_muted(label));
-                                });
-                        },
-                    );
-                }
-            });
-        });
+        // The title at the height every dock page has it, with no breadcrumb (there is nothing above
+        // Home to go back to). What is saved reads as one subtitle line, as Banks and Exams give
+        // theirs, and a count that is zero is left out (three cards of "0" were the first thing
+        // the eye met, and "0 questions" beside "1 bank" read as something missing).
+        let sub = match crate::pageshell::count_line(&[(n_exams, "exam", "exams"), (n_banks, "bank", "banks"), (n_q, "question", "questions")]) {
+            Some(counts) => format!("Saved on this machine: {counts}"),
+            None => "Question banks and printed exams, saved on this machine.".to_string(),
+        };
+        kit::page_header(ui, &[], if fresh { "Welcome." } else { "Welcome back." }, Some(&sub));
         ui.add_space(14.0);
 
         // Action tiles.
@@ -1596,27 +1591,26 @@ impl crate::App {
         let grid_gap = kit::GUTTER;
         let avail = ui.available_width();
         let stacked = avail < 620.0;
-        let tiles: [(NavIcon, &str, &str, bool); 3] = [
-            (NavIcon::Plus, "New exam", "Start from a blank page", !fresh),
-            (NavIcon::Banks, "New bank", "A shelf for questions", fresh),
-            (NavIcon::Import, "Import", "Anything: text, files, photos", false),
-        ];
+        // The filled tile comes first in both states: a first bank on an empty store (the card
+        // below says to start there), a new exam once there is work. Each tile keeps its action
+        // index (0 exam, 1 bank, 2 import) whatever its place.
+        let exam = (0, NavIcon::Plus, "New exam", "Start from a blank page", !fresh);
+        let bank = (1, NavIcon::Banks, "New bank", "A shelf for questions", fresh);
+        // Named for what it reads, so it doesn't sound like the dock's Import (question code).
+        let import = (2, NavIcon::Import, "Import into a question bank", "Spreadsheets, quiz exports, photos", false);
+        let tiles: [(usize, NavIcon, &str, &str, bool); 3] = if fresh { [bank, exam, import] } else { [exam, bank, import] };
         let mut tile_hit: Option<usize> = None;
         // A narrow window keeps the three actions on one row of equal compact tiles, so the
         // recent work still starts near the top instead of under three full-width slabs.
-        let widths: Vec<f32> = if stacked {
-            vec![((avail - 2.0 * gap) / 3.0).floor(); 3]
-        } else {
-            let unit = (avail - 2.0 * gap) / 3.25;
-            vec![unit * 1.25, unit, unit]
-        };
+        // Three equal tiles: a wider first one competed with the filled one for "first".
+        let widths: Vec<f32> = vec![((avail - 2.0 * gap) / 3.0).floor(); 3];
         let mut tile_row = |ui: &mut egui::Ui, range: std::ops::Range<usize>| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for i in range {
-                    let (icon, title, sub, pri) = tiles[i];
+                    let (action, icon, title, sub, pri) = tiles[i];
                     if home_tile(ui, widths[i], icon, title, sub, pri, stacked) {
-                        tile_hit = Some(i);
+                        tile_hit = Some(action);
                     }
                 }
             });
@@ -1647,7 +1641,7 @@ impl crate::App {
                             theme::text(
                                 "A bank is a bag of questions: reuse the same questions in as \
                                  many exams as you like. Write them yourself, or hand a PDF, a \
-                                 scan or screenshots to the built-in AI and it comes back as a bank.",
+                                 scan or screenshots to your AI and it comes back as a bank.",
                             )
                             .size(13.0),
                         )
@@ -1948,7 +1942,7 @@ impl crate::App {
             "chatgpt" => "Uses your local Codex CLI session. Install Codex, then run codex login and choose ChatGPT sign-in.".into(),
             "cloud" => format!("Ollama Cloud runs gemma4:31b on Ollama's servers. {}", cfg.key_source_help()),
             "ollama" => "Ollama runs on your machine: install it, pull a vision model (the \
-                  default is gemma4:31b), and verSHion finds it at 127.0.0.1:11434."
+                  default is gemma4:31b), and D.A.D finds it at 127.0.0.1:11434."
                 .to_string(),
             _ => cfg.key_source_help(),
         }
@@ -2086,30 +2080,33 @@ impl crate::App {
 
     /// Coffee, the issue list, the report form and the contact page. The report opens a prefilled
     /// GitHub issue and Contact opens /contact/ in the browser; nothing is sent from the app itself.
-    fn draw_community(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+    fn draw_community(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
         use crate::kit;
         const COFFEE: &str = "https://www.buymeacoffee.com/shuff57";
         const ISSUES: &str = "https://github.com/shuff57/verSHion/issues";
         kit::card().inner_margin(Margin::same(18)).show(ui, |ui| {
             ui.set_min_width(ui.available_width().max(0.0));
-            ui.label(theme::serif("Community").size(18.0));
+            ui.label(theme::serif("Help & community").size(18.0));
             ui.add_space(4.0);
             ui.label(theme::muted(
-                "verSHion is free. A coffee helps keep it going; bugs and ideas live on GitHub, and the contact form reaches us directly.",
+                "Something wrong? Use Report in the dock, on any page. The contact form reaches us directly, known issues are listed on GitHub, and a coffee helps keep D.A.D free.",
             ));
             ui.add_space(10.0);
+            // What a teacher comes here for first (a question), the coffee last; the desktop
+            // download only where it is news, in the browser. Reporting a problem is the dock's
+            // Report item, on every page: a second button here opened the same dialog.
             ui.horizontal_wrapped(|ui| {
-                if crate::pageshell::outline(ui, &format!("{}  Buy me a coffee", egui_phosphor::regular::COFFEE)).clicked() {
-                    crate::platform::open_url(COFFEE);
+                if crate::pageshell::outline(ui, &format!("{}  Contact us", egui_phosphor::regular::ENVELOPE_SIMPLE)).clicked() {
+                    crate::platform::open_contact();
                 }
-                if crate::pageshell::outline(ui, &format!("{}  Reported issues", egui_phosphor::regular::LIST_BULLETS)).clicked() {
+                if crate::pageshell::outline(ui, &format!("{}  Known issues", egui_phosphor::regular::LIST_BULLETS)).clicked() {
                     crate::platform::open_url(ISSUES);
                 }
-                if crate::pageshell::outline(ui, &format!("{}  Desktop app", egui_phosphor::regular::DOWNLOAD_SIMPLE)).clicked() {
+                if cfg!(target_arch = "wasm32") && crate::pageshell::outline(ui, &format!("{}  Desktop app", egui_phosphor::regular::DOWNLOAD_SIMPLE)).clicked() {
                     crate::platform::open_url(DESKTOP_RELEASES);
                 }
-                if crate::pageshell::outline(ui, &format!("{}  Report a bug", egui_phosphor::regular::BUG)).clicked() {
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("report_open"), true));
+                if crate::pageshell::outline(ui, &format!("{}  Buy me a coffee", egui_phosphor::regular::COFFEE)).clicked() {
+                    crate::platform::open_url(COFFEE);
                 }
                 if crate::pageshell::outline(ui, &format!("{}  Contact us", egui_phosphor::regular::ENVELOPE_SIMPLE)).clicked() {
                     crate::platform::open_contact();
@@ -2203,7 +2200,7 @@ impl crate::App {
                     }
                 });
                 ui.label(
-                    theme::muted("This opens a prefilled issue on GitHub; nothing is sent from verSHion.")
+                    theme::muted("This opens a prefilled issue on GitHub; nothing is sent from D.A.D.")
                         .size(11.5),
                 );
             });
@@ -2231,34 +2228,90 @@ impl crate::App {
         let mut buf: String = ctx.data_mut(|d| d.get_temp(id_buf)).unwrap_or_default();
         let probe: Probe = ctx.data_mut(|d| d.get_temp(id_probe)).unwrap_or_default();
         let mut msg: Option<(String, bool)> = ctx.data_mut(|d| d.get_temp(id_msg));
+        let id_from_save = egui::Id::new("ai_key_probe_from_save");
         if let Some(r) = probe.lock().ok().and_then(|mut g| g.take()) {
+            let from_save: bool = ctx.data_mut(|d| d.remove_temp(id_from_save)).unwrap_or(false);
+            // A key that works leaves the field; a turned-down one stays in it to check and fix.
+            if r.is_ok() { buf.clear(); }
             msg = Some(match r {
                 Ok(()) => ("Connection OK".to_string(), false),
+                // Just saved and turned down: taken back off, as the Questions card does, so the
+                // page never says "Key found" beside a key that can't work.
+                Err(e) if from_save && e.starts_with("Key rejected") => {
+                    let _ = crate::ai::set_key(&cfg.provider, None);
+                    buf = crate::ai::clean_key(&buf);
+                    let name = match cfg.provider.as_str() { "openrouter" => "OpenRouter", "cloud" => "Ollama Cloud", _ => "The AI" };
+                    (format!("{name} turned that key down, so D.A.D took it off. Check it below (often a letter is missing at the end), or make a new one."), true)
+                }
                 Err(e) => (e, true),
             });
         }
         let testing = msg.as_ref().is_some_and(|m| m.0 == "Testing…");
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            ui.label(theme::text(if cfg.provider == "workers" { "Relay key" } else { "API key" }));
-            ui.add(
-                egui::TextEdit::singleline(&mut buf)
-                    .margin(egui::Margin::symmetric(12, 9))
-                    .password(true)
-                    .desired_width(300.0)
-                    .hint_text("paste a key"),
-            );
-            if crate::pageshell::primary(ui, "Save key").clicked() && !buf.trim().is_empty() {
-                match crate::ai::set_key(&cfg.provider, Some(&buf)) {
-                    Ok(()) => msg = Some(("Key saved on this computer".to_string(), false)),
-                    Err(e) => msg = Some((e, true)),
+        // A key that is already found is not a form to fill in again: the entry form and the how-to
+        // video sit under "Use a different key", and the status says "Key found", not a file path.
+        let found = cfg.key_status() != crate::ai::KeySource::None;
+        let entry = |ui: &mut egui::Ui, buf: &mut String, msg: &mut Option<(String, bool)>| {
+            ui.horizontal(|ui| {
+                ui.label(theme::text(if cfg.provider == "workers" { "Relay key" } else { "API key" }));
+                let show_id = egui::Id::new("ai_key_shown");
+                let shown: bool = ui.ctx().data(|d| d.get_temp(show_id)).unwrap_or(false);
+                let field = ui.add(
+                    egui::TextEdit::singleline(buf)
+                        .margin(egui::Margin::symmetric(12, 9))
+                        .password(!shown)
+                        .desired_width(300.0)
+                        .hint_text("paste a key"),
+                );
+                // A key is pasted once, not typed from memory: let the teacher see what went in.
+                if !buf.is_empty() && crate::kit::link(ui, if shown { "Hide" } else { "Show" }, false).clicked() {
+                    ui.ctx().data_mut(|d| d.insert_temp(show_id, !shown));
                 }
-                buf.clear();
+                let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                if (crate::pageshell::primary(ui, "Save key").clicked() || enter) && !crate::ai::clean_key(buf).is_empty() {
+                    match crate::ai::set_key(&cfg.provider, Some(buf)) {
+                        Ok(()) => {
+                            // Saved is not the same as working: try it at once, as Test connection does.
+                            *msg = Some(("Testing…".to_string(), false));
+                            ctx.data_mut(|d| d.insert_temp(egui::Id::new("ai_key_probe_from_save"), true));
+                            let (probe2, ctx2, cfg2) = (probe.clone(), ctx.clone(), cfg.clone());
+                            #[cfg(not(target_arch = "wasm32"))]
+                            std::thread::spawn(move || {
+                                let r = crate::ai::test_connection(&cfg2);
+                                if let Ok(mut g) = probe2.lock() { *g = Some(r); }
+                                ctx2.request_repaint();
+                            });
+                            #[cfg(target_arch = "wasm32")]
+                            wasm_bindgen_futures::spawn_local(async move {
+                                let r = crate::ai::test_connection_async(&cfg2).await;
+                                if let Ok(mut g) = probe2.lock() { *g = Some(r); }
+                                ctx2.request_repaint();
+                            });
+                        }
+                        Err(e) => *msg = Some((e, true)),
+                    }
+                    // kept until the check says the key works
+                }
+            });
+            if crate::ai::clean_key(buf).len() >= 8 && let Some(problem) = crate::ai::key_shape_problem(&cfg.provider, buf) {
+                ui.label(egui::RichText::new(problem).color(crate::theme::red()).size(13.0));
             }
-        });
+            if crate::platform::help_clip_name(&cfg.provider).is_some() {
+                let label = format!("{}  Watch how to get a key", egui_phosphor::regular::PLAY_CIRCLE);
+                if crate::pageshell::outline(ui, &label).clicked() {
+                    crate::platform::open_help_video(&cfg.provider);
+                }
+            }
+        };
+        ui.add_space(8.0);
+        if !found {
+            entry(ui, &mut buf, &mut msg);
+        }
         ui.horizontal(|ui| {
-            let status = cfg.key_status();
-            ui.label(theme::muted(status.describe()).size(12.0));
+            if found {
+                ui.label(RichText::new("✔ Key found").color(theme::green()).size(13.0));
+            } else {
+                ui.label(theme::muted(cfg.key_status().describe()).size(12.0));
+            }
             if crate::ai::load_keys().get(&cfg.provider).is_some() && kit::danger_text_button(ui, "Remove key").clicked() {
                 match crate::ai::set_key(&cfg.provider, None) {
                     Ok(()) => msg = Some(("Key removed".to_string(), false)),
@@ -2288,14 +2341,10 @@ impl crate::App {
                 });
             }
         });
-        if crate::platform::help_clip_name(&cfg.provider).is_some() {
-            ui.horizontal(|ui| {
-                let label =
-                    format!("{}  Watch how to get a key", egui_phosphor::regular::PLAY_CIRCLE);
-                if crate::pageshell::outline(ui, &label).clicked() {
-                    crate::platform::open_help_video(&cfg.provider);
-                }
-            });
+        if found {
+            egui::CollapsingHeader::new(theme::muted("Use a different key").size(12.5))
+                .id_salt("settings_ai_other_key")
+                .show(ui, |ui| entry(ui, &mut buf, &mut msg));
         }
         if let Some((m, bad)) = &msg {
             let t = if *bad { theme::muted(m.clone()).color(theme::bad()) } else { theme::muted(m.clone()) };
@@ -2323,51 +2372,24 @@ impl crate::App {
                 // Wider than the other pages' 980: at 980 the page left a dead strip of grid right of
                 // its column on a desktop window.
                 ui.set_max_width(ui.available_width().min(1160.0));
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        pageshell::title(ui, "Home  /  Account", "Account", "Your account, backups and AI settings. Your work is saved on this machine; keep a copy by exporting it.");
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // A quiet help action, the tertiary tier: as a full outlined button it
-                        // outweighed Connect, the card's real action.
-                        if kit::tertiary(ui, egui_phosphor::regular::QUESTION, "How it works", 34.0).clicked() {
-                            app.help_open = true;
-                        }
-                    });
+                pageshell::header_with(ui, "", "D.A.D Settings", Some("Manage your MyOpenMath connection and the AI that writes or converts your questions."), |ui| {
+                    // A quiet help action, the tertiary tier: as a full outlined button it
+                    // outweighed Connect, the card's real action.
+                    if kit::tertiary(ui, egui_phosphor::regular::QUESTION, "How it works", 34.0).clicked() {
+                        app.help_open = true;
+                    }
                 });
                 ui.add_space(18.0);
 
+                // The section that can unblock the core job first; the optional sharing account last.
                 let items = [
-                    pageshell::NavItem { icon: crate::handicons::PERSON, label: "Account" },
-                    pageshell::NavItem { icon: crate::handicons::DOWNLOAD, label: "Backup & storage" },
-                    pageshell::NavItem { icon: crate::handicons::SPARKLE, label: "AI conversion" },
+                    pageshell::NavItem { icon: crate::handicons::SPARKLE, label: "AI" },
+                    pageshell::NavItem { icon: egui_phosphor::regular::KEY, label: "MyOpenMath login" },
+                    pageshell::NavItem { icon: crate::handicons::DOWNLOAD, label: "My Questions" },
                     pageshell::NavItem { icon: crate::handicons::HELP, label: "Help & community" },
+                    pageshell::NavItem { icon: crate::handicons::PERSON, label: "D.A.D account (optional)" },
                 ];
-                // A full-width closing row keeps local storage separate from section navigation.
-                let (n_banks, n_exams) = (app.store.banks.len(), app.store.exams.len());
-                let n_q: usize = app.store.banks.iter().map(|b| b.questions.len()).sum();
-                let mut backup = false;
-                let aside = |ui: &mut egui::Ui| {
-                    let plural = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
-                    let counts = [plural(n_banks, "bank"), plural(n_exams, "exam"), plural(n_q, "question")];
-                    let w = ui.available_width();
-                    kit::card().inner_margin(Margin::symmetric(20, 14)).show(ui, |ui| {
-                        ui.set_width(w - 42.0);
-                        ui.horizontal(|ui| {
-                            ui.vertical(|ui| {
-                                ui.label(theme::strong("On this machine").size(14.0));
-                                ui.label(theme::muted(counts.join(" · ")).size(13.0));
-                            });
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let label = format!("{}  Download backup", egui_phosphor::regular::FILE_ARROW_DOWN);
-                                backup = pageshell::outline(ui, &label).clicked();
-                            });
-                        });
-                    });
-                };
-                // On the account page the always-available local backup comes first and the optional
-                // sharing setup follows it.
-                pageshell::sections_aside(ui, "settings", &items, &[SETTINGS_ACCOUNT], aside, |ui, section| {
+                pageshell::sections_aside(ui, "settings", &items, &[SETTINGS_ACCOUNT], |_| {}, |ui, section| {
                 // fields and menus share the buttons' 12 px corners
                 let w = &mut ui.visuals_mut().widgets;
                 for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
@@ -2432,128 +2454,85 @@ impl crate::App {
                     crate::share::shared_ui::account_reasons_inline(ui, if narrow_window { 3.0 } else { 20.0 });
                 });
                 }
-                1 => {
-                // --- Back up / restore ---
-                pageshell::card(ui, |ui| {
-                    pageshell::heading(ui, "Back up");
-                    ui.add_space(4.0);
-                    ui.label(theme::muted(
-                        "Zips up every bank, exam, import, export, setting and picture into one file.",
-                    ));
-                    ui.add_space(2.0);
-                    ui.label(
-                        theme::muted(
-                            "Restoring replaces everything in verSHion with that file's contents, so keep the backup somewhere else too.",
-                        )
-                        .size(crate::kit::ty::META),
-                    );
-                    ui.add_space(10.0);
-                    ui.horizontal(|ui| {
-                        if pageshell::primary(ui, "Download backup").clicked() {
-                            app.backup_now();
-                        }
-                        if pageshell::outline(ui, "Restore from backup…").clicked() {
-                            app.start_restore();
-                        }
+                SETTINGS_MOM => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    crate::momui::connection_settings(ui);
+                    #[cfg(target_arch = "wasm32")]
+                    pageshell::card(ui, |ui| {
+                        pageshell::heading(ui, "MyOpenMath login");
+                        ui.label(theme::muted("In the browser, D.A.D adds questions through the MyOpenMath helper on the Add to MyOpenMath step, signed in as you already are."));
                     });
-                });
-                ui.add_space(12.0);
-
-                // --- Storage location ---
+                }
+                SETTINGS_STORAGE => {
                 pageshell::card(ui, |ui| {
-                    pageshell::heading(ui, "Where your work is stored");
-                    ui.add_space(6.0);
-                    ui.add(
-                        egui::Label::new(
-                            RichText::new(store::backend_label())
-                                .color(theme::text_col())
-                                .size(crate::kit::ty::META)
-                                .family(egui::FontFamily::Monospace),
-                        )
-                        .wrap(),
-                    );
-                    ui.add_space(6.0);
-                    let n_banks = app.store.banks.len();
-                    let n_exams = app.store.exams.len();
-                    let n_q: usize = app.store.banks.iter().map(|b| b.questions.len()).sum();
-                    ui.label(
-                        theme::muted(format!(
-                            "{n_banks} bank{} · {n_exams} exam{} · {n_q} question{} on this computer",
-                            if n_banks == 1 { "" } else { "s" },
-                            if n_exams == 1 { "" } else { "s" },
-                            if n_q == 1 { "" } else { "s" },
-                        ))
-                        .size(crate::kit::ty::META),
-                    );
+                    pageshell::heading(ui, "My Questions storage");
+                    ui.add(egui::Label::new(theme::muted("Worksheet drafts and completed questions are stored in My Questions. The desktop app also keeps publication receipts so an interrupted attachment can resume.")).wrap());
+                    ui.add(egui::Label::new(theme::muted(store::backend_label()).monospace()).wrap());
+                    // A backup keeps approvals, requests and worksheet sources; Share's download is
+                    // only the questions, for another teacher.
+                    if pageshell::outline(ui, "Back Up My Questions").on_hover_text("Saves every question with its approval and history, to restore on another computer").clicked()
+                        && let Err(error) = crate::momui::export_my_questions()
+                    {
+                        app.toast_err(format!("Could not back up My Questions: {error}"));
+                    }
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if pageshell::outline(ui, "Open data folder").clicked() {
+                        crate::platform::open_path(&store::store_dir());
+                    }
                     ui.add_space(8.0);
-                    if pageshell::outline(ui, "Open folder").clicked() {
-                        let _ = crate::platform::open_path(&store::store_dir());
-                    }
-                });
-                ui.add_space(12.0);
-
-                // --- What is in that folder ---
-                pageshell::card(ui, |ui| {
-                    pageshell::heading(ui, "What is in that folder");
-                    ui.add_space(6.0);
-                    for (name, what) in [
-                        ("banks.json", "every question bank, with its topics and points"),
-                        ("exams.json", "every exam, its paper style and its page order"),
-                        ("settings.json", "the theme, the window size and your view choices"),
-                        ("exports", "each PDF and DOCX you have downloaded, with its date"),
-                        ("figures", "the pictures and figure sheets you have made"),
-                    ] {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(name)
-                                        .size(crate::kit::ty::META)
-                                        .family(egui::FontFamily::Monospace)
-                                        .color(theme::text_col()),
-                                ),
-                            );
-                            ui.add(
-                                egui::Label::new(theme::muted(format!("— {what}")).size(crate::kit::ty::META)).wrap(),
-                            );
-                        });
-                    }
+                    crate::momui::advanced_setting(ui);
                 });
                 }
-                2 => {
-                // --- AI conversion ---
+                SETTINGS_AI => {
+                // --- AI ---
                 pageshell::card(ui, |ui| {
-                    pageshell::heading(ui, "AI conversion");
+                    pageshell::heading(ui, "AI");
                     ui.add_space(4.0);
                     ui.label(theme::muted(
-                        "Choose where AI conversion, figures, handwriting and answer checking run.",
+                        "D.A.D uses this AI to write MyOpenMath questions and read uploaded worksheets.",
                     ));
                     ui.add_space(10.0);
                     let before = app.settings.clone();
-                    let provider=crate::ai::AiCfg::from(&app.settings).provider;
-                    let mode=match provider.as_str() { "account"=>0, "ollama"=>2, "chatgpt"=>3, _=>1 };
+                    // The AIs a teacher can use without IT: the ones on this computer, then the hosted
+                    // ones that need only a key. Servers and relays sit one level down.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let local = crate::ai::cli::installed();
+                    #[cfg(target_arch = "wasm32")]
+                    let local: Vec<&'static str> = Vec::new();
+                    // The same list, in the same order, as the Questions page's AI card.
+                    let main: Vec<(&str, &str)> = crate::momui::plain_ais(&local).into_iter().map(|a| (a.0, a.1)).collect();
+                    // D.A.D AI needs no key or install, only a signed-in school-server account: listed
+                    // with the others, saying so, rather than filed under IT.
+                    // D.A.D AI needs a school server; until one is signed in it sits with the IT options.
+                    let technical_list: Vec<(&str, &str)> = [("ollama", "Ollama (local)"), ("workers", "D.A.D relay"), ("custom", "Custom endpoint")]
+                        .into_iter().chain((!crate::momui::dad_ai_offered()).then_some(("account", "D.A.D AI (school server)"))).collect();
                     ui.horizontal_wrapped(|ui| {
-                        for (value,label) in [(0,"verSHion AI (credits)"),(1,"Use my own key"),(2,"Run locally")] {
-                            if kit::chip_toggle(ui,label,mode==value).clicked() {
-                                app.settings.ai_provider=match value {0=>"account",1=>"openrouter",_=>"ollama"}.into();
-                                app.settings.ai_model.clear();
+                        for (val, label) in &main {
+                            if kit::chip_toggle(ui, label, app.settings.ai_provider == *val).clicked() {
+                                app.settings.ai_provider = val.to_string();
                             }
                         }
                         #[cfg(not(target_arch="wasm32"))]
-                        if kit::chip_toggle(ui,"ChatGPT sign-in",mode==3).clicked() {
+                        if kit::chip_toggle(ui,"ChatGPT sign-in",app.settings.ai_provider=="chatgpt").clicked() {
                             app.settings.ai_provider="chatgpt".into();
                             app.settings.ai_model.clear();
                         }
                     });
-                    if mode==1 {
-                        ui.horizontal_wrapped(|ui| {
-                            for (value,label) in [("openrouter","OpenRouter"),("cloud","Ollama Cloud"),("custom","Custom endpoint"),("workers","Private relay")] {
-                                if kit::chip_toggle(ui,label,provider==value).clicked() {
-                                    app.settings.ai_provider=value.into(); app.settings.ai_model.clear();
+                    let technical = technical_list.iter().any(|(v, _)| app.settings.ai_provider == *v);
+                    egui::CollapsingHeader::new(theme::muted("Other AIs (for IT or your own server)").size(12.5))
+                        .id_salt("settings_ai_technical")
+                        .default_open(technical)
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                for (val, label) in &technical_list {
+                                    if kit::chip_toggle(ui, label, app.settings.ai_provider == *val).clicked() {
+                                        app.settings.ai_provider = val.to_string();
+                                    }
                                 }
-                            }
+                            });
                         });
-                    }
                     ui.add_space(6.0);
+                    let cli = matches!(app.settings.ai_provider.as_str(), "claude-cli" | "codex-cli");
                     if app.settings.ai_provider == "custom" || app.settings.ai_provider == "workers" {
                         ui.horizontal(|ui| {
                             ui.label(theme::text("Base URL"));
@@ -2601,27 +2580,51 @@ impl crate::App {
                         if crate::ai::account_ai_ready() {
                             ui.label(theme::text("Signed in. Each conversion uses credits from your account."));
                         } else {
-                            ui.label(theme::muted("Sign in on the Account screen to use it."));
+                            ui.label(theme::muted("Sign in under D.A.D account (the last section here) to use it. It needs your school's server address."));
                         }
-                        if pageshell::outline(ui, "Open Account…").clicked() {
+                        if pageshell::outline(ui, "Sign In to D.A.D").clicked() {
                             app.account.open();
                         }
                         ui.add_space(6.0);
                     }
-                    if app.settings.ai_provider == "account" {
+                    if cli {
+                        // A subscription on this computer: no key to manage. Claude keeps its three
+                        // models (Sonnet unless changed); Codex has none to pick.
+                        ui.label(theme::text("Uses your subscription on this computer. There is nothing else to set up."));
+                        if app.settings.ai_provider == "claude-cli" {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.label(theme::text("Model"));
+                                let picks = [("sonnet", "Sonnet (recommended)"), ("opus", "Opus (slower, strongest)"), ("haiku", "Haiku (fastest)")];
+                                let cur = picks.iter().find(|p| p.0 == app.settings.ai_model).map_or(picks[0].1, |p| p.1);
+                                egui::ComboBox::from_id_salt("settings_claude_model").selected_text(cur).width(240.0).show_ui(ui, |ui| {
+                                    for (id, label) in picks {
+                                        if ui.selectable_label(app.settings.ai_model == id, label).clicked() {
+                                            app.settings.ai_model = id.to_string();
+                                        }
+                                    }
+                                });
+                            });
+                        }
+                    } else if app.settings.ai_provider == "account" {
                         // The server chooses the model and holds the key; the picker would show another provider's default.
-                        ui.label(theme::muted("The verSHion server chooses the model and keeps the key, so there is nothing to pick here.").size(12.0));
-                    } else if app.settings.ai_provider == "chatgpt" {
-                        ui.horizontal(|ui| {
-                            ui.label(theme::text("Model"));
-                            ui.add(egui::TextEdit::singleline(&mut app.settings.ai_model).hint_text("gpt-6.2-sol"));
-                        });
-                        #[cfg(target_arch="wasm32")]
-                        ui.label(theme::muted("ChatGPT sign-in conversion is available in the desktop app."));
+                        ui.label(theme::muted("The D.A.D server chooses the model and keeps the key, so there is nothing to pick here.").size(12.0));
                     } else {
-                        app.draw_model_picker(ui, ctx);
-                        ui.add_space(6.0);
+                        // The key is what a teacher must give; the model has a working default, so
+                        // its menu and free-text field sit one level down.
                         app.draw_ai_key_ui(ui, ctx);
+                        ui.add_space(6.0);
+                        let model = if app.settings.ai_model.trim().is_empty() { "the default".to_string() } else { app.settings.ai_model.clone() };
+                        egui::CollapsingHeader::new(theme::muted(format!("Model: {model} · Change")).size(12.5))
+                            .id_salt("settings_ai_model")
+                            .show(ui, |ui| app.draw_model_picker(ui, ctx));
+                    }
+                    if !cli {
+                        ui.add_space(6.0);
+                        // Where the key is looked for (environment variables, files) is for IT.
+                        egui::CollapsingHeader::new(theme::muted("Where D.A.D looks for the key").size(12.5))
+                            .id_salt("settings_ai_key_sources")
+                            .show(ui, |ui| { ui.label(theme::muted(app.ai_help_line()).size(11.5)); });
                     }
                     ui.add_space(6.0);
                     if app.settings.ai_provider != "chatgpt" { ui.collapsing("Output compatibility", |ui| {
@@ -2645,23 +2648,21 @@ impl crate::App {
                     }
                 });
                 }
-                _ => {
+                SETTINGS_HELP => {
                     app.draw_community(ui, ctx);
                 }
+                _ => {}
                 }
                 });
-                if backup {
-                    app.backup_now();
-                }
                 // A short section ends two-thirds down and leaves a floor of empty grid paper; the
                 // critics named that on settings and account more than anything else. A quiet rule
                 // holds the bottom of the viewport instead.
                 crate::pageshell::footer(
                     ui,
                     if ui.ctx().content_rect().width() < 900.0 {
-                        "verSHion · saved on this machine"
+                        "D.A.D · saved on this machine"
                     } else {
-                        "verSHion · your work is saved on this machine, and nothing leaves it unless you share it"
+                        "D.A.D · your work is saved on this machine, and nothing leaves it unless you share it"
                     },
                 );
             });
@@ -2798,7 +2799,7 @@ impl crate::App {
             )
             .show(ctx, |ui| {
                 ui.set_width(540.0);
-                ui.label(theme::serif("How verSHion works").size(26.0));
+                ui.label(theme::serif("How D.A.D works").size(26.0));
                 ui.add_space(4.0);
                 ui.label(theme::muted(
                     "Two ideas: Question Banks hold questions; Exams pick and arrange them for printing.",
@@ -2845,7 +2846,7 @@ impl crate::App {
     pub fn backup_now(&mut self) {
         let dest = crate::platform::save_path(
             &format!("vershion-backup-{}.zip", fmt_date(now_secs())),
-            "verSHion backups",
+            "D.A.D backups",
             &["zip"],
         );
         let Some(dest) = dest else { return };
@@ -2856,7 +2857,7 @@ impl crate::App {
     }
 
     pub fn start_restore(&mut self) {
-        let Some(path) = crate::platform::pick_file("verSHion backups", &["zip"])
+        let Some(path) = crate::platform::pick_file("D.A.D backups", &["zip"])
         else {
             return;
         };
@@ -3244,7 +3245,7 @@ fn exam_card_text_x(w: f32) -> (f32, f32) {
 }
 
 /// "Edited 2 hours ago", "Edited yesterday", "Edited Oct 9".
-fn edited_label(secs: i64) -> String {
+pub(crate) fn edited_label(secs: i64) -> String {
     let r = rel_time(secs);
     let r = if MONTHS.iter().any(|m| r.starts_with(m)) || r.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         r
@@ -3527,6 +3528,7 @@ pub(crate) fn mime_of(ext: &str) -> &'static str {
 }
 
 /// Rasterizes every page of a PDF (up to `MAX_PDF_PAGES`) to PNG with `pdftoppm`.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn pdf_pages_png(data: &[u8]) -> Result<Vec<Vec<u8>>, String> {
     use std::process::{Command, Stdio};
     const MAX_PDF_PAGES: usize = 30;
@@ -3796,9 +3798,8 @@ mod tests {
                         return;
                     }
                     let mut root = root_ui(ui.ctx());
-                    let mut active = [false; 8];
-                    active[7] = true;
-                    let out = draw_dock(&mut root, active, None, true, false);
+                    let active = [false; DOCK_NAV.len()];
+                    let out = draw_dock(&mut root, active, None, true, false, None);
                     let page_x = egui::CentralPanel::default().frame(Frame::NONE).show(&mut root, |ui| ui.max_rect().left()).inner;
                     *rail = (out.rail, root.max_rect().width() < 900.0, page_x);
                 },

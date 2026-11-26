@@ -188,7 +188,7 @@ pub fn unread_pages(subs: &[StudentSubmission], exam_id: &str, in_flight: &HashS
 /// Why a read cannot start with this AI set-up, in words for the person; None when it can.
 pub fn ai_problem(cfg: &AiCfg) -> Option<String> {
     if cfg.provider == "account" && !crate::ai::account_ai_ready() {
-        return Some("Sign in on the Account screen first: the hosted AI runs on your account.".to_string());
+        return Some("Sign in first: Settings, then D.A.D account. The hosted AI runs on your account.".to_string());
     }
     if !cfg.has_key_or_needs_none() {
         return Some("The AI needs a key. Add one in Settings.".to_string());
@@ -199,7 +199,7 @@ pub fn ai_problem(cfg: &AiCfg) -> Option<String> {
 fn provider_words(cfg: &AiCfg) -> &'static str {
     match cfg.provider.as_str() {
         "ollama" => "the Ollama on this machine",
-        "account" | "workers" => "the verSHion AI relay",
+        "account" | "workers" => "the D.A.D AI relay",
         "cloud" => "Ollama Cloud",
         "openrouter" => "OpenRouter",
         _ => "your custom AI endpoint",
@@ -335,7 +335,9 @@ impl crate::App {
         let last_error = with(|st| st.errors.values().next().cloned());
         egui::Area::new(egui::Id::new("grade_intake_button"))
             .order(egui::Order::Foreground)
-            .anchor(Align2::RIGHT_BOTTOM, [-16.0, -16.0 - 44.0])
+            // Right edge on the page content's right edge (the shell keeps 20 + 14 scrollbar room), foot
+            // above the footer rule.
+            .anchor(Align2::RIGHT_BOTTOM, [-34.0, -16.0 - 44.0])
             .show(ctx, |ui| {
                 ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
                     ui.spacing_mut().item_spacing.y = 6.0;
@@ -358,7 +360,10 @@ impl crate::App {
                                 ui.add(egui::Label::new(theme::muted(e.clone()).size(12.0).color(theme::bad())).wrap());
                             }
                         }
+                        // Only once an exam is chosen: before that the page's card says what to do,
+                        // and a disabled pill alone in the corner read as broken.
                         let can = exam_id.is_some();
+                        if !can { return; }
                         let r = ui.add_enabled(can, egui::Button::new(
                             RichText::new(format!("{}  Add student work", egui_phosphor::regular::UPLOAD_SIMPLE))
                                 .family(theme::bold_family())

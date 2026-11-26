@@ -71,6 +71,7 @@ fn guarded_body(typed: &Ex, derived: &Ex) -> String {
     // an overlong row with its existing panel note, rather than drawing an expression on the wrong domain.
     body
 }
+#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn needs_guard(m: &Model, pi: usize, k: usize, _win: (f64,f64)) -> bool {
     k>0 && has_constraints(&m.pieces[pi].e)
 }
