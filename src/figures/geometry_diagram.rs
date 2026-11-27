@@ -747,9 +747,37 @@ fn segment(
     style: LineStyle,
     arrows: Arrows,
 ) {
+    segment_headed(d, a, b, c, w, style, arrows, 0.0);
+}
+
+/// Head length for an arrow whose tip meets edges thicker than its own shaft: four times the
+/// thickest, so the head reaches past their join instead of sinking into it (holdout v21, TeeJay
+/// rhombi: diagonal arrows ending in acute corners of a thick outline vanished). 0 when no
+/// thicker edge meets the tip.
+fn corner_head(g: &Diagram, tip: (f64, f64), own: f64) -> f64 {
+    let at = |p: (f64, f64)| (p.0 - tip.0).hypot(p.1 - tip.1) < 1.0;
+    let thickest = g.segments.iter()
+        .filter_map(|s| Some((g.node(&s.from).ok()?, g.node(&s.to).ok()?, s.width)))
+        .filter(|(a, b, _)| at(*a) || at(*b))
+        .map(|(_, _, w)| w)
+        .fold(0.0f64, f64::max);
+    if thickest > own { thickest * 4.0 } else { 0.0 }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn segment_headed(
+    d: &mut Doc,
+    a: (f64, f64),
+    b: (f64, f64),
+    c: &str,
+    w: f64,
+    style: LineStyle,
+    arrows: Arrows,
+    min_head: f64,
+) {
     match arrows {
         Arrows::End | Arrows::Both => {
-            d.arrow_with(
+            d.arrow_sized(
                 a.0,
                 a.1,
                 b.0,
@@ -758,10 +786,11 @@ fn segment(
                 w,
                 style.dash(),
                 matches!(arrows, Arrows::Both),
+                min_head,
             );
         }
         Arrows::Start => {
-            d.arrow_with(b.0, b.1, a.0, a.1, c, w, style.dash(), false);
+            d.arrow_sized(b.0, b.1, a.0, a.1, c, w, style.dash(), false, min_head);
         }
         Arrows::None => {
             d.raw(&format!(r#"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{c}" stroke-width="{w}" stroke-dasharray="{}"/>"#,a.0,a.1,b.0,b.1,style.dash()));
@@ -908,7 +937,13 @@ fn render(p: &Params) -> String {
             attr(&s.from),
             attr(&s.to)
         ));
-        segment(&mut d, a, b, &s.color, s.width, s.style, s.arrows);
+        let head = match s.arrows {
+            Arrows::End => corner_head(&g, b, s.width),
+            Arrows::Start => corner_head(&g, a, s.width),
+            Arrows::Both => corner_head(&g, a, s.width).max(corner_head(&g, b, s.width)),
+            Arrows::None => 0.0,
+        };
+        segment_headed(&mut d, a, b, &s.color, s.width, s.style, s.arrows, head);
         for i in 0..s.ticks {
             let k = (i as f64 - (s.ticks as f64 - 1.0) / 2.0) * 5.0;
             let c = ((a.0 + b.0) / 2.0 + u.0 * k, (a.1 + b.1) / 2.0 + u.1 * k);
@@ -1155,6 +1190,29 @@ mod tests {
         let j=serde_json::json!({"nodes":{"A":[50,80],"B":[270,80]},"segments":[{"from":"A","to":"B","color":"#0000ff","ticks":2}]});
         let (_,old_default)=draw(j.clone());let mut explicit=j;explicit["segments"][0]["tick_color"]=serde_json::json!("#0000ff");
         assert_eq!(old_default,draw(explicit).1,"omitted tick color keeps the edge color exactly");
+    }
+
+    #[test]
+    fn an_arrow_into_a_corner_of_thicker_edges_gets_a_head_that_reaches_past_their_join() {
+        // Holdout v21, TeeJay 3d: a width-3 diagonal arrow ends in the acute corner B of a width-9 outline.
+        let heads = |j: serde_json::Value| {
+            let (_, s) = draw(j);
+            let xml = roxmltree::Document::parse(&s).unwrap();
+            xml.descendants().filter(|n| n.has_tag_name("polygon")).map(|n| {
+                let pts: Vec<(f64, f64)> = n.attribute("points").unwrap().split_whitespace()
+                    .map(|p| { let (x, y) = p.split_once(',').unwrap(); (x.parse().unwrap(), y.parse().unwrap()) }).collect();
+                pts.iter().flat_map(|a| pts.iter().map(move |b| (a.0 - b.0).hypot(a.1 - b.1))).fold(0.0, f64::max)
+            }).collect::<Vec<f64>>()
+        };
+        let rhombus = |outline: f64| serde_json::json!({"nodes":{"A":[100,60],"B":[560,20],"C":[400,220],"D":[150,250],"E":[420,120]},
+            "segments":[{"from":"A","to":"B","width":outline},{"from":"B","to":"C","width":outline},{"from":"C","to":"D","width":outline},{"from":"D","to":"A","width":outline},
+                {"from":"E","to":"B","width":3,"arrows":"end"}]});
+        let thick = heads(rhombus(9.0));
+        assert_eq!(thick.len(), 1);
+        assert!(thick[0] >= 36.0 - 1e-6, "head spans {:.1}", thick[0]);
+        // Outline no thicker than the arrow: the usual head, unchanged.
+        let thin = heads(rhombus(3.0));
+        assert!(thin[0] < 13.0, "head spans {:.1}", thin[0]);
     }
 
     #[test]
