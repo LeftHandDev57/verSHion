@@ -458,6 +458,21 @@ impl DocContext {
             } else {order.push((d.text.clone(),page,labels,headings,heading_page));}
 
         }
+        // A page that ends inside a section printed as a heading with no other directions ("True or
+        // False" over items 12-23): that heading is the task for the items it covers, and the next
+        // page's leading items continue it (holdout v22, Backer: items 24-30 on page 2 lost it).
+        let saved: Vec<&SourceItem> = items.iter().filter(|i| i.question_index.is_some()).collect();
+        if let Some(last) = saved.last()
+            && last.directions.is_none()
+            && !last.headings.is_empty()
+        {
+            let run: Vec<&&SourceItem> = saved.iter().rev().take_while(|i| i.directions.is_none() && i.headings == last.headings).collect();
+            let labels: Vec<String> = run.iter().rev().filter_map(|i| i.label.clone()).collect();
+            let text = last.headings.join("\n");
+            if !order.iter().any(|(t, ..)| t.trim() == text.trim()) {
+                order.push((text, page_no, labels, last.headings.clone(), Some(page_no)));
+            }
+        }
         for (text, page, labels, headings, heading_page) in order {
             next.directions.retain(|d| d.text.trim() != text.trim());
             let labels = labels.into_iter().filter(|l| !l.is_empty()).collect();
@@ -2494,6 +2509,32 @@ mod tests {
         let alone = import_text(&continuation_reply("Evaluate each expression.", Some(1)), None, 2, "w").unwrap();
         assert_eq!(alone.doc.questions[0].stem, "$(9)/(5) - (5)/(8)$");
         assert!(alone.warnings.iter().any(|w| w.contains("not in the document context")));
+    }
+
+    #[test]
+    fn a_page_ending_under_a_heading_only_section_carries_that_heading_as_the_next_pages_task() {
+        // Holdout v22, Backer: "True or False" heads items 12-23 on page 1; items 24-30 follow on page 2.
+        let page1 = serde_json::json!({"format":FORMAT,"bank":{"name":"Review","questions":[
+            {"id":"q1","label":"11","type":"short-answer","stem":"Find x."},
+            {"id":"q2","label":"12","type":"true-false","stem":"A square is a rhombus.","correct":true},
+            {"id":"q3","label":"13","type":"true-false","stem":"A kite is a square.","correct":false}]},
+            "exams":[{"name":"Review","sections":[{"title":"","instructions":"Solve."},{"title":"True or False","instructions":""}],
+                "positions":[{"question":"q1","section":0},{"question":"q2","section":1},{"question":"q3","section":1}]}]}).to_string();
+        let first = import_text(&page1, None, 1, "w").unwrap();
+        assert!(first.items[1].directions.is_none() && first.items[1].headings == ["True or False"], "{:?}", first.items[1]);
+        let context = DocContext { document: "review".into(), directions: Vec::new() }.after_page(1, &first.items);
+        let last = context.directions.last().expect("carried");
+        assert_eq!((last.text.as_str(), last.page, last.labels.clone()), ("True or False", 1, vec!["12".to_string(), "13".to_string()]));
+        // Page 2's leading items continue it.
+        let page2 = serde_json::json!({"format":FORMAT,"bank":{"name":"Review","questions":[
+            {"id":"q1","label":"14","type":"true-false","stem":"A rhombus is a square.","correct":false}]},
+            "exams":[{"name":"Review","sections":[{"title":"True or False","instructions":"True or False","inheritedFromPage":1}],
+                "positions":[{"question":"q1","section":0}]}]}).to_string();
+        let got = import_text_in(&page2, None, 2, "w", Some(&context)).unwrap();
+        assert!(got.doc.questions[0].stem.starts_with("True or False"), "{}", got.doc.questions[0].stem);
+        // A page whose last section has its own directions carries only those, as before.
+        let plain = DocContext { document: "f".into(), directions: Vec::new() }.after_page(1, &import_text(&continuation_reply("Evaluate each expression.", None), None, 1, "w").unwrap().items);
+        assert_eq!(plain.directions.iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["Evaluate each expression."]);
     }
 
     #[test]

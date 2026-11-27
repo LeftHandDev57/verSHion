@@ -2031,6 +2031,10 @@ fn merge_continuation(prev: &mut Converted, next: &mut Converted, slot: usize, p
         (Kind::Short { sample: a }, Kind::Short { sample: b }) => {
             Kind::Short { sample: if a.trim().is_empty() { b.clone() } else { a.clone() } }
         }
+        // A true/false statement cut by the page break: the rest of its sentence comes as plain
+        // text and the host keeps its true/false form (holdout v22, Backer #23: "... the
+        // quadrilateral is a" / "parallelogram." was saved twice instead of joined).
+        (Kind::Tf { correct }, Kind::Short { sample }) if sample.trim().is_empty() => Kind::Tf { correct: *correct },
         (_, other) if open_host && !matches!(other, Kind::Short { .. }) => other.clone(),
         _ => return false,
     };
@@ -2379,6 +2383,25 @@ pub(crate) mod tests {
         assert_eq!(next.doc.questions[4].stem, "Two.");
         assert_eq!(shared_lead(&["Find it.\na) one", "Find it.\nb) two"]), "Find it.");
         assert_eq!(shared_lead(&["a) one", "b) two"]), "");
+    }
+
+    #[test]
+    fn a_true_false_statement_cut_by_the_page_break_is_joined_and_stays_true_false() {
+        // Holdout v22, Backer #23: "... then the quadrilateral is a" / "parallelogram."
+        use crate::model::Kind;
+        let mut prev = page_of(vec![page_question("True or False\n\nA square is a parallelogram.", Kind::Tf { correct: false }),
+                page_question("True or False\n\nIf two consecutive angles of a quadrilateral are right angles, then the quadrilateral is a", Kind::Tf { correct: false })],
+            vec![saved(0, "22", Some(22), "saved", 0), saved(1, "23", Some(23), "saved", 1)]);
+        let mut cont = page_question("parallelogram.", short());
+        cont.topics.push(crate::ditto::CONTINUED_TOPIC.into());
+        let mut next = page_of(vec![cont, page_question("If a diagonal ...", Kind::Tf { correct: false })],
+            vec![saved(0, "continued", None, "saved_continued", 0), saved(1, "24", Some(24), "saved", 1)]);
+        assert!(join_page_break(&mut prev, &mut next, 1));
+        let host = &prev.doc.questions[1];
+        assert!(matches!(host.kind, Kind::Tf { .. }), "{:?}", host.kind);
+        assert!(host.stem.ends_with("the quadrilateral is a parallelogram."), "{}", host.stem);
+        assert_eq!(next.items[0].status, "merged_into_previous_page");
+        assert_eq!(next.doc.questions.len(), 1);
     }
 
     fn settings(provider: &str, model: &str, base: &str) -> Settings {
