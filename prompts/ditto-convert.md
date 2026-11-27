@@ -171,6 +171,11 @@ Preserve a printed instructional section heading even when there are no separate
 map its questions to a section with that literal `title` and `instructions: ""`. This includes
 unnumbered worksheet exercises under a printed subject heading; do not shorten the heading or
 replace it with an inferred subject name. Such a heading supplies context, never a guessed task.
+A bold or run-in label that opens a printed direction line ("**Alternate Segment Theorem** We
+have enough information to find some of the missing angles ...") is part of that direction: it
+names the method the questions use. Keep it, word for word, at the start of that direction
+wherever the direction goes (each stem or the section `instructions`), even when you also use it
+as `bank.name`.
 A printed condition for the whole page or section, such as "No Calculator Allowed" or
 "Calculators may be used", is a direction for every question under it: put it in that section's
 `instructions` (after any other printed directions), exactly as printed. Never drop it.

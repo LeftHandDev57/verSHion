@@ -1165,7 +1165,7 @@ pub fn convert_pages(pages: &[Vec<u8>], hint: &str, cfg: &AiCfg, progress: &(dyn
 /// The request that asks the figure agent to redraw one cropped picture. The question text is context only.
 fn figure_request(stem: &str, rejected: &str) -> String {
     let context = if stem.trim().is_empty() || stem == crate::ditto::UNRESOLVED_TASK { "(the task is not visible on the page)".to_string() } else { stem.to_string() };
-    let mut s = format!("Recreate only the printed figure in this worksheet crop. The question text below is context only and is NOT part of the picture: never use any of it as a title, label or caption unless that exact text is visibly printed inside the crop. Question context: {context}\n\nPreserve every given label, value, curve, point and scale exactly as printed, and keep blank graph axes blank. Do not solve the question or add answers, solution shading, highlights or a title the crop does not show; leave any answer, solution or title option off unless the crop shows it. Use a registered figure generator and render it before finishing; decline if it cannot faithfully represent the source.");
+    let mut s = format!("Recreate only the printed figure in this worksheet crop. The question text below is context only and is NOT part of the picture: never use any of it as a title, label or caption unless that exact text is visibly printed inside the crop. Question context: {context}\n\nPreserve every given label, value, curve, point and scale exactly as printed, and keep blank graph axes blank. A label keeps its printed letter case: a vector or point printed as lowercase u stays u, never U, since the question names it that way. Do not solve the question or add answers, solution shading, highlights or a title the crop does not show; leave any answer, solution or title option off unless the crop shows it. Use a registered figure generator and render it before finishing; decline if it cannot faithfully represent the source.");
     if !rejected.is_empty() {
         s.push_str(&format!("\n\nYour previous figure was rejected: {rejected}. Redraw it from what is printed in the crop."));
     }
@@ -1356,6 +1356,49 @@ const RETRY_PAGE_BUDGET_SECS: f64 = 900.0;
 thread_local! {
     /// When the page being converted on this thread started (set by `convert_page_in_async`).
     static PAGE_STARTED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// No model call made on this thread may run past this instant (see [`CallDeadline`]).
+    static CALL_DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Seconds into a page after which its model calls stop: every call is cut to the time left, and
+/// none starts with less than [`MIN_CALL_SECS`] to go. A redraw started before the 800 s start
+/// deadline makes several calls of up to 300 s each (draw, compare, redraw), so on its own it
+/// could still outrun the harness's 1200 s page budget (holdout v20, Pegasys cylinders: the page
+/// read in two minutes, then one redraw ran on past 1200 s and the page saved nothing). Cut off
+/// here, the redraw fails and keeps its source crop, and the page saves.
+#[cfg(not(target_arch = "wasm32"))]
+const PAGE_CALL_LIMIT_SECS: u64 = 1110;
+/// A model call is not started with less time than this left before the page's call deadline.
+#[cfg(not(target_arch = "wasm32"))]
+const MIN_CALL_SECS: u64 = 20;
+#[cfg(not(target_arch = "wasm32"))]
+const PAGE_TIME_LIMIT_CALL: &str = "not sent: the page reached its time limit for model calls";
+
+/// Sets this thread's model-call deadline until dropped, then restores the one before.
+#[cfg(not(target_arch = "wasm32"))]
+struct CallDeadline(Option<std::time::Instant>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl CallDeadline {
+    fn for_page(page_started: std::time::Instant) -> Self {
+        let end = page_started + Duration::from_secs(PAGE_CALL_LIMIT_SECS);
+        CallDeadline(CALL_DEADLINE.with(|d| d.replace(Some(end))))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for CallDeadline {
+    fn drop(&mut self) { CALL_DEADLINE.with(|d| d.set(self.0)); }
+}
+
+/// How long the next model call on this thread may take: the usual limit, cut to the time left
+/// before the thread's call deadline; an error when too little is left to start one.
+#[cfg(not(target_arch = "wasm32"))]
+fn call_timeout() -> Result<Duration, String> {
+    let Some(end) = CALL_DEADLINE.with(|d| d.get()) else { return Ok(TIMEOUT) };
+    let left = end.saturating_duration_since(std::time::Instant::now());
+    if left < Duration::from_secs(MIN_CALL_SECS) { return Err(PAGE_TIME_LIMIT_CALL.to_string()); }
+    Ok(left.min(TIMEOUT))
 }
 
 /// Which printed item a picture belongs to: a question split into one saved question per
@@ -1430,6 +1473,8 @@ async fn run_redraws(jobs: &[RedrawJob], cfg: &AiCfg) -> Vec<(RedrawOutcome, f64
         if page_started.is_some_and(|t| t.elapsed().as_secs_f64() > REDRAW_START_DEADLINE_SECS) {
             return ((None, out_of_time_redraw(job)), 0.0);
         }
+        // Worker threads do not share the page thread's deadline; each sets its own.
+        let _deadline = page_started.map(CallDeadline::for_page);
         let t = std::time::Instant::now();
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             block_on(redraw_crop_async(&job.crop, &job.context, job.printed_label.as_deref(), job.question, job.choice, cfg))
@@ -1561,7 +1606,12 @@ pub fn transcribe_checked(bytes: &[u8], mime: &str, cfg: &AiCfg, prompt: &str) -
 
 #[cfg(not(target_arch = "wasm32"))]
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into()
+    agent_within(TIMEOUT)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn agent_within(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build().into()
 }
 
 fn single_turn(prompt: &str, mime: &str, images: &[&[u8]]) -> Turn {
@@ -1703,8 +1753,9 @@ const REFUSED_RETRY_MS: u64 = 2000;
 /// One JSON POST, with the same error shapes for both providers; answers with the body.
 #[cfg(not(target_arch = "wasm32"))]
 fn post_json(url: &str, body: Value, key: Option<&str>) -> Result<Value, String> {
+    let timeout = call_timeout()?;
     let send = || {
-        let mut req = agent().post(url).header("Content-Type", "application/json");
+        let mut req = agent_within(timeout).post(url).header("Content-Type", "application/json");
         if let Some(k) = key {
             req = req.header("Authorization", &format!("Bearer {k}"));
         }
@@ -1825,7 +1876,11 @@ pub async fn convert_page_chat_async(bytes: &[u8], mime: &str, hint: &str, cfg: 
 /// page on its own (a single photo, or the page-only ablation).
 pub async fn convert_page_in_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>) -> Result<Converted, String> {
     #[cfg(not(target_arch = "wasm32"))]
-    PAGE_STARTED.with(|s| s.set(Some(std::time::Instant::now())));
+    let page_started = std::time::Instant::now();
+    #[cfg(not(target_arch = "wasm32"))]
+    PAGE_STARTED.with(|s| s.set(Some(page_started)));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _deadline = CallDeadline::for_page(page_started);
     let prompt = page_prompt(hint, context, page_no);
     let raw = crate::ditto::split_part_figures(&transcribe_checked_async(bytes, mime, cfg, &prompt).await?);
     let (raw, direction_review) = directions::review(raw,bytes,mime,cfg,page_no,context).await;
@@ -2132,6 +2187,28 @@ pub(crate) mod tests {
             assert!(redraw.is_none() && *secs == 0.0);
             assert_eq!(trace.failure.as_ref().map(|f| f.kind), Some("page_time_limit"));
         }
+    }
+
+    #[test]
+    fn model_calls_stop_at_the_page_call_deadline_and_the_deadline_is_restored() {
+        use std::time::{Duration, Instant};
+        assert_eq!(call_timeout(), Ok(TIMEOUT), "no page, no deadline");
+        {
+            // A page started 1000 s ago: 110 s are left, so a call may take 110 s, not 300.
+            let _page = CallDeadline::for_page(Instant::now() - Duration::from_secs(1000));
+            let left = call_timeout().unwrap();
+            assert!(left <= Duration::from_secs(110) && left > Duration::from_secs(100), "{left:?}");
+            {
+                // A worker thread's redraw near the end: no call starts, and nothing is sent.
+                let _late = CallDeadline::for_page(Instant::now() - Duration::from_secs(PAGE_CALL_LIMIT_SECS - 5));
+                assert_eq!(call_timeout(), Err(PAGE_TIME_LIMIT_CALL.to_string()));
+                let started = Instant::now();
+                let err = post_json("http://127.0.0.1:9/v1/chat/completions", serde_json::json!({}), None).unwrap_err();
+                assert!(err.contains("time limit") && started.elapsed() < Duration::from_secs(1), "{err}");
+            }
+            assert!(call_timeout().unwrap() > Duration::from_secs(100), "the outer deadline is back");
+        }
+        assert_eq!(call_timeout(), Ok(TIMEOUT));
     }
 
     #[test]
