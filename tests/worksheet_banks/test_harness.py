@@ -63,6 +63,12 @@ class SourceMapTests(unittest.TestCase):
         case={'source_id':'s','question_numbers':[101,102,201,202],'label_numbers':{'A1':101,'A2':102,'B1':201,'B2':202}}
         self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[101,102,201,202])
         self.assertEqual(h.parsed_source_map(case,dict(page,items=[dict(page['items'][0],label='C9')]),qs[:1])['numbers'],[None])
+    def test_roman_item_labels_map_even_with_an_importer_part_prefix(self):
+        # Holdout v21, WOU: items (i)-(vi) under "Part 1", saved as q1i ... q1vi.
+        labels=['q1i','q1ii','(iii)','1iv'];qs=[{'stem':l} for l in labels]
+        page={'items':[{'number':1,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
+        case={'source_id':'s','question_numbers':[1,2,3,4],'label_numbers':{'i':1,'ii':2,'iii':3,'iv':4}}
+        self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[1,2,3,4])
     def test_full_dotted_numbers_keep_sections_apart(self):
         # Holdout v16, Williamwood: questions 5.3, 6.1, 6.2, 6.3, with 6.3 split into 6.3a and 6.3b.
         labels=['5.3','6.1','6.2','6.3a','6.3b'];qs=[{'stem':l} for l in labels]
