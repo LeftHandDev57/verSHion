@@ -63,6 +63,12 @@ class SourceMapTests(unittest.TestCase):
         case={'source_id':'s','question_numbers':[101,102,201,202],'label_numbers':{'A1':101,'A2':102,'B1':201,'B2':202}}
         self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[101,102,201,202])
         self.assertEqual(h.parsed_source_map(case,dict(page,items=[dict(page['items'][0],label='C9')]),qs[:1])['numbers'],[None])
+    def test_dotted_labels_with_a_word_prefix_or_a_part_letter_key_by_their_last_part(self):
+        # Holdout v21: SJSU "Example 0.12" ... and CUNY "3.4a" ... "3.4d", "3.5".
+        labels=['Example 0.12','example 0.13','3.4a','3.4d','3.5'];qs=[{'stem':l} for l in labels]
+        page={'items':[{'number':None,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
+        case={'source_id':'s','question_numbers':[12,13,4,5],'dotted_labels':True}
+        self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[12,13,4,4,5])
     def test_roman_item_labels_map_even_with_an_importer_part_prefix(self):
         # Holdout v21, WOU: items (i)-(vi) under "Part 1", saved as q1i ... q1vi.
         labels=['q1i','q1ii','(iii)','1iv'];qs=[{'stem':l} for l in labels]
