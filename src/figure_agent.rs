@@ -408,7 +408,22 @@ fn with_measured_dashes(r: Rendered, reference: Option<&[u8]>, has_reference: bo
     if r.spec.id != "geometry-diagram" {
         return (r, Vec::new());
     }
-    let Some((params, notes)) = reference.and_then(|src| dash_check::dashed_corrections(&r.spec.params, src)) else { return (r, Vec::new()) };
+    let Some(src) = reference else { return (r, Vec::new()) };
+    let mut params = r.spec.params.clone();
+    let mut notes = Vec::new();
+    // Both directions: solid gray over source dashes becomes dashed, and a dashed edge over an
+    // unbroken source stroke becomes solid.
+    if let Some((p, n)) = dash_check::dashed_corrections(&params, src) {
+        params = p;
+        notes.extend(n);
+    }
+    if let Some((p, n)) = dash_check::solid_corrections(&params, src) {
+        params = p;
+        notes.extend(n);
+    }
+    if notes.is_empty() {
+        return (r, Vec::new());
+    }
     match render_context("geometry-diagram", &Json::Object(params.into_iter().collect()), has_reference) {
         Ok(fixed) => (fixed, notes),
         Err(_) => (r, Vec::new()),
