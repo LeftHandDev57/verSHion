@@ -402,6 +402,72 @@ fn with_clear_minus_signs(r: Rendered, has_reference: bool) -> (Rendered, Vec<St
     }
 }
 
+/// Vertex labels whose letter case differs from the vertex they name: a one-letter label that sits
+/// clearly nearest a node named with the same letter in the other case, on a drawing whose other
+/// vertex labels match their node names exactly. The model read the vertex (it named the node "Y")
+/// and then typed the label in the wrong case (rounds 48 and 53, trigonometry-ratios #18: "y").
+/// Returns (label index, the node's name).
+fn vertex_label_case_fixes(diagram: &Json) -> Vec<(usize, String)> {
+    let Some(nodes) = diagram.get("nodes").and_then(Json::as_object) else { return Vec::new() };
+    let at = |v: &Json| -> Option<(f64, f64)> { let a = v.as_array()?; Some((a.first()?.as_f64()?, a.get(1)?.as_f64()?)) };
+    let points: Vec<(&String, (f64, f64))> = nodes.iter().filter_map(|(k, v)| Some((k, at(v)?))).collect();
+    let Some(labels) = diagram.get("labels").and_then(Json::as_array) else { return Vec::new() };
+    let text = |l: &Json| l.get("text").and_then(Json::as_str).unwrap_or("").to_string();
+    // Another vertex label already matches its node's name exactly.
+    if !labels.iter().any(|l| { let t = text(l); t.chars().count() == 1 && nodes.contains_key(&t) }) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for (i, l) in labels.iter().enumerate() {
+        let t = text(l);
+        let mut chars = t.chars();
+        let (Some(c), None) = (chars.next(), chars.next()) else { continue };
+        if !c.is_ascii_alphabetic() || nodes.contains_key(&t) { continue; }
+        let other: String = if c.is_ascii_uppercase() { c.to_ascii_lowercase() } else { c.to_ascii_uppercase() }.to_string();
+        if !nodes.contains_key(&other) { continue; }
+        let offset = l.get("offset").and_then(at).unwrap_or((0.0, 0.0));
+        let anchor = match (l.get("node").and_then(Json::as_str), l.get("at").and_then(at)) {
+            (Some(n), _) => match nodes.get(n).and_then(at) { Some(p) => (p.0 + offset.0, p.1 + offset.1), None => continue },
+            (None, Some(p)) => (p.0 + offset.0, p.1 + offset.1),
+            _ => continue,
+        };
+        let mut by_distance: Vec<(f64, &String)> = points.iter().map(|(k, p)| ((p.0 - anchor.0).hypot(p.1 - anchor.1), *k)).collect();
+        by_distance.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let clearly_nearest = by_distance.len() == 1 || by_distance[0].0 < by_distance[1].0 * 0.6;
+        if clearly_nearest && *by_distance[0].1 == other {
+            out.push((i, other));
+        }
+    }
+    out
+}
+
+/// A geometry diagram with each vertex label in its node's letter case, rendered again.
+fn with_vertex_label_case(r: Rendered, has_reference: bool) -> (Rendered, Vec<String>) {
+    if r.spec.id != "geometry-diagram" {
+        return (r, Vec::new());
+    }
+    let Some(raw) = r.spec.params.get("diagram") else { return (r, Vec::new()) };
+    let as_text = raw.is_string();
+    let Some(mut diagram) = (match raw { Json::String(s) => serde_json::from_str::<Json>(s).ok(), other => Some(other.clone()) }) else { return (r, Vec::new()) };
+    let fixes = vertex_label_case_fixes(&diagram);
+    if fixes.is_empty() {
+        return (r, Vec::new());
+    }
+    let mut notes = Vec::new();
+    for (i, name) in &fixes {
+        if let Some(label) = diagram.get_mut("labels").and_then(Json::as_array_mut).and_then(|a| a.get_mut(*i)) {
+            notes.push(format!("Vertex label {} written as {name:?}, the case of the vertex it names.", label["text"]));
+            label["text"] = Json::String(name.clone());
+        }
+    }
+    let mut params: serde_json::Map<String, Json> = r.spec.params.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    params.insert("diagram".into(), if as_text { Json::String(diagram.to_string()) } else { diagram });
+    match render_context("geometry-diagram", &Json::Object(params), has_reference) {
+        Ok(fixed) => (fixed, notes),
+        Err(_) => (r, Vec::new()),
+    }
+}
+
 /// A geometry diagram with every solid gray edge the reference measures dashed set dashed and
 /// rendered again, with a note per edge. Unchanged (and no notes) when nothing is measured.
 fn with_measured_dashes(r: Rendered, reference: Option<&[u8]>, has_reference: bool) -> (Rendered, Vec<String>) {
@@ -790,6 +856,8 @@ If anything the request asked for is not in the figure (a value beyond the gener
                     let (r, mut dash_notes) = with_measured_dashes(r, reference, has_reference);
                     let (r, minus_notes) = with_clear_minus_signs(r, has_reference);
                     dash_notes.extend(minus_notes);
+                    let (r, case_notes) = with_vertex_label_case(r, has_reference);
+                    dash_notes.extend(case_notes);
                     if !dash_notes.is_empty() {
                         out.steps.push(StepLog { tool: "final".into(), summary: brief(&dash_notes.join(" "), 160) });
                     }
@@ -892,6 +960,8 @@ If anything the request asked for is not in the figure (a value beyond the gener
             let (r, mut dash_notes) = with_measured_dashes(r, reference, has_reference);
             let (r, minus_notes) = with_clear_minus_signs(r, has_reference);
             dash_notes.extend(minus_notes);
+            let (r, case_notes) = with_vertex_label_case(r, has_reference);
+            dash_notes.extend(case_notes);
             if let Some(check)=source_plot_check(&r.spec.id,&r,source_plot) {
                 out.error=source_plot_conflict(&check);
                 out.source_plot_check=Some(check);
@@ -1145,6 +1215,23 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vertex_label_takes_the_case_of_the_vertex_it_names() {
+        // Round 53, trigonometry-ratios #18, the saved spec word for word: node Y labelled "y".
+        let saved = serde_json::json!({"nodes": {"X": [95, 107], "Y": [313, 395], "Z": [695, 107]}, "labels": [{"at": [50, 95], "size": 52, "style": "italic", "text": "X"}, {"at": [738, 103], "size": 52, "style": "italic", "text": "Z"}, {"at": [305, 450], "size": 52, "style": "italic", "text": "y"}, {"at": [395, 62], "size": 52, "text": "50"}, {"at": [147, 298], "size": 52, "text": "30"}, {"at": [540, 310], "size": 52, "text": "40"}]});
+        assert_eq!(vertex_label_case_fixes(&saved), [(2, "Y".to_string())]);
+        // Side labels a, b, c sit midway along the sides, far from vertices A, B, C: unchanged.
+        let sides = serde_json::json!({"nodes": {"A": [0, 0], "B": [200, 0], "C": [100, 160]},
+            "labels": [{"node": "A", "offset": [-10, 0], "text": "A"}, {"at": [150, 85], "text": "a"}, {"at": [45, 85], "text": "b"}, {"at": [100, -12], "text": "c"}]});
+        assert!(vertex_label_case_fixes(&sides).is_empty());
+        // No other label matches its node exactly: the drawing gives no case to follow.
+        let lower = serde_json::json!({"nodes": {"P": [0, 0], "Q": [100, 0]}, "labels": [{"at": [-8, 0], "text": "p"}, {"at": [108, 0], "text": "q"}]});
+        assert!(vertex_label_case_fixes(&lower).is_empty());
+        // Both cases exist as nodes: ambiguous, unchanged.
+        let both = serde_json::json!({"nodes": {"Y": [0, 0], "y": [50, 0], "X": [200, 0]}, "labels": [{"at": [210, 0], "text": "X"}, {"at": [2, 0], "text": "y"}]});
+        assert!(vertex_label_case_fixes(&both).is_empty());
+    }
 
     #[test]
     fn a_minus_sign_on_a_grid_line_is_given_a_backing_instead_of_failing_the_figure() {
