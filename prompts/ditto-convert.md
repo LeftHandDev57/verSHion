@@ -207,7 +207,9 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   the ends of its leader lines. `box` holds exactly four numbers written as a JSON array with commas and spaces, like
   `[270, 420, 370, 620]`, never run together; `alt` is a separate key.
 - Never write a figure for typed text, a table (except the data tables below), an equation, an answer
-  blank, or handwriting.
+  blank, or handwriting. One exception: a chemical symbol, formula or structure printed on its own as
+  an enlarged display that the question points to ("the symbol below", "the structure shown") is a
+  figure. Keep it in the stem as text as well, and give it a figure box.
   Blank grids, axes and curves provided as student workspaces ARE figures, including an
   unlabeled curve with tick marks. Keep supplied plotted curves; colored ink alone does not
   mean handwriting. Distinguish printed drawings from handwritten additions by their form.
@@ -228,6 +230,9 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   question names (the points, letters or symbols in its text) against the labels drawn in each
   picture on the page; when they are in a picture printed beside another question, that picture is
   still this question's.
+- A printed diagram that no question names still belongs to a question: the one it is printed beside
+  (in the margin next to that question's text) whose givens it shows, such as branch or bar values that
+  are the numbers in that question. Never leave a printed diagram unattached.
 - Multiple choice whose printed choices are pictures: keep the question, use the printed letters
   as the choices ("A", "B", "C", "D") and give it ONE figure box that covers its own picture and
   every choice drawing with its letter. Never drop it for lack of text choices.
