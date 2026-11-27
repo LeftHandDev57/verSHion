@@ -187,6 +187,10 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   onto the baseline.
   An answer blank printed in a raised exponent position stays raised: write `× $10^{___}$`, never a
   baseline `10___`.
+- Set operators stay symbols: union ∪ is `$\cup$` and intersection ∩ is `$\cap$`, never the
+  letters U or n, even where a printed ∪ between two set names looks like a capital U.
+- Never fill in a symbol or word the page does not print, even where a sentence seems to be
+  missing one: "y = 2 + 7" printed with a gap after the 2 stays "y = 2 + 7".
 - A word or letter that wraps onto the next printed line still belongs to its item ("standard
   deviation s" keeps its "s").
 - If the page prints a mark for a question (`[2]`, `(3 pts)`), set `points` to that whole number.

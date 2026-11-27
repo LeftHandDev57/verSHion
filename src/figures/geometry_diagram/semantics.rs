@@ -534,6 +534,13 @@ pub(super) fn report(g: &Diagram, p: &Params) -> SemanticReport {
             warn(&mut warnings, format!("Node {name:?} at ({:.0}, {:.0}) is outside the {w:.0} x {h:.0} canvas, so ink drawn to it is cut off. Enlarge the canvas or move the drawing inside it.", q[0], q[1]));
         }
     }
+    for sc in &g.scales {
+        if let Ok(ticks) = g.scale_ticks(sc) {
+            if let Some(t) = ticks.iter().find(|t| off(t.tip.0, t.tip.1) || off(t.base.0, t.base.1)) {
+                warn(&mut warnings, format!("The scale graduation at {} runs past the edge of the {w:.0} x {h:.0} canvas, so it is cut off. Enlarge the canvas or move the scale inside it.", t.value));
+            }
+        }
+    }
     for e in &g.ellipses {
         if (e.end - e.start).abs() < 360.0 {
             continue;

@@ -660,6 +660,15 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
         if text(item, "stem").is_empty() && !matches!(&cropped, Some(Ok(_))) && built.is_err() {
             built = Err("it has no stem and no valid source figure.".into());
         }
+        // A list of matching pairs with no stem and no mapped direction has no visible task: keep it for review.
+        if let Ok(q) = &mut built
+            && q.stem.trim().is_empty()
+            && applied.is_none()
+        {
+            warnings.push(format!("Question {label}: its matching pairs are printed but no task directions are visible; kept for review without inventing a task."));
+            q.stem = UNRESOLVED_TASK.to_string();
+            unresolved = true;
+        }
         let has_picture = matches!(&cropped, Some(Ok(_)));
         match built {
             Ok(mut q) => {
@@ -898,7 +907,9 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 fn question(item: &Value) -> Result<Question, String> {
     let stem = text(item, "stem").to_string();
     let ty = text(item, "type");
-    if stem.is_empty() && !(ty == "multipart" && parts_carry_task(item)) {
+    // A matching row's left side is its prompt, so a matching item with pairs needs no stem of its own;
+    // the section's printed direction is added to it afterwards like any other item.
+    if stem.is_empty() && !(ty == "multipart" && parts_carry_task(item)) && !(ty == "matching" && !matching_columns(item).0.is_empty()) {
         return Err("it has no stem.".into());
     }
     // Tables of blanks are cleaned for every type (blank questions also realign their answers).
@@ -1635,6 +1646,24 @@ mod tests {
         assert_eq!(q.explanation.as_deref(), Some(crate::model::KEYLESS_SENTINEL));
         let none = serde_json::json!({"type":"matching","stem":"x","pairs":[{"left":"x","right":""}]});
         assert!(question(&none).is_err(), "a lone row with no options has nothing to match");
+    }
+
+    #[test]
+    fn a_matching_item_with_an_empty_stem_is_kept_by_its_pairs() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"Waves","questions":[
+            {"id":"q1","label":"1","type":"matching","stem":"","pairs":[{"left":"wave","right":""}],
+             "distractors":["a. transports energy","b. bending of waves around objects"]},
+            {"id":"q2","label":"2","type":"matching","stem":"","pairs":[{"left":"A","right":"1"},{"left":"B","right":"2"}]}]}}).to_string();
+        let got = import_text(&reply,None,1,"w").unwrap();
+        assert_eq!(got.doc.questions.len(), 2, "{:?}", got.warnings);
+        let row = &got.doc.questions[0];
+        assert!(row.stem.contains("wave") && row.stem.contains("Choices: a. transports energy; b. bending of waves around objects"), "{}", row.stem);
+        let list = &got.doc.questions[1];
+        assert_eq!(list.stem, UNRESOLVED_TASK, "pairs with no stem and no direction get no invented task");
+        assert!(matches!(&list.kind, Kind::Matching { pairs, .. } if pairs.len() == 2));
+        let none = serde_json::json!({"format":FORMAT,"bank":{"name":"W","questions":[
+            {"id":"q1","label":"1","type":"matching","stem":"","pairs":[]}]}}).to_string();
+        assert!(import_text(&none,None,1,"w").unwrap().doc.questions.is_empty(), "an empty matching item is still dropped");
     }
 
     #[test]
