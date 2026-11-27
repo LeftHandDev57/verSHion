@@ -1182,6 +1182,9 @@ fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&st
     request.push_str("\nCount the tick marks on each axis of the crop, including unlabelled minor ticks between numbered ones, and make the recreated axis show the same number of ticks at the same spacing; numbered labels alone do not fix the tick count.");
     // Holdout v23: trig answer-option graphs lost the unnumbered ticks at y = 1 and -1 that tell the
     // options apart; a scatter grid drew 10 small squares per unit where the page prints 5.
+    // Holdout v24, UW Math 124: a smooth printed graph redrawn as a coarse broken line gained corners
+    // at x = -4, 5 and 8, which read as places where f' is undefined.
+    request.push_str(" Draw a smooth printed curve smooth: use enough points (or a curve path) that it shows no corner, and put a corner or cusp only where the printed curve has one, since a corner changes where the function is differentiable.");
     request.push_str(" An axis that prints no numbers still keeps every tick it shows: a short tick at 1 and -1 on an unnumbered axis marks the height that tells answer options apart. Likewise count the small grid squares between two numbered gridlines and draw that same number of subdivisions.");
     request.push_str("\nWhen source scale numbers are printed directly over gridlines without white backing, coordinate-grid's number_halo=false can preserve that grid/label contact. Read each sign literally; a nearby grid stub is not an extra minus sign. Use the option only to match the source, not to change supplied tick values.");
     request

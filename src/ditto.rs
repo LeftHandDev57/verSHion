@@ -429,6 +429,7 @@ impl DocContext {
         }
         s.push_str("Rules for this page:\n\
 - Directions printed on THIS page always win. Questions under a heading or directions printed on this page use those, never the list above.\n\
+- A printed help reference (\"For help with #5 and #6, refer to Example 2 on pages 413-415.\") is not a task direction. Questions under only such a line still continue the LAST direction listed above: put that direction's task sentences first in `instructions`, then the help line, and set `inheritedFromPage`.\n\
 - If this page begins numbered problems with no directions printed above them, they continue the LAST direction listed above. Put that exact text in `exams[].sections[].instructions`, map the questions with `positions`, preserve its listed source headings in `title`, and set that section's `\"inheritedFromPage\"` to the page number shown for it.\n\
 - Never use a listed direction for a problem type it does not describe. If the task is still unclear, convert what is printed and say so in `report.notes`; do not guess.\n\
 - Never invent directions that are neither printed on this page nor listed above.");
@@ -482,6 +483,16 @@ impl DocContext {
         next.directions.drain(..extra);
         next
     }
+}
+
+/// A direction's task sentences: its lines without textbook help references ("For help with #3
+/// and #4, refer to Example 1 on pages 411-412."), whitespace-normalized.
+fn task_sentences(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.to_ascii_lowercase().starts_with("for help with"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Existing questions without any usable or conflicting explicit section mapping. The model
@@ -636,13 +647,15 @@ pub fn label_number(label: &str) -> Option<u32> {
     let lower = t.to_ascii_lowercase();
     let mut t = t;
     let mut part = false;
-    for word in ["question", "problem", "exercise", "part", "q", "#"] {
+    for word in ["question", "problem", "exercise", "example", "part", "q", "#"] {
         if lower.starts_with(word) && t.len() > word.len() {
             let rest = &t[word.len()..];
             // A word prefix needs a separator or a digit/bracket after it: "Question 13", "Q13", "Q[13]".
             if rest.starts_with([' ', '.', '[', '(']) || rest.starts_with(|c: char| c.is_ascii_digit()) {
                 t = rest.trim_start_matches(['.', ' ']);
-                part = word == "part";
+                // After a word prefix a trailing part letter names a part of that printed item:
+                // "Part 1i", and "Example 3a" (holdout v24, math30.ca) answers to 3.
+                part = word != "#";
                 break;
             }
         }
@@ -983,8 +996,12 @@ impl Directions {
                 }
                 let source = if let Some(claimed) = section.get("inheritedFromPage").filter(|p|!p.is_null()) {
                     let claimed = claimed.as_u64().and_then(|p| usize::try_from(p).ok());
+                    // Help-reference lines ("For help with #5 and #6, refer to ...") name pages of a
+                    // textbook, not the task: a continued direction matches on its task sentences, so
+                    // this page's own help line may follow them (holdout v24, MathLinks 8).
                     let known = context.and_then(|c| c.directions.iter().rev().find(|d| {
-                        Some(d.page) == claimed && d.page > 0 && d.page < page_no && d.text.trim() == instruction
+                        Some(d.page) == claimed && d.page > 0 && d.page < page_no
+                            && (d.text.trim() == instruction || (!task_sentences(&d.text).is_empty() && task_sentences(&d.text) == task_sentences(instruction)))
                     }));
                     match known {
                         Some(d) => {
@@ -1956,9 +1973,15 @@ mod tests {
         for (label, n) in [("Part 1i", Some(1)), ("Part 1vi", Some(1)), ("Part 2", Some(2)), ("Part 3(b)", Some(3)), ("part 12a", Some(12))] {
             assert_eq!(label_number(label), n, "{label}");
         }
-        assert_eq!(label_number("2a"), None, "only a Part label drops its suffix");
+        assert_eq!(label_number("2a"), None, "only a word-prefixed label drops its suffix");
         assert_eq!(label_number("Part A"), None);
         assert_eq!(label_number("Question 7"), Some(7));
+        // Holdout v24, math30.ca: four parts saved as "Example 3a" ... "Example 3d".
+        for (label, n) in [("Example 3a", Some(3)), ("Example 3d", Some(3)), ("Example 12", Some(12)), ("Question 2b", Some(2)), ("Exercise 5(c)", Some(5))] {
+            assert_eq!(label_number(label), n, "{label}");
+        }
+        assert_eq!(label_number("#3a"), None, "a bare # keeps the whole label");
+        assert_eq!(label_number("Examples"), None);
     }
 
     #[test]
@@ -2509,6 +2532,24 @@ mod tests {
         let alone = import_text(&continuation_reply("Evaluate each expression.", Some(1)), None, 2, "w").unwrap();
         assert_eq!(alone.doc.questions[0].stem, "$(9)/(5) - (5)/(8)$");
         assert!(alone.warnings.iter().any(|w| w.contains("not in the document context")));
+    }
+
+    #[test]
+    fn a_continued_task_may_carry_this_pages_own_help_reference_line() {
+        // Holdout v24, MathLinks 8: "Express all probabilities ..." (page 1, with a help line for #3-#4)
+        // still governs #5-#6 on page 2, under that page's own help line.
+        let context = DocContext { document: "ml8".into(), directions: vec![ContextDirection {
+            text: "Express all probabilities as a fraction, a decimal, and a percent.\nFor help with #3 and #4, refer to Example 1 on pages 411-412.".into(),
+            page: 1, labels: vec!["3".into(), "4".into()], headings: vec!["Practise".into()], heading_page: Some(1) }] };
+        let carried = "Express all probabilities as a fraction, a decimal, and a percent.\nFor help with #5 and #6, refer to Example 2 on pages 413-415.";
+        let got = import_text_in(&continuation_reply(carried, Some(1)), None, 2, "w", Some(&context)).unwrap();
+        assert!(got.doc.questions[0].stem.starts_with("Express all probabilities"), "{}", got.doc.questions[0].stem);
+        assert_eq!(got.items[0].directions.as_ref().unwrap().origin, "inherited_from_document_context");
+        // A different task with the same help line is still refused.
+        let other = "Round each answer to two decimals.\nFor help with #5 and #6, refer to Example 2 on pages 413-415.";
+        let refused = import_text_in(&continuation_reply(other, Some(1)), None, 2, "w", Some(&context)).unwrap();
+        assert!(refused.warnings.iter().any(|w| w.contains("not in the document context")));
+        assert_eq!(task_sentences("For help with #1, refer to page 2."), "");
     }
 
     #[test]
