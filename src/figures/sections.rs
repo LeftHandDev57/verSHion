@@ -1311,8 +1311,16 @@ static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
     s("Appearance", &["grid", "style", "label_size"], ""),
 ];
 
+static CLADOGRAM: [RefSection; 4] = [
+    s("Data", &["tree", "root_trait"], ""),
+    s("Worksheet", &["taxon_labels"], ""),
+    s("Appearance", &["shape", "style", "label_size"], ""),
+    s("Show and hide", &["clade_traits"], ""),
+];
+
 pub fn reference(id: &str) -> Option<&'static [RefSection]> {
     Some(match id {
+        "cladogram" => &CLADOGRAM,
         "chromatography" => &CHROMATOGRAPHY,
         "electrochemical-cells" => &ELECTROCHEMICAL_CELLS,
         "lever" => LEVER,

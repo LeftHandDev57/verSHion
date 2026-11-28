@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:51:39+00:00",
-  "src_mtime": 1795855491.9355083,
-  "git": "ca8ba28e+dirty",
+  "built_at": "2026-11-28T09:06:56+00:00",
+  "src_mtime": 1795856154.4532242,
+  "git": "b7d210f6+dirty",
   "figures": 213
  },
  "figures": {
@@ -9404,6 +9404,16 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "taxon_labels",
+     "label": "Taxon names",
+     "kind": "choice",
+     "options": [
+      "Names",
+      "Blank lines"
+     ],
+     "default": "Names"
     },
     {
      "key": "shape",

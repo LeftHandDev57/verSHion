@@ -42,7 +42,7 @@
    "id": "cap-05a",
    "text": "Write the taxon names, or leave blank lines for them",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:taxon_labels=Names + param-choice:taxon_labels=Blank lines + changes:taxon_labels=Blank lines",
    "note": ""
   },
   {

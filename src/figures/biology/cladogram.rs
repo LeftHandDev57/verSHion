@@ -1,7 +1,5 @@
 //! A cladogram from a typed tree: Newick-shaped text such as `(((Human, Chimp), Gorilla), Orangutan)`, drawn as a
-//! rectangular or slanted tree with the leaves in the order they were typed. Drawn with `svg::Doc` only.
-//!
-//! The tree is the figure, so there is nothing to hide: Show answers has no effect and the figure does not offer it.
+//! rectangular, slanted or diagonal tree with the leaves in the order they were typed. Drawn with `svg::Doc` only.
 use super::*;
 
 pub const ID: &str = "cladogram";
@@ -39,6 +37,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Label the stem before the first split."),
         ParamDef::bool("clade_traits", "Mark clade traits on branches", false)
             .hint("Write a trait after the closing bracket of the clade that shares it."),
+        ParamDef::choice("taxon_labels", "Taxon names", &["Names", "Blank lines"], "Names"),
         ParamDef::choice("shape", "Shape", &["rectangular", "slanted", "diagonal"], "rectangular"),
         svg::style_param(),
         svg::label_size_param(),
@@ -376,10 +375,10 @@ fn wrap_w(s: &str, max: f64, size: f64) -> Vec<String> {
 
 /// The leaf order as printed under the picture, wrapped to `max` px: the first line carries "Left to right: " and the
 /// later ones are aligned under it, so their widths are counted in.
-pub fn leaf_order(root: &Node, max: f64, size: f64) -> Vec<String> {
+fn leaf_order(names: &[String], max: f64, size: f64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut cur = String::new();
-    for part in leaves(root).iter() {
+    for part in names {
         if !cur.is_empty() && text_w(&cur, size) + text_w(", ", size) + text_w(part, size) > max {
             // (round 8 minor) the separator stays at the end of the line it breaks: with multi-word names a reader
             // could not tell one long name from two
@@ -720,6 +719,8 @@ pub fn build(p: &Params) -> String {
     let slanted = diagonal || p.s("shape") == "slanted";
     let clade_traits = p.b("clade_traits");
     let root_trait = p.s("root_trait").trim();
+    let blank_taxa = p.s("taxon_labels") == "Blank lines";
+    let taxon_line = 64.0 * lab;
     let ink = if print { "#555555" } else { INK };
     let branch = if print { "#333333" } else { BRANCH };
     let leaf_col = if print { "#111111" } else { LEAF };
@@ -729,11 +730,11 @@ pub fn build(p: &Params) -> String {
     let maxd = node.as_ref().map(height).unwrap_or(0);
     let names = node.as_ref().map(|n| leaves(n)).unwrap_or_default();
     let n_leaves = names.len().max(1);
+    let visible_names: &[String] = if blank_taxa { &[] } else { &names };
     // (round 5) measured by width, not by characters (see `text_w`)
-    let widest = node
-        .as_ref()
-        .map(|n| leaves(n).into_iter().max_by(|a, b| text_w(a, 12.0 * lab).partial_cmp(&text_w(b, 12.0 * lab)).unwrap_or(std::cmp::Ordering::Equal)).unwrap_or_default())
-        .unwrap_or_default();
+    let widest = visible_names.iter()
+        .max_by(|a, b| text_w(a, 12.0 * lab).total_cmp(&text_w(b, 12.0 * lab)))
+        .map_or("", String::as_str);
 
     // (round 2) an ancestor's label sits above and to the left of its branching point: the column must be wide enough for
     // the widest of them (or it would run back over the previous branch), and the left margin for the root's.
@@ -748,8 +749,8 @@ pub fn build(p: &Params) -> String {
     let root_trait_size = 11.0 * lab;
     let root_trait_w = name_w(root_trait, root_trait_size).max(real_w(root_trait, root_trait_size));
     let stem_width = if root_trait.is_empty() { 0.0 } else if diagonal { 42.0 * lab } else { (root_trait_w + 24.0 * lab).max(54.0 * lab) };
-    let tip_width = if diagonal {
-        names.iter().map(|name| name_w(name, 12.0 * lab).max(real_w(name, 12.0 * lab))).fold(0.0, f64::max)
+    let tip_width = if diagonal && blank_taxa { taxon_line } else if diagonal {
+        visible_names.iter().map(|name| name_w(name, 12.0 * lab).max(real_w(name, 12.0 * lab))).fold(0.0, f64::max)
     } else { 0.0 };
     let left = if diagonal { 18.0 + tip_width.max(widest_anc) / 2.0 } else { 30.0 + root_w + stem_width };
     let right = if diagonal { left.max(root_trait_w + 16.0 * lab) } else { 0.0 };
@@ -853,7 +854,7 @@ pub fn build(p: &Params) -> String {
         }
     }
     let tree_w = left + width * geometry_scale;
-    let label_w = text_w(&widest, 12.0 * lab) + 18.0;
+    let label_w = if blank_taxa { taxon_line } else { text_w(widest, 12.0 * lab) } + 18.0;
     let prefix_w = text_w("Left to right: ", 12.0 * lab);
     // (round 4) the line under the picture ("4 leaves, 1 branching point, 1 level") grew with the labels and ran past
     // the canvas at Large: the canvas takes its width into account
@@ -869,14 +870,14 @@ pub fn build(p: &Params) -> String {
     // (round 6) the leaf-order line: a name too long to break takes a line of its own, so the canvas must fit the
     // prefix plus the widest name as well as the leaf label at the end of the tree (with a little headroom for a font
     // wider than the estimate)
-    w = w.max(24.0 + prefix_w + text_w(&widest, 12.0 * lab) * 1.06 + 14.0);
+    w = w.max(24.0 + prefix_w + text_w(widest, 12.0 * lab) * 1.06 + 14.0);
     // (round 8) every leaf label fits by the conservative width too (o/p/b/d-heavy names drew wider than estimated)
     if !diagonal {
-        for l in &names { w = w.max(tree_w + 8.0 + safe_w(l, 12.0 * lab).max(name_w(l, 12.0 * lab)) + 6.0); }
+        for l in visible_names { w = w.max(tree_w + 8.0 + safe_w(l, 12.0 * lab).max(name_w(l, 12.0 * lab)) + 6.0); }
     }
     // (round 8 major) the order line is one Latin `<text>` only when every name is Latin; otherwise one name per row
-    let latin_line = all_latin(&names);
-    let rows = if latin_line { Vec::new() } else { order_rows(&names) };
+    let latin_line = all_latin(visible_names);
+    let rows = if latin_line { Vec::new() } else { order_rows(visible_names) };
     let num_w = rows.iter().map(|r| text_w(&r.0, 12.0 * lab)).fold(0.0f64, f64::max);
     let row_x = 24.0 + 12.0 * lab + num_w + 6.0 * lab;
     for (_, name) in &rows { w = w.max(row_x + safe_w(name, 12.0 * lab).max(text_w(name, 12.0 * lab) * 1.06).max(name_w(name, 12.0 * lab)) + 14.0); }
@@ -886,21 +887,20 @@ pub fn build(p: &Params) -> String {
     let leaf_max = (w - 24.0 - prefix_w - 12.0).max(40.0);
     let err_max = (w - 48.0).max(60.0);
     // (round 8 minor) a Latin line that the estimate under-measures still fits: the canvas grows to its safe width
-    if latin_line {
-        if let Ok(root) = &node {
-            for (i, line) in leaf_order(root, leaf_max, 12.0 * lab).iter().enumerate() {
-                let x = if i == 0 { 24.0 + safe_w("Left to right: ", 12.0 * lab) } else { 24.0 + prefix_w };
-                w = w.max(x + safe_w(line, 12.0 * lab) + 6.0);
-            }
-        }
+    let order_lines = if latin_line { leaf_order(visible_names, leaf_max, 12.0 * lab) } else { Vec::new() };
+    for (i, line) in order_lines.iter().enumerate() {
+        let x = if i == 0 { 24.0 + safe_w("Left to right: ", 12.0 * lab) } else { 24.0 + prefix_w };
+        w = w.max(x + safe_w(line, 12.0 * lab) + 6.0);
     }
     let below = match &node {
         Ok(_) if !latin_line => 1 + rows.len(),
-        Ok(root) => leaf_order(root, leaf_max, 12.0 * lab).len().max(1),
+        Ok(_) => order_lines.len().max(1),
         Err(e) => wrap_w(e, err_max, 13.0 * lab).len() + if too_long { 0 } else { wrap_w(NO_TREE, err_max, 12.0 * lab).len() },
     };
     let mut d = Doc::new(w, h + (14.0 + below as f64 * 18.0).max(62.0) * lab);
-    d.describe("Cladogram", "A branching tree of the names typed, with the leaves in the order they were written");
+    let description = if blank_taxa { "A branching tree with a writing line for each taxon" }
+        else { "A branching tree of the names typed, with the leaves in the order they were written" };
+    d.describe("Cladogram", description);
 
     match &node {
         Ok(_) => {
@@ -985,7 +985,9 @@ pub fn build(p: &Params) -> String {
                 .iter()
                 .map(|(label, x, y)| {
                     let (lx, ly, _) = tip_label(*x, *y);
-                    let width = if diagonal { name_w(label, 12.0 * lab).max(real_w(label, 12.0 * lab)) } else { name_w(label, 12.0 * lab) };
+                    let width = if blank_taxa { taxon_line } else if diagonal {
+                        name_w(label, 12.0 * lab).max(real_w(label, 12.0 * lab))
+                    } else { name_w(label, 12.0 * lab) };
                     let start = if diagonal { lx - width / 2.0 } else { lx };
                     (start, start + width, ly - 12.0 * lab * 0.8, ly + 12.0 * lab * 0.25)
                 })
@@ -1099,7 +1101,12 @@ pub fn build(p: &Params) -> String {
             }
             for (label, x, y) in &placed.leaves {
                 let (lx, ly, anchor) = tip_label(*x, *y);
-                d.raw(&label_el(lx, ly, 12.0 * lab, anchor, leaf_col, label, false));
+                if blank_taxa {
+                    let start = if diagonal { lx - taxon_line / 2.0 } else { lx };
+                    d.line(start, ly, start + taxon_line, ly, ink, 1.2);
+                } else {
+                    d.raw(&label_el(lx, ly, 12.0 * lab, anchor, leaf_col, label, false));
+                }
             }
         }
         Err(e) => {
@@ -1126,12 +1133,12 @@ pub fn build(p: &Params) -> String {
 
     // what the text was read as: the leaves, so a typo is visible without counting brackets
     let y = h + 8.0 * lab;
-    if let Ok(root) = &node {
+    if node.is_ok() {
         if let Some(count) = &count_text {
             d.raw(&text_el(24.0, y, 12.0 * lab, "start", ink, count));
         }
         if latin_line {
-            for (i, line) in leaf_order(root, leaf_max, 12.0 * lab).iter().enumerate() {
+            for (i, line) in order_lines.iter().enumerate() {
                 // (round 3) the continuation lines are indented by x, not by leading spaces: SVG collapses those, so
                 // the line used to start hard against the left margin
                 let (x, text) = if i == 0 { (24.0, format!("Left to right: {line}")) } else { (24.0 + prefix_w, line.clone()) };
@@ -1241,6 +1248,33 @@ mod tests {
             };
             (num("x1"), num("y1"), num("x2"), num("y2"))
         }).collect()
+    }
+
+    #[test]
+    fn taxon_writing_lines_replace_names_without_hiding_traits() {
+        let tree = "((Lamprey, 日本語)Paired organs, Ray)";
+        for shape in ["rectangular", "slanted", "diagonal"] {
+            let svg = render_of(&[
+                s("tree", tree), s("shape", shape), s("taxon_labels", "Blank lines"),
+                s("root_trait", "Shared stem trait"), ("clade_traits", Value::B(true)),
+            ]);
+            for text in ["Lamprey", "日本語", "Ray", "Left to right"] {
+                assert!(!svg.contains(text), "{shape}: {text}");
+            }
+            for text in ["Paired organs", "Shared stem trait", "3 leaves"] {
+                assert!(svg.contains(text), "{shape}: {text}");
+            }
+            let segments = lines(&svg);
+            let (branches, blanks) = segments.split_at(segments.len() - 3);
+            for &(x0, y0, x1, y1) in blanks {
+                assert!((x1 - x0 - 64.0).abs() < 0.02 && y0 == y1 && x1 < canvas_w(&svg));
+                let expected_tip = if shape == "diagonal" { ((x0 + x1) / 2.0, y0 + 8.0) }
+                    else { (x0 - 8.0, y0 - 4.5) };
+                assert!(branches.iter().any(|&(_, _, x, y)| {
+                    (x - expected_tip.0).abs() < 0.02 && (y - expected_tip.1).abs() < 0.02
+                }), "{shape}: no branch ends at {expected_tip:?}");
+            }
+        }
     }
 
     #[test]

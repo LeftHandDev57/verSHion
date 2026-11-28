@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T08:51:40+00:00 · probe: 2026-11-28T00:51:40
+Generated: 2026-11-28T09:06:57+00:00 · probe: 2026-11-28T01:06:57
 
-**Pooled 92.9** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -62,13 +62,6 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `cladogram`: 51 (19/37)
-  - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
-  - cap-05b [version 3] Leave any one taxon's name blank — no evidence
-  - cap-06 [version 3] Write the traits, leave numbered blank lines, draw ticks alone, or leave them off — no evidence
-  - cap-07a [control 3] Number the nodes — no evidence
-  - cap-07b [control 3] Write a chart title — no evidence
-  - cap-07c [version 3] Print an answer key line — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
@@ -76,6 +69,12 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+- `cladogram`: 60 (22/37)
+  - cap-05b [version 3] Leave any one taxon's name blank — no evidence
+  - cap-06 [version 3] Write the traits, leave numbered blank lines, draw ticks alone, or leave them off — no evidence
+  - cap-07a [control 3] Number the nodes — no evidence
+  - cap-07b [control 3] Write a chart title — no evidence
+  - cap-07c [version 3] Print an answer key line — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
