@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T06:40:48+00:00",
+ "generated_at": "2026-11-28T08:06:27+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -7181,6 +7181,7 @@
     "formula",
     "molecule",
     "bond_drawing",
+    "lone_form",
     "lone",
     "angles",
     "labels",
@@ -7190,7 +7191,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 11,
+   "param_count": 12,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

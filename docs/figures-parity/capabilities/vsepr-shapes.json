@@ -49,7 +49,7 @@
    "id": "cap-04a",
    "text": "Draw the central atom's lone pairs as lobes, as dots, or hide them",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"molecule\":\"NH3\",\"lone_form\":\"Lobes\"} + changes:{\"molecule\":\"NH3\",\"lone\":false}",
    "note": "ours shows them as dots or hides them (lone); no lobes"
   },
   {

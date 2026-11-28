@@ -1,0 +1,40 @@
+{
+ "round": 1402,
+ "figure": "vsepr-shapes",
+ "capability": "cap-04a",
+ "hypothesis": "A lone-pair drawing choice lets a teacher switch between a cloud lobe and dots. The existing visibility switch hides either drawing. Evidence uses NH3 with Lobes and with lone pairs hidden; expected vsepr-shapes +6.1. Existing dots remain the default.",
+ "started_at": "2026-11-27T22:45:14",
+ "git": "c20d43e0",
+ "before": {
+  "figure": 53.1,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:08:20",
+ "after": {
+  "figure": 59.2,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"molecule\":\"NH3\",\"lone_form\":\"Lobes\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/4f4a67359a5b6163.png"
+   },
+   {
+    "token": "changes:{\"molecule\":\"NH3\",\"lone\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/0e311aaac3576ca7.png"
+   }
+  ]
+ },
+ "checker": "pass: Appearance switches ammonia’s central lone pair between dots, a lobe, and hidden, with correct geometry and worksheet output.",
+ "result": "hit",
+ "evidence": "46 focused figtest tests pass, including rotated Large cases; full census passes with zero changed IDs; strict probe passes; Framework Xvfb student and grayscale Print checked; task ref 3 actions, ours incomplete to 4. The wider figure suite was still running at close.",
+ "next": "vsepr-shapes cap-04b"
+}

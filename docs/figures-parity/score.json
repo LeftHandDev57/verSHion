@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T06:40:48+00:00",
- "probe_checked_at": "2026-11-27T22:40:48",
+ "generated_at": "2026-11-28T08:06:27+00:00",
+ "probe_checked_at": "2026-11-28T00:06:27",
  "comparable": true,
  "drift": [],
- "pooled": 92.8,
+ "pooled": 92.9,
  "mean": 92.1,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1711,18 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 53.1,
-   "got": 26.0,
+   "score": 59.2,
+   "got": 29.0,
    "total": 49.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw the central atom's lone pairs as lobes, as dots, or hide them",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04b",
      "class": "control",

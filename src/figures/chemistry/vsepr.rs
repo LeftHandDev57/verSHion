@@ -88,6 +88,7 @@ pub const TILT_DEFAULT: f64 = 0.0;
 pub const NAMES: [&str; 9] = ["BeCl2", "BF3", "CH4", "NH3", "H2O", "PCl5", "SF6", "XeF4", "SF4"];
 pub const DEFAULT_MOL: usize = 2;
 const BOND_DRAWINGS: [&str; 2] = ["Ball-and-stick", "Wedge-and-dash"];
+const LONE_DRAWINGS: [&str; 2] = ["Dots", "Lobes"];
 
 pub type Pt = (f64, f64);
 /// A box in canvas pixels: left, right, top, bottom.
@@ -541,8 +542,10 @@ fn params() -> Vec<ParamDef> {
             .hint("BeCl2, BF3, CH4, NH3, H2O, PCl5, SF6, XeF4 or SF4. The angle is the one drawn in this simplified model"),
         ParamDef::choice("bond_drawing", "Bond drawing", &BOND_DRAWINGS, BOND_DRAWINGS[0])
             .hint("Draw bonds as sticks, or use wedges and hatching to show which bonds point toward or away from you."),
+        ParamDef::choice("lone_form", "Lone-pair drawing", &LONE_DRAWINGS, LONE_DRAWINGS[0])
+            .hint("Show the two electrons as dots alone or enclose them in a lobe."),
         ParamDef::bool("lone", "Show lone pairs", true)
-            .hint("A pair of dots on a short dashed stick pointing where the pair truly projects; a pair that projects on a bond or at the viewer, sits behind a nearer atom, or would overlap another pair is left off with a panel note"),
+            .hint("Show the central electron marks. The panel identifies any pairs hidden in the current view."),
         ParamDef::bool("angles", "Show bond angles", true)
             .hint("An arc and the angle at the central atom, drawn only when the page shows the true 3-D angle; the number is an answer"),
         ParamDef::bool("labels", "Show atom labels", true),
@@ -773,6 +776,48 @@ pub struct LoneReport {
     pub depth: f64,
 }
 
+fn draw_lone_lobe(d: &mut Doc, lone: &LoneReport, centre: Pt, radius: f64, lab: f64, print: bool) {
+    let (dx, dy) = (lone.p.0 - centre.0, lone.p.1 - centre.1);
+    let distance = dx.hypot(dy);
+    let (ux, uy) = (dx / distance, dy / distance);
+    let (base, tip) = (0.96 * radius, distance + 12.0 * lab);
+    let width = 8.5 * lab;
+    let at = |r, side| {
+        let x = centre.0 + r * ux - side * width * uy;
+        let y = centre.1 + r * uy + side * width * ux;
+        format!("{x:.2},{y:.2}")
+    };
+    let stem = distance - base;
+    let (fill, stroke) = if print { ("#dedede", "#595959") } else { ("#c3d9e8", "#466f88") };
+    d.raw(&format!(
+        r##"<path d="M {} C {} {} {} C {} {} {} C {} {} {} C {} {} {} Z" fill="{fill}" fill-opacity="0.52" stroke="{stroke}" stroke-width="{:.2}" mask="url(#lobe-atoms-{})" data-o="lobe" data-f="l{}"/>"##,
+        at(base, 0.0),
+        at(base + 0.27 * stem, -0.15), at(distance - 0.22 * stem, -1.0), at(distance, -1.0),
+        at(distance + 5.0 * lab, -1.0), at(tip, -0.52), at(tip, 0.0),
+        at(tip, 0.52), at(distance + 5.0 * lab, 1.0), at(distance, 1.0),
+        at(distance - 0.22 * stem, 1.0), at(base + 0.27 * stem, 0.15), at(base, 0.0),
+        1.25 * lab, lone.pair, lone.pair,
+    ));
+}
+
+fn draw_lone_dots(d: &mut Doc, lone: &LoneReport, lab: f64, ink: &str) {
+    for (j, p) in lone.dots.iter().enumerate() {
+        d.raw(&format!(
+            r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{ink}" stroke="{ink}" stroke-width="0.6" data-o="lone" data-f="l{}.{j}" data-d="{:.5}"/>"##,
+            p.0, p.1, 2.4 * lab, lone.pair, lone.depth
+        ));
+    }
+}
+
+const ELECTRON_HALO_RADIUS: f64 = 3.55;
+
+fn electron_halo(d: &mut Doc, (x, y): Pt, lab: f64) {
+    d.raw(&format!(
+        r##"<circle cx="{x:.2}" cy="{y:.2}" r="{:.2}" fill="#fff" data-o="lonehalo"/>"##,
+        ELECTRON_HALO_RADIUS * lab,
+    ));
+}
+
 fn radical_marker(dir: [f64; 3], view: &View, atoms: &[AtomReport], lone: &[LoneReport]) -> Option<Pt> {
     let [x, y, _] = view.rotate(dir);
     // A projected orbital can point straight at the viewer. In that view the
@@ -870,6 +915,8 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
     let wedge = p.s("bond_drawing") == BOND_DRAWINGS[1];
+    let lobes = p.s("lone_form") == LONE_DRAWINGS[1];
+    let electron_overlay = wedge || lobes;
     let lab = svg::label_factor(p.s("label_size"));
     let fills = Fills::new(p);
     let print = fills.is_print();
@@ -980,6 +1027,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut lone_on_bond = 0usize;
     let mut lone_overlap = 0usize;
     let mut lone_hidden = 0usize;
+    let mut lone_on_atom = 0usize;
     if st.lone {
         // The line of sight of each bond, not only the trimmed stick: a pair beyond a short
         // projected bond still reads as lying on that bond.
@@ -1002,12 +1050,54 @@ pub fn build(p: &Params) -> (String, Report) {
             let mut r = 0.30 * scale;
             let p0 = (cx + u.0 * r, cy + u.1 * r);
             if atom_report[1..].iter().any(|a| dist(p0, a.p) < a.r + off + 2.0) { r = 0.22 * scale; }
-            let p = (cx + u.0 * r, cy + u.1 * r);
-            let dots = [(p.0 + perp.0 * off, p.1 + perp.1 * off), (p.0 - perp.0 * off, p.1 - perp.1 * off)];
-            let on_bond = bond_segments.iter().any(|(a, b)| {
+            let marks = |r| {
+                let p = (cx + u.0 * r, cy + u.1 * r);
+                let dots = [(p.0 + perp.0 * off, p.1 + perp.1 * off), (p.0 - perp.0 * off, p.1 - perp.1 * off)];
+                (p, dots)
+            };
+            let on_bond = |p, dots: &[Pt; 2]| bond_segments.iter().any(|(a, b)| {
                 point_seg(p, *a, *b) < 4.2 || dots.iter().any(|dd| point_seg(*dd, *a, *b) < 4.2)
             });
-            if on_bond { lone_on_bond += 1; continue; }
+            if lobes {
+                let halo = ELECTRON_HALO_RADIUS * lab;
+                // Move the dots along the projected direction to clear other
+                // marks while keeping the lobe pointed along the same ray.
+                let mut crosses_bond = false;
+                let mut overlap = false;
+                let mut placement = None;
+                for offset in [0.0, 4.0, -4.0, 8.0, -8.0, 12.0, -12.0, 16.0, 20.0, 24.0, 28.0, 32.0] {
+                    let r = r + offset * lab;
+                    if r < r_atom + halo || r > 0.57 * scale { continue; }
+                    let (p, dots) = marks(r);
+                    if p.1 < 13.0 * lab + 4.0 { continue; }
+                    if on_bond(p, &dots) {
+                        crosses_bond = true;
+                        continue;
+                    }
+                    if dots.iter().any(|&dot| atom_report.iter().skip(1).any(|a| {
+                        !a.hidden && dist(dot, a.p) < a.r + 0.7 * lab + halo + 0.5
+                    })) { continue; }
+                    if chosen_dots.iter().any(|q| dots.iter().any(|dd| dist(*dd, *q) < 2.0 * halo + 0.5)) {
+                        overlap = true;
+                        continue;
+                    }
+                    placement = Some((p, dots));
+                    break;
+                }
+                if let Some((p, dots)) = placement {
+                    chosen_dots.extend(dots);
+                    lone.push(LoneReport { pair: k, p, dots, depth });
+                } else if overlap {
+                    lone_overlap += 1;
+                } else if crosses_bond {
+                    lone_on_bond += 1;
+                } else {
+                    lone_on_atom += 1;
+                }
+                continue;
+            }
+            let (p, dots) = marks(r);
+            if on_bond(p, &dots) { lone_on_bond += 1; continue; }
             // (the threshold is the drawing's own scale: measured at the 118 px model it was 5 px)
             if chosen_dots.iter().any(|q| dots.iter().any(|dd| dist(*dd, *q) < 5.0 * scale / (118.0 * geom))) {
                 lone_overlap += 1;
@@ -1269,6 +1359,11 @@ pub fn build(p: &Params) -> (String, Report) {
     } else if lone_hidden > 1 {
         view_notes.push(format!("{lone_hidden} lone pairs sit behind ligand atoms in this view, so they are not drawn."));
     }
+    if lone_on_atom == 1 {
+        view_notes.push("A lone pair crosses a ligand atom in this view, so it is not drawn.".into());
+    } else if lone_on_atom > 1 {
+        view_notes.push(format!("{lone_on_atom} lone pairs cross ligand atoms in this view, so they are not drawn."));
+    }
 
     // ---- the panel. The key and the student copy have the same facts, so the two exported copies
     // have the same height whatever the label size. Each fact is a label and a value set side by
@@ -1305,6 +1400,10 @@ pub fn build(p: &Params) -> (String, Report) {
         "A solid wedge points toward the viewer. A hashed wedge points away. Straight bonds lie close to the viewing plane. Bond lengths are schematic."
     } else if custom.is_some() {
         "A single-centre VSEPR model inferred from the formula and charge. The angles describe the idealized model. Single sticks represent bonding domains, independent of bond order. Bond lengths are schematic."
+    } else if lobes && !lone.is_empty() {
+        "Each shaded lobe marks the direction of a central lone pair and encloses its two electrons. Bond lengths are schematic. The drawing uses one stick per bonding domain."
+    } else if lobes {
+        "The drawing uses one stick per bonding domain. Bond lengths are schematic."
     } else { footer_text };
     let footer = wrap(footer_text, fs_note, (w - 40.0).min(72.0 * 0.5 * fs_note));
 
@@ -1348,6 +1447,11 @@ pub fn build(p: &Params) -> (String, Report) {
     let panel_h = (fact_lines + panel_notes.len()) as f64 * line_h + panel_gap + 0.8 * fs_panel + why_reserved as f64 * line_h;
     let panel_bottom = panel_top + panel_h;
     let mol_bottom = cy + down + r_atom + 24.0;
+    let mol_bottom = if lobes {
+        lone.iter().map(|l| l.p.1 + 13.0 * lab).fold(mol_bottom, f64::max)
+    } else {
+        mol_bottom
+    };
     let body_bottom = panel_bottom.max(mol_bottom);
     let footer_top = body_bottom + 16.0;
     let h = (footer_top + footer.len() as f64 * 1.5 * fs_note + 14.0).ceil();
@@ -1358,6 +1462,18 @@ pub fn build(p: &Params) -> (String, Report) {
     let angles_drawn = key && !angles.is_empty();
     d.describe("VSEPR Shapes", &describe(wedge, !lone.is_empty(), labels_drawn, angles_drawn));
     d.defs(&fills.defs());
+    for l in lone.iter().filter(|_| lobes) {
+        // Only atoms in front of this lobe occlude its shading.
+        let mut mask = format!(r##"<mask id="lobe-atoms-{}" maskUnits="userSpaceOnUse" x="0" y="0" width="{w}" height="{h}"><rect width="{w}" height="{h}" fill="#fff"/>"##, l.pair);
+        for a in atom_report.iter().filter(|a| !a.hidden && a.depth >= l.depth - 1e-9) {
+            mask.push_str(&format!(
+                r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="#000"/>"##,
+                a.p.0, a.p.1, a.r + 0.7 * lab,
+            ));
+        }
+        mask.push_str("</mask>");
+        d.defs(&mask);
+    }
 
     if let Some(charge) = custom.as_ref().map(|m| m.charge).filter(|&q| q != 0) {
         let sign = if charge < 0 { '−' } else { '+' };
@@ -1393,14 +1509,16 @@ pub fn build(p: &Params) -> (String, Report) {
         }
     }
     for (li, l) in lone.iter().enumerate() {
-        for s in 0..GUIDE_PIECES { items.push((l.depth * ((s as f64 + 0.5) / GUIDE_PIECES as f64), 1, li, s)); }
+        if lobes {
+            let depth = l.depth + if wedge { 3.0 } else { 0.0 };
+            items.push((depth, 1, li, 0));
+        } else {
+            for s in 0..GUIDE_PIECES { items.push((l.depth * ((s as f64 + 0.5) / GUIDE_PIECES as f64), 1, li, s)); }
+        }
     }
     for &i in &draw_order { items.push((atom_report[i].depth, 2, i, 0)); }
-    for (li, l) in lone.iter().enumerate() {
-        // Electron symbols remain legible above a wide wedge. The projection
-        // checks already omit dots that would sit behind a nearer atom.
-        let depth = l.depth + if wedge { 3.0 } else { 0.0 };
-        items.push((depth, 3, li, 0));
+    if !electron_overlay {
+        for (li, l) in lone.iter().enumerate() { items.push((l.depth, 3, li, 0)); }
     }
     items.sort_by(|a, b| depth_cmp((a.0, a.1 as usize * 10_000_000 + a.2 * 100 + a.3), (b.0, b.1 as usize * 10_000_000 + b.2 * 100 + b.3)));
     for &(depth, kind, idx, seg) in &items {
@@ -1426,6 +1544,10 @@ pub fn build(p: &Params) -> (String, Report) {
             1 => {
                 let l = &lone[idx];
                 let pc = atom_report[0].p;
+                if lobes {
+                    draw_lone_lobe(&mut d, l, pc, r_atom, lab, print);
+                    continue;
+                }
                 let len = dist(pc, l.p);
                 if len <= r_atom { continue; }
                 let u = ((l.p.0 - pc.0) / len, (l.p.1 - pc.1) / len);
@@ -1447,28 +1569,24 @@ pub fn build(p: &Params) -> (String, Report) {
                     a.p.0, a.p.1, a.r, 1.4 * lab, a.depth, i = idx
                 ));
             }
-            _ => {
-                let l = &lone[idx];
-                for (j, p) in l.dots.iter().enumerate() {
-                    if wedge {
-                        d.raw(&format!(
-                            r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="#fff" data-o="lonehalo"/>"##,
-                            p.0, p.1, 3.55 * lab,
-                        ));
-                    }
-                    d.raw(&format!(
-                        r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{ink}" stroke="{ink}" stroke-width="0.6" data-o="lone" data-f="l{}.{j}" data-d="{:.5}"/>"##,
-                        p.0, p.1, 2.4 * lab, l.pair, l.depth
-                    ));
-                }
-            }
+            _ => draw_lone_dots(&mut d, &lone[idx], lab, ink),
+        }
+    }
+    if electron_overlay {
+        // Paint every halo before the marks so one electron's outline
+        // cannot cover a neighboring electron.
+        for &dot in lone.iter().flat_map(|l| &l.dots) {
+            electron_halo(&mut d, dot, lab);
+        }
+        if let Some(p) = radical {
+            electron_halo(&mut d, p, lab);
+        }
+        for l in &lone {
+            draw_lone_dots(&mut d, l, lab, ink);
         }
     }
     if let Some((x, y)) = radical {
         let r = 2.6 * lab;
-        if wedge {
-            d.raw(&format!(r##"<circle cx="{x:.2}" cy="{y:.2}" r="{:.2}" fill="#fff" data-o="lonehalo"/>"##, 3.55 * lab));
-        }
         d.raw(&format!(r#"<circle cx="{x:.2}" cy="{y:.2}" r="{r:.2}" fill="{ink}" data-o="radical" data-f="central"/>"#));
     }
     // Labels after every ball and dot: a nearer ball may cover a farther label (the label was

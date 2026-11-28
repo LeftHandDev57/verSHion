@@ -250,6 +250,59 @@ fn wedge_drawing_encodes_bond_depth_and_keeps_the_student_answers_blank() {
 }
 
 #[test]
+fn lone_pair_switches_between_dots_lobes_and_hidden() {
+    let ammonia = s("molecule", "NH3");
+    let form = s("lone_form", "Lobes");
+    let dots = svg_of(&[ammonia.clone()]);
+    assert_eq!(dots.matches(r#"data-o="lone""#).count(), 2);
+    assert!(dots.contains(r#"data-o="loneguide""#));
+    assert!(!dots.contains(r#"data-o="lobe""#));
+    assert_eq!(dots, svg_of(&[ammonia.clone(), s("lone_form", "Dots")]));
+
+    let lobe = svg_of(&[ammonia.clone(), form.clone()]);
+    assert_eq!(lobe.matches(r#"data-o="lobe""#).count(), 1);
+    assert_eq!(lobe.matches(r#"data-o="lone""#).count(), 2);
+    assert!(!lobe.contains(r#"data-o="loneguide""#));
+    assert!(lobe.find(r#"data-o="lobe""#).unwrap() < lobe.find(r#"data-o="lone""#).unwrap());
+    let hidden = svg_of(&[ammonia.clone(), form.clone(), b("lone", false)]);
+    assert!(!hidden.contains(r#"data-o="lobe""#));
+    assert!(!hidden.contains(r#"data-o="lone""#));
+    assert!(!hidden.contains("Each shaded lobe"));
+    let xenon = svg_of(&[
+        s("molecule", "XeF4"), s("bond_drawing", "Wedge-and-dash"), form.clone(),
+        f("turn", 10.0), f("tilt", 62.0),
+    ]);
+    assert_eq!(xenon.matches(r##"mask="url(#lobe-atoms-"##).count(), 2);
+    assert!(xenon.rfind(r#"data-o="wedge-hash""#).unwrap()
+        < xenon.find(r#"data-o="lobe""#).unwrap());
+    let halo = ELECTRON_HALO_RADIUS * 1.4;
+    for (molecule, turn, tilt, count) in [
+        ("NH3", 10.0, -70.0, 1),
+        ("NH3", 6.0, -82.0, 1),
+        ("NH3", 132.0, -42.0, 1),
+        ("H2O", 78.0, 36.0, 2),
+    ] {
+        let (svg, report) = build_of(&[
+            s("molecule", molecule), form.clone(), s("label_size", "Large"),
+            f("turn", turn), f("tilt", tilt),
+        ]);
+        assert_eq!(svg.matches(r#"data-o="lobe""#).count(), count, "{molecule} {turn}/{tilt}");
+        assert_eq!(svg.matches(r#"data-o="lone""#).count(), 2 * count);
+        assert!(svg.rfind(r#"data-o="lobe""#).unwrap() < svg.find(r#"data-o="lonehalo""#).unwrap());
+        assert!(svg.rfind(r#"data-o="lonehalo""#).unwrap() < svg.find(r#"data-o="lone""#).unwrap());
+        for (i, pair) in report.lone.iter().enumerate() {
+            for &dot in &pair.dots {
+                assert!(report.atoms.iter().filter(|a| !a.hidden)
+                    .all(|a| dist(a.p, dot) > a.r + halo));
+                assert!(report.lone[..i].iter().flat_map(|other| other.dots)
+                    .all(|other| dist(dot, other) > 2.0 * halo));
+            }
+        }
+    }
+    assert!(student(&[ammonia, form]).angles.is_empty());
+}
+
+#[test]
 fn typed_formula_places_molecules_and_ions_in_their_inferred_geometry() {
     for (formula, centre, ax, shape) in [
         ("H2", "H", "AX", "Linear"),
