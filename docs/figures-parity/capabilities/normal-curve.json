@@ -217,7 +217,7 @@
    "id": "cap-07c",
    "text": "Put a blank line in place of the chart or axis title for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"title\":\"Class scores\",\"x_title\":\"Test points\",\"show_answers\":false,\"blank_title\":true} + changes:{\"title\":\"Class scores\",\"x_title\":\"Test points\",\"show_answers\":false,\"blank_x_title\":true}",
    "note": ""
   }
  ]

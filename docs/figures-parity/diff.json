@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T17:51:09+00:00",
+ "generated_at": "2026-11-28T18:04:09+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -1558,12 +1558,14 @@
     "density_axis",
     "tick_direction",
     "title",
+    "blank_title",
     "x_title",
+    "blank_x_title",
     "style",
     "label_size",
     "show_answers"
    ],
-   "param_count": 66,
+   "param_count": 68,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

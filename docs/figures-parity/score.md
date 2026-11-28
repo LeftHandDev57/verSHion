@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T17:51:09+00:00 · probe: 2026-11-28T09:51:09
+Generated: 2026-11-28T18:04:09+00:00 · probe: 2026-11-28T10:04:08
 
-**Pooled 93.6** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.7** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -88,8 +88,6 @@ Comparable with the frozen baseline: **yes**
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
-- `normal-curve`: 97 (104/107)
-  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `angles`: 100 (71/71)
 - `bar-chart`: 100 (87/87)
 - `bohr-model`: 100 (64/64)
@@ -121,6 +119,7 @@ Comparable with the frozen baseline: **yes**
 - `micropipette-reading`: 100 (28/28)
 - `motion-graphs`: 100 (89/89)
 - `motion-map`: 100 (87/87)
+- `normal-curve`: 100 (107/107)
 - `nuclide-notation`: 100 (78/78)
 - `number-line`: 100 (71/71)
 - `ogive`: 100 (75/75)

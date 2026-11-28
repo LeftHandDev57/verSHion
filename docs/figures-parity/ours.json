@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:51:08+00:00",
-  "src_mtime": 1795887805.7415566,
-  "git": "77d47dc3+dirty",
+  "built_at": "2026-11-28T18:04:06+00:00",
+  "src_mtime": 1795888556.2856123,
+  "git": "6292ef14+dirty",
   "figures": 213
  },
  "figures": {
@@ -37791,11 +37791,25 @@
      "default": ""
     },
     {
+     "key": "blank_title",
+     "label": "Blank chart title for students",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "x_title",
      "label": "Horizontal axis title",
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "blank_x_title",
+     "label": "Blank axis title for students",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "style",

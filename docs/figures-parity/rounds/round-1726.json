@@ -1,0 +1,40 @@
+{
+ "round": 1726,
+ "figure": "normal-curve",
+ "capability": "cap-07c",
+ "hypothesis": "Offer independent writing lines for the chart title and horizontal-axis title on the student copy. The key shows the entered titles and shares the student layout.",
+ "started_at": "2026-11-28T09:53:33",
+ "git": "6292ef14",
+ "before": {
+  "figure": 97.2,
+  "pooled": 93.6
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:55:42",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.7
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:{\"title\":\"Class scores\",\"x_title\":\"Test points\",\"show_answers\":false,\"blank_title\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/a894567fd6727037.png"
+   },
+   {
+    "token": "changes:{\"title\":\"Class scores\",\"x_title\":\"Test points\",\"show_answers\":false,\"blank_x_title\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/94c734a4f534d44f.png"
+   }
+  ]
+ },
+ "checker": "pass: The chart and axis writing lines are independently reachable, preserve the figure, and hide only their respective titles on the student copy.",
+ "result": "hit",
+ "evidence": "46 Normal Curve tests and the full figure suite passed (3815 passed, 56 ignored); registry SVG census passed with zero changed figure ids; strict probe passed; reference 3 actions, app 3 (unfinished) to 5 (finished); student/key layout and grayscale Print verified. Reference text hash matches the freeze.",
+ "next": "none (Normal Curve reached 100)"
+}

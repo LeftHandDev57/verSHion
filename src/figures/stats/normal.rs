@@ -157,7 +157,9 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("density_axis", "Show density axis", false),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
+        ParamDef::bool("blank_title", "Blank chart title for students", false),
         ParamDef::text("x_title", "Horizontal axis title", ""),
+        ParamDef::bool("blank_x_title", "Blank axis title for students", false),
         svg::style_param(),
         svg::label_size_param(),
         answers_param().hint("Off keeps the shaded region and hides the result students need to find"),
@@ -596,6 +598,7 @@ fn render(p: &Params) -> String {
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
+    let (blank_title, blank_x_title) = (p.b("blank_title"), p.b("blank_x_title"));
     let tick_mode = p.s("ticks");
     let combined = tick_mode == "Values and z-scores";
     let primary = if combined { "Values" } else { tick_mode };
@@ -717,8 +720,8 @@ fn render(p: &Params) -> String {
     }
     let extra_height = (primary_levels.len().saturating_sub(1) + secondary_levels.len().saturating_sub(1)) as f64 * fs * 1.2;
     let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 } + extra_height + fs * 1.6 * readout_count.saturating_sub(1) as f64;
-    let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout_count > 0 { fs * (2.2 + 1.6 * readout_count.saturating_sub(1) as f64) } else { 0.0 };
-    let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 } + extra_height;
+    let top = if title.is_empty() && !blank_title { 22.0 } else { 32.0 + fs * 1.4 } + if readout_count > 0 { fs * (2.2 + 1.6 * readout_count.saturating_sub(1) as f64) } else { 0.0 };
+    let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() && !blank_x_title { 0.0 } else { fs * 1.7 } + extra_height;
     let f = chart::Frame { w, h, l: left_margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
     let annotation_left = if density_ticks.is_empty() { 0.0 } else { f.left() };
 
@@ -828,9 +831,16 @@ fn render(p: &Params) -> String {
 
     let mut d = Doc::new(w, f.h);
     d.defs(&fills.defs());
-    if !title.is_empty() {
-        label(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
-    }
+    let draw_title = |d: &mut Doc, text: &str, blank: bool, y: f64, size: f64| {
+        let x = w / 2.0;
+        if blank && !show_answers {
+            let half_width = fs * 6.0;
+            d.line(x - half_width, y, x + half_width, y, ink, 1.4);
+        } else if !text.is_empty() {
+            label(d, x, y, size, "middle", text);
+        }
+    };
+    draw_title(&mut d, title, blank_title, 14.0 + fs * 1.4, fs * 1.3);
 
     // Keep sampling near the mean even when a custom tick is far into a tail.
     let curve_points = |lo: f64, hi: f64| {
@@ -1010,9 +1020,7 @@ fn render(p: &Params) -> String {
             label(&mut d, x, y, size, "middle", &text);
         }
     }
-    if !x_title.is_empty() {
-        label(&mut d, w / 2.0, f.h - 10.0, fs * 1.1, "middle", x_title);
-    }
+    draw_title(&mut d, x_title, blank_x_title, f.h - 10.0, fs * 1.1);
 
     for (index, region) in regions.iter().filter(|r| r.show_prob || r.error.is_some()).enumerate() {
         if let Some(text) = region.readout(show_answers) {
@@ -1510,6 +1518,47 @@ mod tests {
         assert!(key.contains("P("));
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
+        assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn student_title_blanks_are_independent_and_keep_the_key_layout() {
+        let mut p = defaults();
+        p.set_s("title", "Class scores");
+        p.set_s("x_title", "Test points");
+        p.set_b("density_axis", true);
+        for (blank_title, blank_x_title) in [(true, false), (false, true), (true, true)] {
+            p.set_b("blank_title", blank_title);
+            p.set_b("blank_x_title", blank_x_title);
+            let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+            assert_eq!(student.contains(">Class scores</text>"), !blank_title);
+            assert_eq!(student.contains(">Test points</text>"), !blank_x_title);
+            assert!(key.contains(">Class scores</text>") && key.contains(">Test points</text>"));
+
+            let student = roxmltree::Document::parse(&student).unwrap();
+            let key = roxmltree::Document::parse(&key).unwrap();
+            assert_eq!(student.root_element().attribute("viewBox"), key.root_element().attribute("viewBox"));
+            let blanks: Vec<_> = student.descendants().filter(|node| {
+                node.has_tag_name("line") && node.attribute("stroke-width") == Some("1.4")
+            }).collect();
+            assert_eq!(blanks.len(), usize::from(blank_title) + usize::from(blank_x_title));
+            for line in blanks {
+                assert_eq!(line.attribute("y1"), line.attribute("y2"));
+                let x = |key| line.attribute(key).unwrap().parse::<f64>().unwrap();
+                assert!(x("x2") - x("x1") > 120.0);
+            }
+        }
+    }
+
+    #[test]
+    fn student_title_lines_can_be_used_without_key_text() {
+        let mut p = defaults();
+        p.set_b("blank_title", true);
+        p.set_b("blank_x_title", true);
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert_eq!(student.matches("stroke-width=\"1.4\"").count(), 2);
+        assert!(!key.contains("stroke-width=\"1.4\""));
+        let size = |svg: &str| svg.split_once("viewBox=\"").unwrap().1.split('"').next().unwrap().to_owned();
         assert_eq!(size(&student), size(&key));
     }
 
