@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:00:48+00:00",
-  "src_mtime": 1795885158.6671495,
-  "git": "df19f22f+dirty",
+  "built_at": "2026-11-28T17:32:51+00:00",
+  "src_mtime": 1795887055.1675098,
+  "git": "a3ee5b82+dirty",
   "figures": 213
  },
  "figures": {
@@ -18460,6 +18460,20 @@
      "default": ""
     },
     {
+     "key": "x_numbering",
+     "label": "Temperature axis numbers",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
+    },
+    {
      "key": "y_from",
      "label": "Pressure from",
      "kind": "text",
@@ -18479,6 +18493,20 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "y_numbering",
+     "label": "Pressure axis numbers",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "tt",

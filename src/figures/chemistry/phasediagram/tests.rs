@@ -2380,6 +2380,100 @@ fn cropped_worksheets_ask_only_about_visible_features() {
 }
 
 #[test]
+fn axis_numbering_is_independent_and_keeps_the_grid() {
+    let mut p = with(&[
+        s("paxis", LINEAR), s("unit", CELSIUS), b("isobar", false),
+        s("x_from", "-150"), s("x_to", "550"), s("x_step", "50"),
+        s("y_from", "0"), s("y_to", "300"), s("y_step", "25"),
+    ]);
+    let (base, _) = build(&p);
+    let numbers = |svg: &str, anchor: &str| texts(svg).into_iter().filter_map(|tick| {
+        if tick.kind != "axis" || tick.anchor != anchor { return None; }
+        tick.text.replace('−', "-").parse::<i32>().ok()
+    }).collect::<Vec<_>>();
+    p.set_s("y_numbering", "No numbers");
+    for (mode, expected) in [
+        ("Every line", (-3..=11).map(|i| 50 * i).collect()),
+        ("Every 2nd line", vec![-100, 0, 100, 200, 300, 400, 500]),
+        ("Every 5th line", vec![0, 250, 500]),
+        ("Every 10th line", vec![0, 500]),
+        ("No numbers", vec![]),
+    ] {
+        p.set_s("x_numbering", mode);
+        let (svg, _) = build(&p);
+        assert_eq!(numbers(&svg, "middle"), expected);
+        assert!(numbers(&svg, "end").is_empty());
+        assert_eq!(geo(&svg).strokes, geo(&base).strokes);
+        assert_eq!(geo(&svg).marks, geo(&base).marks);
+    }
+    p.set_s("x_numbering", "Every 5th line");
+    p.set_s("x_from", "150");
+    p.set_s("y_numbering", "Every 5th line");
+    let (svg, _) = build(&p);
+    assert_eq!(numbers(&svg, "middle"), [150, 400]);
+    assert_eq!(numbers(&svg, "end"), [0, 125, 250]);
+
+    p.set_s("paxis", SCHEMATIC);
+    let (schematic, _) = build(&p);
+    for key in NUMBER_FIELDS {
+        assert!(!crate::figures::param_relevant(ID, key, &p));
+        p.set_s(key, "Automatic");
+    }
+    assert_eq!(build(&p).0, schematic);
+}
+
+#[test]
+fn explicit_axis_numbers_stay_visible_beside_answer_readings() {
+    let mut p = with(&[s("x_numbering", "Every line")]);
+    let (key, report) = build(&p);
+    let labels = texts(&key);
+    let tick = labels.iter().find(|label| label.kind == "axis" && label.text == "400").unwrap();
+    let reading = labels.iter().find(|label| label.kind == "axis" && label.text == "373").unwrap();
+    assert!(reading.y - tick.y > tick.fs);
+    p.set_b(SHOW_ANSWERS, false);
+    let (student, student_report) = build(&p);
+    assert!(texts(&student).iter().any(|label| label.kind == "axis" && label.text == "400"));
+    assert!(!texts(&student).iter().any(|label| label.kind == "axis" && label.text == "373"));
+    assert_eq!(student_report.frame.bottom(), report.frame.bottom());
+
+    let mut p = with(&[
+        s("paxis", LINEAR), b("isobar", false), b("isotherm", true), f("t_line", 373.15),
+        s("y_from", "0"), s("y_to", "6"), s("y_step", "1"), s("y_numbering", "Every line"),
+    ]);
+    let (key, report) = build(&p);
+    let labels = texts(&key);
+    let tick = labels.iter().find(|label| label.kind == "axis" && label.anchor == "end" && label.text == "1"
+        && (label.x - (report.frame.left() - 8.0)).abs() < 0.02).unwrap();
+    let reading = labels.iter().find(|label| label.kind == "axis" && label.anchor == "end" && label.text == pread(1.0)
+        && label.x < tick.x - 12.0).unwrap();
+    assert!((reading.y - tick.y).abs() < 0.02);
+    p.set_b(SHOW_ANSWERS, false);
+    let (student, student_report) = build(&p);
+    assert_eq!(student_report.frame.left(), report.frame.left());
+    assert!(!texts(&student).iter().any(|label| label.kind == "axis" && label.anchor == "end" && label.x < tick.x - 12.0));
+}
+
+#[test]
+fn dense_axis_numbering_leaves_space_for_every_value() {
+    let p = with(&[
+        s("paxis", LINEAR), b("isobar", false), s("x_from", "10.123456789"), s("x_to", "70.123456789"),
+        s("x_step", "1"), s("y_from", "0"), s("y_to", "60"), s("y_step", "1"),
+        s("x_numbering", "Every line"), s("y_numbering", "Every line"),
+    ]);
+    let (svg, _) = build(&p);
+    let labels = texts(&svg);
+    let temperatures: Vec<_> = labels.iter().filter(|tick| tick.kind == "axis" && tick.text.ends_with(".123456789")).collect();
+    let pressures: Vec<_> = labels.iter().filter(|tick| tick.kind == "axis" && tick.anchor == "end").collect();
+    assert_eq!(temperatures.len(), 61);
+    assert_eq!(pressures.len(), 61);
+    for pair in temperatures.windows(2) {
+        let half_widths = (text_w(&pair[0].text, pair[0].fs) + text_w(&pair[1].text, pair[1].fs)) / 2.0;
+        assert!(pair[1].x - pair[0].x > half_widths);
+    }
+    assert!(pressures.windows(2).all(|pair| pair[0].y - pair[1].y > pair[0].fs));
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

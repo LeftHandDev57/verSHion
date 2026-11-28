@@ -59,6 +59,10 @@ pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
 const T_LINE_MAX: f64 = 10000.0;
 pub const RANGE_FIELDS: [&str; 6] = ["x_from", "x_to", "x_step", "y_from", "y_to", "y_step"];
+pub const NUMBER_FIELDS: [&str; 2] = ["x_numbering", "y_numbering"];
+const NUMBERING: [&str; 6] = [
+    "Automatic", super::NUMS[0], super::NUMS[1], super::NUMS[2], super::NUMS[3], super::NUMS[4],
+];
 const K0: f64 = 273.15;
 const BLANK: &str = "______";
 const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
@@ -93,9 +97,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("x_from", "Temperature from", "").hint("Use the selected units. Leave blank for automatic."),
         ParamDef::text("x_to", "Temperature to", "").hint("Use the selected units. Leave blank for automatic."),
         ParamDef::text("x_step", "Temperature grid interval", "").hint("Leave blank for automatic."),
+        ParamDef::choice("x_numbering", "Temperature axis numbers", &NUMBERING, NUMBERING[0]),
         ParamDef::text("y_from", "Pressure from", "").hint("Use the selected units. Leave blank for automatic."),
         ParamDef::text("y_to", "Pressure to", "").hint("Use the selected units. Leave blank for automatic."),
         ParamDef::text("y_step", "Pressure grid interval", "").hint("Leave blank for automatic."),
+        ParamDef::choice("y_numbering", "Pressure axis numbers", &NUMBERING, NUMBERING[0]),
         t("tt", "Custom: triple point temperature", 273.16).hint("Custom only; in the unit chosen above"),
         pr("pt", "Custom: triple point pressure (atm)", 0.00603).hint("Custom only"),
         t("tc", "Custom: critical point temperature", 647.0).hint("Custom only; at least 5% above the triple point temperature in kelvin"),
@@ -1052,7 +1058,7 @@ fn poly_centroid(poly: &[Pt]) -> Pt {
 // Axes
 // ---------------------------------------------------------------------------------------------
 
-struct TAxis { x0: f64, x1: f64, ticks: Vec<(f64, String)> }
+struct TAxis { x0: f64, x1: f64, ticks: Vec<(f64, String)>, automatic_stride: usize }
 
 /// The temperature axis in the unit chosen: nice ticks, never below absolute zero.
 fn t_axis(lo: f64, hi: f64, min_u: f64) -> TAxis {
@@ -1064,7 +1070,7 @@ fn t_axis(lo: f64, hi: f64, min_u: f64) -> TAxis {
     let k0 = ((x0 / step) - 1e-9).ceil() as i64;
     let k1 = (x1 / step + 1e-9).floor() as i64;
     let ticks = (k0..=k1.min(k0 + 60)).map(|k| { let v = k as f64 * step; (v, fmt(v)) }).collect();
-    TAxis { x0, x1, ticks }
+    TAxis { x0, x1, ticks, automatic_stride: 1 }
 }
 
 fn typed_axis(
@@ -1080,7 +1086,7 @@ fn typed_axis(
         notes.push(format!("{name} range was fitted automatically. Enter increasing bounds within {} and {}.", fmt(min), fmt(max)));
         return None;
     }
-    let automatic = nice_step(span, 6.0);
+    let automatic = nice_step(span, 6.0).max(1e-8);
     let typed = read(fields[2], automatic);
     let usable = typed >= 1e-8 && span / typed <= 60.0 + 1e-9 && typed <= max - lo;
     let manual_step = !fields[2].is_empty() && usable;
@@ -1092,20 +1098,55 @@ fn typed_axis(
     let divisions = ((span / step) - 1e-9).ceil().max(1.0);
     let hi = if manual_step { hi.max(lo + divisions * step).min(max) } else { hi };
     let last = (((hi - lo) / step) + 1e-9).floor() as usize;
-    let number_every = last.div_ceil(8).max(1);
     let ticks = (0..=last).map(|i| {
         let v = lo + i as f64 * step;
-        let label = if i % number_every == 0 {
-            // Keep adjacent ticks distinct at the smallest accepted interval.
-            let decimal = format!("{v:.9}");
-            match decimal.trim_end_matches('0').trim_end_matches('.') {
-                "-0" => "0".to_string(),
-                number => number.replace('-', "\u{2212}"),
-            }
-        } else { String::new() };
+        // Keep adjacent ticks distinct at the smallest accepted interval.
+        let decimal = format!("{v:.9}");
+        let label = match decimal.trim_end_matches('0').trim_end_matches('.') {
+            "-0" => "0".to_string(),
+            number => number.replace('-', "\u{2212}"),
+        };
         (v, label)
     }).collect();
-    Some(TAxis { x0: lo, x1: hi, ticks })
+    Some(TAxis { x0: lo, x1: hi, ticks, automatic_stride: last.div_ceil(8).max(1) })
+}
+
+#[derive(Clone, Copy)]
+struct TickNumbers { stride: usize, origin: usize }
+
+impl TickNumbers {
+    fn read(mode: &str, ticks: &[(f64, String)]) -> Option<Self> {
+        let stride = match mode {
+            "Every line" => 1,
+            "Every 2nd line" => 2,
+            "Every 5th line" => 5,
+            "Every 10th line" => 10,
+            "No numbers" => 0,
+            _ => return None,
+        };
+        // Count from zero when it is on a gridline, otherwise from the first line.
+        let tolerance = ticks.get(1).map_or(0.0, |second| (second.0 - ticks[0].0).abs() * 1e-8);
+        let origin = ticks.iter().position(|tick| tick.0.abs() <= tolerance).unwrap_or(0);
+        Some(Self { stride, origin })
+    }
+
+    fn draws(self, index: usize) -> bool {
+        self.stride > 0 && index.abs_diff(self.origin) % self.stride == 0
+    }
+
+    fn min_span(self, ticks: &[(f64, String)], range: f64, label_span: impl Fn(&str) -> f64) -> f64 {
+        let mut required: f64 = 0.0;
+        let mut last: Option<(f64, f64)> = None;
+        for (index, (value, label)) in ticks.iter().enumerate() {
+            if !self.draws(index) { continue; }
+            let span = label_span(label);
+            if let Some((previous, previous_span)) = last {
+                required = required.max((span + previous_span) * 0.5 * range / (value - previous));
+            }
+            last = Some((*value, span));
+        }
+        required
+    }
 }
 
 fn pow10_label(e: i32) -> String { if (-3..=5).contains(&e) { gfmt(10f64.powi(e)) } else { format!("10{}", sup(e)) } }
@@ -1716,8 +1757,10 @@ pub fn build(p: &Params) -> (String, Report) {
         typed_axis(p, &RANGE_FIELDS[3..], "Pressure", (0.0, pressure.display(p_top)), 0.0, pressure.display(max), &mut notes)
     }).flatten();
     let cropped = x_override.is_some() || y_override.is_some();
+    let mut y_automatic_stride = 1;
     if let Some(axis) = x_override { ta = axis; }
     if let Some(axis) = y_override {
+        y_automatic_stride = axis.automatic_stride;
         p_bot = axis.x0 / pressure_scale;
         p_top = axis.x1 / pressure_scale;
         (y0, y1) = (p_bot, p_top);
@@ -1798,22 +1841,54 @@ pub fn build(p: &Params) -> (String, Report) {
         }
         (x, y)
     });
+    let natural_x = TickNumbers { stride: ta.automatic_stride, origin: 0 };
+    let natural_y = TickNumbers { stride: y_automatic_stride, origin: 0 };
+    let x_choice = (!st.schematic).then(|| TickNumbers::read(p.s("x_numbering"), &ta.ticks)).flatten();
+    let y_choice = (!st.schematic).then(|| TickNumbers::read(p.s("y_numbering"), &py_ticks)).flatten();
+    let x_numbers = x_choice.unwrap_or(natural_x);
+    let y_numbers = y_choice.unwrap_or(natural_y);
     let ytw = if st.schematic {
         // Use a fixed margin so changing the length of a value cannot move either landmark.
         9.0 * fs_ax
     } else {
-        py_ticks.iter().map(|t| &t.1).chain(y_ann_txt.iter()).map(|label| text_w(label, fs_ax)).fold(0.0, f64::max)
+        let numbered = py_ticks.iter().enumerate().filter(|(index, _)| natural_y.draws(*index) || y_numbers.draws(*index));
+        numbered.map(|(_, tick)| &tick.1).chain(y_ann_txt.iter()).map(|label| text_w(label, fs_ax)).fold(0.0, f64::max)
     };
     // Scaled plots keep their numbered scale. Landmark readings get a separate row and column.
     let (landmark_width, landmark_height) = landmark_axis_text.as_ref().filter(|_| !st.schematic).map(|[_, py]| {
         let width = py.iter().map(|text| text_w(text, fs_ax)).fold(0.0, f64::max);
         (width + 12.0, 2.0 * fs_ax)
     }).unwrap_or_default();
-    let l = (18.0 + 1.12 * fs_t + ytw + landmark_width).round();
-    let last_xt = ta.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
+    let left_number = x_choice.filter(|choice| choice.draws(0)).and_then(|_| ta.ticks.first())
+        .map_or(0.0, |tick| text_w(&tick.1, fs_ax) / 2.0 + 8.0);
+    let l = (18.0 + 1.12 * fs_t + ytw + landmark_width).max(left_number).round();
+    let last_xt = ta.ticks.last().filter(|_| {
+        let index = ta.ticks.len() - 1;
+        natural_x.draws(index) || x_numbers.draws(index)
+    }).map_or(0.0, |t| text_w(&t.1, fs_ax));
     let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
     let t = (14.0 * lab).round() + heading_band;
     let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round() + normal_label_height;
+    // An explicit dense numbering choice gets enough export space to keep adjacent values legible.
+    let w = x_choice.map_or(w, |choice| {
+        let span = choice.min_span(&ta.ticks, ta.x1 - ta.x0, |label| text_w(label, fs_ax) + 5.0);
+        w.max((span + l + r).ceil())
+    });
+    let ph = y_choice.map_or(ph, |choice| {
+        let span = choice.min_span(&py_ticks, y1 - y0, |_| 1.25 * fs_ax);
+        ph.max((span + t + bm).ceil())
+    });
+    // The chosen tick numbers and the key's readings need separate rows and columns.
+    // Reserve that space on both copies so hiding the answers leaves the same plot.
+    let x_reading_height = if x_choice.is_some_and(|choice| choice.stride > 0)
+        && !explicit_normal_labels && an.visible_heat.iter().any(|(_, cross)| cross.curve != Curve::Triple)
+    {
+        (1.6 * fs_ax).round()
+    } else { 0.0 };
+    let y_reading_width = if y_choice.is_some_and(|choice| choice.stride > 0) && !y_ann_txt.is_empty() {
+        y_ann_txt.iter().map(|label| text_w(label, fs_ax)).fold(0.0, f64::max) + 12.0
+    } else { 0.0 };
+    let (w, ph, l, bm) = (w + y_reading_width, ph + x_reading_height, l + y_reading_width, bm + x_reading_height);
     let default_x_title = format!("Temperature ({u})");
     let default_y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
     let custom_x_title = p.s("x_axis_title_text").trim();
@@ -2407,12 +2482,16 @@ pub fn build(p: &Params) -> (String, Report) {
     // the values written at the axes, and the tick numbers they would print on, which are left out
     let base_x = bottom + 7.0 + 0.76 * fs_ax;
     let base_a = base_x + 2.0;
-    let ann_baseline = |a: &Ann| base_a + match a.kind {
+    let ann_baseline = |a: &Ann| base_a + x_reading_height + match a.kind {
         AnnKind::Reading => 0.0,
         AnnKind::Landmark => landmark_height,
         AnnKind::NormalPoint => landmark_height + normal_label_height,
     };
-    let ann_right_edge = |a: &Ann| if a.kind == AnnKind::Landmark { left - 8.0 - ytw - 12.0 } else { left - 8.0 };
+    let ann_right_edge = |a: &Ann| match a.kind {
+        AnnKind::Landmark => left - 8.0 - ytw - y_reading_width - 12.0,
+        AnnKind::Reading if y_reading_width > 0.0 => left - 8.0 - ytw - 12.0,
+        _ => left - 8.0,
+    };
     stagger_annotations(&mut anns, AnnKind::Landmark, fs_ax, w, top, bottom);
     stagger_annotations(&mut anns, AnnKind::NormalPoint, fs_ax, w, top, bottom);
     let ann_box = |a: &Ann| -> (Bx, f64) {
@@ -2450,20 +2529,20 @@ pub fn build(p: &Params) -> (String, Report) {
     if keep_ann.iter().any(|k| !*k) { notes.push("Some readings are too close together to write at the axis; they are in the working.".into()); }
     let ann_boxes: Vec<(Bx, f64)> = anns.iter().map(&ann_box).collect();
     let clear_of_anns = |b: Bx| !ann_boxes.iter().zip(&keep_ann).any(|((ab, _), k)| *k && hits(pad(b, 2.5), *ab));
-    for (v, label) in &ta.ticks {
+    for (index, (v, label)) in ta.ticks.iter().enumerate() {
         let x = fr.px(*v);
         if x > right + 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{x:.2}" y1="{bottom:.2}" x2="{x:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, bottom + 5.0));
         let tw_ = text_w(label, fs_ax);
-        if !label.is_empty() && clear_of_anns((x - tw_ / 2.0, x + tw_ / 2.0, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax)) { d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis")); }
+        if x_numbers.draws(index) && clear_of_anns((x - tw_ / 2.0, x + tw_ / 2.0, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax)) { d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis")); }
     }
-    for (v, label) in &py_ticks {
+    for (index, (v, label)) in py_ticks.iter().enumerate() {
         let y = fr.py(*v);
         if y < top - 0.01 || y > bottom + 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{:.2}" y1="{y:.2}" x2="{left:.2}" y2="{y:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, left - 5.0));
         let tw_ = text_w(label, fs_ax);
         let yb = y + 0.36 * fs_ax;
-        if !label.is_empty() && clear_of_anns((left - 8.0 - tw_, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax)) { d.raw(&text_el(left - 8.0, yb, fs_ax, "end", tick_c, label, "axis")); }
+        if y_numbers.draws(index) && clear_of_anns((left - 8.0 - tw_, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax)) { d.raw(&text_el(left - 8.0, yb, fs_ax, "end", tick_c, label, "axis")); }
     }
     let ng = jobs.len();
     for (i, (a, (_, at))) in anns.iter().zip(&ann_boxes).enumerate() {
@@ -2486,7 +2565,7 @@ pub fn build(p: &Params) -> (String, Report) {
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="axis">{}</text>"##, esc(&a.text)));
     }
     let xm = (left + right) / 2.0;
-    let xb = bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height + normal_label_height;
+    let xb = bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height + normal_label_height + x_reading_height;
     if x_title == Some(None) {
         let half = 0.26 * (right - left);
         d.line(xm - half, xb, xm + half, xb, ink_c, 1.2);

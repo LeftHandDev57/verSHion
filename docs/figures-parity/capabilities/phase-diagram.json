@@ -140,7 +140,7 @@
    "id": "cap-07g",
    "text": "Choose which lines on each axis are numbered",
    "class": "control",
-   "evidence": "",
+   "evidence": "param-choice:x_numbering=Automatic + param-choice:y_numbering=Automatic + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 5th line\",\"y_numbering\":\"No numbers\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every line\",\"y_numbering\":\"Every 10th line\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 2nd line\",\"y_numbering\":\"Every line\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 10th line\",\"y_numbering\":\"Every 2nd line\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"No numbers\",\"y_numbering\":\"Every 5th line\"}",
    "note": ""
   },
   {
