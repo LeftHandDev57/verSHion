@@ -91,7 +91,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
-| phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 17 |
+| phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 24 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
 | rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-27T22:22:23+00:00 · probe: 2026-11-27T14:22:23
+Generated: 2026-11-28T01:25:16+00:00 · probe: 2026-11-27T17:25:16
 
-**Pooled 92.7** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -137,13 +137,6 @@ Comparable with the frozen baseline: **yes**
   - cap-04 [control 3] Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right — no evidence
   - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
   - cap-05b [version 3] Leave any one taxon's name blank — no evidence
-- `phase-diagram`: 17 (12/70)
-  - cap-01a [core 5] Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia — no evidence
-  - cap-01b [core 5] Draw your own substance from its triple point, critical point and normal melting and boiling points — no evidence
-  - cap-02a [control 3] Draw it not to scale, with the key values written at the axes — no evidence
-  - cap-03b [control 3] Write pressures in atm or kPa — no evidence
-  - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
 - `circular-motion`: 17 (16/92)
   - cap-01c [core 5] Draw a conical pendulum — no evidence
   - cap-05a [core 5] Conical pendulum: the string's angle from the vertical, 15° to 60° — no evidence
@@ -151,6 +144,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
   - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
   - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
+- `phase-diagram`: 24 (17/70)
+  - cap-01b [core 5] Draw your own substance from its triple point, critical point and normal melting and boiling points — no evidence
+  - cap-02a [control 3] Draw it not to scale, with the key values written at the axes — no evidence
+  - cap-03b [control 3] Write pressures in atm or kPa — no evidence
+  - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-04c [version 3] Name the phase boundaries, letter them, leave blank lines, or leave them bare — no evidence
 - `reaction-rate-graph`: 27 (19/71)
   - cap-02a [core 5] Draw [A], ln[A] and 1/[A] against time side by side — no evidence
   - cap-02b [core 5] Draw any one of [A], ln[A] or 1/[A] against time on its own — no evidence

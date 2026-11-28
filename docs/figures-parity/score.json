@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-27T22:22:23+00:00",
- "probe_checked_at": "2026-11-27T14:22:23",
+ "generated_at": "2026-11-28T01:25:16+00:00",
+ "probe_checked_at": "2026-11-27T17:25:16",
  "comparable": true,
  "drift": [],
- "pooled": 92.7,
- "mean": 91.9,
+ "pooled": 92.8,
+ "mean": 92.0,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 17.1,
-   "got": 12.0,
+   "score": 24.3,
+   "got": 17.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-01a",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia",
-     "why": "no evidence"
-    },
     {
      "id": "cap-01b",
      "class": "core",

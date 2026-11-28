@@ -13,7 +13,7 @@
 //! - melting, Water: the IAPWS 2011 melting-pressure equation of ice Ih (about -0.0075 K per atm, 271.5 K at 218 atm),
 //!   continued below its 251 K limit as the same equation and stopped at 150 K; Carbon dioxide: Span and Wagner's
 //!   Simon equation, P/Pt = 1 + 1955.539 ((T/Tt)^1.83 - 1). Both are nearly vertical on the pressure axis, which is
-//!   honest. Only the Typical substance and a custom substance exaggerate their lean (and say so): leaving the triple
+//!   honest. The other presets, Typical substance and Custom exaggerate their lean (and say so): leaving the triple
 //!   point at 0.05 min(Tc - Tt, 2 Tt) kelvin per critical pressure, to the left for a negative slope and to the right
 //!   for a positive one, and bending smoothly (an exponential approach) to be vertical at three times that from the
 //!   triple temperature, so there is no kink.
@@ -36,7 +36,9 @@ use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
 pub const ID: &str = "phase-diagram";
-pub const SUBSTANCES: [&str; 4] = ["Water", "Carbon dioxide", "Typical substance", "Custom"];
+pub const SUBSTANCES: [&str; 9] = [
+    "Water", "Carbon dioxide", "Typical substance", "Custom", "Nitrogen", "Oxygen", "Argon", "Methane", "Ammonia",
+];
 pub const UNITS: [&str; 2] = ["Kelvin (K)", "Celsius (\u{b0}C)"];
 pub const PAXES: [&str; 2] = ["Logarithmic", "Linear"];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
@@ -66,7 +68,7 @@ fn params() -> Vec<ParamDef> {
     let t = |key: &'static str, label: &'static str, d: f64| ParamDef::float(key, label, -273.15, 10000.0, 0.01, d);
     let pr = |key: &'static str, label: &'static str, d: f64| ParamDef::float(key, label, P_MIN, P_MAX, 1e-6, d);
     vec![
-        ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("Water and carbon dioxide use their published triple point, critical point and normal boiling or sublimation point; Custom uses the four values below, and the curves pass through them"),
+        ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("The real substances use published triple and critical points and a normal boiling or sublimation point. Custom uses the four values below."),
         ParamDef::choice("unit", "Temperature unit", &UNITS, UNITS[0]).hint("Every temperature typed here and printed on the figure is in this unit; changing it re-reads the numbers you typed"),
         ParamDef::choice("paxis", "Pressure axis", &PAXES, PAXES[0]).hint("Logarithmic shows the triple point of water and its critical point on one sheet; on a linear axis low pressures lie against the axis"),
         t("tt", "Custom: triple point temperature", 273.16).hint("Custom only; in the unit chosen above"),
@@ -171,8 +173,7 @@ fn wp_corr(d: &[f64; 3], t: f64, tt: f64, tb: f64, tc: f64) -> f64 {
     if t <= tb { d[0] + (d[1] - d[0]) * ((t - tt) / (tb - tt)).clamp(0.0, 1.0) } else { d[1] + (d[2] - d[1]) * ((t - tb) / (tc - tb)).clamp(0.0, 1.0) }
 }
 
-/// How the melting curve is drawn and computed. The two real substances use their published curves; every other
-/// diagram (Typical substance and Custom) uses a schematic lean.
+/// How the melting curve is drawn and computed. Water and carbon dioxide use published curves. The others use a schematic lean.
 #[derive(Clone, Copy, Debug)]
 enum Melt {
     /// A cartoon: leaning from the triple point by `kt` kelvin per critical pressure at first, and bending smoothly
@@ -205,7 +206,7 @@ pub struct Sub {
     /// Whether the melting curve leans left (water).
     pub neg: bool,
     vap: Vap,
-    /// The normal boiling point used by the steam-table curve (the critical temperature when there is none).
+    /// The normal boiling anchor (the critical temperature when there is none).
     tb: f64,
     /// The steepness of the sublimation curve, in ln P against 1/T.
     bs: f64,
@@ -374,12 +375,26 @@ impl Sub {
     }
 }
 
-/// The three presets, with their published data.
+/// Published phase-change anchors for the real substances, plus the generic teaching example.
 pub fn preset(name: &str) -> Option<Sub> {
+    // Sources for the additional anchors (K and bar):
+    // NIST Chemistry WebBook SRD 69 phase-change tables (nitrogen, argon, methane and ammonia).
+    // Schmidt and Wagner (1985) and Stewart et al. (1991) for oxygen.
+    // Setzmann and Wagner (1991) for methane's normal boiling point.
+    // Haar and Gallagher (1975) for ammonia's triple temperature.
+    let real = |name, tt, pt_bar, tc, pc_bar, tb| {
+        const BAR_PER_ATM: f64 = 1.01325;
+        Sub::anchored(name, tt, sig6(pt_bar / BAR_PER_ATM), tc, sig6(pc_bar / BAR_PER_ATM), false, Some(tb), None, None)
+    };
     match name {
         "Water" => Some(Sub::anchored("Water", 273.16, 0.00603, 647.0, 218.0, true, Some(373.15), None, Some(273.15))),
         "Carbon dioxide" => Some(Sub::anchored("Carbon dioxide", 216.6, 5.11, 304.2, 72.8, false, None, Some(194.7), None)),
         "Typical substance" => Some(Sub::new("Typical substance", 200.0, 0.05, 400.0, 50.0, false)),
+        "Nitrogen" => Some(real("Nitrogen", 63.14, 0.1252, 126.19, 33.978, 77.34)),
+        "Oxygen" => Some(real("Oxygen", 54.361, 0.0014633, 154.581, 50.43, 90.19)),
+        "Argon" => Some(real("Argon", 83.8, 0.689, 150.86, 48.9805, 87.28)),
+        "Methane" => Some(real("Methane", 90.67, 0.1169, 190.6, 46.1, 111.668)),
+        "Ammonia" => Some(real("Ammonia", 195.48, 0.06060, 405.4, 113.00, 239.82)),
         _ => None,
     }
 }

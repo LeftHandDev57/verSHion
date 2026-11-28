@@ -4333,7 +4333,7 @@ const REACTION_RATE_GRAPH: &[Faq] = &[
 const PHASE_DIAGRAM: &[Faq] = &[
     Faq {
         q: "Are the curves drawn to scale?",
-        a: "No. The triple point, the critical point and (for water and carbon dioxide) the normal boiling or sublimation point are the published values, and every curve passes through them, but the vaporisation and sublimation shapes between them are the textbook ones, not measured. The melting curves of water and carbon dioxide are the measured ones, so they are nearly vertical (water's leans left by only about 0.0075 K per atm); only the Typical substance and a custom substance exaggerate the lean of the melting curve so that it can be seen, and the working says so. Temperatures and pressures read from the diagram are therefore rounded, and the working says so.",
+        a: "The axes give the temperature and pressure scales. Each real substance uses published triple and critical points and a normal boiling or sublimation point. The curves between those points are approximations. Water and carbon dioxide use measured melting curves. The other substances use a schematic melting curve with an exaggerated slope. Temperatures and pressures read from the diagram are rounded.",
     },
     Faq {
         q: "Why does carbon dioxide have no boiling point at 1 atm?",

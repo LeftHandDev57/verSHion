@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-27T22:17:23+00:00",
-  "src_mtime": 1795817726.4119065,
-  "git": "6490ce99+dirty",
+  "built_at": "2026-11-28T01:25:07+00:00",
+  "src_mtime": 1795826344.8071654,
+  "git": "30d2d996+dirty",
   "figures": 213
  },
  "figures": {
@@ -18398,7 +18398,12 @@
       "Water",
       "Carbon dioxide",
       "Typical substance",
-      "Custom"
+      "Custom",
+      "Nitrogen",
+      "Oxygen",
+      "Argon",
+      "Methane",
+      "Ammonia"
      ],
      "default": "Water"
     },

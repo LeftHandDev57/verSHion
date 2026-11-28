@@ -1,0 +1,60 @@
+{
+ "round": 1100,
+ "figure": "phase-diagram",
+ "capability": "cap-01a",
+ "hypothesis": "Adding the five missing real-substance presets lets a teacher draw phase diagrams from published phase-change data; evidence distinct renders for every preset; expected phase-diagram +7.2.",
+ "started_at": "2026-11-27T16:29:25",
+ "git": "30d2d996",
+ "before": {
+  "figure": 17.1,
+  "pooled": 92.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T17:33:25",
+ "after": {
+  "figure": 24.3,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:substance=Carbon dioxide",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/901d2c25678efea5.png"
+   },
+   {
+    "token": "changes:substance=Nitrogen",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/0ab26f18ac785fa9.png"
+   },
+   {
+    "token": "changes:substance=Oxygen",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/b1814a845fdd3453.png"
+   },
+   {
+    "token": "changes:substance=Argon",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/d7d23ed84195637a.png"
+   },
+   {
+    "token": "changes:substance=Methane",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/c51284a5cdb4bee7.png"
+   },
+   {
+    "token": "changes:substance=Ammonia",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1100/phase-diagram/8049f85b50a7dfe7.png"
+   }
+  ]
+ },
+ "checker": "pass: All seven real-substance presets render through the Substance picker, and the student and Print copies behave as expected.",
+ "result": "hit",
+ "evidence": "44 phase-diagram tests passed under figtest. Census matched all existing hashes. Strict phase-diagram probe passed. Task actions: reference 2, verSHion 1 blocked to 3 complete.",
+ "next": "phase-diagram cap-01b"
+}

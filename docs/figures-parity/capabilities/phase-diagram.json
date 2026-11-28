@@ -7,7 +7,7 @@
    "id": "cap-01a",
    "text": "Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia",
    "class": "core",
-   "evidence": "",
+   "evidence": "param-choice:substance=Water + changes:substance=Carbon dioxide + changes:substance=Nitrogen + changes:substance=Oxygen + changes:substance=Argon + changes:substance=Methane + changes:substance=Ammonia",
    "note": "ours has water and carbon dioxide (and a typical substance) only"
   },
   {

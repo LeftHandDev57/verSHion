@@ -405,6 +405,21 @@ fn the_presets_carry_the_real_data() {
     assert!(k.contains("Triple point: T = 0.01 \u{b0}C, P = 0.00603 atm. Critical point: T = 373.85 \u{b0}C, P = 218 atm."), "{k}");
     let k = joined(&key(&[s("substance", CO2), s("unit", CELSIUS)]));
     assert!(k.contains("T = \u{2212}56.55 \u{b0}C, P = 5.11 atm. Critical point: T = 31.05 \u{b0}C"), "{k}");
+
+    for (name, boiling_k) in [
+        ("Nitrogen", 77.34),
+        ("Oxygen", 90.19),
+        ("Argon", 87.28),
+        ("Methane", 111.668),
+        ("Ammonia", 239.82),
+    ] {
+        let report = key(&[s("substance", name)]);
+        let sub = report.sub;
+        assert_eq!(sub.name, name);
+        assert!(close(sub.pvap(sub.tt), sub.pt, 1e-9), "{name} triple point");
+        assert!(close(sub.pvap(sub.tc), sub.pc, 1e-9), "{name} critical point");
+        assert!(close(sub.tvap(1.0), boiling_k, 1e-9), "{name} normal boiling point");
+    }
 }
 
 #[test]
