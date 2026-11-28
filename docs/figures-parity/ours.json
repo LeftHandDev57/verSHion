@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T06:24:38+00:00",
-  "src_mtime": 1795846594.8141668,
-  "git": "0188162a+dirty",
+  "built_at": "2026-11-28T15:45:45+00:00",
+  "src_mtime": 1795880359.721197,
+  "git": "fc1da2b3+dirty",
   "figures": 213
  },
  "figures": {
@@ -35337,7 +35337,9 @@
      "options": [
       "Top",
       "Bottom",
-      "Top and bottom"
+      "Side",
+      "Top and bottom",
+      "All three"
      ],
      "default": "Top and bottom"
     },

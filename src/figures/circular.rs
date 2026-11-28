@@ -39,6 +39,8 @@ const PENDULUM_ANGLE_MAX: i64 = 60;
 const PENDULUM_ANGLE_DEFAULT: i64 = 30;
 const TOP: &str = "Top";
 const BOTTOM: &str = "Bottom";
+const SIDE: &str = "Side";
+const ALL_THREE: &str = "All three";
 const BOTH: &str = "Top and bottom";
 const CCW: &str = "Counterclockwise";
 const CW: &str = "Clockwise";
@@ -65,7 +67,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::int("positions", "Positions on the orbit", 1, MAX_POSITIONS, 1)
             .hint("With five or more positions, the vectors at the first position carry the labels."),
         ParamDef::choice("vertical_surface", "Surface", &[STRING, LOOP, HILL, DIP], STRING),
-        ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
+        ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, SIDE, BOTH, ALL_THREE], BOTH),
         ParamDef::choice("direction", "Going round", &[CCW, CW], CCW),
         ParamDef::choice("top_direction", "Orbit direction", &[CCW, CW], CW),
         ParamDef::float("mass", "Mass (kg)", 0.1, 20.0, 0.1, 2.0),
@@ -154,8 +156,17 @@ fn vertical_positions(p: &Params) -> (bool, bool) {
     match p.s("vertical_surface") {
         HILL => (true, false),
         DIP => (false, true),
-        _ => (p.s("position") != BOTTOM, p.s("position") != TOP),
+        _ => match p.s("position") {
+            TOP => (true, false),
+            BOTTOM => (false, true),
+            SIDE => (false, false),
+            _ => (true, true),
+        },
     }
+}
+
+fn draw_vertical_side(p: &Params) -> bool {
+    !matches!(p.s("vertical_surface"), HILL | DIP) && matches!(p.s("position"), SIDE | ALL_THREE)
 }
 
 fn contact_message(p: &Params) -> &'static str {
@@ -324,6 +335,8 @@ fn render_vertical(p: &Params) -> String {
     let (m, r, v) = given(p);
     let f = vertical_forces(p);
     let (draw_top, draw_bottom) = vertical_positions(p);
+    let draw_side = draw_vertical_side(p);
+    let side_force = m * f.acceleration;
     let surface = p.s("vertical_surface");
     let on_track = matches!(surface, LOOP | HILL | DIP);
     let hill = surface == HILL;
@@ -362,6 +375,10 @@ fn render_vertical(p: &Params) -> String {
         let label = if on_track { "Normal force at the bottom" } else { "Tension at the bottom" };
         rows.push(readout(label, f.bottom_tension, "N"));
     }
+    if draw_side {
+        let label = if on_track { "Normal force at the side" } else { "Tension at the side" };
+        rows.push(readout(label, side_force, "N"));
+    }
     if answers && draw_top && f.top_tension.is_none() {
         rows.push(contact_message(p).into());
     }
@@ -389,8 +406,12 @@ fn render_vertical(p: &Params) -> String {
             d.raw(&format!(r#"<path d="M {x1:.2} {y:.2} A {track_radius} {track_radius} 0 0 {sweep} {x2:.2} {y:.2}" fill="none" stroke="{path}" stroke-width="2.4" stroke-linecap="round"/>"#));
         }
         _ => {
-            d.describe("Vertical circular motion on a string",
-                "A ball shown at the top or bottom of a vertical circle. Gravity points down and tension, when present, points toward the pivot.");
+            let description = if draw_side {
+                "A vertical circle with a side position. Gravity points down and tension points toward the pivot when the string is taut."
+            } else {
+                "A ball shown at the top or bottom of a vertical circle. Gravity points down and tension, when present, points toward the pivot."
+            };
+            d.describe("Vertical circular motion on a string", description);
             d.raw(&format!(r#"<circle cx="{half_width}" cy="{CY}" r="{R}" fill="none" stroke="{path}" stroke-width="1.6" stroke-dasharray="5 4"/>"#));
             d.circle(half_width, CY, 2.5, INK, INK, 0.0);
         }
@@ -398,6 +419,7 @@ fn render_vertical(p: &Params) -> String {
 
     // Use the same force-length scale at both positions, with a visible minimum for small forces.
     let max_force = if draw_bottom { f.bottom_tension } else { f.weight.max(f.top_tension.unwrap_or(0.0)) };
+    let max_force = if draw_side { max_force.max(side_force) } else { max_force };
     let force_length = |n: f64| 17.0 + 62.0 * n / max_force;
     let fs = 13.0 * lab;
     for (at_top, drawn, pull, position) in [(true, draw_top, f.top_tension, TOP), (false, draw_bottom, Some(f.bottom_tension), BOTTOM)] {
@@ -442,6 +464,35 @@ fn render_vertical(p: &Params) -> String {
             d.raw(&text_markup(ax + inward * 8.0, ay + inward * 21.0 + fs * 0.32, fs, anchor, acc,
                 r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));
         }
+        d.circle(x, y, 11.0, "#fff", INK, 2.0);
+        d.raw("</g>");
+    }
+    if draw_side {
+        let x = half_width + R;
+        let y = center_y;
+        let tangent = if clockwise { 1.0 } else { -1.0 };
+        d.raw("<g><title>Side</title>");
+        if !on_track { d.line(half_width, y, x, y, path, 1.6); }
+        let vx = if on_track { x + 24.0 } else { x };
+        d.arrow_with(vx, y + tangent * 12.0, vx, y + tangent * 65.0, vel, 2.2, "6 3", false);
+        d.raw(&text_el(vx, y + tangent * (70.0 + fs * 0.65) + fs * 0.32, fs, "middle", vel, "v"));
+
+        let gx = x + 39.0;
+        let gy = y + 14.0;
+        let gl = force_length(f.weight);
+        d.arrow(gx, gy, gx, gy + gl, gravity, 2.2);
+        d.raw(&text_markup(gx + 8.0, gy + gl / 2.0 + fs * 0.32, fs, "start", gravity,
+            r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#));
+
+        let tip = x - 12.0 - force_length(side_force);
+        d.arrow(x - 12.0, y, tip, y, tension, 2.2);
+        let label = if on_track { r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"# } else { "T" };
+        d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, fs, "middle", tension, label));
+
+        let ay = y + 45.0;
+        d.arrow_with(x - 34.0, ay, x - 76.0, ay, acc, 2.2, "6 3", false);
+        d.raw(&text_markup(x - 55.0, ay - 8.0, fs, "middle", acc,
+            r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));
         d.circle(x, y, 11.0, "#fff", INK, 2.0);
         d.raw("</g>");
     }
@@ -683,6 +734,23 @@ mod tests {
             let paints = super::super::census::non_grey_paints_within(&svg, 0);
             assert!(paints.is_empty(), "Print draws a hue for {surroundings}: {paints:?}");
         }
+    }
+
+    #[test]
+    fn vertical_side_and_all_three_use_the_radial_support_force() {
+        let mut p = with(&[s("setup", VERTICAL), s("position", SIDE)]);
+        let side = render_vertical(&p);
+        assert!(side.contains("<title>Side</title>") && !side.contains("<title>Top</title>"));
+        assert!(side.contains("Tension at the side  48 N"));
+        p.set_s("vertical_surface", LOOP);
+        p.set_s("position", ALL_THREE);
+        let all = render_vertical(&p);
+        for point in [TOP, BOTTOM, SIDE] {
+            assert!(all.contains(&format!("<title>{point}</title>")));
+        }
+        assert!(all.contains("Normal force at the side  48 N"));
+        p.set_s("vertical_surface", HILL);
+        assert!(!render_vertical(&p).contains("<title>Side</title>"));
     }
 
     #[test]

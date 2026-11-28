@@ -70,7 +70,7 @@
    "id": "cap-04b",
    "text": "Vertical circle: the object at the top, the bottom, the side, or several of these",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"position\":\"Side\"} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\"}",
    "note": "ours: top, bottom, or top and bottom; no side"
   },
   {

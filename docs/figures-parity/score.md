@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T06:24:41+00:00 · probe: 2026-11-27T22:24:41
+Generated: 2026-11-28T15:45:47+00:00 · probe: 2026-11-28T07:45:47
 
 **Pooled 93.1** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -55,13 +55,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `circular-motion`: 45 (41/92)
-  - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
-  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
-  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
-  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
-  - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
-  - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
 - `equilibrium-graphs`: 45 (34/75)
   - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
   - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence
@@ -69,6 +62,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
+- `circular-motion`: 48 (44/92)
+  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
+  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
+  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
+  - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
+  - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
+  - cap-06d [control 3] Gravity arrow on or off, with its own label — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
