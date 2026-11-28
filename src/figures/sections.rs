@@ -1315,7 +1315,7 @@ static CLADOGRAM: [RefSection; 5] = [
     s("Data", &["tree", "root_trait"], ""),
     s("Worksheet", &["taxon_labels", "blank_taxon", "trait_marks"], ""),
     s("Appearance", &["shape", "number_nodes", "style", "label_size"], ""),
-    s("Chart title", &["chart_title"], ""),
+    s("Title and answer key", &["chart_title", "answer_key"], ""),
     s("Show and hide", &["clade_traits"], ""),
 ];
 

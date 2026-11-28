@@ -45,6 +45,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("shape", "Shape", &["rectangular", "slanted", "diagonal"], "rectangular"),
         ParamDef::bool("number_nodes", "Number branching points", false),
         ParamDef::text("chart_title", "Title text", ""),
+        ParamDef::bool("answer_key", "Print answer key", false)
+            .hint("List the answers for the writing lines below the diagram."),
         svg::style_param(),
         svg::label_size_param(),
     ]
@@ -453,6 +455,28 @@ fn caption_lines(text: &str, max: f64, size: f64) -> Vec<String> {
     lines
 }
 
+fn append_key_answers<'a>(
+    rows: &mut Vec<(String, String)>,
+    heading: &str,
+    entries: impl IntoIterator<Item = (Option<usize>, &'a str)>,
+) {
+    let entries: Vec<_> = entries.into_iter().collect();
+    if entries.is_empty() { return; }
+    if entries.iter().all(|&(_, name)| name.chars().all(latin_class)) {
+        let values: Vec<_> = entries.into_iter().map(|(number, name)| {
+            number.map_or_else(|| name.to_string(), |n| format!("{n}. {name}"))
+        }).collect();
+        rows.push((String::new(), format!("{heading} · {}", values.join(", "))));
+    } else {
+        // Draw each answer on its own numbered row so bidi layout cannot
+        // reorder adjacent right-to-left names inside the key.
+        rows.push((String::new(), heading.to_string()));
+        for (index, (number, name)) in entries.into_iter().enumerate() {
+            rows.push((format!("{}.", number.unwrap_or(index + 1)), name.to_string()));
+        }
+    }
+}
+
 /// The leaf order as printed under the picture, wrapped to `max` px: the first line carries "Left to right: " and the
 /// later ones are aligned under it, so their widths are counted in.
 fn leaf_order(names: &[String], max: f64, size: f64) -> Vec<String> {
@@ -856,12 +880,37 @@ pub fn build(p: &Params) -> String {
     let node_forks = placed.as_ref().filter(|_| node_numbers).map(numbered_forks).unwrap_or_default();
     let node_radius = if node_forks.len() > 99 { 10.0 * lab } else { 8.0 * lab };
     let node_box = |(x, y): Point| segment_bounds((x, y, x, y), node_radius + 1.0);
+    let trait_indices = if clade_traits && trait_marks == TraitMarks::Blanks {
+        placed.as_ref().map(trait_order).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut names = node.as_ref().map(|n| leaves(n)).unwrap_or_default();
+    let n_leaves = names.len().max(1);
+    let blank_index = usize::try_from(p.i("blank_taxon")).ok()
+        .and_then(|position| position.checked_sub(1))
+        .filter(|&index| index < names.len());
+    let mut answers = Vec::new();
+    if p.b("answer_key") {
+        if blank_taxa {
+            append_key_answers(&mut answers, "Taxon answers", names.iter().map(|name| (None, name.as_str())));
+        } else if let Some(index) = blank_index {
+            append_key_answers(&mut answers, "Taxon answer", [(Some(index + 1), names[index].as_str())]);
+        }
+        if trait_marks == TraitMarks::Blanks && let Some(placed) = placed.as_ref() {
+            let trait_answers = std::iter::once(stem_trait).filter(|name| !name.is_empty())
+                .chain(trait_indices.iter().map(|&i| placed.nodes[i].0.as_str()))
+                .enumerate()
+                .map(|(i, name)| (Some(i + 1), name));
+            append_key_answers(&mut answers, "Trait answers", trait_answers);
+        }
+    }
     if clade_traits && let Some(placed) = placed.as_mut() {
         match trait_marks {
             TraitMarks::Names => (),
             TraitMarks::Blanks => {
                 let first = 1 + usize::from(!stem_trait.is_empty());
-                for (number, index) in trait_order(placed).into_iter().enumerate() {
+                for (number, index) in trait_indices.into_iter().enumerate() {
                     placed.nodes[index].0 = trait_blank(first + number);
                 }
             }
@@ -873,11 +922,6 @@ pub fn build(p: &Params) -> String {
             TraitMarks::Off => placed.nodes.retain(|&(_, depth, _)| depth == 0),
         }
     }
-    let mut names = node.as_ref().map(|n| leaves(n)).unwrap_or_default();
-    let n_leaves = names.len().max(1);
-    let blank_index = usize::try_from(p.i("blank_taxon")).ok()
-        .and_then(|position| position.checked_sub(1))
-        .filter(|&index| index < names.len());
     if blank_taxa {
         names.clear();
     } else if let Some(index) = blank_index {
@@ -1068,7 +1112,30 @@ pub fn build(p: &Params) -> String {
     let title_size = 17.0 * lab;
     let title_lines = caption_lines(chart_title, w - 48.0, title_size);
     let title_height = if title_lines.is_empty() { 0.0 } else { (22.0 * title_lines.len() as f64 + 8.0) * lab };
-    let mut d = Doc::new(w, h + title_height + (14.0 + below as f64 * 18.0).max(62.0) * lab);
+    let key_size = 11.0 * lab;
+    let key_start = h + if latin_line && order_lines.is_empty() { 28.0 * lab }
+        else { (24.0 + 17.0 * below as f64) * lab };
+    let mut key_svg = String::new();
+    let mut key_rows = 0;
+    for (number, text) in answers {
+        let indent = if number.is_empty() { 0.0 } else { 28.0 * lab };
+        for (i, line) in caption_lines(&text, w - 48.0 - indent, key_size).iter().enumerate() {
+            let y = key_start + 16.0 * key_rows as f64 * lab;
+            if number.is_empty() {
+                key_svg.push_str(&label_el(w / 2.0, y, key_size, "middle", ink, line, false));
+            } else {
+                if i == 0 {
+                    key_svg.push_str(&text_el(24.0 + indent - 6.0 * lab, y, key_size, "end", ink, &number));
+                }
+                key_svg.push_str(&label_el(24.0 + indent, y, key_size, "start", ink, line, false));
+            }
+            key_rows += 1;
+        }
+    }
+    let footer_height = h + (14.0 + below as f64 * 18.0).max(62.0) * lab;
+    let chart_height = if key_rows == 0 { footer_height }
+        else { footer_height.max(key_start + (16.0 * key_rows as f64 + 8.0) * lab) };
+    let mut d = Doc::new(w, chart_height + title_height);
     let accessible_title = if chart_title.is_empty() { "Cladogram" } else { chart_title };
     let description = if blank_taxa {
         "A branching tree with a writing line for each taxon"
@@ -1362,6 +1429,7 @@ pub fn build(p: &Params) -> String {
         }
     }
 
+    d.raw(&key_svg);
     if title_height > 0.0 { d.raw("</g>"); }
     d.finish()
 }
@@ -1650,6 +1718,81 @@ mod tests {
             assert_eq!(reassembled, long_title);
             assert_eq!(lines(&titled), lines(&plain));
         }
+    }
+
+    #[test]
+    fn answer_key_lists_only_answers_with_writing_lines() {
+        let tree = "((Skate, Salmon)Skeleton, ((Turtle, Mouse)Amnion, Salamander)Limbs)";
+        let base = [s("tree", tree), s("root_trait", "Vertebrae"), ("clade_traits", Value::B(true))];
+        let mut key = base.to_vec();
+        key.push(("answer_key", Value::B(true)));
+        assert_eq!(render_of(&base), render_of(&key), "no writing lines, no answer key");
+
+        key.push(("blank_taxon", Value::I(2)));
+        let single = texts(&render_of(&key));
+        assert!(single.lines().any(|line| line == "Taxon answer · 2. Salmon"));
+        assert!(!single.contains("Trait answers"));
+
+        key.push(s("taxon_labels", "Blank lines"));
+        key.push(s("trait_marks", "Blank lines"));
+        let all = texts(&render_of(&key));
+        assert!(all.contains("Taxon answers · Skate, Salmon, Turtle, Mouse, Salamander"));
+        assert!(all.contains("Trait answers · 1. Vertebrae, 2. Skeleton, 3. Limbs, 4. Amnion"));
+
+        for mode in ["Ticks only", "Off"] {
+            key.pop();
+            key.push(s("trait_marks", mode));
+            let shown = texts(&render_of(&key));
+            assert!(shown.contains("Taxon answers"));
+            assert!(!shown.contains("Trait answers") && !shown.contains("Vertebrae"));
+        }
+    }
+
+    #[test]
+    fn a_long_answer_key_wraps_within_the_canvas() {
+        let trait_name = "W".repeat(480);
+        let svg = render_of(&[
+            s("tree", "(A, B)"), s("root_trait", &trait_name), s("trait_marks", "Blank lines"),
+            s("taxon_labels", "Blank lines"), ("answer_key", Value::B(true)),
+        ]);
+        let full_text = texts(&svg);
+        let (_, key) = full_text.split_once("Trait answers · 1.").unwrap();
+        assert_eq!(key.split_whitespace().collect::<String>(), trait_name);
+        assert!(key.lines().count() > 2);
+        for (x, y, size, _, text) in boxes(&svg).into_iter().filter(|b| b.4.starts_with('W')) {
+            let half_width = real_w(&text, size) / 2.0;
+            assert!(x - half_width > 2.0 && x + half_width < canvas_w(&svg) - 2.0);
+            assert!(y + size < canvas_h(&svg));
+        }
+    }
+
+    #[test]
+    fn right_to_left_answers_keep_their_tip_and_trait_numbers() {
+        for names in [["ألف", "باء", "جيم", "Delta"], ["אחד", "שתיים", "שלוש", "Delta"]] {
+            let tree = format!("({})", names.join(", "));
+            let svg = render_of(&[
+                s("tree", &tree), s("shape", "diagonal"), s("taxon_labels", "Blank lines"),
+                ("answer_key", Value::B(true)),
+            ]);
+            let labels = boxes(&svg);
+            let mut last_y = 0.0;
+            for (i, name) in names.iter().enumerate() {
+                let (x, y, _, _, _) = labels.iter().find(|label| label.4 == *name).unwrap();
+                assert!(*y > last_y);
+                assert!(labels.iter().any(|label| label.0 < *x && label.1 == *y && label.4 == format!("{}.", i + 1)));
+                last_y = *y;
+            }
+        }
+        let svg = render_of(&[
+            s("tree", "((A, B)ثانية, C)"), s("root_trait", "أولى"), s("trait_marks", "Blank lines"),
+            ("answer_key", Value::B(true)), ("clade_traits", Value::B(true)),
+        ]);
+        let labels = boxes(&svg);
+        let root = labels.iter().find(|label| label.4 == "أولى").unwrap();
+        let clade = labels.iter().find(|label| label.4 == "ثانية").unwrap();
+        assert!(root.1 < clade.1);
+        assert!(labels.iter().any(|label| label.0 < root.0 && label.1 == root.1 && label.4 == "1."));
+        assert!(labels.iter().any(|label| label.0 < clade.0 && label.1 == clade.1 && label.4 == "2."));
     }
 
     #[test]

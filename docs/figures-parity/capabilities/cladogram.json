@@ -77,7 +77,7 @@
    "id": "cap-07c",
    "text": "Print an answer key line",
    "class": "version",
-   "evidence": "",
+   "evidence": "param:answer_key + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"taxon_labels\":\"Blank lines\",\"trait_marks\":\"Blank lines\",\"answer_key\":true}",
    "note": ""
   }
  ]

@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T10:13:27+00:00",
- "probe_checked_at": "2026-11-28T02:13:27",
+ "generated_at": "2026-11-28T10:34:19+00:00",
+ "probe_checked_at": "2026-11-28T02:34:19",
  "comparable": true,
  "drift": [],
- "pooled": 93.1,
+ "pooled": 93.2,
  "mean": 92.8,
  "figures_scored": 91,
  "figures_built": 92,
@@ -290,19 +290,11 @@
    ]
   },
   "cladogram": {
-   "score": 91.9,
-   "got": 34.0,
+   "score": 100.0,
+   "got": 37.0,
    "total": 37.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-07c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Print an answer key line",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "composite-shape": {
    "score": 100.0,

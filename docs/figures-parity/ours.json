@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T10:13:26+00:00",
-  "src_mtime": 1795860557.3381019,
-  "git": "a1e5e4d8+dirty",
+  "built_at": "2026-11-28T10:34:18+00:00",
+  "src_mtime": 1795861800.7028937,
+  "git": "f788bd92+dirty",
   "figures": 213
  },
  "figures": {
@@ -9458,6 +9458,13 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "answer_key",
+     "label": "Print answer key",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "style",

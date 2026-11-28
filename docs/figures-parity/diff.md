@@ -106,7 +106,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
-| cladogram | `cladogram` | 11 | 0 | 7 | — | 92 |
+| cladogram | `cladogram` | 12 | 0 | 7 | — | 100 |
 | dna-protein-synthesis | `dna-protein-synthesis` | 32 | 0 | 8 | — | 100 |
 | enzyme-activity | `enzyme-kinetics` | 52 | 1 | 6 | — | 100 |
 | gel-electrophoresis | `gel-electrophoresis` | 19 | 17 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T10:13:27+00:00 · probe: 2026-11-28T02:13:27
+Generated: 2026-11-28T10:34:19+00:00 · probe: 2026-11-28T02:34:19
 
-**Pooled 93.1** · mean 92.8 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.2** · mean 92.8 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -206,8 +206,6 @@ Comparable with the frozen baseline: **yes**
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
-- `cladogram`: 92 (34/37)
-  - cap-07c [version 3] Print an answer key line — no evidence
 - `chromatography`: 93 (38/41)
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
@@ -223,6 +221,7 @@ Comparable with the frozen baseline: **yes**
 - `bohr-model`: 100 (64/64)
 - `box-plot`: 100 (57/57)
 - `circuit-diagram`: 100 (61/61)
+- `cladogram`: 100 (37/37)
 - `composite-shape`: 100 (50/50)
 - `cone`: 100 (66/66)
 - `coordinate-grid`: 100 (153/153)
