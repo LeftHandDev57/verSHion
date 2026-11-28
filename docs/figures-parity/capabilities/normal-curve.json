@@ -42,7 +42,7 @@
    "id": "cap-02d",
    "text": "Leave the ticks unnumbered",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:ticks=None",
    "note": ""
   },
   {

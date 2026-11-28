@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T23:52:58",
- "ours_built_at": "2026-11-28T07:52:57+00:00",
- "git": "9f8a8116+dirty",
+ "checked_at": "2026-11-27T23:56:27",
+ "ours_built_at": "2026-11-28T07:56:27+00:00",
+ "git": "5813db88",
  "figures": {
   "motion-map": {
    "caps": {
@@ -5137,10 +5137,16 @@
      ]
     },
     "cap-02d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:ticks=None",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/264cbe6bc95870ae.png"
+      }
+     ]
     },
     "cap-02e": {
      "pass": false,
