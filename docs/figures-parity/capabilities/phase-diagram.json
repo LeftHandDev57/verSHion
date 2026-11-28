@@ -98,7 +98,7 @@
    "id": "cap-07a",
    "text": "Shade the supercritical fluid region",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:supercritical=Outline + changes:supercritical=Hidden",
    "note": "always drawn; no switch"
   },
   {

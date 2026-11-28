@@ -2122,6 +2122,32 @@ fn region_label_modes_use_distinct_letters_and_preserve_the_student_copy() {
 }
 
 #[test]
+fn supercritical_outline_and_hidden_modes_follow_the_region_label_style() {
+    for layout in PAXES {
+        let shaded = svg_of(&[s("paxis", layout)]);
+        let outline = svg_of(&[s("paxis", layout), s("supercritical", "Outline")]);
+        let hidden = svg_of(&[s("paxis", layout), s("supercritical", "Hidden")]);
+        let region = |svg: &str, fill: &str| {
+            svg.split('<').any(|tag| tag.starts_with("polygon ") && tag.contains(r#"data-f="reg:super""#)
+                && tag.contains(&format!(r#"fill="{fill}""#)))
+        };
+        assert!(region(&shaded, "#f1e7f6"));
+        assert!(region(&outline, "none"));
+        for feature in ["scv", "sch"] {
+            assert!(geo(&outline).paths.iter().any(|path| path.1 == feature && path.3.ends_with("|4 3")));
+            assert!(!geo(&hidden).paths.iter().any(|path| path.1 == feature));
+        }
+        assert_eq!(labels_of(&outline, "reg:super"), labels_of(&shaded, "reg:super"));
+        assert!(!hidden.contains(r#"data-f="reg:super""#));
+        assert_eq!(geo(&hidden).marks, geo(&shaded).marks);
+    }
+    let blank = svg_of(&[s("supercritical", "Hidden"), s("lab_regions", BLANKLAB), s("lab_curves", BLANKLAB), b(SHOW_ANSWERS, false)]);
+    assert_eq!(labels_of(&blank, "sub"), ["4 ______"]);
+    let lettered = svg_of(&[s("supercritical", "Hidden"), s("lab_regions", "Letters"), s("lab_curves", "Letters")]);
+    assert_eq!(labels_of(&lettered, "melt"), ["D"]);
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

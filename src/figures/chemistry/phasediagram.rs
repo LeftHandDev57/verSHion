@@ -51,6 +51,7 @@ pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
 const LETTER_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
 const LANDMARK_AXIS_LABELS: [&str; 4] = ["Automatic", "Values", "Blank lines", "Hidden"];
 const ISOBAR_LABELS: [&str; 5] = ["Automatic", "Temperatures", "Names", "Letters", "Blank lines"];
+const SUPERCRITICAL_MODES: [&str; 3] = ["Shaded", "Outline", "Hidden"];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
@@ -109,6 +110,8 @@ fn params() -> Vec<ParamDef> {
         pr("d_p", "D: pressure (atm)", PT_DEFAULTS[3].1),
         ParamDef::bool("path", "Heating path (key)", true).hint("Arrows along the isobar on the key, with the temperature of each change written at the axis"),
         ParamDef::choice("lab_regions", "Region labels", &LETTER_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
+        ParamDef::choice("supercritical", "Supercritical region", &SUPERCRITICAL_MODES, "Shaded")
+            .hint("Outline shows the dashed boundaries and uses the selected region label style."),
         ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
@@ -708,6 +711,7 @@ pub struct Setup {
     pub isotherm: Option<(f64, f64)>,
     pub pts: Vec<PointIn>,
     pub lab_reg: Lab,
+    supercritical: &'static str,
     pub lab_cur: Lab,
     pub lab_spec: Lab,
     pub values: bool,
@@ -906,6 +910,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar,
         isobar_labels: IsobarLabels::read(p), isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
+        supercritical: choice_or(p, "supercritical", &SUPERCRITICAL_MODES, "Shaded"),
         values: bo(p, "values", true), landmark_guides: bo(p, "landmark_guides", false),
         axis_labels: AxisLabels::read(p),
         path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
@@ -1173,7 +1178,8 @@ fn first_region_letter(st: &Setup) -> usize {
 }
 
 fn first_boundary_letter(st: &Setup) -> usize {
-    first_region_letter(st) + if st.lab_reg == Lab::Letters { 4 } else { 0 }
+    let regions = if st.supercritical == "Hidden" { 3 } else { 4 };
+    first_region_letter(st) + if st.lab_reg == Lab::Letters { regions } else { 0 }
 }
 
 fn first_landmark_letter(st: &Setup) -> usize {
@@ -1202,7 +1208,10 @@ fn numbered(st: &Setup) -> Vec<(&'static str, &'static str, usize)> {
     let mut out = Vec::new();
     for (l, list) in groups {
         if l != Lab::Blank { continue; }
-        for (f, nm) in list.into_iter().filter(|x| !x.0.is_empty()) { out.push((f, nm, out.len() + 1)); }
+        for (f, nm) in list {
+            if f.is_empty() || (f == "reg:super" && st.supercritical == "Hidden") { continue; }
+            out.push((f, nm, out.len() + 1));
+        }
     }
     out
 }
@@ -1701,8 +1710,11 @@ pub fn build(p: &Params) -> (String, Report) {
         curve_pieces.push((feat, pieces));
     }
     // the supercritical region's dashed edges (not phase boundaries)
-    strokes.push(Stroke { pts: vec![cp, (cp.0, top)], sty: s_g, kind: "guide", feat: "scv".into() });
-    strokes.push(Stroke { pts: vec![cp, (right, cp.1)], sty: s_g, kind: "guide", feat: "sch".into() });
+    if st.supercritical != "Hidden" {
+        let style = if st.supercritical == "Outline" { Sty { c: ink_c, w: 1.0, dash: "4 3" } } else { s_g };
+        strokes.push(Stroke { pts: vec![cp, (cp.0, top)], sty: style, kind: "guide", feat: "scv".into() });
+        strokes.push(Stroke { pts: vec![cp, (right, cp.1)], sty: style, kind: "guide", feat: "sch".into() });
+    }
     if st.landmark_guides {
         let style = Sty { c: ink_c, w: 1.0, dash: "4 3" };
         for (point, feature) in [(tp, "project-tp"), (cp, "project-cp")] {
@@ -1739,7 +1751,7 @@ pub fn build(p: &Params) -> (String, Report) {
         ("reg:solid", reg_poly(solid), "#e6eefb", "Solid", vec![vec!["Solid".into()]]),
         ("reg:liquid", reg_poly(liquid), "#e3f3ea", "Liquid", vec![vec!["Liquid".into()]]),
         ("reg:gas", reg_poly(gas), "#fdf0df", "Gas", vec![vec!["Gas".into()]]),
-        ("reg:super", reg_poly(supc), "#f1e7f6", "Supercritical fluid", vec![vec!["Supercritical fluid".into()], vec!["Supercritical".into(), "fluid".into()]]),
+        ("reg:super", reg_poly(supc), if st.supercritical == "Shaded" { "#f1e7f6" } else { "none" }, "Supercritical fluid", vec![vec!["Supercritical fluid".into()], vec!["Supercritical".into(), "fluid".into()]]),
     ];
 
     // ---- the isobar, the isotherm and where they meet the curves
@@ -1914,7 +1926,7 @@ pub fn build(p: &Params) -> (String, Report) {
             }
         }
     };
-    {
+    if st.supercritical != "Hidden" {
         let (h, so) = (base.hard.clone(), base.soft.clone());
         let mut bx = std::mem::take(&mut base.boxes);
         put_region(3, &mut bx, &mut reg_labels, &mut notes, &h, &so, &mut reg_leads);
@@ -2157,7 +2169,7 @@ pub fn build(p: &Params) -> (String, Report) {
     d.describe("Phase diagram", &describe(&st, &an, ans));
     // region tints, grid, guides, curves and lines, arrows, markers, axes, labels
     for (feat, poly, fill, _, _) in &regions {
-        if poly.len() < 3 { continue; }
+        if poly.len() < 3 || (*feat == "reg:super" && st.supercritical == "Hidden") { continue; }
         let pts: Vec<String> = poly.iter().map(|q| format!("{:.2},{:.2}", q.0, q.1)).collect();
         d.raw(&format!(r##"<polygon points="{}" fill="{}" stroke="none" data-o="region" data-f="{feat}"/>"##, pts.join(" "), if print { "none" } else { fill }));
     }
@@ -2325,6 +2337,7 @@ fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     if st.isobar.is_some() { s.push_str(", an isobar"); }
     if st.isotherm.is_some() { s.push_str(", an isotherm"); }
     if st.landmark_guides { s.push_str(", dashed guides to the axes"); }
+    if st.supercritical == "Outline" { s.push_str(", dashed region boundaries"); }
     if st.axis_labels == AxisLabels::Blank { s.push_str(", blank lines for the landmark coordinates"); }
     if !an.points.is_empty() { s.push_str(", labelled points"); }
     if ans && st.isobar.is_some() && st.path { s.push_str(", heating arrows"); }

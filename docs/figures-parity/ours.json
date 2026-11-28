@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T09:09:47+00:00",
-  "src_mtime": 1795856867.6751826,
-  "git": "7918f1fb+dirty",
+  "built_at": "2026-11-28T15:16:12+00:00",
+  "src_mtime": 1795878919.8381863,
+  "git": "f9e70516+dirty",
   "figures": 213
  },
  "figures": {
@@ -18613,6 +18613,17 @@
       "Off"
      ],
      "default": "Labelled"
+    },
+    {
+     "key": "supercritical",
+     "label": "Supercritical region",
+     "kind": "choice",
+     "options": [
+      "Shaded",
+      "Outline",
+      "Hidden"
+     ],
+     "default": "Shaded"
     },
     {
      "key": "lab_curves",
