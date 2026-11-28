@@ -1,0 +1,35 @@
+{
+ "round": 1710,
+ "figure": "normal-curve",
+ "capability": "cap-03a",
+ "hypothesis": "An optional dashed guide at each standard-deviation tick, including the mean, reaches the curve without changing the opening figure. Expected +2.8 points.",
+ "started_at": "2026-11-28T00:30:52",
+ "git": "9b97b73f",
+ "before": {
+  "figure": 63.6,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:44:22",
+ "after": {
+  "figure": 66.4,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:sd_guides=true",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/cd9d1bcdcb414e95.png"
+   }
+  ]
+ },
+ "checker": "pass: The sidebar toggle adds correctly placed dashed guides from the mean and each standard-deviation tick to the curve.",
+ "result": "hit",
+ "evidence": "23 focused figtest tests and the SVG census passed, zero changed census IDs. Strict scoped probe passed. Task: reference 2 actions, app 2 unsuccessful before and 3 to finish after. Guides persist with no shaded area and in student and Print copies.",
+ "next": "normal-curve cap-03b"
+}

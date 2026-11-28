@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T08:29:24+00:00",
- "probe_checked_at": "2026-11-28T00:29:24",
+ "generated_at": "2026-11-28T08:42:19+00:00",
+ "probe_checked_at": "2026-11-28T00:42:19",
  "comparable": true,
  "drift": [],
  "pooled": 93.1,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 63.6,
-   "got": 68.0,
+   "score": 66.4,
+   "got": 71.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw a line up to the curve at each standard deviation",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03b",
      "class": "control",

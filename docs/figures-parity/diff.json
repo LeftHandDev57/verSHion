@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T08:29:24+00:00",
+ "generated_at": "2026-11-28T08:42:19+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -1504,6 +1504,7 @@
     "a",
     "b",
     "show_prob",
+    "sd_guides",
     "tick_extent",
     "ticks",
     "second_ticks",
@@ -1515,7 +1516,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 18,
+   "param_count": 19,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

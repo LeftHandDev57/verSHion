@@ -63,7 +63,7 @@
    "id": "cap-03a",
    "text": "Draw a line up to the curve at each standard deviation",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:sd_guides=true",
    "note": "the only vertical lines are the shading-bound markers"
   },
   {

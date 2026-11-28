@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:29:23+00:00",
-  "src_mtime": 1795854127.1573625,
-  "git": "6128a4ea+dirty",
+  "built_at": "2026-11-28T08:42:17+00:00",
+  "src_mtime": 1795854710.2932346,
+  "git": "9b97b73f+dirty",
   "figures": 213
  },
  "figures": {
@@ -37312,6 +37312,13 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "sd_guides",
+     "label": "Show standard-deviation guides",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "tick_extent",

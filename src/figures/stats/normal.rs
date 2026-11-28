@@ -59,6 +59,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("a", "Lower bound", -10000.0, 10000.0, 0.5, 85.0),
         ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
         ParamDef::bool("show_prob", "Write the area as a probability", true),
+        ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
         ParamDef::choice("second_ticks", "Second axis row", &["Automatic", "None", "Values", "z-scores", "Mean and SD", "Blank lines"], "Automatic")
@@ -443,6 +444,18 @@ fn render(p: &Params) -> String {
         points.push((f.px(hi), f.bottom()));
         d.poly(&points, &region_fill, "none", 0.0);
     }
+    if p.b("sd_guides") {
+        let guide_ink = if fills.is_print() { "#666666" } else { "#59616d" };
+        for step in -tick_extent..=tick_extent {
+            let z = f64::from(step);
+            let x = f.px(z);
+            let y = f.py(pdf(z));
+            d.raw(&format!(
+                r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{guide_ink}" stroke-width="1.35" stroke-dasharray="4 4"/>"#,
+                f.bottom()
+            ));
+        }
+    }
     let curve = curve_points(plot_lo, plot_hi);
     d.polyline(&curve, ink, 2.6);
     d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
@@ -686,6 +699,28 @@ mod tests {
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
         assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn standard_deviation_guides_reach_the_curve_at_each_tick() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_b("sd_guides", true);
+        for (extent, count) in [("3 SD", 7), ("4 SD", 9)] {
+            p.set_s("tick_extent", extent);
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let guides: Vec<_> = xml.descendants().filter(|n| {
+                n.has_tag_name("line") && n.attribute("stroke-dasharray") == Some("4 4")
+            }).collect();
+            assert_eq!(guides.len(), count);
+            for line in &guides {
+                assert_eq!(line.attribute("x1"), line.attribute("x2"));
+                let baseline: f64 = line.attribute("y1").unwrap().parse().unwrap();
+                let tip: f64 = line.attribute("y2").unwrap().parse().unwrap();
+                assert!(tip < baseline);
+            }
+        }
     }
 
     #[test]
