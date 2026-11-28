@@ -133,7 +133,7 @@
    "id": "cap-06b",
    "text": "Type each axis's count-by",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"x_count_by\":\"2.5\"} + changes:{\"y_count_by\":\"25\"}",
    "note": ""
   },
   {

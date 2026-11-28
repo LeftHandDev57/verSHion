@@ -4749,6 +4749,9 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             if changed_te {
                 p.0.insert(pd.key.to_string(), Value::S(cur));
             }
+            if fig == "scatterplot" && let Some(warning) = figures::stats::scatter::count_by_warning(p, pd.key) {
+                ui.label(RichText::new(warning).color(theme::red()).size(12.0));
+            }
             if theme::chem_skin() && fig == "lewis-structures" && pd.key == "formula" {
                 ui.add_space(1.0);
             }

@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T04:56:44+00:00 · probe: 2026-11-27T20:56:44
+Generated: 2026-11-28T06:18:34+00:00 · probe: 2026-11-27T22:18:34
 
-**Pooled 93.2** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.3** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -74,8 +74,7 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `scatterplot`: 84 (64/76)
-  - cap-06b [control 3] Type each axis's count-by — no evidence
+- `scatterplot`: 88 (67/76)
   - cap-06d [control 3] Choose which gridlines are numbered on each axis — no evidence
   - cap-07b [control 3] Choose light, standard or bold gridlines — no evidence
   - cap-07c [control 3] Add minor gridlines (2, 4 or 5 per block) — no evidence

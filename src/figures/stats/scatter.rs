@@ -11,6 +11,9 @@ use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subjec
 mod diagnostics;
 
 const DEFAULT_DECIMAL_PLACES: i64 = 3;
+const MAX_TYPED_INTERVALS: usize = 50;
+const PRINT_INK: &str = "#181818";
+const PRINT_GRID: &str = "#e3e3e3";
 
 pub fn def() -> FigureDef {
     FigureDef {
@@ -36,7 +39,9 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "title") => !p.b("title_blank"),
         ("scatterplot", "x_title") => !p.b("x_title_blank"),
         ("scatterplot", "y_title") => !p.b("y_title_blank"),
-        ("scatterplot", "x_from" | "x_to" | "y_from" | "y_to") => p.s("axes_mode") != "Manual",
+        ("scatterplot", "x_from" | "x_to" | "y_from" | "y_to" | "x_count_by" | "y_count_by") => {
+            p.s("axes_mode") != "Manual"
+        },
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -90,8 +95,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("axes_mode", "Axis ranges", &["Automatic", "Manual"], "Automatic"),
         ParamDef::text("x_from", "From", ""),
         ParamDef::text("x_to", "To", ""),
+        ParamDef::text("x_count_by", "Count by", ""),
         ParamDef::text("y_from", "From", ""),
         ParamDef::text("y_to", "To", ""),
+        ParamDef::text("y_count_by", "Count by", ""),
         ParamDef::float("xmin", "x-axis from", -1e15, 1e15, 1.0, 0.0),
         ParamDef::float("xmax", "x-axis to", -1e15, 1e15, 1.0, 10.0),
         ParamDef::float("xstep", "Vertical grid spacing", 1e-9, 1e15, 1.0, 1.0),
@@ -271,6 +278,169 @@ fn axis_with_bounds(base: (f64, f64, f64), from: &str, to: &str) -> Option<(f64,
     Some((lo, hi, step))
 }
 
+#[derive(Debug)]
+struct TypedAxis {
+    step: f64,
+    values: Vec<f64>,
+}
+
+impl TypedAxis {
+    fn intervals(&self) -> usize {
+        self.values.len() - 1
+    }
+
+    fn range(&self) -> (f64, f64, f64) {
+        (self.values[0], self.values[self.intervals()], self.step)
+    }
+
+    fn ticks(&self, lo: f64, hi: f64) -> Vec<chart::Tick> {
+        let tolerance = self.step * 1e-9;
+        self.values.iter().copied()
+            .filter(|v| lo - v <= tolerance && v - hi <= tolerance)
+            .map(|v| (v, typed_tick_label(v, self.step)))
+            .collect()
+    }
+
+    /// Map each interval to the same length on the page, including when a large origin
+    /// makes adjacent floating-point tick values differ by slightly different amounts.
+    fn fraction(&self, value: f64) -> f64 {
+        let hi = self.values.partition_point(|tick| *tick <= value).clamp(1, self.intervals());
+        let (left, right) = (self.values[hi - 1], self.values[hi]);
+        ((hi - 1) as f64 + (value - left) / (right - left)) / self.intervals() as f64
+    }
+}
+
+/// Use the round-trip decimal representations to align the grid before converting the
+/// tick coordinates back to floats. A coincident bound then parses to the same float.
+fn decimal_ticks(from: f64, to: f64, step: f64) -> Option<Vec<f64>> {
+    let parts = |v: f64| -> Option<(i128, i32)> {
+        let text = format!("{v:e}");
+        let (mantissa, exponent) = text.split_once('e')?;
+        let places = mantissa.split_once('.').map_or(0, |(_, fraction)| fraction.len() as i32);
+        Some((mantissa.replace('.', "").parse().ok()?, exponent.parse::<i32>().ok()? - places))
+    };
+    let (from, to, step) = (parts(from)?, parts(to)?, parts(step)?);
+    let power = from.1.min(to.1).min(step.1);
+    let scale = |(digits, exponent): (i128, i32)| {
+        if digits == 0 { return Some(0); }
+        digits.checked_mul(10_i128.checked_pow((exponent - power) as u32)?)
+    };
+    let (from, to, step) = (scale(from)?, scale(to)?, scale(step)?);
+    let span = to.checked_sub(from)?.max(0);
+    let intervals = (span / step + i128::from(span % step > step / 1_000_000_000)).max(1);
+    if intervals > MAX_TYPED_INTERVALS as i128 {
+        return Some(Vec::new());
+    }
+    (0..=intervals).map(|i| {
+        let digits = from.checked_add(step.checked_mul(i)?)?;
+        format!("{digits}e{power}").parse().ok()
+    }).collect()
+}
+
+/// Rare decimal scales exceed the integer representation even though their float range
+/// is usable. Keep a relative tolerance for the endpoint in those cases.
+fn float_ticks(from: f64, to: f64, step: f64) -> Vec<f64> {
+    let ratio = (to - from) / step;
+    let nearest = ratio.round().max(1.0);
+    let tolerance = (from.abs().max(to.abs()) * f64::EPSILON).min(step * 0.01).max(step * 1e-9);
+    let intervals = if (from + nearest * step - to).abs() <= tolerance {
+        nearest
+    } else {
+        ratio.ceil().max(1.0)
+    };
+    if intervals > MAX_TYPED_INTERVALS as f64 {
+        return Vec::new();
+    }
+    (0..=intervals as usize).map(|i| {
+        let value = from + i as f64 * step;
+        if i > 0 && value.abs() <= step * 1e-12 { 0.0 } else { value }
+    }).collect()
+}
+
+fn typed_tick_label(value: f64, step: f64) -> String {
+    if value == 0.0 {
+        return "0".into();
+    }
+    // Fifteen significant digits remove floating-point noise. Keep the full value if
+    // that rounding would move a label by a visible fraction of the typed interval.
+    let exponent = value.abs().log10().floor();
+    let scientific = !(-6.0..15.0).contains(&exponent);
+    let label = if scientific {
+        let text = format!("{value:.14e}");
+        let (mantissa, exponent) = text.split_once('e').expect("scientific notation");
+        format!("{}e{exponent}", mantissa.trim_end_matches('0').trim_end_matches('.'))
+    } else {
+        let places = (14.0 - exponent).max(1.0) as usize;
+        format!("{value:.places$}").trim_end_matches('0').trim_end_matches('.').to_string()
+    };
+    let label = if label.parse::<f64>().is_ok_and(|v| (v - value).abs() <= step * 1e-3) {
+        label
+    } else if scientific {
+        format!("{value:e}")
+    } else {
+        value.to_string()
+    };
+    label.replace('-', "\u{2212}")
+}
+
+fn axis_with_step(base: (f64, f64, f64), input: &str, auto_end: Option<f64>) -> Option<TypedAxis> {
+    let step = coefficient(&input.replace('\u{2212}', "-"))?;
+    let (from, hi, _) = base;
+    let target_end = auto_end.unwrap_or(hi);
+    let span = target_end - from;
+    if step <= 0.0 || !span.is_finite() {
+        return None;
+    }
+    let mut values = decimal_ticks(from, target_end, step).unwrap_or_else(|| float_ticks(from, target_end, step));
+    if values.len() < 2 {
+        return None;
+    }
+    let last = values.last_mut()?;
+    *last = last.max(target_end);
+    (last.is_finite() && values.windows(2).all(|pair| pair[0] < pair[1])).then_some(TypedAxis { step, values })
+}
+
+type AxisRange = (f64, f64, f64);
+
+fn automatic_axis(p: &Params, points: &[(f64, f64)], horizontal: bool) -> Option<(AxisRange, Option<TypedAxis>)> {
+    let (from, to, count_by) = if horizontal {
+        ("x_from", "x_to", "x_count_by")
+    } else {
+        ("y_from", "y_to", "y_count_by")
+    };
+    let (base, observed_max) = if points.is_empty() {
+        ((0.0, 10.0, 1.0), None)
+    } else {
+        let (lo, hi) = points.iter()
+            .map(|&(x, y)| if horizontal { x } else { y })
+            .fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        (axis_range(lo, hi), Some(hi))
+    };
+    let bounds = axis_with_bounds(base, p.s(from), p.s(to))?;
+    let input = p.s(count_by).trim();
+    let typed = if input.is_empty() {
+        None
+    } else {
+        let auto_end = p.s(to).trim().is_empty().then(|| observed_max.unwrap_or(bounds.0));
+        axis_with_step(bounds, input, auto_end)
+    };
+    Some((bounds, typed))
+}
+
+pub(crate) fn count_by_warning(p: &Params, key: &str) -> Option<&'static str> {
+    let horizontal = match key {
+        "x_count_by" => true,
+        "y_count_by" => false,
+        _ => return None,
+    };
+    if p.s("axes_mode") == "Manual" || p.s(key).trim().is_empty() {
+        return None;
+    }
+    let points = data::pairs(&point_rows(p.s("pts")));
+    let (_, typed) = automatic_axis(p, &points, horizontal)?;
+    typed.is_none().then_some("Enter a positive step that gives at most 50 intervals.")
+}
+
 fn grid_ticks(lo: f64, hi: f64, step: f64, origin: Option<f64>, include_end: bool) -> Vec<chart::Tick> {
     let Some(origin) = origin else {
         return chart::ticks(lo, hi, step);
@@ -293,6 +463,16 @@ fn grid_ticks(lo: f64, hi: f64, step: f64, origin: Option<f64>, include_end: boo
         }
     }
     ticks
+}
+
+/// A typed interval controls the tick positions even when the canvas cannot number every tick.
+fn thin_tick_labels(ticks: &mut [chart::Tick], plot_units_per_grid_step: f64, label_size: f64) {
+    let stride = (label_size / plot_units_per_grid_step).ceil().max(1.0) as usize;
+    for (i, (_, label)) in ticks.iter_mut().enumerate() {
+        if i % stride != 0 {
+            label.clear();
+        }
+    }
 }
 
 /// Expand parenthesized point lists into the rows understood by the data reader.
@@ -352,6 +532,44 @@ fn draw_cross(d: &mut Doc, x: f64, y: f64, radius: f64, color: &str, outline: bo
     }
 }
 
+/// Neutralize the shared chart palette in Print without changing the teacher's label text.
+fn neutral_chart_paints(svg: String) -> String {
+    let ink = format!("=\"{INK}\"");
+    let print_ink = format!("=\"{PRINT_INK}\"");
+    let grid = format!("=\"{}\"", chart::GRID);
+    let print_grid = format!("=\"{PRINT_GRID}\"");
+    let mut neutral = String::with_capacity(svg.len());
+    for part in svg.split_inclusive('>') {
+        if let Some((text, tag)) = part.split_once('<') {
+            neutral.push_str(text);
+            neutral.push('<');
+            neutral.push_str(&tag.replace(&ink, &print_ink).replace(&grid, &print_grid));
+        } else {
+            neutral.push_str(part);
+        }
+    }
+    neutral
+}
+
+fn grid_paint(colour: &str, print: bool) -> Cow<'_, str> {
+    if !print || colour == "none" {
+        return Cow::Borrowed(colour);
+    }
+    let Some(hex) = colour.strip_prefix('#') else {
+        return Cow::Borrowed(PRINT_GRID);
+    };
+    let Ok(rgb) = u32::from_str_radix(hex, 16) else {
+        return Cow::Borrowed(PRINT_GRID);
+    };
+    let (red, green, blue) = match hex.len() {
+        3 => ((rgb >> 8) * 17, ((rgb >> 4) & 15) * 17, (rgb & 15) * 17),
+        6 => (rgb >> 16, (rgb >> 8) & 255, rgb & 255),
+        _ => return Cow::Borrowed(PRINT_GRID),
+    };
+    let grey = (54 * red + 183 * green + 19 * blue + 128) / 256;
+    Cow::Owned(format!("#{grey:02x}{grey:02x}{grey:02x}"))
+}
+
 fn render(p: &Params) -> String {
     render_impl(p, false).0
 }
@@ -363,8 +581,10 @@ pub(crate) fn render_with_diagnostics(p: &Params) -> (String, serde_json::Value)
 }
 
 fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
+    let fills = Fills::new(p);
     let message = |reason, text| {
         let svg = chart::message(text);
+        let svg = if fills.is_print() { neutral_chart_paints(svg) } else { svg };
         let report = if capture { diagnostics::unavailable(&svg, reason) } else { serde_json::Value::Null };
         (svg, report)
     };
@@ -374,33 +594,28 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     if pts.is_empty() && !manual && !point_text.trim().is_empty() {
         return message("empty_automatic_data", "Enter some (x, y) pairs");
     }
-    let (mut x_axis, mut y_axis) = if manual {
+    let ((x_axis, new_x), (y_axis, new_y)) = if manual {
         (
-            (p.f("xmin"), p.f("xmax"), p.f("xstep")),
-            (p.f("ymin"), p.f("ymax"), p.f("ystep")),
+            ((p.f("xmin"), p.f("xmax"), p.f("xstep")), None),
+            ((p.f("ymin"), p.f("ymax"), p.f("ystep")), None),
         )
-    } else if pts.is_empty() {
-        ((0.0, 10.0, 1.0), (0.0, 10.0, 1.0))
     } else {
-        let (xlo, xhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.0), b.max(q.0)));
-        let (ylo, yhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.1), b.max(q.1)));
-        (axis_range(xlo, xhi), axis_range(ylo, yhi))
+        let Some(x) = automatic_axis(p, &pts, true) else {
+            return message("invalid_x_bounds", "Horizontal axis bounds need increasing numbers");
+        };
+        let Some(y) = automatic_axis(p, &pts, false) else {
+            return message("invalid_y_bounds", "Vertical axis bounds need increasing numbers");
+        };
+        (x, y)
     };
     let edited_x_bounds = !manual && ["x_from", "x_to"].iter().any(|key| !p.s(key).trim().is_empty());
     let edited_y_bounds = !manual && ["y_from", "y_to"].iter().any(|key| !p.s(key).trim().is_empty());
     let edited_bounds = edited_x_bounds || edited_y_bounds;
-    if edited_bounds {
-        let Some(x) = axis_with_bounds(x_axis, p.s("x_from"), p.s("x_to")) else {
-            return message("invalid_x_bounds", "Horizontal axis bounds need increasing numbers");
-        };
-        let Some(y) = axis_with_bounds(y_axis, p.s("y_from"), p.s("y_to")) else {
-            return message("invalid_y_bounds", "Vertical axis bounds need increasing numbers");
-        };
-        (x_axis, y_axis) = (x, y);
-    }
+    let (edited_x_step, edited_y_step) = (new_x.is_some(), new_y.is_some());
+    let (new_x, new_y) = (new_x.as_ref(), new_y.as_ref());
+    let (x_axis, y_axis) = (new_x.map_or(x_axis, TypedAxis::range), new_y.map_or(y_axis, TypedAxis::range));
     let ((ax0, ax1, xs), (ay0, ay1, ys)) = (x_axis, y_axis);
     if manual && (!(ax1>ax0 && ay1>ay0 && xs>0.0 && ys>0.0) || (ax1-ax0)/xs>400.0 || (ay1-ay0)/ys>400.0) {return message("invalid_manual_axes", "Manual axes need increasing ranges and at most 400 grid intervals");}
-    let fills = Fills::new(p);
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
     let (title_blank, x_blank, y_blank) = (p.b("title_blank"), p.b("x_title_blank"), p.b("y_title_blank"));
@@ -414,18 +629,39 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     if explicit_grid && !(gx0 < gx1 && gy0 < gy1) {
         return message("invalid_explicit_grid", "The explicit grid rectangle must have increasing bounds inside the axes");
     }
-    let xgrid = grid_ticks(gx0, gx1, xs, edited_x_bounds.then_some(ax0), !explicit_grid);
-    let ygrid = grid_ticks(gy0, gy1, ys, edited_y_bounds.then_some(ay0), !explicit_grid);
-    let ticks=|key:&str,grid:&Vec<chart::Tick>,lo:f64,hi:f64|->Vec<chart::Tick>{let values=if p.s(key).trim().is_empty(){grid.clone()}else{data::numbers(p.s(key)).into_iter().filter(|v|*v>=lo&&*v<=hi).take(400).map(|v|(v,chart::fmt(v))).collect()};values.into_iter().filter(|(v,_)|p.b("zero_labels")||v.abs()>1e-12).collect()};
-    let xticks=ticks("x_ticks",&xgrid,ax0,ax1);
-    let yticks=ticks("y_ticks",&ygrid,ay0,ay1);
+    let xgrid = new_x.map_or_else(
+        || grid_ticks(gx0, gx1, xs, edited_x_bounds.then_some(ax0), !explicit_grid),
+        |axis| axis.ticks(gx0, gx1),
+    );
+    let ygrid = new_y.map_or_else(
+        || grid_ticks(gy0, gy1, ys, edited_y_bounds.then_some(ay0), !explicit_grid),
+        |axis| axis.ticks(gy0, gy1),
+    );
+    let ticks = |key: &str, grid: &[chart::Tick], lo: f64, hi: f64, typed: bool| {
+        let values: Vec<_> = if p.s(key).trim().is_empty() {
+            grid.to_vec()
+        } else {
+            data::numbers(p.s(key)).into_iter().filter(|v| (lo..=hi).contains(v))
+                .take(400).map(|v| (v, chart::fmt(v))).collect()
+        };
+        let tolerance = if typed { 0.0 } else { 1e-12 };
+        values.into_iter().filter(|(v, _)| p.b("zero_labels") || v.abs() > tolerance).collect::<Vec<_>>()
+    };
+    let mut xticks = ticks("x_ticks", &xgrid, ax0, ax1, edited_x_step);
+    let mut yticks = ticks("y_ticks", &ygrid, ay0, ay1, edited_y_step);
     let label_chars = yticks.iter().map(|t| t.1.chars().count()).max().unwrap_or(1) as f64;
+    let x_label_width = if edited_x_bounds || edited_x_step {
+        xticks.iter().map(|(_, label)| super::bar::tw(label, fs)).fold(0.0, f64::max)
+    } else {
+        0.0
+    };
+    let x_label_margin = x_label_width / 2.0 + 5.0;
     let (w, h) = (640.0, 420.0 + (k - 1.0) * 60.0);
     let mut frame = Frame {
         w,
         h,
-        l: 34.0 + fs * 1.4 + label_chars * fs * 0.62,
-        r: 28.0,
+        l: (34.0 + fs * 1.4 + label_chars * fs * 0.62).max(x_label_margin),
+        r: 28.0_f64.max(x_label_margin),
         t: if title.is_empty() && !title_blank { 24.0 } else { 34.0 + fs * 1.4 },
         b: 22.0 + fs * 1.9 + if xt.is_empty() && !x_blank { 0.0 } else { fs * 1.7 },
         x0: ax0,
@@ -434,6 +670,12 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         y1: ay1,
     };
     if p.b("square_plot"){frame.h=frame.w-frame.l-frame.r+frame.t+frame.b;}
+    if let Some(axis) = new_x && p.s("x_ticks").trim().is_empty() {
+        thin_tick_labels(&mut xticks, (frame.right() - frame.left()) / axis.intervals() as f64, x_label_width + fs * 0.3);
+    }
+    if let Some(axis) = new_y && p.s("y_ticks").trim().is_empty() {
+        thin_tick_labels(&mut yticks, (frame.bottom() - frame.top()) / axis.intervals() as f64, fs * 1.3);
+    }
     let (xext,yext)=if p.s("axis_style")!="None" {
         (p.f("axis_x_extension").clamp(0.0,4.0)*xs/(ax1-ax0)*(frame.right()-frame.left()),p.f("axis_y_extension").clamp(0.0,4.0)*ys/(ay1-ay0)*(frame.bottom()-frame.top()))
     } else {(0.0,0.0)};
@@ -445,6 +687,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     let (xroom,yroom)=(if x_end.is_empty(){0.0}else{fs*1.6},if y_end.is_empty()&&!y_above{0.0}else{fs*1.5});
     // Preserve the plot's size and mapping. Only the new upper/right margin grows.
     frame.t+=yext+yroom;frame.h+=yext+yroom;
+    let px = |v| new_x.map_or_else(|| frame.px(v), |axis| frame.left() + axis.fraction(v) * (frame.right() - frame.left()));
+    let py = |v| new_y.map_or_else(|| frame.py(v), |axis| frame.bottom() - axis.fraction(v) * (frame.bottom() - frame.top()));
     let answers = p.b(SHOW_ANSWERS);
     let f = fit(&pts);
     let line = if p.s("fit_source") == "Typed equation" {
@@ -502,18 +746,20 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     } else if !title.is_empty() {
         chart::text(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
-    let custom=manual||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
+    let custom=manual||edited_x_step||edited_y_step||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
     if !custom {
         let from = d.len();
         chart::axes(&mut d, &frame, &AxesOpts { xticks: &xticks, yticks: &yticks, grid: p.b("grid"), x_title: xt, y_title: yt, fs });
         if let Some(c) = &mut captured { c.legacy_axes(d.fragment(from), if p.b("grid") { yticks.len() } else { 0 }); }
     }
     else {
+        let major_colour = grid_paint(p.s("grid_color"), fills.is_print());
+        let minor_colour = grid_paint(p.s("minor_grid_color"), fills.is_print());
         let grid_colour = |v: f64, step: f64, key: &str| {
-            if ((v / step).round() as i64).rem_euclid(p.i(key).max(1)) == 0 { p.s("grid_color") } else { p.s("minor_grid_color") }
+            if ((v / step).round() as i64).rem_euclid(p.i(key).max(1)) == 0 { major_colour.as_ref() } else { minor_colour.as_ref() }
         };
         let from = d.len();
-        if p.b("grid") {for(v,_)in &ygrid{d.line(frame.px(gx0),frame.py(*v),frame.px(gx1),frame.py(*v),grid_colour(*v,ys,"y_major_every"),1.0);}if p.s("grid_directions")=="Both"{for(v,_)in &xgrid{d.line(frame.px(*v),frame.py(gy1),frame.px(*v),frame.py(gy0),grid_colour(*v,xs,"x_major_every"),1.0);}}}
+        if p.b("grid") {for(v,_)in &ygrid{d.line(px(gx0),py(*v),px(gx1),py(*v),grid_colour(*v,ys,"y_major_every"),1.0);}if p.s("grid_directions")=="Both"{for(v,_)in &xgrid{d.line(px(*v),py(gy1),px(*v),py(gy0),grid_colour(*v,xs,"x_major_every"),1.0);}}}
         if let Some(c) = &mut captured { c.grid(d.fragment(from)); }
         let from = d.len();
         if p.s("axis_style")!="None" {
@@ -528,8 +774,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             c.axes(d.fragment(from), roles);
             if arrows { c.arrows(); }
         }
-        for(v,t)in &xticks{let x=frame.px(*v);if p.b("tick_marks"){d.line(x,frame.bottom(),x,frame.bottom()+6.0,INK,1.6);}chart::text(&mut d,x,frame.bottom()+8.0+fs*1.05,fs,"middle",t);}
-        for(v,t)in &yticks{let y=frame.py(*v);if p.b("tick_marks"){d.line(frame.left()-6.0,y,frame.left(),y,INK,1.6);}chart::text(&mut d,frame.left()-10.0,y+fs*0.35,fs,"end",t);}
+        for(v,t)in &xticks{let x=px(*v);if p.b("tick_marks"){d.line(x,frame.bottom(),x,frame.bottom()+6.0,INK,1.6);}if !t.is_empty(){chart::text(&mut d,x,frame.bottom()+8.0+fs*1.05,fs,"middle",t);}}
+        for(v,t)in &yticks{let y=py(*v);if p.b("tick_marks"){d.line(frame.left()-6.0,y,frame.left(),y,INK,1.6);}if !t.is_empty(){chart::text(&mut d,frame.left()-10.0,y+fs*0.35,fs,"end",t);}}
         if !x_end.is_empty(){chart::text(&mut d,frame.right()+xext+5.0,frame.bottom()+fs*0.35,fs*1.1,"start",&x_end);}
         if !y_end.is_empty(){chart::text(&mut d,frame.left(),frame.top()-yext-6.0,fs*1.1,"middle",&y_end);}
         if !xt.is_empty(){chart::text(&mut d,(frame.left()+frame.right())/2.0,frame.h-10.0,fs*1.1,"middle",xt);}if !yt.is_empty(){if y_above{chart::text(&mut d,frame.left()+if y_end.is_empty(){0.0}else{fs*1.2},frame.top()-yext-6.0,fs*1.1,"start",yt);}else{chart::vtext(&mut d,18.0+fs*0.2,(frame.top()+frame.bottom())/2.0,fs*1.1,yt);}}
@@ -558,10 +804,10 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
                 let dash = fills.dash(1);
                 d.raw(&format!(
                     r#"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="2.6" stroke-linecap="round"{}/>"#,
-                    frame.px(xa),
-                    frame.py(ya),
-                    frame.px(xb),
-                    frame.py(yb),
+                    px(xa),
+                    py(ya),
+                    px(xb),
+                    py(yb),
                     fills.line(1),
                     if dash.is_empty() { String::new() } else { format!(r#" stroke-dasharray="{dash}""#) }
                 ));
@@ -585,7 +831,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             if let Some(c) = &mut captured { c.skipped(index + 1); }
             continue;
         }
-        let (px, py) = (frame.px(*x), frame.py(*y));
+        let (px, py) = (px(*x), py(*y));
         if crosses {
             let stroke = if fills.is_print() { fills.line(0) } else { &color };
             draw_cross(&mut d, px, py, radius, stroke, outline);
@@ -594,7 +840,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             }
         } else {
             let from = d.len();
-            d.circle(px, py, radius, &color, if outline { INK } else { "none" }, if outline { 1.5 } else { 0.0 });
+            let ink = if fills.is_print() { PRINT_INK } else { INK };
+            d.circle(px, py, radius, &color, if outline { ink } else { "none" }, if outline { 1.5 } else { 0.0 });
             if let Some(c) = &mut captured {
                 c.marker(index + 1, d.fragment(from));
             }
@@ -632,6 +879,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         chart::text(&mut d, note_x, y, fs, "middle", &r);
     }
     let svg = d.finish();
+    let svg = if fills.is_print() { neutral_chart_paints(svg) } else { svg };
     let report = captured.map(|c| c.finish(&svg)).unwrap_or(serde_json::Value::Null);
     (svg, report)
 }
@@ -861,6 +1109,120 @@ mod tests {
     }
 
     #[test]
+    fn typed_count_by_changes_the_intervals_on_only_one_axis() {
+        let mut p = defaults();
+        p.set_s("x_count_by", "2.5");
+        let x = render(&p);
+        assert!(x.contains(">2.5</text>") && x.contains(">7.5</text>") && x.contains(">60</text>"));
+        p.set_s("y_count_by", "25");
+        let both = render(&p);
+        assert!(both.contains(">75</text>") && !both.contains(">60</text>") && both.contains(">2.5</text>"));
+        assert_eq!(both.matches("<circle").count(), x.matches("<circle").count());
+        let axis = (0.0, 10.0, 2.0);
+        let range = |input, end| axis_with_step(axis, input, end).as_ref().map(TypedAxis::range);
+        assert_eq!(range("1/5", None), Some((0.0, 10.0, 0.2)));
+        assert_eq!(range("3", None), Some((0.0, 12.0, 3.0)));
+        assert_eq!(range("3", Some(9.0)), Some((0.0, 9.0, 3.0)));
+        assert_eq!(range("12", None), Some((0.0, 12.0, 12.0)));
+        let fractional = axis_with_step((0.0, 1.0, 1.0), "1/3", None).unwrap();
+        assert_eq!(fractional.range().1, 1.0);
+        assert_eq!(fractional.intervals(), 3);
+        assert!(axis_with_step(axis, "-2", None).is_none() && axis_with_step(axis, "0", None).is_none());
+        p.set_s("x_count_by", "0.1");
+        assert!(count_by_warning(&p, "x_count_by").is_some());
+        assert!(count_by_warning(&p, "y_count_by").is_none());
+        let fallback = render(&p);
+        p.set_s("x_count_by", "");
+        assert_eq!(fallback, render(&p), "the validation note stays in the editor");
+        assert!(fallback.contains(">10</text>") && fallback.contains(">75</text>"));
+        assert_eq!(fallback.matches("<circle").count(), both.matches("<circle").count());
+    }
+
+    #[test]
+    fn long_typed_interval_labels_fit_in_the_canvas() {
+        let mut p = defaults();
+        p.set_s("x_from", "0");
+        p.set_s("x_to", "10");
+        p.set_s("x_count_by", "3.333333");
+        for size in ["Medium", "Large"] {
+            p.set_s("label_size", size);
+            let svg = render(&p);
+            assert!(svg.contains(">13.333332</text>"));
+            let png = crate::figures::to_png(&svg, 1.5).unwrap();
+            let img = image::load_from_memory(&png).unwrap().to_rgba8();
+            let right = img.width() - 1;
+            assert!((0..img.height()).all(|y| img.get_pixel(right, y)[0] >= 248));
+        }
+    }
+
+    #[test]
+    fn typed_intervals_keep_the_endpoint_at_decimal_offsets() {
+        for (lo, hi, input, count) in [
+            (2024.0, 2024.0004, "0.0001", 4),
+            (100000000.0, 100000000.3, "0.1", 3),
+        ] {
+            let axis = axis_with_step((lo, hi, 1.0), input, None).unwrap();
+            let ticks = axis.ticks(lo, axis.range().1);
+            assert_eq!(ticks.len(), count + 1);
+            let (end, _) = ticks.last().unwrap();
+            assert_eq!(*end, hi);
+        }
+        let lo = 1e12;
+        let axis = axis_with_step((lo, 1000000000000.0022, 1.0), "0.001", None).unwrap();
+        assert_eq!(axis.range().1, 1000000000000.003);
+        let ticks = axis.ticks(lo, axis.range().1);
+        assert_eq!(ticks.len(), 4);
+        for (i, (value, _)) in ticks.iter().enumerate() {
+            assert_eq!(axis.fraction(*value), i as f64 / 3.0);
+        }
+        let axis = axis_with_step((0.1, 0.4, 0.1), "0.1", None).unwrap();
+        let clipped = axis.ticks(0.1, 0.3);
+        assert_eq!(clipped.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["0.1", "0.2", "0.3"]);
+
+        let axis = axis_with_step((10.000001, 10.000002, 1.0), "0.000001", None).unwrap();
+        assert_eq!(axis.range().1, 10.000002);
+        assert_eq!(axis.intervals(), 1);
+        let axis = axis_with_step((2024.0001, 2024.0005, 1.0), "0.0001", None).unwrap();
+        assert_eq!(axis.intervals(), 4);
+        let axis = axis_with_step((2024.0005, 2024.0013, 1.0), "0.0001", None).unwrap();
+        assert_eq!(axis.ticks(2024.0005, 2024.001).last().unwrap().1, "2024.001");
+    }
+
+    #[test]
+    fn typed_fine_intervals_have_distinct_labels() {
+        let mut p = defaults();
+        p.set_s("pts", "");
+        p.set_s("x_from", "0");
+        p.set_s("x_to", "0.0000002");
+        p.set_s("x_count_by", "0.0000001");
+        let svg = render(&p);
+        assert!(svg.contains(">1e−7</text>") && svg.contains(">2e−7</text>"));
+        p.set_s("x_from", "0.0000015");
+        p.set_s("x_to", "0.0000045");
+        p.set_s("x_count_by", "0.000001");
+        let svg = render(&p);
+        for label in ["0.0000015", "0.0000025", "0.0000035", "0.0000045"] {
+            assert!(svg.contains(&format!(">{label}</text>")));
+        }
+        p.set_s("x_from", "0");
+        p.set_s("x_to", "1e-12");
+        p.set_s("x_count_by", "2e-13");
+        p.set_b("zero_labels", false);
+        let svg = render(&p);
+        assert!(!svg.contains(">0</text>"));
+        assert!(svg.contains(">2e−13</text>") && svg.contains(">1e−12</text>"));
+        p.set_s("x_from", "-0.3");
+        p.set_s("x_to", "0.3");
+        p.set_s("x_count_by", "0.1");
+        p.set_b("zero_labels", true);
+        let svg = render(&p);
+        for label in ["−0.3", "−0.2", "−0.1", "0", "0.1", "0.2", "0.3"] {
+            assert!(svg.contains(&format!(">{label}</text>")));
+        }
+        assert!(!svg.contains("e−17"), "round-off at zero must not become a tick label");
+    }
+
+    #[test]
     fn clipping_keeps_the_line_inside_the_box() {
         let ((xa, ya), (xb, yb)) = clip(1.0, 0.0, 0.0, 10.0, 2.0, 8.0).unwrap();
         assert_eq!((xa, ya, xb, yb), (2.0, 2.0, 8.0, 8.0));
@@ -966,14 +1328,22 @@ mod tests {
     fn print_style_is_grey_only_with_a_dashed_line() {
         let mut p = defaults();
         p.set_s("style", "Print");
-        let svg = render(&p);
-        assert!(!svg.contains("#4f7cd4") && !svg.contains("#e0803c"), "no series colours");
-        assert!(svg.contains("stroke-dasharray"), "the line is told apart by its dashes");
-        let png = crate::figures::to_png(&svg, 1.0).unwrap();
-        let img = image::load_from_memory(&png).unwrap().to_rgba8();
-        // the ink is a near-black with a slight tint; a leaked series colour is far further from grey
-        let hue = |px: &image::Rgba<u8>| px[0].max(px[1]).max(px[2]) - px[0].min(px[1]).min(px[2]);
-        assert!(img.pixels().all(|px| hue(px) <= 24), "no colour, grey and ink only");
+        let title = format!("Ink =\"{INK}\"");
+        p.set_s("title", &title);
+        for (x_step, y_step) in [("", ""), ("2.5", "25")] {
+            p.set_s("x_count_by", x_step);
+            p.set_s("y_count_by", y_step);
+            if !x_step.is_empty() {
+                p.set_s("grid_color", "#ff0033");
+            }
+            let svg = render(&p);
+            assert!(svg.contains(&title), "the teacher's title text stays intact");
+            assert!(!svg.contains("#4f7cd4") && !svg.contains("#e0803c"), "no series colours");
+            assert!(svg.contains("stroke-dasharray"), "the line is told apart by its dashes");
+            let png = crate::figures::to_png(&svg, 1.0).unwrap();
+            let img = image::load_from_memory(&png).unwrap().to_rgba8();
+            assert!(img.pixels().all(|px| px[0] == px[1] && px[1] == px[2]), "only grey pixels");
+        }
     }
 
     #[test]

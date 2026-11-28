@@ -1,0 +1,40 @@
+{
+ "round": 1512,
+ "figure": "scatterplot",
+ "capability": "cap-06b",
+ "hypothesis": "Add independent typed count-by fields for the axes. Either interval can change while the other axis and the chosen range remain in place. Evidence changes:{\"x_count_by\":\"2.5\"} and changes:{\"y_count_by\":\"25\"}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T20:58:24",
+ "git": "4a8daef2",
+ "before": {
+  "figure": 84.2,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T22:20:25",
+ "after": {
+  "figure": 88.2,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_count_by\":\"2.5\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1512/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1512/probe/scatterplot/7b2c77754af735e0.png"
+   },
+   {
+    "token": "changes:{\"y_count_by\":\"25\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1512/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1512/probe/scatterplot/32977718b1db8771.png"
+   }
+  ]
+ },
+ "checker": "pass: Each Count by field changes its own axis, and Student and Print preserve both steps.",
+ "result": "hit",
+ "evidence": "46 scatterplot tests passed, 1 ignored. Census hashes and Print census pass. Strict probe passed. Task reference 4 actions, desktop unavailable to 6 actions. Decimal ranges, explicit grid boundaries, and neutral Print also verified.",
+ "next": "scatterplot cap-06d"
+}
