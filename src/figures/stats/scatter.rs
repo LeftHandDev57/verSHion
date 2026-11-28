@@ -23,7 +23,8 @@ pub fn def() -> FigureDef {
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
-        ("scatterplot", "eq") => p.b("fit"),
+        ("scatterplot", "eq" | "fit_source") => p.b("fit"),
+        ("scatterplot", "fit_equation") => p.b("fit") && p.s("fit_source") == "Typed equation",
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -58,6 +59,9 @@ fn params() -> Vec<ParamDef> {
         ParamDef::data("pts", "Pairs (x, y)", 2, "1, 52\n2, 55\n2.5, 61\n3, 60\n4, 68\n4.5, 71\n5, 70\n6, 79\n6.5, 77\n7, 85\n8, 88\n9, 93")
             .hint("Clear the pairs for a blank plot. Manual axes let you set its scale. Axis extensions leave the grid bounds in place."),
         ParamDef::bool("fit", "Line of best fit", true),
+        ParamDef::choice("fit_source", "Line source", &["Least squares", "Typed equation"], "Least squares"),
+        ParamDef::text("fit_equation", "Line equation", "")
+            .hint("Use slope-intercept form, for example y = 4x - 3."),
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::bool("rval", "Write the correlation r", false),
         ParamDef::choice("point_mark", "Point mark", &["Dots", "Crosses"], "Dots"),
@@ -149,6 +153,42 @@ pub fn fit(pts: &[(f64, f64)]) -> Option<Fit> {
     Some(Fit { slope, intercept, r })
 }
 
+fn coefficient(text: &str) -> Option<f64> {
+    let number = |s: &str| s.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+    let value = if let Some((numerator, denominator)) = text.split_once('/') {
+        number(numerator)? / number(denominator)?
+    } else {
+        number(text)?
+    };
+    value.is_finite().then_some(value)
+}
+
+fn typed_line(input: &str) -> Option<Fit> {
+    let (left, right) = input.split_once('=')?;
+    if !left.trim().eq_ignore_ascii_case("y") {
+        return None;
+    }
+    let right = right.trim().replace('\u{2212}', "-");
+    let (slope, intercept) = if let Some((m, b)) = right.split_once(['x', 'X']) {
+        let m = m.trim();
+        let slope = match m {
+            "" | "+" => 1.0,
+            "-" => -1.0,
+            _ => coefficient(m.strip_suffix(['*', '\u{d7}', '\u{b7}']).unwrap_or(m))?,
+        };
+        let intercept = match b.trim() {
+            "" => 0.0,
+            b if b.starts_with('+') => coefficient(&b[1..])?,
+            b if b.starts_with('-') => -coefficient(&b[1..])?,
+            _ => return None,
+        };
+        (slope, intercept)
+    } else {
+        (0.0, coefficient(&right)?)
+    };
+    Some(Fit { slope, intercept, r: None })
+}
+
 /// "y = 2.5x + 4" (the sign and spacing written out, coefficients to three decimals).
 pub fn equation(f: &Fit) -> String {
     let round = |v: f64| (v * 1000.0).round() / 1000.0;
@@ -205,6 +245,9 @@ pub(crate) fn point_rows(text: &str) -> Cow<'_, str> {
 pub fn clip(m: f64, b: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> Option<((f64, f64), (f64, f64))> {
     let (ya, yb) = (m * x0 + b, m * x1 + b);
     let dy = yb - ya;
+    if !ya.is_finite() || !yb.is_finite() || !dy.is_finite() {
+        return None;
+    }
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
     if dy == 0.0 {
         if ya < y0 || ya > y1 {
@@ -348,8 +391,13 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
 
     let answers = p.b(SHOW_ANSWERS);
     let f = fit(&pts);
+    let line = if p.s("fit_source") == "Typed equation" {
+        typed_line(p.s("fit_equation"))
+    } else {
+        f
+    };
     if answers && p.b("fit") {
-        if let Some(f) = &f {
+        if let Some(f) = &line {
             if let Some(((xa, ya), (xb, yb))) = clip(f.slope, f.intercept, ax0, ax1, ay0, ay1) {
                 let dash = fills.dash(1);
                 d.raw(&format!(
@@ -399,7 +447,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     if answers {
         let mut notes: Vec<String> = Vec::new();
         if p.b("fit") && p.b("eq") {
-            if let Some(f) = &f {
+            if let Some(f) = &line {
                 notes.push(equation(f));
             }
         }
@@ -409,7 +457,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             }
         }
         // the notes sit in the corner the line stays away from: top-left for a rising line, top-right for a falling one
-        let right = f.is_some_and(|f| f.slope < 0.0) && p.b("fit");
+        let right = line.is_some_and(|f| f.slope < 0.0) && p.b("fit");
         for (i, n) in notes.iter().enumerate() {
             let w = n.chars().count() as f64 * fs * 0.56 + 14.0;
             let y = frame.top() + 10.0 + i as f64 * (fs * 1.5);
@@ -625,6 +673,32 @@ mod tests {
         assert!(clip(0.0, 20.0, 0.0, 10.0, 0.0, 10.0).is_none(), "a flat line above the box");
         assert!(clip(1.0, 50.0, 0.0, 10.0, 0.0, 10.0).is_none(), "a line that misses the box");
         assert_eq!(clip(0.0, 5.0, 0.0, 10.0, 0.0, 10.0).unwrap(), ((0.0, 5.0), (10.0, 5.0)));
+    }
+
+    #[test]
+    fn typed_slope_intercept_line_controls_the_fit_stroke() {
+        for (text, slope, intercept) in [
+            ("y = 3x + 65", 3.0, 65.0),
+            ("Y = −X", -1.0, 0.0),
+            ("y = 1/2 * x - 2.5", 0.5, -2.5),
+            ("y = 1e-2x + 1e+1", 0.01, 10.0),
+            ("y = 3", 0.0, 3.0),
+        ] {
+            assert_eq!(typed_line(text), Some(Fit { slope, intercept, r: None }));
+        }
+        for text in ["", "x = 4", "y = 1/0x", "y = 3x^2", "y = 2+3x", "y = 3x + NaN"] {
+            assert_eq!(typed_line(text), None, "{text:?}");
+        }
+
+        let mut p = defaults();
+        p.set_s("fit_source", "Typed equation");
+        p.set_s("fit_equation", "y = 3x + 65");
+        p.set_b("eq", true);
+        let key = render(&p);
+        assert!(key.contains("y = 3x + 65") && key.contains("stroke-width=\"2.6\""));
+        p.set_b(SHOW_ANSWERS, false);
+        let student = render(&p);
+        assert!(!student.contains("y = ") && !student.contains("stroke-width=\"2.6\""));
     }
 
     #[test]

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:15:35+00:00",
-  "src_mtime": 1795835522.749226,
-  "git": "2708187a+dirty",
+  "built_at": "2026-11-28T03:23:47+00:00",
+  "src_mtime": 1795836036.1203036,
+  "git": "5f4743ad+dirty",
   "figures": 213
  },
  "figures": {
@@ -36800,6 +36800,23 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "fit_source",
+     "label": "Line source",
+     "kind": "choice",
+     "options": [
+      "Least squares",
+      "Typed equation"
+     ],
+     "default": "Least squares"
+    },
+    {
+     "key": "fit_equation",
+     "label": "Line equation",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "eq",

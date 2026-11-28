@@ -56,7 +56,7 @@
    "id": "cap-03b",
    "text": "Draw your own line, typed as y = mx + b",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"fit_source\":\"Typed equation\",\"fit_equation\":\"y = 3x + 65\"}",
    "note": ""
   },
   {

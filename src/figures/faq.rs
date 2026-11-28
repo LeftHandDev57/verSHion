@@ -2112,7 +2112,7 @@ const SCATTERPLOT: &[Faq] = &[
     },
     Faq {
         q: "What does the line of best fit mean?",
-        a: "It is the least-squares line: the straight line that makes the squared vertical gaps from the points as small as possible. Its slope says how much y changes for each 1 in x.",
+        a: "Least squares finds the line with the smallest sum of squared vertical gaps from the observations. For your own line, choose Typed equation as the Line source and enter its slope-intercept equation.",
     },
     Faq {
         q: "What does r tell me?",

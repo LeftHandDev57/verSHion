@@ -33,7 +33,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | pyramid | `pyramid` | 38 | 6 | 7 | — | 100 |
 | rectangle | `rectangle` | 55 | 9 | 6 | — | 100 |
 | regular-polygon | `regular-polygon` | 33 | 8 | 6 | — | 100 |
-| scatter-plot | `scatterplot` | 46 | 0 | 7 | — | 53 |
+| scatter-plot | `scatterplot` | 48 | 0 | 7 | — | 57 |
 | segment-addition | `segment-addition` | 62 | 0 | 6 | — | 100 |
 | sphere | `sphere` | 17 | 2 | 6 | — | 100 |
 | stem-and-leaf | `stem-and-leaf` | 23 | 0 | 8 | — | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T03:15:37+00:00 · probe: 2026-11-27T19:15:37
+Generated: 2026-11-28T03:23:48+00:00 · probe: 2026-11-27T19:23:48
 
 **Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -186,13 +186,6 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `scatterplot`: 53 (40/76)
-  - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
-  - cap-04a [control 3] Write the line's equation — no evidence
-  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
-  - cap-04c [control 3] Write the correlation coefficient r — no evidence
-  - cap-04d [control 3] Write r squared instead of r — no evidence
-  - cap-04e [control 3] Choose how many places the equation and r are rounded to — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
@@ -200,6 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+- `scatterplot`: 57 (43/76)
+  - cap-04a [control 3] Write the line's equation — no evidence
+  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
+  - cap-04c [control 3] Write the correlation coefficient r — no evidence
+  - cap-04d [control 3] Write r squared instead of r — no evidence
+  - cap-04e [control 3] Choose how many places the equation and r are rounded to — no evidence
+  - cap-05d [version 3] Put a blank line in place of a title for students — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
