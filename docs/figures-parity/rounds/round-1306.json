@@ -1,0 +1,40 @@
+{
+ "round": 1306,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-01c",
+ "hypothesis": "Place the optional first-half-life lock after both original numeric fields. The opening card should preserve access to k and initial concentration while the lock still holds the first half-life across order changes.",
+ "started_at": "2026-11-28T08:48:00",
+ "git": "c55d6056",
+ "before": {
+  "figure": 47.9,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:56:15",
+ "after": {
+  "figure": 52.1,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"rate_input\":\"First half-life\",\"first_half_life\":5}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/cda94983df5ac780.png"
+   },
+   {
+    "token": "changes:{\"rate_input\":\"First half-life\",\"first_half_life\":5,\"order\":\"Second\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/5a46a1a151a1ff28.png"
+   }
+  ]
+ },
+ "checker": "pass: The first half-life stays fixed to the displayed precision as the order changes, and both manual inputs are visible when the figure opens.",
+ "result": "hit",
+ "evidence": "All 30 reaction-rate-graph tests passed under figtest. Census passed with zero changed IDs. Strict probe passed. Reference: 2 actions. verSHion: 3 before and 4 after, including the scroll to reveal the lock. Student and Print reviewed.",
+ "next": "reaction-rate-graph cap-03b"
+}

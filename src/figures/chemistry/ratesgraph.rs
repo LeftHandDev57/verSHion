@@ -88,11 +88,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
         ParamDef::choice("order", "Order of the reaction", &ORDERS, ORDERS[1]),
         ParamDef::choice("given", "The student copy gives", &GIVENS, GIVENS[0]).hint("Order and k given: students find the half-life and the rates. Curve given: the order and k are printed on the key only, and students find them from the graph"),
-        ParamDef::choice(RATE_INPUT, "Set the rate by", &RATE_INPUTS, RATE_INPUTS[0])
-            .hint("First half-life captures the graph's current first half-life and recalculates k when the reaction order changes"),
         ParamDef::float("k", "Rate constant k", 0.0, K_HI, 0.001, K_DEFAULT).hint("In M/s for zero order, 1/s for first order, 1/(M s) for second order; kept to 4 significant figures"),
         ParamDef::float(HALF_LIFE_KEY, "First half-life (s)", HALF_LIFE_LO, T_HI, 0.0, 6.931),
         ParamDef::float("a0", "Initial concentration [A]₀ (M)", 0.0, A_HI, 0.01, A_DEFAULT),
+        ParamDef::choice(RATE_INPUT, "Set the rate by", &RATE_INPUTS, RATE_INPUTS[0])
+            .hint("First half-life captures the graph's current first half-life and recalculates k when the reaction order changes"),
         ParamDef::choice("time_series", "Plot marks", &TIME_SERIES, TIME_SERIES[0]),
         ParamDef::int("point_count", "Data point count", 5, 10, POINT_COUNT),
         ParamDef::float("tmax", "Time shown (s)", 0.0, T_HI, 1.0, 0.0).hint("0 for automatic: four half-lives (first order), past the end of the reaction (zero order), three half-lives (second order)"),

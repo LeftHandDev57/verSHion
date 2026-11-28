@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T16:47:47+00:00 · probe: 2026-11-28T08:47:47
+Generated: 2026-11-28T16:53:49+00:00 · probe: 2026-11-28T08:53:49
 
-**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -62,13 +62,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `reaction-rate-graph`: 48 (34/71)
-  - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
+- `reaction-rate-graph`: 52 (37/71)
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
   - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
   - cap-05a [control 3] Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph — no evidence
   - cap-05b [version 3] Label the half-life guides with their times, as half-lives, with blank lines, or not at all — no evidence
+  - cap-06a [control 3] Name the reactant, by name or formula — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

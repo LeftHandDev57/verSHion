@@ -21,7 +21,7 @@
    "id": "cap-01c",
    "text": "Keep the first half-life the same when the order changes",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"rate_input\":\"First half-life\",\"first_half_life\":5} + changes:{\"rate_input\":\"First half-life\",\"first_half_life\":5,\"order\":\"Second\"}",
    "note": ""
   },
   {

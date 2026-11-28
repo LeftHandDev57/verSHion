@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T16:47:47+00:00",
+ "generated_at": "2026-11-28T16:53:49+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6754,10 +6754,10 @@
     "mode",
     "order",
     "given",
-    "rate_input",
     "k",
     "first_half_life",
     "a0",
+    "rate_input",
     "time_series",
     "point_count",
     "tmax",
