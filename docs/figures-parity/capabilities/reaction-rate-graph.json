@@ -28,7 +28,7 @@
    "id": "cap-02a",
    "text": "Draw [A], ln[A] and 1/[A] against time side by side",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:mode=Compare rate-law plots",
    "note": ""
   },
   {

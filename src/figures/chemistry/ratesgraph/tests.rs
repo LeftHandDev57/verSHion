@@ -116,6 +116,47 @@ fn path_of(svg: &str, feat: &str) -> Vec<Pt> {
     geo(svg).paths.into_iter().find(|p| p.1 == feat).map(|p| p.2).unwrap_or_else(|| panic!("no {feat} path"))
 }
 
+#[test]
+fn comparison_uses_one_reaction_and_time_range() {
+    let params = with(&[s("mode", COMPARE), s("order", "Second"), f("a0", 2.0), f("k", 0.25), f("tmax", 4.0)]);
+    let (svg, report) = build(&params);
+    let plots = geo(&svg);
+    let concentration = path_of(&svg, "curveA");
+    let transformed: Vec<_> = plots.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").collect();
+    assert_eq!(transformed.len(), 3);
+    let concentrations = to_data(&concentration, &report.frame);
+    assert!((concentrations.last().unwrap().1 - 2.0 / 3.0).abs() < 1e-5);
+
+    let log = &transformed[1].2;
+    let reciprocal = &transformed[2].2;
+    for path in [log, reciprocal] {
+        assert!(path.first().unwrap().0 > 0.0);
+        assert!((path.last().unwrap().0 - report.frame.right()).abs() < 0.001);
+    }
+    // The reciprocal starts at 0.5 and ends at 1.5. With a y range of 0..2, those
+    // positions can be checked directly on the common panel height and baseline.
+    let height = report.frame.bottom() - report.frame.top();
+    let y = |value| report.frame.bottom() - height * value / 2.0;
+    assert!((reciprocal[0].1 - y(0.5)).abs() < 0.001);
+    assert!((reciprocal.last().unwrap().1 - y(1.5)).abs() < 0.001);
+    assert!((reciprocal[160].1 - y(1.0)).abs() < 0.001);
+    let log_y = |concentration: f64| report.frame.bottom() - height * (concentration.ln() + 0.5) / 1.5;
+    assert!((log[0].1 - log_y(2.0)).abs() < 0.001);
+    assert!((log.last().unwrap().1 - log_y(2.0 / 3.0)).abs() < 0.001);
+}
+
+#[test]
+fn zero_order_comparison_stops_transformed_curves_before_depletion() {
+    let (svg, report) = build(&with(&[s("mode", COMPARE), s("order", "Zero")]));
+    let plots = geo(&svg);
+    let transformed: Vec<_> = plots.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").collect();
+    assert_eq!(transformed.len(), 3);
+    for (_, _, path, _) in &transformed[1..] {
+        assert!(path.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
+        assert!(path.last().unwrap().0 < report.frame.right());
+    }
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

@@ -31,6 +31,9 @@ use crate::figures::interact::Handle;
 use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
+mod timeplots;
+use timeplots::{draw_transform, Transform};
+
 pub const ID: &str = "reaction-rate-graph";
 pub type Pt = (f64, f64);
 pub type Seg = (Pt, Pt);
@@ -39,7 +42,8 @@ pub(super) type Cand = (f64, &'static str, f64);
 
 pub const FONT: &str = "Noto Sans, Liberation Sans, DejaVu Sans, Arial, sans-serif";
 const BLANK: &str = "______";
-pub const MODES: [&str; 3] = ["Concentration vs time", "Linearised (integrated rate law)", "Rate vs concentration"];
+const COMPARE: &str = "Compare rate-law plots";
+pub const MODES: [&str; 4] = ["Concentration vs time", "Linearised (integrated rate law)", "Rate vs concentration", COMPARE];
 pub const ORDERS: [&str; 3] = ["Zero", "First", "Second"];
 pub const GIVENS: [&str; 2] = ["Order and k given", "Curve given"];
 const K_LO: f64 = 1e-9;
@@ -729,6 +733,7 @@ fn clip_line(t0: f64, y0: f64, m: f64, span: f64, x0: f64, x1: f64, ylo: f64, yh
 
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
+    let compare = p.s("mode") == COMPARE;
     let kin = st.kin;
     let order = kin.order;
     let lab = svg::label_factor(p.s("label_size"));
@@ -758,8 +763,11 @@ pub fn build(p: &Params) -> (String, Report) {
     let fs_t = 14.0 * lab;
     let fs_ro = 13.0 * lab;
     let lh = 1.2 * fs_lab;
-    let w = (640.0 * (1.0 + 0.45 * (lab - 1.0))).round();
-    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round();
+    let panel_width = if compare { 390.0 } else { 640.0 };
+    let panel_height = if compare { 310.0 } else { 400.0 };
+    let w = (panel_width * (1.0 + 0.45 * (lab - 1.0))).round();
+    let ph = (panel_height * (1.0 + 0.3 * (lab - 1.0))).round();
+    let canvas_width = if compare { w * 3.0 } else { w };
 
     // ---- the axes for the mode
     let a0 = kin.a0;
@@ -1076,12 +1084,16 @@ pub fn build(p: &Params) -> (String, Report) {
     let legend_h = if rows.is_empty() { 0.0 } else { 6.0 + rows.len() as f64 * leg_lh };
     let ro_lines: Vec<String> = if st.readout { readout(&st, ans, &drawn) } else { Vec::new() };
     let mut wrapped: Vec<String> = Vec::new();
-    for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, w - 40.0)); }
+    for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, canvas_width - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
     let h = (ph + legend_h + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
 
-    let mut d = Doc::new(w, h);
-    d.describe("Reaction rate graph", &describe(&st, ans, &drawn, &legend));
+    let mut d = Doc::new(canvas_width, h);
+    if compare {
+        d.describe("Reaction rate graph", "Concentration, natural log of concentration, and reciprocal concentration side by side against time.");
+    } else {
+        d.describe("Reaction rate graph", &describe(&st, ans, &drawn, &legend));
+    }
     // grid, guides, curves and tangents, markers, axes, labels
     if st.grid {
         for (v, _) in &xa.ticks { let x = px(*v); if x > left + 0.5 && x <= right + 0.01 { d.raw(&format!(r##"<line x1="{x:.2}" y1="{top:.2}" x2="{x:.2}" y2="{bottom:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
@@ -1147,6 +1159,14 @@ pub fn build(p: &Params) -> (String, Report) {
     for (gi, ((vi, c), jb)) in best_out.iter().zip(&jobs).enumerate() {
         for (k, line) in jb.variants[*vi].iter().enumerate() {
             d.raw(&halo_el(c.0, c.2 + k as f64 * lh, fs_lab, c.1, jb.color, line, &jb.own, gi));
+        }
+    }
+    if compare {
+        for (index, transform) in [Transform::Log, Transform::Reciprocal].into_iter().enumerate() {
+            let offset = w * (index + 1) as f64;
+            d.raw(&format!(r#"<g transform="translate({offset} 0)">"#));
+            draw_transform(&mut d, &st, fr, lab, print, transform);
+            d.raw("</g>");
         }
     }
     let mut y = ph;

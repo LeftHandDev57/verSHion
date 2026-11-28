@@ -94,7 +94,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 17 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
-| rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
+| rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 34 |
 | structure-editor | `organic-structure` | 9 | 0 | 4 | reference mentions click/drag; ours has no handles | 100 |
 | temperature-reading | `temperature-reading` | 10 | 1 | 5 | — | 100 |
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-27T22:22:23+00:00 · probe: 2026-11-27T14:22:23
+Generated: 2026-11-28T01:31:10+00:00 · probe: 2026-11-27T17:31:09
 
-**Pooled 92.7** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -151,13 +151,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
   - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
   - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
-- `reaction-rate-graph`: 27 (19/71)
-  - cap-02a [core 5] Draw [A], ln[A] and 1/[A] against time side by side — no evidence
+- `reaction-rate-graph`: 34 (24/71)
   - cap-02b [core 5] Draw any one of [A], ln[A] or 1/[A] against time on its own — no evidence
   - cap-03a [core 5] Draw the curve, 5 to 10 data points, or both — no evidence
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
+  - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
