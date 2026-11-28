@@ -28,7 +28,7 @@
    "id": "cap-03",
    "text": "Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"tree\":\"(Lamprey, (Skate, (Salmon, (Salamander, (Turtle, Mouse)Amniotic membranes)Limbs with digits)Bony skeleton)Jaws)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true} + changes:{\"tree\":\"(Moss, (Clubmoss, (Fern, (Pine, (Lily)Flowers)Seeds)Megaphylls)Vascular tissue)\",\"root_trait\":\"Protected embryos\",\"clade_traits\":true} + changes:{\"tree\":\"(Gibbon, (Orangutan, (Gorilla, (Chimpanzee, Human))))\",\"root_trait\":\"No external tail\",\"clade_traits\":true} + changes:{\"tree\":\"(A, (B, (C, (D, (E, F)5)4)3)2)\",\"root_trait\":\"1\",\"clade_traits\":true}",
    "note": ""
   },
   {

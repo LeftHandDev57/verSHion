@@ -1111,6 +1111,41 @@ pub fn build(p: &Params) -> String {
     d.finish()
 }
 
+pub fn classics() -> Vec<Example> {
+    [
+        (
+            "Vertebrate lineages",
+            "(Lamprey, (Skate, (Salmon, (Salamander, (Turtle, Mouse)Amniotic membranes)Limbs with digits)Bony skeleton)Jaws)",
+            "Vertebral elements",
+        ),
+        (
+            "Land plant lineages",
+            "(Moss, (Clubmoss, (Fern, (Pine, (Lily)Flowers)Seeds)Megaphylls)Vascular tissue)",
+            "Protected embryos",
+        ),
+        (
+            "Ape lineages",
+            "(Gibbon, (Orangutan, (Gorilla, (Chimpanzee, Human))))",
+            "No external tail",
+        ),
+        (
+            "Taxa A–F with numbered traits",
+            "(A, (B, (C, (D, (E, F)5)4)3)2)",
+            "1",
+        ),
+    ]
+    .into_iter()
+    .map(|(name, tree, root)| Example {
+        name,
+        params: vec![
+            ("tree", Value::S(tree.into())),
+            ("root_trait", Value::S(root.into())),
+            ("clade_traits", Value::B(true)),
+        ],
+    })
+    .collect()
+}
+
 pub fn examples(id: &str) -> Option<Vec<Example>> {
     if id != ID { return None; }
     let s = |k: &'static str, v: &str| (k, Value::S(v.to_string()));

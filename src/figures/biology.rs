@@ -97,6 +97,7 @@ pub fn random_reading(id: &str, p: &mut Params, seed: u64) -> bool {
 /// "Classic setups" for the biology figures that have the dropdown on the reference.
 pub fn classic_setups(id: &str) -> Option<Vec<super::Example>> {
     match id {
+        "cladogram" => Some(cladogram::classics()),
         "population-growth" => Some(popdyn::growth_classics()),
         "punnett-square" => Some(punnett::classics()),
         "pedigree" => Some(pedigree::classics()),

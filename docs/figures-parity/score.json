@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T08:16:06+00:00",
- "probe_checked_at": "2026-11-28T00:16:06",
+ "generated_at": "2026-11-28T08:27:11+00:00",
+ "probe_checked_at": "2026-11-28T00:27:11",
  "comparable": true,
  "drift": [],
- "pooled": 92.8,
- "mean": 92.1,
+ "pooled": 92.9,
+ "mean": 92.2,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -290,18 +290,11 @@
    ]
   },
   "cladogram": {
-   "score": 35.1,
-   "got": 13.0,
+   "score": 43.2,
+   "got": 16.0,
    "total": 37.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04",
      "class": "control",
