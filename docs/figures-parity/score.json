@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T08:42:19+00:00",
- "probe_checked_at": "2026-11-28T00:42:19",
+ "generated_at": "2026-11-28T08:52:59+00:00",
+ "probe_checked_at": "2026-11-28T00:52:59",
  "comparable": true,
  "drift": [],
- "pooled": 93.1,
+ "pooled": 93.2,
  "mean": 92.2,
  "figures_scored": 91,
  "figures_built": 92,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 66.4,
-   "got": 71.0,
+   "score": 69.2,
+   "got": 74.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Make the standard-deviation lines solid rather than dashed",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03c",
      "class": "control",

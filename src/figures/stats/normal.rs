@@ -21,6 +21,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("normal-curve", "a") => p.s("by") != "Area" && matches!(p.s("region"), "Above" | "Between" | "Outside"),
         ("normal-curve", "b") => p.s("by") != "Area" && matches!(p.s("region"), "Below" | "Between" | "Outside"),
         ("normal-curve", "area") => p.s("by") == "Area" && p.s("region") != "None",
+        ("normal-curve", "sd_guide_style") => p.b("sd_guides"),
         ("normal-curve", "by" | "show_prob") => p.s("region") != "None",
         _ => true,
     }
@@ -60,6 +61,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
         ParamDef::bool("show_prob", "Write the area as a probability", true),
         ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
+        ParamDef::choice("sd_guide_style", "Guide style", &["Dashed", "Solid"], "Dashed"),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
         ParamDef::choice("second_ticks", "Second axis row", &["Automatic", "None", "Values", "z-scores", "Mean and SD", "Blank lines"], "Automatic")
@@ -450,10 +452,14 @@ fn render(p: &Params) -> String {
             let z = f64::from(step);
             let x = f.px(z);
             let y = f.py(pdf(z));
-            d.raw(&format!(
-                r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{guide_ink}" stroke-width="1.35" stroke-dasharray="4 4"/>"#,
-                f.bottom()
-            ));
+            if p.s("sd_guide_style") == "Solid" {
+                d.line(x, f.bottom(), x, y, guide_ink, 1.35);
+            } else {
+                d.raw(&format!(
+                    r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{guide_ink}" stroke-width="1.35" stroke-dasharray="4 4"/>"#,
+                    f.bottom()
+                ));
+            }
         }
     }
     let curve = curve_points(plot_lo, plot_hi);
@@ -721,6 +727,21 @@ mod tests {
                 assert!(tip < baseline);
             }
         }
+    }
+
+    #[test]
+    fn solid_sd_guides_leave_other_dash_patterns_unchanged() {
+        let mut p = defaults();
+        p.set_b("sd_guides", true);
+        p.set_s("sd_guide_style", "Solid");
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let guides: Vec<_> = xml.descendants().filter(|n| {
+            n.has_tag_name("line") && n.attribute("stroke-width") == Some("1.35")
+        }).collect();
+        assert_eq!(guides.len(), 7);
+        assert!(guides.iter().all(|n| n.attribute("stroke-dasharray").is_none()));
+        assert_eq!(svg.matches(r#"stroke-dasharray="5 4""#).count(), 2);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:42:17+00:00",
-  "src_mtime": 1795854710.2932346,
-  "git": "9b97b73f+dirty",
+  "built_at": "2026-11-28T08:52:58+00:00",
+  "src_mtime": 1795855518.4610915,
+  "git": "842d3cb5+dirty",
   "figures": 213
  },
  "figures": {
@@ -37319,6 +37319,16 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "sd_guide_style",
+     "label": "Guide style",
+     "kind": "choice",
+     "options": [
+      "Dashed",
+      "Solid"
+     ],
+     "default": "Dashed"
     },
     {
      "key": "tick_extent",

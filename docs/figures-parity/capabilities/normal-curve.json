@@ -70,7 +70,7 @@
    "id": "cap-03b",
    "text": "Make the standard-deviation lines solid rather than dashed",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"sd_guides\":true,\"sd_guide_style\":\"Solid\"}",
    "note": ""
   },
   {
