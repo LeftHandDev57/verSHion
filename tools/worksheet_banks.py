@@ -511,7 +511,10 @@ def score_case(case,store,trace,threshold=DEFAULT_THRESHOLD,page_index=0):
     # difference, judged per question (holdout v6: printed marks on four questions, none on one).
     persisted_ok=len(questions)==len(page['questions']) and all(q==t or (t.get('points') is None and dict(q,points=None)==t) for q,t in zip(questions,page['questions']))
     whole_bank_ok=len(banks[0]['questions'])==sum(len(p['questions']) for p in pages)
-    integrity_ok=bool(questions) and persisted_ok and whole_bank_ok and not broken_media and len({q['id'] for q in questions})==len(questions)
+    # A page whose every item was joined to the previous page's question saves none of its own
+    # (holdout v27, Census page 2: parts a-c joined to the page-1 question); that is not a lost bank.
+    only_merged=bool(merged) and not questions and all(i.get('status')=='merged_into_previous_page' for i in page.get('items') or [])
+    integrity_ok=(bool(questions) or only_merged) and persisted_ok and whole_bank_ok and not broken_media and len({q['id'] for q in questions})==len(questions)
     no_fake_figures=not invented_figures
     figure_ok=not missing_figures and no_fake_figures
     certification,content_ratio=content_reference(case,by_number,threshold)
