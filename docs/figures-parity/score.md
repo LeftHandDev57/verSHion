@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T06:51:24+00:00 · probe: 2026-11-27T22:51:24
+Generated: 2026-11-28T06:59:55+00:00 · probe: 2026-11-27T22:59:55
 
-**Pooled 93.4** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.4** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -86,8 +86,6 @@ Comparable with the frozen baseline: **yes**
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
-- `scatterplot`: 96 (73/76)
-  - cap-07c [control 3] Add minor gridlines (2, 4 or 5 per block) — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
@@ -150,6 +148,7 @@ Comparable with the frozen baseline: **yes**
 - `rectangle`: 100 (86/86)
 - `regular-polygon`: 100 (79/79)
 - `ruler-reading`: 100 (62/62)
+- `scatterplot`: 100 (76/76)
 - `segment-addition`: 100 (122/122)
 - `solid-net`: 100 (104/104)
 - `sphere`: 100 (35/35)

@@ -546,7 +546,7 @@ static SCATTERPLOT: [RefSection; 7] = [
     s("Labels and text", &["title_blank", "title", "x_title_blank", "x_title", "y_title_blank", "y_title"], ""),
     s("Horizontal axis", &["x_from", "x_to", "x_count_by", "x_numbers"], "Leave a field blank to follow the data."),
     s("Vertical axis", &["y_from", "y_to", "y_count_by", "y_numbers"], "Leave a field blank to follow the data."),
-    s("Grid", &["grid", "grid_weight"], ""),
+    s("Grid", &["grid", "grid_weight", "grid_directions", "minor_gridlines"], ""),
     s("Appearance", &["point_mark", "point_size", "style", "label_size"], ""),
 ];
 

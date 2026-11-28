@@ -168,7 +168,7 @@
    "id": "cap-07c",
    "text": "Add minor gridlines (2, 4 or 5 per block)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"minor_gridlines\":\"2 per block\"} + changes:{\"minor_gridlines\":\"4 per block\"} + changes:{\"minor_gridlines\":\"5 per block\"}",
    "note": ""
   }
  ]

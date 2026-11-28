@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T06:51:22+00:00",
-  "src_mtime": 1795848426.6033714,
-  "git": "8a624ed4+dirty",
+  "built_at": "2026-11-28T06:59:53+00:00",
+  "src_mtime": 1795848962.2610319,
+  "git": "8266e1f7+dirty",
   "figures": 213
  },
  "figures": {
@@ -36921,6 +36921,18 @@
       "Bold"
      ],
      "default": "Standard"
+    },
+    {
+     "key": "minor_gridlines",
+     "label": "Minor gridlines",
+     "kind": "choice",
+     "options": [
+      "None",
+      "2 per block",
+      "4 per block",
+      "5 per block"
+     ],
+     "default": "None"
     },
     {
      "key": "axes_mode",

@@ -1,0 +1,45 @@
+{
+ "round": 1515,
+ "figure": "scatterplot",
+ "capability": "cap-07c",
+ "hypothesis": "An optional subdivision control adds a finer grid between existing lines, in either grid direction, with two, four or five divisions per block. Evidence changes:{\"minor_gridlines\":\"2 per block\"} + changes:{\"minor_gridlines\":\"4 per block\"} + changes:{\"minor_gridlines\":\"5 per block\"}. Expected scatterplot +3.9.",
+ "started_at": "2026-11-27T22:53:45",
+ "git": "8266e1f7",
+ "before": {
+  "figure": 96.1,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:02:44",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"minor_gridlines\":\"2 per block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1515/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1515/probe/scatterplot/916470894ea3dea3.png"
+   },
+   {
+    "token": "changes:{\"minor_gridlines\":\"4 per block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1515/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1515/probe/scatterplot/a324f50bb043d50b.png"
+   },
+   {
+    "token": "changes:{\"minor_gridlines\":\"5 per block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1515/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1515/probe/scatterplot/121e51209d5c2f38.png"
+   }
+  ]
+ },
+ "checker": "pass: All three choices add evenly spaced minor gridlines while preserving the major grid, labels, Student copy, and greyscale Print.",
+ "result": "hit",
+ "evidence": "50 scatterplot tests passed, 1 ignored. Census and Print census passed with no hash changes. Strict probe passed for all three divisions. Task reference 5 actions, desktop unavailable to 5 actions. Frozen reference text hash matched.",
+ "next": "Scatterplot complete"
+}

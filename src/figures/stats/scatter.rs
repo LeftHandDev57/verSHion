@@ -45,9 +45,10 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "x_from" | "x_to" | "y_from" | "y_to" | "x_count_by" | "y_count_by") => {
             p.s("axes_mode") != "Manual"
         },
-        ("scatterplot", "grid_weight") => p.b("grid"),
+        ("scatterplot", "grid_weight" | "grid_directions" | "minor_gridlines") => p.b("grid"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
-        ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
+        ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1
+            || (p.b("grid") && minor_divisions(p.s("minor_gridlines")) > 1),
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
         _ => true,
     }
@@ -97,6 +98,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Zero uses the Point size preset. A positive radius is in drawing units, preserving source marker size relative to grid spacing, touching and overlaps without moving the supplied data. Use Square plot area when the source grid is square."),
         ParamDef::bool("grid", "Gridlines", true),
         ParamDef::choice("grid_weight", "Gridline weight", &["Light", "Standard", "Bold"], "Standard"),
+        ParamDef::choice("minor_gridlines", "Minor gridlines", &["None", "2 per block", "4 per block", "5 per block"], "None"),
         ParamDef::choice("axes_mode", "Axis ranges", &["Automatic", "Manual"], "Automatic"),
         ParamDef::text("x_from", "From", ""),
         ParamDef::text("x_to", "To", ""),
@@ -472,6 +474,38 @@ fn grid_ticks(lo: f64, hi: f64, step: f64, origin: Option<f64>, include_end: boo
     ticks
 }
 
+fn minor_divisions(choice: &str) -> usize {
+    match choice {
+        "2 per block" => 2,
+        "4 per block" => 4,
+        "5 per block" => 5,
+        _ => 1,
+    }
+}
+
+fn minor_grid_positions(
+    major_ticks: &[chart::Tick], step: f64, bounds: (f64, f64), divisions: usize,
+    position: impl Fn(f64) -> f64,
+) -> Vec<f64> {
+    let (Some((first, _)), Some((last, _))) = (major_ticks.first(), major_ticks.last()) else {
+        return Vec::new();
+    };
+    let (a, b) = (position(bounds.0), position(bounds.1));
+    let clip = a.min(b) - 1e-9..=a.max(b) + 1e-9;
+    let mut left = position(*first - step);
+    let mut positions = Vec::new();
+    // The two extra endpoints allow a clipped grid to show the visible part of a block.
+    for right in major_ticks.iter().map(|(value, _)| *value).chain([*last + step]) {
+        let right = position(right);
+        if right != left {
+            positions.extend((1..divisions).map(|i| left + (right - left) * i as f64 / divisions as f64)
+                .filter(|pos| clip.contains(pos)));
+        }
+        left = right;
+    }
+    positions
+}
+
 fn numbering_stride(choice: &str) -> Option<usize> {
     match choice {
         "Every line" => Some(1),
@@ -820,6 +854,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         chart::text(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
     let grid_weight = if p.b("grid") { p.s("grid_weight") } else { "Standard" };
+    let subdivisions = if p.b("grid") { minor_divisions(p.s("minor_gridlines")) } else { 1 };
     let (grid_width, grid_shade) = match (grid_weight, fills.is_print()) {
         ("Light", false) => (0.7, Some("#e9ecf1")),
         ("Light", true) => (0.7, Some("#ececec")),
@@ -827,7 +862,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         ("Bold", true) => (1.8, Some("#666666")),
         _ => (1.0, None),
     };
-    let custom=manual||edited_x_step||edited_y_step||rotate_x_numbers||y_tick_size!=fs||grid_shade.is_some()||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
+    let custom=manual||edited_x_step||edited_y_step||rotate_x_numbers||y_tick_size!=fs||grid_shade.is_some()||subdivisions>1||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
     if !custom {
         let from = d.len();
         chart::axes(&mut d, &frame, &AxesOpts { xticks: &xticks, yticks: &yticks, grid: p.b("grid"), x_title: xt, y_title: yt, fs });
@@ -849,11 +884,51 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         };
         let from = d.len();
         if p.b("grid") {
+            let both = p.s("grid_directions") == "Both";
+            if subdivisions > 1 {
+                let fine_shade = if p.s("minor_grid_color") != chart::GRID {
+                    minor_colour.as_ref()
+                } else {
+                    match (grid_weight, fills.is_print()) {
+                        ("Bold", false) => "#b4bcc9",
+                        ("Bold", true) => "#ababab",
+                        ("Light", false) => "#edf0f4",
+                        ("Light", true) => "#efefef",
+                        (_, false) => "#e7eaf0",
+                        (_, true) => "#e8e8e8",
+                    }
+                };
+                let fine_width = grid_width * 0.55;
+                let yblocks: Cow<'_, [chart::Tick]> = if explicit_grid {
+                    Cow::Owned(new_y.map_or_else(
+                        || grid_ticks(ay0, ay1, ys, edited_y_bounds.then_some(ay0), false),
+                        |axis| axis.ticks(ay0, ay1),
+                    ))
+                } else {
+                    Cow::Borrowed(&ygrid)
+                };
+                for y in minor_grid_positions(&yblocks, ys, (gy0, gy1), subdivisions, py) {
+                    d.line(px(gx0), y, px(gx1), y, fine_shade, fine_width);
+                }
+                if both {
+                    let xblocks: Cow<'_, [chart::Tick]> = if explicit_grid {
+                        Cow::Owned(new_x.map_or_else(
+                            || grid_ticks(ax0, ax1, xs, edited_x_bounds.then_some(ax0), false),
+                            |axis| axis.ticks(ax0, ax1),
+                        ))
+                    } else {
+                        Cow::Borrowed(&xgrid)
+                    };
+                    for x in minor_grid_positions(&xblocks, xs, (gx0, gx1), subdivisions, px) {
+                        d.line(x, py(gy1), x, py(gy0), fine_shade, fine_width);
+                    }
+                }
+            }
             for (v, _) in &ygrid {
                 let y = py(*v);
                 d.line(px(gx0), y, px(gx1), y, grid_colour(*v, ys, "y_major_every"), grid_width);
             }
-            if p.s("grid_directions") == "Both" {
+            if both {
                 for (v, _) in &xgrid {
                     let x = px(*v);
                     d.line(x, py(gy1), x, py(gy0), grid_colour(*v, xs, "x_major_every"), grid_width);
@@ -1441,6 +1516,45 @@ mod tests {
         let hidden = render(&p);
         p.set_s("grid_weight", "Light");
         assert_eq!(render(&p), hidden);
+    }
+
+    #[test]
+    fn minor_grid_divides_blocks_without_changing_major_lines() {
+        let mut p = defaults();
+        p.set_s("pts", "");
+        p.set_s("grid_directions", "Both");
+        let standard = render(&p);
+        for (choice, divisions) in [("2 per block", 2), ("4 per block", 4), ("5 per block", 5)] {
+            p.set_s("minor_gridlines", choice);
+            let svg = render(&p);
+            let doc = roxmltree::Document::parse(&svg).unwrap();
+            let fine: Vec<_> = doc.descendants()
+                .filter(|n| n.has_tag_name("line") && n.attribute("stroke") == Some("#e7eaf0"))
+                .collect();
+            let (horizontal, vertical): (Vec<_>, Vec<_>) = fine.iter().partition(|n| n.attribute("y1") == n.attribute("y2"));
+            assert_eq!(horizontal.len(), 10 * (divisions - 1));
+            assert_eq!(vertical.len(), 10 * (divisions - 1));
+            let x = |node: &roxmltree::Node<'_, '_>| node.attribute("x1").unwrap().parse::<f64>().unwrap();
+            let first_block = (0..divisions - 1).map(|i| x(&vertical[i])).collect::<Vec<_>>();
+            let major: Vec<_> = doc.descendants().filter(|n| n.has_tag_name("line") &&
+                n.attribute("stroke") == Some(chart::GRID) && n.attribute("x1") == n.attribute("x2")).collect();
+            for (i, fine) in first_block.iter().enumerate() {
+                let expected = x(&major[0]) + (x(&major[1]) - x(&major[0])) * (i + 1) as f64 / divisions as f64;
+                assert!((fine - expected).abs() < 0.015);
+            }
+            let without_fine = svg.split('<').filter(|tag| !tag.contains("#e7eaf0")).collect::<Vec<_>>().join("<");
+            assert_eq!(without_fine, standard);
+        }
+        p.set_s("grid_directions", "Horizontal");
+        assert_eq!(render(&p).matches(r##"stroke="#e7eaf0""##).count(), 40);
+        p.set_b("grid", false);
+        let off = render(&p);
+        p.set_s("minor_gridlines", "None");
+        assert_eq!(render(&p), off);
+
+        let ticks = chart::ticks(0.0, 3.0, 1.0);
+        let clipped = minor_grid_positions(&ticks, 1.0, (0.4, 2.3), 4, |v| v);
+        assert_eq!(clipped, [0.5, 0.75, 1.25, 1.5, 1.75, 2.25]);
     }
 
     #[test]

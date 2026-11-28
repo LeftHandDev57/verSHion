@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T06:51:24+00:00",
- "probe_checked_at": "2026-11-27T22:51:24",
+ "generated_at": "2026-11-28T06:59:55+00:00",
+ "probe_checked_at": "2026-11-27T22:59:55",
  "comparable": true,
  "drift": [],
  "pooled": 93.4,
- "mean": 92.5,
+ "mean": 92.6,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1434,19 +1434,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 96.1,
-   "got": 73.0,
+   "score": 100.0,
+   "got": 76.0,
    "total": 76.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-07c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add minor gridlines (2, 4 or 5 per block)",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "segment-addition": {
    "score": 100.0,
