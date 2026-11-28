@@ -126,7 +126,7 @@
    "id": "cap-06a",
    "text": "Type each axis's range",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"x_from\":\"-2\",\"x_to\":\"12\"} + changes:{\"y_from\":\"40\",\"y_to\":\"110\"} + changes:{\"x_from\":\"2.1\",\"x_to\":\"3.1\"} + changes:{\"x_from\":\"-2\",\"x_to\":\"12.01\"}",
    "note": "axes are always fitted to the data"
   },
   {

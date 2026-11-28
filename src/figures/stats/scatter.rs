@@ -36,6 +36,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "title") => !p.b("title_blank"),
         ("scatterplot", "x_title") => !p.b("x_title_blank"),
         ("scatterplot", "y_title") => !p.b("y_title_blank"),
+        ("scatterplot", "x_from" | "x_to" | "y_from" | "y_to") => p.s("axes_mode") != "Manual",
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -87,6 +88,10 @@ fn params() -> Vec<ParamDef> {
             .hint("Zero uses the Point size preset. A positive radius is in drawing units, preserving source marker size relative to grid spacing, touching and overlaps without moving the supplied data. Use Square plot area when the source grid is square."),
         ParamDef::bool("grid", "Gridlines", true),
         ParamDef::choice("axes_mode", "Axis ranges", &["Automatic", "Manual"], "Automatic"),
+        ParamDef::text("x_from", "From", ""),
+        ParamDef::text("x_to", "To", ""),
+        ParamDef::text("y_from", "From", ""),
+        ParamDef::text("y_to", "To", ""),
         ParamDef::float("xmin", "x-axis from", -1e15, 1e15, 1.0, 0.0),
         ParamDef::float("xmax", "x-axis to", -1e15, 1e15, 1.0, 10.0),
         ParamDef::float("xstep", "Vertical grid spacing", 1e-9, 1e15, 1.0, 1.0),
@@ -240,6 +245,56 @@ pub fn axis_range(lo: f64, hi: f64) -> (f64, f64, f64) {
     chart::axis_range(lo, hi, 6.0)
 }
 
+fn axis_with_bounds(base: (f64, f64, f64), from: &str, to: &str) -> Option<(f64, f64, f64)> {
+    if from.trim().is_empty() && to.trim().is_empty() {
+        return Some(base);
+    }
+    let bound = |input: &str, automatic| {
+        let input = input.trim();
+        if input.is_empty() {
+            Some(automatic)
+        } else {
+            coefficient(&input.replace('\u{2212}', "-")).filter(|v| v.abs() <= 1e15)
+        }
+    };
+    let lo = bound(from, base.0)?;
+    let hi = bound(to, base.1)?;
+    if lo >= hi {
+        return None;
+    }
+    let intervals = (hi - lo) / base.2;
+    let step = if !(1.0..=12.0).contains(&intervals) {
+        chart::nice_step(hi - lo, 6.0)
+    } else {
+        base.2
+    };
+    Some((lo, hi, step))
+}
+
+fn grid_ticks(lo: f64, hi: f64, step: f64, origin: Option<f64>, include_end: bool) -> Vec<chart::Tick> {
+    let Some(origin) = origin else {
+        return chart::ticks(lo, hi, step);
+    };
+    let mut ticks: Vec<_> = chart::ticks(lo - origin, hi - origin, step)
+        .into_iter()
+        .map(|(offset, _)| {
+            let value = origin + offset;
+            (value, chart::fmt(value))
+        })
+        .collect();
+    if include_end && ticks.last().is_none_or(|(last, _)| hi - *last > step * 1e-9) {
+        let end = (hi, chart::fmt(hi));
+        if ticks.len() > 1 && let Some(last) = ticks.last_mut() {
+            // The endpoint replaces the last full step so the final two labels have at least
+            // one regular interval between them.
+            *last = end;
+        } else {
+            ticks.push(end);
+        }
+    }
+    ticks
+}
+
 /// Expand parenthesized point lists into the rows understood by the data reader.
 pub(crate) fn point_rows(text: &str) -> Cow<'_, str> {
     if !text.lines().any(|line| line.trim_start().starts_with('(')) {
@@ -319,7 +374,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     if pts.is_empty() && !manual && !point_text.trim().is_empty() {
         return message("empty_automatic_data", "Enter some (x, y) pairs");
     }
-    let ((ax0, ax1, xs), (ay0, ay1, ys)) = if manual {
+    let (mut x_axis, mut y_axis) = if manual {
         (
             (p.f("xmin"), p.f("xmax"), p.f("xstep")),
             (p.f("ymin"), p.f("ymax"), p.f("ystep")),
@@ -331,6 +386,19 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         let (ylo, yhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.1), b.max(q.1)));
         (axis_range(xlo, xhi), axis_range(ylo, yhi))
     };
+    let edited_x_bounds = !manual && ["x_from", "x_to"].iter().any(|key| !p.s(key).trim().is_empty());
+    let edited_y_bounds = !manual && ["y_from", "y_to"].iter().any(|key| !p.s(key).trim().is_empty());
+    let edited_bounds = edited_x_bounds || edited_y_bounds;
+    if edited_bounds {
+        let Some(x) = axis_with_bounds(x_axis, p.s("x_from"), p.s("x_to")) else {
+            return message("invalid_x_bounds", "Horizontal axis bounds need increasing numbers");
+        };
+        let Some(y) = axis_with_bounds(y_axis, p.s("y_from"), p.s("y_to")) else {
+            return message("invalid_y_bounds", "Vertical axis bounds need increasing numbers");
+        };
+        (x_axis, y_axis) = (x, y);
+    }
+    let ((ax0, ax1, xs), (ay0, ay1, ys)) = (x_axis, y_axis);
     if manual && (!(ax1>ax0 && ay1>ay0 && xs>0.0 && ys>0.0) || (ax1-ax0)/xs>400.0 || (ay1-ay0)/ys>400.0) {return message("invalid_manual_axes", "Manual axes need increasing ranges and at most 400 grid intervals");}
     let fills = Fills::new(p);
     let k = svg::label_factor(p.s("label_size"));
@@ -346,8 +414,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     if explicit_grid && !(gx0 < gx1 && gy0 < gy1) {
         return message("invalid_explicit_grid", "The explicit grid rectangle must have increasing bounds inside the axes");
     }
-    let xgrid = chart::ticks(gx0, gx1, xs);
-    let ygrid = chart::ticks(gy0, gy1, ys);
+    let xgrid = grid_ticks(gx0, gx1, xs, edited_x_bounds.then_some(ax0), !explicit_grid);
+    let ygrid = grid_ticks(gy0, gy1, ys, edited_y_bounds.then_some(ay0), !explicit_grid);
     let ticks=|key:&str,grid:&Vec<chart::Tick>,lo:f64,hi:f64|->Vec<chart::Tick>{let values=if p.s(key).trim().is_empty(){grid.clone()}else{data::numbers(p.s(key)).into_iter().filter(|v|*v>=lo&&*v<=hi).take(400).map(|v|(v,chart::fmt(v))).collect()};values.into_iter().filter(|(v,_)|p.b("zero_labels")||v.abs()>1e-12).collect()};
     let xticks=ticks("x_ticks",&xgrid,ax0,ax1);
     let yticks=ticks("y_ticks",&ygrid,ay0,ay1);
@@ -513,7 +581,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         p.s("point_color").to_string()
     };
     for (index, (x, y)) in pts.iter().enumerate() {
-        if manual && (*x<ax0||*x>ax1||*y<ay0||*y>ay1){
+        if (manual || edited_bounds) && (*x<ax0||*x>ax1||*y<ay0||*y>ay1){
             if let Some(c) = &mut captured { c.skipped(index + 1); }
             continue;
         }
@@ -760,6 +828,36 @@ mod tests {
         assert!(a < 5.0 && b > 5.0, "no spread still has a range");
         let (a, b, _) = axis_range(0.0, 10.0);
         assert!(a < 0.0 && b > 10.0, "points on a tick are not on the frame");
+    }
+
+    #[test]
+    fn typed_axis_bounds_can_override_each_endpoint_independently() {
+        assert_eq!(axis_with_bounds((0.0, 10.0, 2.0), "-2", ""), Some((-2.0, 10.0, 2.0)));
+        assert_eq!(axis_with_bounds((50.0, 100.0, 10.0), "", "110"), Some((50.0, 110.0, 10.0)));
+        assert!(axis_with_bounds((0.0, 10.0, 2.0), "12", "10").is_none());
+        let mut p = defaults();
+        p.set_s("x_from", "-2");
+        p.set_s("x_to", "12");
+        let svg = render(&p);
+        assert!(svg.contains(">−2</text>") && svg.contains(">12</text>") && svg.contains(">50</text>"));
+        p.set_s("y_from", "40");
+        p.set_s("y_to", "110");
+        let svg = render(&p);
+        assert!(svg.contains(">40</text>") && svg.contains(">110</text>"));
+        p.set_s("x_from", "2.1");
+        p.set_s("x_to", "3.1");
+        let narrow = render(&p);
+        assert!(narrow.contains(">2.1</text>") && narrow.contains(">3.1</text>"));
+        p.set_s("x_from", "-2");
+        p.set_s("x_to", "12.01");
+        let partial_interval = render(&p);
+        assert!(partial_interval.contains(">12.01</text>") && !partial_interval.contains(">12</text>"));
+        let (lo, hi, step) = axis_with_bounds((0.0, 10.0, 2.0), "-2", "112").unwrap();
+        assert!(grid_ticks(lo, hi, step, Some(lo), true).len() <= 13);
+        let irregular = grid_ticks(0.1, 23.15, 2.0, Some(0.1), true);
+        let last_two = &irregular[irregular.len() - 2..];
+        assert_eq!(last_two[1].0, 23.15);
+        assert!(last_two[1].0 - last_two[0].0 >= 2.0);
     }
 
     #[test]

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T04:23:28+00:00",
-  "src_mtime": 1795839576.1553798,
-  "git": "840ac1b8+dirty",
+  "built_at": "2026-11-28T04:56:42+00:00",
+  "src_mtime": 1795841524.0485966,
+  "git": "76dc6d75+dirty",
   "figures": 213
  },
  "figures": {
@@ -36920,6 +36920,34 @@
       "Manual"
      ],
      "default": "Automatic"
+    },
+    {
+     "key": "x_from",
+     "label": "From",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_to",
+     "label": "To",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_from",
+     "label": "From",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_to",
+     "label": "To",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "xmin",
