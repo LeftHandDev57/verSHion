@@ -4337,6 +4337,16 @@ fn math_unit_dec(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params, label: &
 }
 
 fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    use figures::chemistry::ratesgraph;
+
+    if fig == ratesgraph::ID && pd.key == ratesgraph::SAMPLE_SEED {
+        let button = chem_shell::outline_chip_icon(ui, lucide::DICES, pd.label);
+        if button.on_hover_text(pd.hint).clicked() {
+            ratesgraph::resample(p);
+        }
+        return;
+    }
+
     let tight: f32 = if fig == "population-growth" && theme::chem_skin() {
         match pd.key {
             "growth" | "organism" => 2.0,

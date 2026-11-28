@@ -56,7 +56,7 @@
    "id": "cap-03c",
    "text": "Draw a fresh set of scattered data",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mode\":\"Compare rate-law plots\",\"time_series\":\"Curve and data points\",\"data_scatter\":\"5%\",\"sample_seed\":1}",
    "note": ""
   },
   {

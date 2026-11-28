@@ -60,6 +60,8 @@ pub const GIVENS: [&str; 2] = ["Order and k given", "Curve given"];
 const TIME_SERIES: [&str; 3] = ["Curve", "Data points", "Curve and data points"];
 const SCATTER: [(&str, f64); 4] = [("None", 0.0), ("1%", 0.01), ("2%", 0.02), ("5%", 0.05)];
 const SCATTER_LABELS: [&str; 4] = [SCATTER[0].0, SCATTER[1].0, SCATTER[2].0, SCATTER[3].0];
+pub(crate) const SAMPLE_SEED: &str = "sample_seed";
+const MAX_SAMPLE_SEED: i64 = i32::MAX as i64;
 const POINT_COUNT: i64 = 8;
 const K_LO: f64 = 1e-9;
 const K_HI: f64 = 1e6;
@@ -99,6 +101,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::int("point_count", "Data point count", 5, 10, POINT_COUNT),
         ParamDef::choice("data_scatter", "Data scatter", &SCATTER_LABELS, SCATTER_LABELS[0])
             .hint("Vary the sampled concentration by up to the selected percentage. Each plot uses the same samples."),
+        ParamDef::int(SAMPLE_SEED, "Resample data", 0, MAX_SAMPLE_SEED, 0)
+            .hint("Draw fresh concentrations at the same observation times"),
         ParamDef::float("tmax", "Time shown (s)", 0.0, T_HI, 1.0, 0.0).hint("0 for automatic: four half-lives (first order), past the end of the reaction (zero order), three half-lives (second order)"),
         ParamDef::bool("half_lives", "Half-life markers", true).hint("Dotted lines at [A]₀/2, [A]₀/4 (and [A]₀/8) out to the curve; the key drops them to the time axis and labels the times"),
         ParamDef::bool("tangent", "Tangent at a time", false).hint("Its slope is −rate at that time"),
@@ -170,12 +174,25 @@ fn time_series(p: &Params) -> TimeSeries {
     }
 }
 
+fn scatter_fraction(p: &Params) -> f64 {
+    SCATTER.iter().find(|(label, _)| *label == p.s("data_scatter")).map_or(0.0, |(_, fraction)| *fraction)
+}
+
+fn sample_seed(p: &Params) -> i64 {
+    p.i(SAMPLE_SEED).clamp(0, MAX_SAMPLE_SEED)
+}
+
+pub(crate) fn resample(p: &mut Params) {
+    p.set_i(SAMPLE_SEED, (sample_seed(p) + 1) % (MAX_SAMPLE_SEED + 1));
+}
+
 pub fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "k" => !holds_first_half_life(p),
         HALF_LIFE_KEY => holds_first_half_life(p),
         "time_series" => p.s("mode") != MODES[2],
         "point_count" | "data_scatter" => p.s("mode") != MODES[2] && time_series(p).data(),
+        SAMPLE_SEED => p.s("mode") != MODES[2] && time_series(p).data() && scatter_fraction(p) > 0.0,
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
@@ -401,6 +418,7 @@ pub struct Setup {
     series: TimeSeries,
     point_count: usize,
     scatter: f64,
+    sample_seed: u64,
 }
 
 impl Setup {
@@ -416,7 +434,7 @@ impl Setup {
         } else {
             self.x1
         };
-        let mut rng = crate::figures::data::Rng::new(0);
+        let mut rng = crate::figures::data::Rng::new(self.sample_seed);
         samples(0.0, last, self.point_count - 1, &[])
             .into_iter()
             .map(|time| {
@@ -553,7 +571,8 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         dec,
         series: time_series(p),
         point_count,
-        scatter: SCATTER.iter().find(|(label, _)| *label == p.s("data_scatter")).map_or(0.0, |(_, fraction)| *fraction),
+        scatter: scatter_fraction(p),
+        sample_seed: sample_seed(p) as u64,
     };
     (st, n)
 }

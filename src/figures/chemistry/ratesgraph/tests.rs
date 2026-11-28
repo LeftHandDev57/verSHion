@@ -422,6 +422,34 @@ fn scatter_moves_measurements_within_each_selected_percentage() {
     assert_eq!(svg_of(&[s("data_scatter", "5%")]), svg_of(&[]));
 }
 
+#[test]
+fn resampling_changes_only_scattered_measurements_and_keeps_the_seed() {
+    let mut params = with(&[s("time_series", TIME_SERIES[2])]);
+    let exact = setup(&params);
+    assert!(!relevant(SAMPLE_SEED, &params));
+
+    params.set_s("data_scatter", "5%");
+    assert!(relevant(SAMPLE_SEED, &params));
+    let mut previous = setup(&params).data_points();
+    for seed in [1, 2] {
+        resample(&mut params);
+        assert_eq!(params.i(SAMPLE_SEED), seed);
+        let next = setup(&params);
+        assert_eq!(next.kin, exact.kin);
+        assert_eq!(next.scatter, 0.05);
+        let measurements = next.data_points();
+        assert_eq!(measurements, setup(&params).data_points());
+        assert_ne!(measurements, previous);
+        for (&(time, concentration), &(old_time, _)) in measurements.iter().zip(&previous) {
+            assert_eq!(time, old_time);
+            assert!((concentration / exact.kin.conc(time) - 1.0).abs() <= 0.05 + 1e-12);
+        }
+        previous = measurements;
+    }
+    params.set_s("data_scatter", "None");
+    assert_eq!(setup(&params).data_points(), exact.data_points());
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

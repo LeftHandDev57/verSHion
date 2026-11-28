@@ -1,0 +1,35 @@
+{
+ "round": 1308,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-03c",
+ "hypothesis": "Add a resample button when scatter and data points are active. A persisted seed should change the measured concentrations without changing sample times, scatter level, or the exact model. Probe a nonzero seed with scatter enabled for an expected gain of 4.2 points.",
+ "started_at": "2026-11-28T09:05:54",
+ "git": "0f1f9fc8",
+ "before": {
+  "figure": 56.3,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:19:51",
+ "after": {
+  "figure": 60.6,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_series\":\"Curve and data points\",\"data_scatter\":\"5%\",\"sample_seed\":1}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/704aca3615e09030.png"
+   }
+  ]
+ },
+ "checker": "pass: Resample data replaces the eight scattered measurements at fixed observation times while preserving the model in the captured task and keeping the student and Print views intact.",
+ "result": "hit",
+ "evidence": "32 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 6 actions, verSHion unavailable to 8 actions. Two consecutive resamples verified on screen; Print grayscale.",
+ "next": "reaction-rate-graph cap-04a"
+}

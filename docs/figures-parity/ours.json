@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:05:48+00:00",
-  "src_mtime": 1795885126.7946641,
-  "git": "223dadb8+dirty",
+  "built_at": "2026-11-28T17:17:58+00:00",
+  "src_mtime": 1795885671.602722,
+  "git": "0f1f9fc8+dirty",
   "figures": 213
  },
  "figures": {
@@ -18313,6 +18313,13 @@
       "5%"
      ],
      "default": "None"
+    },
+    {
+     "key": "sample_seed",
+     "label": "Resample data",
+     "kind": "int",
+     "options": [],
+     "default": "0"
     },
     {
      "key": "tmax",
