@@ -147,7 +147,7 @@
    "id": "cap-05c",
    "text": "Write a title over each stage",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"stage_title_1\":\"First toss\",\"stage_title_2\":\"Second toss\"}",
    "note": ""
   },
   {

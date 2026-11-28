@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T17:50:17+00:00",
+ "generated_at": "2026-11-28T18:01:49+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -2981,12 +2981,16 @@
     "compact_paths",
     "title",
     "start_label",
+    "stage_title_1",
+    "stage_title_2",
+    "stage_title_3",
+    "stage_title_4",
     "direction",
     "style",
     "label_size",
     "show_answers"
    ],
-   "param_count": 16,
+   "param_count": 20,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

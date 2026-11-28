@@ -25,8 +25,9 @@ pub fn def() -> FigureDef {
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
         ("probability-tree", "second") => true,
-        ("probability-tree", "third") => !p.s("second").trim().is_empty(),
-        ("probability-tree", "fourth") => ["second", "third"].iter().all(|key| !p.s(key).trim().is_empty()),
+        ("probability-tree", "third" | "stage_title_2") => !p.s("second").trim().is_empty(),
+        ("probability-tree", "fourth" | "stage_title_3") => ["second", "third"].iter().all(|key| !p.s(key).trim().is_empty()),
+        ("probability-tree", "stage_title_4") => ["second", "third", "fourth"].iter().all(|key| !p.s(key).trim().is_empty()),
         _ => true,
     }
 }
@@ -46,6 +47,8 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
         _ => return None,
     })
 }
+
+const STAGE_TITLE_KEYS: [&str; 4] = ["stage_title_1", "stage_title_2", "stage_title_3", "stage_title_4"];
 
 const LABEL_MODES: &[&str] = &["Show", "Blank", "Hide"];
 
@@ -81,6 +84,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
         ParamDef::text("start_label", "Start label", ""),
+        ParamDef::text(STAGE_TITLE_KEYS[0], "Stage 1 title", ""),
+        ParamDef::text(STAGE_TITLE_KEYS[1], "Stage 2 title", ""),
+        ParamDef::text(STAGE_TITLE_KEYS[2], "Stage 3 title", ""),
+        ParamDef::text(STAGE_TITLE_KEYS[3], "Stage 4 title", ""),
         ParamDef::choice("direction", "Direction", &["Left to right", "Top to bottom"], "Left to right"),
         svg::style_param(),
         svg::label_size_param(),
@@ -248,11 +255,22 @@ fn render(p: &Params) -> String {
     let title = p.s("title").trim();
     let start_label = p.s("start_label").trim();
     let start_width = start_label.chars().count() as f64 * fs;
-    let top = if title.is_empty() { 16.0 } else { 38.0 + fs * 1.3 };
     let vertical = p.s("direction") == "Top to bottom";
     let n = t.nodes.len();
     let max_depth = t.nodes.iter().map(|x| x.depth).max().unwrap_or(0);
     let tw = |s: &str| s.chars().count() as f64 * fs * 0.56;
+    let stage_titles: Vec<_> = STAGE_TITLE_KEYS.iter().take(max_depth)
+        .map(|key| p.s(key).trim()).collect();
+    let stage_title_size = fs * 0.9;
+    let title_width = |label: &str| label.chars().count() as f64 * stage_title_size;
+    let widest_stage_title = stage_titles.iter().map(|label| title_width(label)).fold(0.0, f64::max);
+    let title_margin = if vertical && widest_stage_title > 0.0 {
+        widest_stage_title + 28.0
+    } else {
+        0.0
+    };
+    let top = if title.is_empty() { 16.0 } else { 38.0 + fs * 1.3 };
+    let top = top + if !vertical && widest_stage_title > 0.0 { fs * 1.8 } else { 0.0 };
 
     // leaves top to bottom, parents centred over their children
     let mut y = vec![0.0f64; n];
@@ -291,7 +309,12 @@ fn render(p: &Params) -> String {
     };
     for dp in 0..=max_depth {
         xs[dp] = x;
-        x += if vertical { gap } else { label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 } };
+        x += if vertical {
+            gap
+        } else {
+            let heading_width = stage_titles.get(dp).map_or(0.0, |name| title_width(name));
+            label_w[dp] + gap.max(heading_width + 16.0) + if dp == 0 { 0.0 } else { 14.0 }
+        };
     }
     let prod_on = p.b("products");
     let path_names = LabelMode::for_param(p, "path_names");
@@ -348,7 +371,7 @@ fn render(p: &Params) -> String {
         let warning_width = t.warnings.iter()
             .map(|message| (message.chars().count() + "Check: ".len()) as f64 * fs * 0.9 + 48.0)
             .fold(0.0, f64::max);
-        let w = (row * next + 32.0 + start_width).max(320.0)
+        let w = (row * next + 32.0 + start_width + title_margin).max(320.0)
             .max(title.chars().count() as f64 * fs * 1.3 + 32.0)
             .max(warning_width);
         let result_rows = if !prod_on { 0.0 } else if path_names == LabelMode::Hide { 1.0 } else { 2.0 };
@@ -370,7 +393,18 @@ fn render(p: &Params) -> String {
     if !title.is_empty() {
         draw_text(&mut d, w / 2.0, 14.0 + fs * 1.3, fs * 1.3, "middle", title);
     }
-    let breadth_origin = if vertical { (w - row * next) / 2.0 } else { top };
+    for (i, heading) in stage_titles.iter().enumerate() {
+        if heading.is_empty() {
+            continue;
+        }
+        let progress = (xs[i] + xs[i + 1]) / 2.0;
+        if vertical {
+            draw_text(&mut d, 16.0, progress + stage_title_size * 0.35, stage_title_size, "start", heading);
+        } else {
+            draw_text(&mut d, progress, top - fs * 0.45, stage_title_size, "middle", heading);
+        }
+    }
+    let breadth_origin = if vertical { title_margin + (w - title_margin - row * next) / 2.0 } else { top };
     let breadth_at = |i: usize| breadth_origin + row * (y[i] + 0.5);
     let point = |depth, breadth| if vertical { (breadth, depth) } else { (depth, breadth) };
     let right_edge = |i: usize| {
@@ -514,6 +548,30 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn each_stage_has_its_own_optional_title() {
+        let mut p = defaults();
+        p.set_s("first", "H 1/2, T 1/2");
+        p.set_s("second", "H 1/2, T 1/2");
+        p.set_s("third", "H 1/2, T 1/2");
+        p.set_s("fourth", "H 1/2, T 1/2");
+        let titles = ["First toss", "Second toss", "Third toss", "Fourth toss"];
+        for (key, title) in STAGE_TITLE_KEYS.into_iter().zip(titles) {
+            p.set_s(key, title);
+        }
+        for direction in ["Left to right", "Top to bottom"] {
+            p.set_s("direction", direction);
+            let svg = render(&p);
+            for title in titles {
+                assert_eq!(svg.matches(&format!(">{title}<")).count(), 1);
+            }
+            assert_eq!(svg.matches(">H, H, H, H<").count(), 1);
+        }
+        p.set_s("fourth", "");
+        assert!(!relevant(def().id, STAGE_TITLE_KEYS[3], &p));
+        assert!(!render(&p).contains(">Fourth toss<"));
     }
 
     #[test]

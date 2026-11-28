@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:50:15+00:00",
-  "src_mtime": 1795887894.4750679,
-  "git": "f4b73c59+dirty",
+  "built_at": "2026-11-28T18:01:47+00:00",
+  "src_mtime": 1795888484.872343,
+  "git": "90751c17+dirty",
   "figures": 213
  },
  "figures": {
@@ -37252,6 +37252,34 @@
     {
      "key": "start_label",
      "label": "Start label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_1",
+     "label": "Stage 1 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_2",
+     "label": "Stage 2 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_3",
+     "label": "Stage 3 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_4",
+     "label": "Stage 4 title",
      "kind": "text",
      "options": [],
      "default": ""
