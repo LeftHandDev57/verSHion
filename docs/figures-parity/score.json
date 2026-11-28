@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T18:45:55+00:00",
- "probe_checked_at": "2026-11-28T10:45:55",
+ "generated_at": "2026-11-28T19:12:07+00:00",
+ "probe_checked_at": "2026-11-28T11:12:07",
  "comparable": true,
  "drift": [],
  "pooled": 93.5,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 73.9,
-   "got": 68.0,
+   "score": 77.2,
+   "got": 71.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-07",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Conical pendulum: show the tension's horizontal and vertical components",
-     "why": "no evidence"
-    },
     {
      "id": "cap-08a",
      "class": "control",

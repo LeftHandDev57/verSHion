@@ -113,6 +113,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("normal_lab_mode", "Normal force label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("normal_lab", "Normal force label text", "")
             .hint("Leave the text empty for the standard normal-force symbol."),
+        ParamDef::bool("tension_components", "Tension components", false),
+        ParamDef::choice("tension_x_lab_mode", "Horizontal tension label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("tension_x_lab", "Horizontal tension label text", ""),
+        ParamDef::choice("tension_y_lab_mode", "Vertical tension label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("tension_y_lab", "Vertical tension label text", ""),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -150,6 +155,10 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "tension_lab" => has_tension(p) && forces_visible(p) && p.s("tension_lab_mode") == LABEL_TEXT,
         "normal_lab_mode" => vertical(p) && is_track_surface(p.s("vertical_surface")) && forces_visible(p),
         "normal_lab" => vertical(p) && is_track_surface(p.s("vertical_surface")) && forces_visible(p) && p.s("normal_lab_mode") == LABEL_TEXT,
+        "tension_components" => p.s("setup") == CONICAL && forces_visible(p),
+        "tension_x_lab_mode" | "tension_y_lab_mode" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components"),
+        "tension_x_lab" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components") && p.s("tension_x_lab_mode") == LABEL_TEXT,
+        "tension_y_lab" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components") && p.s("tension_y_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -798,6 +807,8 @@ fn render_conical(p: &Params) -> String {
     let pivot = (width / 2.0 - 30.0, 36.0);
     let string = 172.0;
     let orbit = string * sin;
+    let orbit_depth = orbit * 0.22;
+    let bob_radius = 9.0;
     let bob = (pivot.0 + orbit, pivot.1 + string * cos);
     let rows_y = bob.1 + 102.0;
     let velocity_text = velocity_label(p);
@@ -810,7 +821,7 @@ fn render_conical(p: &Params) -> String {
     d.describe("Conical pendulum", "A suspended bob traces a horizontal circle around the vertical line through its pivot.");
 
     d.raw(&format!(r#"<ellipse cx="{:.2}" cy="{:.2}" rx="{orbit:.2}" ry="{:.2}" fill="none" stroke="{path}" stroke-width="1.6" stroke-dasharray="5 4"/>"#,
-        pivot.0, bob.1, orbit * 0.22));
+        pivot.0, bob.1, orbit_depth));
     d.raw(&format!(r#"<line x1="{:.2}" x2="{:.2}" y1="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="5 4"/>"#,
         pivot.0, pivot.0, pivot.1, bob.1));
     d.line(pivot.0 - 42.0, pivot.1, pivot.0 + 42.0, pivot.1, INK, 3.0);
@@ -833,12 +844,45 @@ fn render_conical(p: &Params) -> String {
     let weight_len = 52.0;
     if forces_visible(p) {
         let tension_len = weight_len / cos;
-        d.arrow(bob.0, bob.1, bob.0 - sin * tension_len, bob.1 - cos * tension_len, tension, 2.2);
+        let tip = (bob.0 - sin * tension_len, bob.1 - cos * tension_len);
+        let components = p.b("tension_components");
+        if components {
+            let guide = if print { "#888888" } else { "#758298" };
+            d.raw(&format!(r#"<path d="M {:.2} {:.2} H {:.2} V {:.2}" fill="none" stroke="{guide}" stroke-width="1" stroke-dasharray="3 3"/>"#, bob.0, tip.1, tip.0, bob.1));
+            // A shallow tilt leaves only a short part of the horizontal component outside the bob.
+            let head = (0.75 * (bob.0 - tip.0 - bob_radius - 1.0)).min(9.0);
+            let base = tip.0 + head;
+            let half_height = 0.55 * head;
+            d.raw(&format!(r#"<line x1="{:.2}" y1="{:.2}" x2="{base:.2}" y2="{:.2}" stroke="{guide}" stroke-width="1.6" stroke-dasharray="5 3" stroke-linecap="round"/>"#,
+                bob.0, bob.1, bob.1));
+            d.poly(&[(tip.0, bob.1), (base, bob.1 - half_height), (base, bob.1 + half_height)], guide, guide, 0.5);
+            d.arrow_with(bob.0, bob.1, bob.0, tip.1, guide, 1.6, "5 3", false);
+            if let Some(markup) = vector_label(p.s("tension_x_lab_mode"), p.s("tension_x_lab"), r#"T<tspan font-size="75%" baseline-shift="sub">x</tspan>"#) {
+                let x = tip.0 - 7.0;
+                let y = bob.1 + orbit_depth.max(44.0) + fs + 5.0;
+                let chars = p.s("tension_x_lab").trim().chars().count().min(14) as f64;
+                let size = fs.min((x - 8.0) / (0.9 * chars + 1.0));
+                d.raw(&text_markup(x, y, size, "end", guide, &markup));
+            }
+            if let Some(markup) = vector_label(p.s("tension_y_lab_mode"), p.s("tension_y_lab"), r#"T<tspan font-size="75%" baseline-shift="sub">y</tspan>"#) {
+                let x = bob.0 + 10.0;
+                let chars = p.s("tension_y_lab").trim().chars().count().min(14) as f64;
+                let size = fs.min((width - x - 8.0) / (0.9 * chars + 1.0));
+                d.raw(&text_markup(x, bob.1 - weight_len / 2.0, size, "start", guide, &markup));
+            }
+        }
+        d.arrow(bob.0, bob.1, tip.0, tip.1, tension, 2.2);
         if let Some(markup) = tension_label(p) {
-            let x = bob.0 - sin * 35.0 + 10.0;
+            let (x, y, anchor, room) = if components {
+                let x = tip.0 - 10.0;
+                (x, tip.1 + fs * 0.32, "end", x)
+            } else {
+                let x = bob.0 - sin * 35.0 + 10.0;
+                (x, bob.1 - cos * 35.0, "start", width - x)
+            };
             let chars = p.s("tension_lab").trim().chars().count().min(14) as f64;
-            let size = fs.min((width - x - 8.0) / (0.9 * chars + 1.0));
-            d.raw(&text_markup(x, bob.1 - cos * 35.0, size, "start", tension, &markup));
+            let size = fs.min((room - 8.0) / (0.9 * chars + 1.0));
+            d.raw(&text_markup(x, y, size, anchor, tension, &markup));
         }
         d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
         if let Some(markup) = gravity_label(p) {
@@ -869,7 +913,7 @@ fn render_conical(p: &Params) -> String {
             d.raw(&text_markup(x, bob.1 + 37.0 + fs, size, anchor, acc, &markup));
         }
     }
-    d.circle(bob.0, bob.1, 9.0, "#fff", INK, 2.0);
+    d.circle(bob.0, bob.1, bob_radius, "#fff", INK, 2.0);
 
     let answer = |value| if p.b(SHOW_ANSWERS) { q(value, dec) } else { BLANK.into() };
     let speed = (radius * G * sin / cos).sqrt();

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T18:45:50+00:00",
-  "src_mtime": 1795890744.3387637,
-  "git": "871b3b75+dirty",
+  "built_at": "2026-11-28T19:12:05+00:00",
+  "src_mtime": 1795892589.668172,
+  "git": "a0b2468c+dirty",
   "figures": 213
  },
  "figures": {
@@ -35583,6 +35583,49 @@
     {
      "key": "normal_lab",
      "label": "Normal force label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "tension_components",
+     "label": "Tension components",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "tension_x_lab_mode",
+     "label": "Horizontal tension label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "tension_x_lab",
+     "label": "Horizontal tension label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "tension_y_lab_mode",
+     "label": "Vertical tension label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "tension_y_lab",
+     "label": "Vertical tension label text",
      "kind": "text",
      "options": [],
      "default": ""

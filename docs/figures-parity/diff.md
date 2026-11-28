@@ -50,7 +50,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
-| circular-motion | `circular-motion` | 39 | 0 | 9 | — | 74 |
+| circular-motion | `circular-motion` | 44 | 0 | 9 | — | 77 |
 | electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T18:45:55+00:00 · probe: 2026-11-28T10:45:55
+Generated: 2026-11-28T19:12:07+00:00 · probe: 2026-11-28T11:12:07
 
 **Pooled 93.5** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -193,13 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `circular-motion`: 74 (68/92)
-  - cap-07 [control 3] Conical pendulum: show the tension's horizontal and vertical components — no evidence
+- `circular-motion`: 77 (71/92)
   - cap-08a [control 3] Mark the radius or the diameter — no evidence
   - cap-08b [control 3] Mark the angular speed ω — no evidence
   - cap-08c [control 3] Mark the angle of the first position — no evidence
   - cap-08d [control 3] Letter the positions A, B, C… — no evidence
   - cap-09a [control 3] Draw a block instead of a ball — no evidence
+  - cap-09b [version 3] Label the object with your own text, a blank line, or nothing — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

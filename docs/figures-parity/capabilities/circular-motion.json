@@ -140,7 +140,7 @@
    "id": "cap-07",
    "text": "Conical pendulum: show the tension's horizontal and vertical components",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true} + changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"tension_x_lab_mode\":\"Blank line\",\"tension_y_lab\":\"Upward\"}",
    "note": ""
   },
   {

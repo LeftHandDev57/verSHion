@@ -1,0 +1,40 @@
+{
+ "round": 1216,
+ "figure": "circular-motion",
+ "capability": "cap-07",
+ "hypothesis": "Conical pendulum controls expose the two perpendicular tension components, with a force scale shared by the components, tension, and gravity. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T10:48:48",
+ "git": "a0b2468c",
+ "before": {
+  "figure": 73.9,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T11:13:53",
+ "after": {
+  "figure": 77.2,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1216-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1216-framework/probe/circular-motion/78cfaadac648ecaf.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"tension_x_lab_mode\":\"Blank line\",\"tension_y_lab\":\"Upward\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1216-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1216-framework/probe/circular-motion/05e907b0e6e5ab98.png"
+   }
+  ]
+ },
+ "checker": "pass: The conical pendulum shows inward and upward tension components with independent labels and the correct force proportions.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused figtests and all-figure share-link round trips passed. All 426 census hashes match. Strict probe passed. Task: reference 4 actions, verSHion 5 (stopped) to 6 (finished). Adjusted the horizontal label and arrowhead after review. The independent recheck verified the components from 15° to 60°.",
+ "next": "circular-motion cap-08a"
+}
