@@ -554,7 +554,14 @@ static NORMAL_CURVE: [RefSection; 9] = [
     s("Shaded region 3", &["region_3", "by_3", "area_3", "a_3", "b_3", "show_prob_3", "area_display_3", "blank_area_3"], ""),
     s("Shaded region 4", &["region_4", "by_4", "area_4", "a_4", "b_4", "show_prob_4", "area_display_4", "blank_area_4"], ""),
     s("Distribution guides", &["sd_guides", "sd_guide_style", "section_percent"], ""),
-    s("Marked values", &["mark_1", "mark_display_1", "mark_2", "mark_display_2", "mark_3", "mark_display_3", "mark_4", "mark_display_4", "mark_5", "mark_display_5", "mark_6", "mark_display_6"], "Marks appear within 6 SD of the mean. Clear a value to remove its mark."),
+    s("Marked values", &[
+        "mark_1", "mark_display_1", "mark_text_1",
+        "mark_2", "mark_display_2", "mark_text_2",
+        "mark_3", "mark_display_3", "mark_text_3",
+        "mark_4", "mark_display_4", "mark_text_4",
+        "mark_5", "mark_display_5", "mark_text_5",
+        "mark_6", "mark_display_6", "mark_text_6",
+    ], "Marks appear within 6 SD of the mean. Clear a value to remove its mark."),
     s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "title", "x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),
 ];

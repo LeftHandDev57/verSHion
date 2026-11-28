@@ -24,7 +24,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 59 | 0 | 7 | — | 92 |
+| normal-curve | `normal-curve` | 65 | 0 | 7 | — | 94 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T17:13:06+00:00 · probe: 2026-11-28T09:13:06
+Generated: 2026-11-28T17:25:40+00:00 · probe: 2026-11-28T09:25:40
 
-**Pooled 93.5** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.6** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -206,14 +206,13 @@ Comparable with the frozen baseline: **yes**
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
-- `normal-curve`: 92 (98/107)
-  - cap-05d [control 3] Label a marked value with your own text — no evidence
-  - cap-06b [control 3] Show a density axis — no evidence
-  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `chromatography`: 93 (38/41)
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
+- `normal-curve`: 94 (101/107)
+  - cap-06b [control 3] Show a density axis — no evidence
+  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `angles`: 100 (71/71)

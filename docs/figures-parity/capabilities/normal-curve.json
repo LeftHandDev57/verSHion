@@ -182,7 +182,7 @@
    "id": "cap-05d",
    "text": "Label a marked value with your own text",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"Text\",\"mark_text_1\":\"Target score\"}",
    "note": ""
   },
   {

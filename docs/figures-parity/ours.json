@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:13:04+00:00",
-  "src_mtime": 1795885492.3007174,
-  "git": "a76076d3+dirty",
+  "built_at": "2026-11-28T17:25:38+00:00",
+  "src_mtime": 1795886272.208776,
+  "git": "f4b8322f+dirty",
   "figures": 213
  },
  "figures": {
@@ -37551,9 +37551,17 @@
      "options": [
       "Value",
       "z-score",
-      "Percentile"
+      "Percentile",
+      "Text"
      ],
      "default": "Value"
+    },
+    {
+     "key": "mark_text_1",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "mark_2",
@@ -37569,9 +37577,17 @@
      "options": [
       "Value",
       "z-score",
-      "Percentile"
+      "Percentile",
+      "Text"
      ],
      "default": "Value"
+    },
+    {
+     "key": "mark_text_2",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "mark_3",
@@ -37587,9 +37603,17 @@
      "options": [
       "Value",
       "z-score",
-      "Percentile"
+      "Percentile",
+      "Text"
      ],
      "default": "Value"
+    },
+    {
+     "key": "mark_text_3",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "mark_4",
@@ -37605,9 +37629,17 @@
      "options": [
       "Value",
       "z-score",
-      "Percentile"
+      "Percentile",
+      "Text"
      ],
      "default": "Value"
+    },
+    {
+     "key": "mark_text_4",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "mark_5",
@@ -37623,9 +37655,17 @@
      "options": [
       "Value",
       "z-score",
-      "Percentile"
+      "Percentile",
+      "Text"
      ],
      "default": "Value"
+    },
+    {
+     "key": "mark_text_5",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "mark_6",
@@ -37641,9 +37681,17 @@
      "options": [
       "Value",
       "z-score",
-      "Percentile"
+      "Percentile",
+      "Text"
      ],
      "default": "Value"
+    },
+    {
+     "key": "mark_text_6",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "sd_guides",

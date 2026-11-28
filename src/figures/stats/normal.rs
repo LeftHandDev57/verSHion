@@ -38,16 +38,17 @@ const REGION_KEYS: [RegionKeys; 4] = [
 struct MarkKeys {
     value: &'static str,
     display: &'static str,
+    caption: &'static str,
     name: &'static str,
 }
 
 const MARK_KEYS: [MarkKeys; 6] = [
-    MarkKeys { value: "mark_1", display: "mark_display_1", name: "Value 1" },
-    MarkKeys { value: "mark_2", display: "mark_display_2", name: "Value 2" },
-    MarkKeys { value: "mark_3", display: "mark_display_3", name: "Value 3" },
-    MarkKeys { value: "mark_4", display: "mark_display_4", name: "Value 4" },
-    MarkKeys { value: "mark_5", display: "mark_display_5", name: "Value 5" },
-    MarkKeys { value: "mark_6", display: "mark_display_6", name: "Value 6" },
+    MarkKeys { value: "mark_1", display: "mark_display_1", caption: "mark_text_1", name: "Value 1" },
+    MarkKeys { value: "mark_2", display: "mark_display_2", caption: "mark_text_2", name: "Value 2" },
+    MarkKeys { value: "mark_3", display: "mark_display_3", caption: "mark_text_3", name: "Value 3" },
+    MarkKeys { value: "mark_4", display: "mark_display_4", caption: "mark_text_4", name: "Value 4" },
+    MarkKeys { value: "mark_5", display: "mark_display_5", caption: "mark_text_5", name: "Value 5" },
+    MarkKeys { value: "mark_6", display: "mark_display_6", caption: "mark_text_6", name: "Value 6" },
 ];
 const MARK_LIMIT_SD: f64 = 6.0;
 
@@ -64,6 +65,9 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         }
         if key == keys.display {
             return !p.s(keys.value).trim().is_empty();
+        }
+        if key == keys.caption {
+            return !p.s(keys.value).trim().is_empty() && p.s(keys.display) == "Text";
         }
     }
     for keys in REGION_KEYS {
@@ -136,7 +140,8 @@ fn params() -> Vec<ParamDef> {
     for keys in MARK_KEYS {
         defs.extend([
             ParamDef::text(keys.value, keys.name, ""),
-            ParamDef::choice(keys.display, "Mark label", &["Value", "z-score", "Percentile"], "Value"),
+            ParamDef::choice(keys.display, "Mark label", &["Value", "z-score", "Percentile", "Text"], "Value"),
+            ParamDef::text(keys.caption, "Custom label", ""),
         ]);
     }
     defs.extend([
@@ -509,6 +514,16 @@ struct CutoffLabel {
     bounds: (f64, f64, f64, f64),
 }
 
+struct MarkLabel {
+    guide_x: f64,
+    guide_y: f64,
+    draw_guide: bool,
+    x: f64,
+    first_y: f64,
+    lines: Vec<String>,
+    bounds: (f64, f64, f64, f64),
+}
+
 fn above_overlapping_labels(
     mut y: f64, size: f64, left: f64, right: f64, labels: &[(f64, f64, f64, f64)],
 ) -> f64 {
@@ -617,25 +632,29 @@ fn render(p: &Params) -> String {
         let Some(value) = parse_number(p.s(keys.value)) else { continue };
         let z = (value - mean) / sd;
         if z.abs() <= MARK_LIMIT_SD {
-            let text = match p.s(keys.display) {
+            let display = p.s(keys.display);
+            let caption = p.s(keys.caption).trim();
+            let custom = display == "Text" && !caption.is_empty();
+            let text = match display {
                 "z-score" => {
                     let score = (100.0 * z + 0.5).floor() / 100.0;
                     format!("z = {}", mark_value_text(score))
                 }
                 "Percentile" => mark_percentile(z),
+                "Text" if custom => caption.into(),
                 _ => mark_value_text(value),
             };
-            if marked_values.iter().any(|(other, label)| *other == z && *label == text) {
+            if marked_values.iter().any(|(other, label, _)| *other == z && *label == text) {
                 continue;
             }
             if z.abs() > range_sd {
                 plot_extent = plot_extent.max(z.abs() + 0.35);
             }
-            marked_values.push((z, text));
+            marked_values.push((z, text, custom));
         }
     }
     let same_position = |a: f64, b: f64| (a - b).abs() <= 1e-9;
-    let has_mark = |z: f64| marked_values.iter().any(|(mark, _)| same_position(*mark, z));
+    let has_mark = |z: f64| marked_values.iter().any(|(mark, _, _)| same_position(*mark, z));
     let (plot_lo, plot_hi) = (-plot_extent, plot_extent);
     let margin = (tick_width / 2.0 + 8.0).max(28.0);
     let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
@@ -710,7 +729,7 @@ fn render(p: &Params) -> String {
             let value = if by_z { z } else { mean + z * sd };
             let text = if by_z { format!("z = {}", chart::fmt((value * 1000.0).round() / 1000.0)) } else { chart::fmt((value * 1000.0).round() / 1000.0) };
             // A mark already supplies the dotted guide and may also supply the label.
-            if marked_values.iter().any(|(mark, label)| same_position(*mark, z) && *label == text) {
+            if marked_values.iter().any(|(mark, label, _)| same_position(*mark, z) && *label == text) {
                 continue;
             }
             let draw_guide = !has_mark(z);
@@ -743,17 +762,31 @@ fn render(p: &Params) -> String {
     }
 
     let mark_size = fs * 0.95;
+    let mark_line_height = mark_size * 1.2;
     let mut mark_labels = Vec::new();
-    for &(z, ref text) in &marked_values {
+    for (index, &(z, ref text, custom)) in marked_values.iter().enumerate() {
         let (x, y) = (f.px(z), f.py(pdf(z)));
-        let inset = label_width(text, mark_size) / 2.0 + 4.0;
+        let (lines, width) = if custom {
+            let lines = super::bar::wrap(text, w * 0.55, mark_size, true).unwrap_or_default();
+            let width = lines.iter().map(|line| super::bar::tw(line, mark_size)).fold(0.0, f64::max);
+            (lines, width)
+        } else {
+            (vec![text.clone()], label_width(text, mark_size))
+        };
+        let extra_label_height = mark_line_height * lines.len().saturating_sub(1) as f64;
+        let label_height = mark_size + extra_label_height;
+        let inset = width / 2.0 + 4.0;
         let label_x = x.clamp(inset, w - inset);
         let (left, right) = (label_x - inset, label_x + inset);
         let label_y = (y - 7.0).min(closest_curve_y(left, right) - 7.0);
-        let label_y = above_overlapping_labels(label_y, mark_size, left, right, &occupied_labels);
-        let bounds = (left, right, label_y - mark_size - 2.0, label_y + 3.0);
+        let label_y = above_overlapping_labels(label_y, label_height, left, right, &occupied_labels);
+        let bounds = (left, right, label_y - label_height - 2.0, label_y + 3.0);
         occupied_labels.push(bounds);
-        mark_labels.push((x, y, label_x, label_y, text, bounds));
+        let draw_guide = !marked_values[..index].iter().any(|(earlier, _, _)| same_position(*earlier, z));
+        mark_labels.push(MarkLabel {
+            guide_x: x, guide_y: y, draw_guide, x: label_x,
+            first_y: label_y - extra_label_height, lines, bounds,
+        });
     }
 
     let cutoff_padding = if multiple || !mark_labels.is_empty() {
@@ -839,10 +872,16 @@ fn render(p: &Params) -> String {
         let (left, right, label_top, label_bottom) = cutoff.bounds;
         occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
     }
-    for (x, y, label_x, label_y, text, (left, right, label_top, label_bottom)) in mark_labels {
-        let y = y + cutoff_padding;
-        d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 4"/>"#, f.bottom()));
-        label(&mut d, label_x, label_y + cutoff_padding, mark_size, "middle", text);
+    for mark in mark_labels {
+        if mark.draw_guide {
+            let (x, y) = (mark.guide_x, mark.guide_y + cutoff_padding);
+            d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 4"/>"#, f.bottom()));
+        }
+        for (line, text) in mark.lines.iter().enumerate() {
+            let y = mark.first_y + line as f64 * mark_line_height + cutoff_padding;
+            label(&mut d, mark.x, y, mark_size, "middle", text);
+        }
+        let (left, right, label_top, label_bottom) = mark.bounds;
         occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
     }
 
@@ -1326,6 +1365,60 @@ mod tests {
             assert!(svg.contains(">69th</text>"));
             assert!(svg.contains(">z = −0.5</text>"));
         }
+    }
+
+    #[test]
+    fn mark_custom_labels_preserve_text_and_fall_back_to_the_value_when_empty() {
+        let mut p = defaults();
+        p.set_s("mark_1", "107.5");
+        assert!(!relevant("normal-curve", "mark_text_1", &p));
+        p.set_s("mark_display_1", "Text");
+        assert!(relevant("normal-curve", "mark_text_1", &p));
+        assert!(render(&p).contains(">107.5</text>"));
+        p.set_s("mark_text_1", "Target < next & final");
+        p.set_s("mark_2", "72.5");
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        for svg in [student, key] {
+            assert!(svg.contains(">Target &lt; next &amp; final</text>"));
+            assert!(!svg.contains(">107.5</text>"));
+            assert!(svg.contains(">72.5</text>"));
+        }
+    }
+
+    #[test]
+    fn long_custom_mark_labels_wrap_inside_the_frame_and_share_coincident_guides() {
+        let mut p = defaults();
+        p.set_s("mark_1", "175");
+        p.set_s("mark_2", "175");
+        p.set_s("mark_display_1", "Text");
+        p.set_s("title", "Scores");
+        let caption = "W".repeat(160);
+        p.set_s("mark_text_1", &caption);
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let attr = |node: roxmltree::Node<'_, '_>, name| {
+            node.attribute(name).unwrap().parse::<f64>().unwrap()
+        };
+        let size: Vec<f64> = xml.root_element().attribute("viewBox").unwrap()
+            .split_whitespace().map(|part| part.parse().unwrap()).collect();
+        let label_lines: Vec<_> = xml.descendants().filter(|node| {
+            node.has_tag_name("text") && node.text().is_some_and(|text| text.chars().all(|c| c == 'W'))
+        }).collect();
+        assert!(label_lines.len() > 1);
+        let mut rendered = String::new();
+        for node in label_lines {
+            let line = node.text().unwrap();
+            let fs = attr(node, "font-size");
+            let x = attr(node, "x");
+            let y = attr(node, "y");
+            let half_width = super::super::bar::tw(line, fs) / 2.0;
+            assert!(x - half_width > 0.0 && x + half_width < size[2]);
+            assert!(y - fs > 0.0 && y < size[3]);
+            rendered.push_str(line);
+        }
+        assert_eq!(rendered, caption);
+        assert!(svg.contains(">175</text>"));
+        assert_eq!(svg.matches("stroke-dasharray=\"1 4\"").count(), 1);
     }
 
     #[test]
