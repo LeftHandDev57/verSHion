@@ -77,7 +77,7 @@
    "id": "cap-05a",
    "text": "Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:guide_count=1 + changes:guide_count=2 + changes:guide_count=3 + changes:{\"mode\":\"Compare rate-law plots\",\"order\":\"Zero\",\"guide_count\":\"3\"}",
    "note": "ours turns half-life markers on or off; always three"
   },
   {

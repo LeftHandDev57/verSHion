@@ -507,6 +507,12 @@ fn selected_half_life_counts_draw_every_in_range_guide() {
                 assert!(svg.contains(&format!(r#"data-f="hl{n}h""#)));
                 assert!(svg.contains(&format!(r#"data-f="hl{n}v""#)));
             }
+            if report.kin.order == Order::Zero && count == 3 {
+                assert!(report.readout.iter().any(|line| {
+                    line.contains("7[A]₀/(8k) = (7 × 1) / (8 × 0.1) = 8.75 s")
+                }));
+                assert!(report.readout.iter().all(|line| !line.contains("7/(k[A]₀)")));
+            }
             params.set_b(SHOW_ANSWERS, false);
             let (student, student_report) = build(&params);
             assert_eq!(student_report.halves, report.halves);

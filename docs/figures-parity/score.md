@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T17:41:01+00:00 · probe: 2026-11-28T09:41:01
+Generated: 2026-11-28T17:46:19+00:00 · probe: 2026-11-28T09:46:19
 
-**Pooled 93.1** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.1** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -69,13 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `reaction-rate-graph`: 65 (46/71)
-  - cap-05a [control 3] Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph — no evidence
+- `reaction-rate-graph`: 69 (49/71)
   - cap-05b [version 3] Label the half-life guides with their times, as half-lives, with blank lines, or not at all — no evidence
   - cap-06a [control 3] Name the reactant, by name or formula — no evidence
   - cap-06b [control 3] Write concentrations in M, mol/L or mol dm⁻³ — no evidence
   - cap-06c [control 3] Measure time in seconds, minutes or hours — no evidence
   - cap-07a [control 3] Number the axes, or draw sketch graphs without numbers — no evidence
+  - cap-07d [control 3] Give the chart a title as text, a blank line, or none — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

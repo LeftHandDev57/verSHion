@@ -1511,8 +1511,9 @@ fn readout(st: &Setup, ans: bool, drawn: &Drawn) -> Vec<String> {
                         };
                         if drawn.halves >= 3 {
                             s.push_str(&match order {
+                                Order::Zero => format!(", and [A]₀/8 at t = 7[A]₀/(8k) = (7 × {as_}) / (8 × {ks}) = {} s", r(kin.t_frac(3))),
                                 Order::First => format!(", and [A]₀/8 at 3t½ = 3 ln 2 / k = {} s", r(kin.t_frac(3))),
-                                _ => format!(", and [A]₀/8 at t = 7/(k[A]₀) = {} s", r(kin.t_frac(3))),
+                                Order::Second => format!(", and [A]₀/8 at t = 7/(k[A]₀) = {} s", r(kin.t_frac(3))),
                             });
                         }
                         s.push('.');
