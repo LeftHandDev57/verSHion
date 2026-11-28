@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T23:52:43",
- "ours_built_at": "2026-11-28T07:52:43+00:00",
- "git": "30d2d996+dirty",
+ "checked_at": "2026-11-28T00:16:06",
+ "ours_built_at": "2026-11-28T08:16:05+00:00",
+ "git": "9e26fe26+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -12448,7 +12448,7 @@
       {
        "token": "changes:tree=((((Lamprey, Shark), Perch), Frog), Lizard)",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/37cad20ab6540b38.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/727850e75396ed5b.png"
       }
      ]
     },
@@ -12460,15 +12460,21 @@
       {
        "token": "changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/9685454547aab9fa.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/f48ef889132e0f54.png"
       }
      ]
     },
     "cap-02b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:root_trait=Shared ancestry",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/593280bb3bc75c97.png"
+      }
+     ]
     },
     "cap-03": {
      "pass": false,

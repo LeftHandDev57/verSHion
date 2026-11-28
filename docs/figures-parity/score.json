@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T07:52:44+00:00",
- "probe_checked_at": "2026-11-27T23:52:43",
+ "generated_at": "2026-11-28T08:16:06+00:00",
+ "probe_checked_at": "2026-11-28T00:16:06",
  "comparable": true,
  "drift": [],
  "pooled": 92.8,
- "mean": 92.0,
+ "mean": 92.1,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -290,18 +290,11 @@
    ]
   },
   "cladogram": {
-   "score": 27.0,
-   "got": 10.0,
+   "score": 35.1,
+   "got": 13.0,
    "total": 37.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark one trait on the root, shared by every taxon",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03",
      "class": "control",

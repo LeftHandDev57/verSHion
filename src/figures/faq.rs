@@ -894,6 +894,10 @@ const CLADOGRAM: &[Faq] = &[
         a: "Write the name straight after the closing bracket of its group, as in ((Human, Chimp)Great apes, Gorilla). To show your text as a trait, turn on Mark clade traits on branches. For a trait unique to one taxon, use a one-member group, as in ((Mouse)Fur, Lizard).",
     },
     Faq {
+        q: "How do I mark a trait for the whole tree?",
+        a: "Enter it in Root trait. A tick on the stem before the first split shows that every taxon shares the trait.",
+    },
+    Faq {
         q: "What is the difference between the rectangular and slanted shapes?",
         a: "They show the same tree. The rectangular shape keeps every branch horizontal with a vertical bar at each branching point, which makes the order of the leaves easy to read across the page; the slanted shape draws each branch as a diagonal, which looks more like a family tree drawn by hand.",
     },

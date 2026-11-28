@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T07:52:43+00:00",
-  "src_mtime": 1795851974.526595,
-  "git": "30d2d996+dirty",
+  "built_at": "2026-11-28T08:16:05+00:00",
+  "src_mtime": 1795853380.23492,
+  "git": "9e26fe26+dirty",
   "figures": 213
  },
  "figures": {
@@ -9390,6 +9390,13 @@
      "kind": "text",
      "options": [],
      "default": "(((Human, Chimp), Gorilla), Orangutan)"
+    },
+    {
+     "key": "root_trait",
+     "label": "Root trait",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "clade_traits",

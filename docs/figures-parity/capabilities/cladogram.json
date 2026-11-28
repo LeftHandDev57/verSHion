@@ -21,7 +21,7 @@
    "id": "cap-02b",
    "text": "Mark one trait on the root, shared by every taxon",
    "class": "control",
-   "evidence": "",
+   "evidence": "param:root_trait + changes:root_trait=Shared ancestry",
    "note": ""
   },
   {

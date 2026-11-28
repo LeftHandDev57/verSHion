@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T07:52:44+00:00 · probe: 2026-11-27T23:52:43
+Generated: 2026-11-28T08:16:06+00:00 · probe: 2026-11-28T00:16:06
 
-**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -27,13 +27,13 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-- `cladogram`: 27 (10/37)
-  - cap-02b [control 3] Mark one trait on the root, shared by every taxon — no evidence
+- `cladogram`: 35 (13/37)
   - cap-03 [control 3] Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits — no evidence
   - cap-04 [control 3] Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right — no evidence
   - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
   - cap-05b [version 3] Leave any one taxon's name blank — no evidence
   - cap-06 [version 3] Write the traits, leave numbered blank lines, draw ticks alone, or leave them off — no evidence
+  - cap-07a [control 3] Number the nodes — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
