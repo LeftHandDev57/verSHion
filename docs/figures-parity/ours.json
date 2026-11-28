@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:57:21+00:00",
-  "src_mtime": 1795884405.3032823,
-  "git": "081667e2+dirty",
+  "built_at": "2026-11-28T17:17:10+00:00",
+  "src_mtime": 1795885808.6800225,
+  "git": "fd285b7e+dirty",
   "figures": 213
  },
  "figures": {
@@ -37216,6 +37216,17 @@
     {
      "key": "outcome_labels",
      "label": "Outcomes",
+     "kind": "choice",
+     "options": [
+      "Show",
+      "Blank",
+      "Hide"
+     ],
+     "default": "Show"
+    },
+    {
+     "key": "path_names",
+     "label": "Path names",
      "kind": "choice",
      "options": [
       "Show",

@@ -1,0 +1,40 @@
+{
+ "round": 1907,
+ "figure": "probability-tree",
+ "capability": "cap-04c",
+ "hypothesis": "Allow a teacher to show, blank, or hide only the terminal path names. Keep branch labels and path probabilities visible. Evidence changes:path_names=Blank + changes:path_names=Hide. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T08:59:37",
+ "git": "fd285b7e",
+ "before": {
+  "figure": 81.3,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:19:12",
+ "after": {
+  "figure": 85.3,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:path_names=Blank",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1907/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1907/probability-tree/cc4da0ae3df38632.png"
+   },
+   {
+    "token": "changes:path_names=Hide",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1907/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1907/probability-tree/e8db364095069452.png"
+   }
+  ]
+ },
+ "checker": "pass: Path names independently show, blank, and hide while branch labels and path probabilities stay visible.",
+ "result": "hit",
+ "evidence": "Focused figtest 15/15; all-figure census pass; zero census changes. Reference 4 actions, verSHion 1 before (stopped), 4 after. First review found a title clip in Hide; corrected and rechecked.",
+ "next": "probability-tree cap-05a"
+}

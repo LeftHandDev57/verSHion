@@ -77,6 +77,7 @@ fn params() -> Vec<ParamDef> {
             .hint("When every branch on a path uses a fraction, display its product in lowest terms."),
         ParamDef::bool("blank_probs", "Leave the branch probabilities blank in the student copy", false),
         ParamDef::choice("outcome_labels", "Outcomes", LABEL_MODES, "Show"),
+        ParamDef::choice("path_names", "Path names", LABEL_MODES, "Show"),
         ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
         svg::style_param(),
@@ -280,6 +281,12 @@ fn render(p: &Params) -> String {
         x += label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 };
     }
     let prod_on = p.b("products");
+    let path_names = LabelMode::for_param(p, "path_names");
+    let path_name_width = |name: &str| match path_names {
+        LabelMode::Show => tw(name),
+        LabelMode::Blank => tw(name).max(fs * 2.4),
+        LabelMode::Hide => 0.0,
+    };
     let separator = if p.b("compact_paths") { "" } else { ", " };
     let fraction_products = p.b("fraction_products");
     let path_text = |leaf: usize| -> (String, Option<String>) {
@@ -310,7 +317,8 @@ fn render(p: &Params) -> String {
         leaves.iter().map(|l| {
             let (names, product) = path_text(*l);
             let result_w = product.map_or(fs * 5.0, |value| tw(&format!(" = {value}")));
-            tw(&names) + result_w
+            // Keep the same canvas width when names are hidden so titles still fit.
+            tw(&names).max(path_name_width(&names)) + result_w
         }).fold(80.0, f64::max) + 20.0
     } else {
         0.0
@@ -368,13 +376,27 @@ fn render(p: &Params) -> String {
         for l in &leaves {
             let (names, prod) = path_text(*l);
             let yy = py(*l) + fs * 0.35;
-            draw_text(&mut d, px, yy, fs * 0.95, "start", &names);
-            let after = px + tw(&names) + fs * 0.4;
+            let name_width = path_name_width(&names);
+            match path_names {
+                LabelMode::Show => draw_text(&mut d, px, yy, fs * 0.95, "start", &names),
+                LabelMode::Blank => {
+                    d.line(px, yy + 2.0, px + name_width, yy + 2.0, ink, 1.0);
+                }
+                LabelMode::Hide => {}
+            }
+            let name_visible = path_names != LabelMode::Hide;
+            let after = px + name_width + if name_visible { fs * 0.4 } else { 0.0 };
             if let Some(value) = prod.filter(|_| answers) {
-                draw_text(&mut d, after, yy, fs * 0.95, "start", &format!("= {value}"));
+                let result = if name_visible { format!("= {value}") } else { value };
+                draw_text(&mut d, after, yy, fs * 0.95, "start", &result);
             } else {
-                draw_text(&mut d, after, yy, fs * 0.95, "start", "=");
-                d.line(after + fs, yy + 2.0, after + fs * 4.6, yy + 2.0, ink, 1.0);
+                let blank_x = if name_visible {
+                    draw_text(&mut d, after, yy, fs * 0.95, "start", "=");
+                    after + fs
+                } else {
+                    after
+                };
+                d.line(blank_x, yy + 2.0, after + fs * if name_visible { 4.6 } else { 3.6 }, yy + 2.0, ink, 1.0);
             }
         }
         d.line(tree_right + 2.0, top, tree_right + 2.0, top + row * next, if print { "#bdbdbd" } else { "#d1d5db" }, 1.0);
@@ -411,6 +433,24 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn path_name_modes_keep_branch_labels_and_path_probabilities_visible() {
+        let mut p = defaults();
+        p.set_s("title", "Will it rain before the school bus arrives on Monday morning?");
+        let shown = render(&p);
+        assert!(shown.contains(">Rain, Late<"));
+        for (mode, product, additional_blanks) in [("Blank", ">= 0.12<", 4), ("Hide", ">0.12<", 0)] {
+            p.set_s("path_names", mode);
+            let svg = render(&p);
+            assert!(!svg.contains(">Rain, Late<"));
+            assert!(svg.contains(">Rain<") && svg.contains(">0.3<") && svg.contains(product));
+            assert_eq!(svg.matches("<line ").count(), shown.matches("<line ").count() + additional_blanks);
+            if mode == "Hide" {
+                assert_eq!(size_of(&svg), size_of(&shown));
+            }
+        }
     }
 
     #[test]

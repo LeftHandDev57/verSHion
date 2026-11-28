@@ -112,7 +112,7 @@
    "id": "cap-04c",
    "text": "Show, blank (for students) or hide the path names, set on its own",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:path_names=Blank + changes:path_names=Hide",
    "note": "merged at round-0 review with cap-04g (owner: one capability per label kind)"
   },
   {
