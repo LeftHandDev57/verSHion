@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:48:09+00:00",
-  "src_mtime": 1795879864.0243726,
-  "git": "a06cee39+dirty",
+  "built_at": "2026-11-28T19:24:34+00:00",
+  "src_mtime": 1795893442.5085988,
+  "git": "690d1f6f+dirty",
   "figures": 213
  },
  "figures": {
@@ -19294,6 +19294,39 @@
    "blurb": "A reversible reaction aA + bB <-> cC + dD: concentrations approaching equilibrium, the ICE table, the reaction quotient Q against K, the forward and reverse rates, and Le Chatelier disturbances.",
    "params": [
     {
+     "key": "reaction",
+     "label": "Reaction",
+     "kind": "choice",
+     "options": [
+      "Custom reaction",
+      "Ammonia synthesis",
+      "Hydrogen iodide formation",
+      "Dinitrogen tetroxide dissociation",
+      "Sulfur trioxide formation",
+      "Phosphorus pentachloride dissociation",
+      "Iron(III) thiocyanate formation"
+     ],
+     "default": "Custom reaction"
+    },
+    {
+     "key": "reaction_heat",
+     "label": "Forward reaction",
+     "kind": "choice",
+     "options": [
+      "Per stress",
+      "Exothermic",
+      "Endothermic"
+     ],
+     "default": "Per stress"
+    },
+    {
+     "key": "reaction_heat_magnitude",
+     "label": "Enthalpy magnitude (kJ/mol)",
+     "kind": "float",
+     "options": [],
+     "default": "50.0"
+    },
+    {
      "key": "mode",
      "label": "Graph",
      "kind": "choice",
@@ -19457,6 +19490,13 @@
      "default": "50.0"
     },
     {
+     "key": "equilibrium_time",
+     "label": "Time to first equilibrium",
+     "kind": "float",
+     "options": [],
+     "default": "5.0"
+    },
+    {
      "key": "eq_species",
      "label": "Equilibrium value given for",
      "kind": "choice",
@@ -19543,6 +19583,24 @@
      "default": "350.0"
     },
     {
+     "key": "dist_label_mode",
+     "label": "Graph caption",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Custom",
+      "None"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "dist_label_text",
+     "label": "Caption text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
      "key": "dist2",
      "label": "Second disturbance",
      "kind": "choice",
@@ -19610,6 +19668,109 @@
      "default": "350.0"
     },
     {
+     "key": "dist2_label_mode",
+     "label": "Graph caption",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Custom",
+      "None"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "dist2_label_text",
+     "label": "Caption text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "dist3",
+     "label": "Third disturbance",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Add a species",
+      "Remove a species",
+      "Change the volume",
+      "Change the temperature"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "dist3_time",
+     "label": "Time (arbitrary units)",
+     "kind": "float",
+     "options": [],
+     "default": "24.0"
+    },
+    {
+     "key": "dist3_species",
+     "label": "Species added or removed",
+     "kind": "choice",
+     "options": [
+      "A",
+      "B",
+      "C",
+      "D"
+     ],
+     "default": "A"
+    },
+    {
+     "key": "dist3_amount",
+     "label": "Amount added or removed (M)",
+     "kind": "float",
+     "options": [],
+     "default": "0.5"
+    },
+    {
+     "key": "dist3_factor",
+     "label": "Volume changes by a factor of",
+     "kind": "float",
+     "options": [],
+     "default": "2.0"
+    },
+    {
+     "key": "dist3_dh",
+     "label": "Enthalpy change ΔH (kJ/mol)",
+     "kind": "float",
+     "options": [],
+     "default": "-50.0"
+    },
+    {
+     "key": "dist3_t1",
+     "label": "Temperature before (K)",
+     "kind": "float",
+     "options": [],
+     "default": "298.0"
+    },
+    {
+     "key": "dist3_t2",
+     "label": "Temperature after (K)",
+     "kind": "float",
+     "options": [],
+     "default": "350.0"
+    },
+    {
+     "key": "dist3_label_mode",
+     "label": "Graph caption",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Custom",
+      "None"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "dist3_label_text",
+     "label": "Caption text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
      "key": "sig",
      "label": "Significant figures in answers",
      "kind": "int",
@@ -19622,6 +19783,79 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "minor_grid",
+     "label": "Minor gridlines",
+     "kind": "choice",
+     "options": [
+      "None",
+      "2 per block",
+      "4 per block",
+      "5 per block"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "curve_labels",
+     "label": "Show curve labels",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "chart_title_mode",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "chart_title",
+     "label": "Heading text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_title_mode",
+     "label": "Horizontal axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "x_title",
+     "label": "Horizontal title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_title_mode",
+     "label": "Vertical axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "y_title",
+     "label": "Vertical title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "readout",
@@ -19657,6 +19891,152 @@
       "Small"
      ],
      "default": "Medium"
+    },
+    {
+     "key": "x_from",
+     "label": "From",
+     "kind": "float",
+     "options": [],
+     "default": "-10000000000.0"
+    },
+    {
+     "key": "x_to",
+     "label": "To",
+     "kind": "float",
+     "options": [],
+     "default": "-10000000000.0"
+    },
+    {
+     "key": "x_by",
+     "label": "Count by",
+     "kind": "float",
+     "options": [],
+     "default": "-10000000000.0"
+    },
+    {
+     "key": "y_from",
+     "label": "From",
+     "kind": "float",
+     "options": [],
+     "default": "-10000000000.0"
+    },
+    {
+     "key": "y_to",
+     "label": "To",
+     "kind": "float",
+     "options": [],
+     "default": "-10000000000.0"
+    },
+    {
+     "key": "y_by",
+     "label": "Count by",
+     "kind": "float",
+     "options": [],
+     "default": "-10000000000.0"
+    },
+    {
+     "key": "x_num",
+     "label": "Numbering",
+     "kind": "choice",
+     "options": [
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Every line"
+    },
+    {
+     "key": "y_num",
+     "label": "Numbering",
+     "kind": "choice",
+     "options": [
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Every line"
+    },
+    {
+     "key": "x_end_label_mode",
+     "label": "Label at the right end",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "x_end_label",
+     "label": "Right-end label text",
+     "kind": "text",
+     "options": [],
+     "default": "x"
+    },
+    {
+     "key": "y_end_label_mode",
+     "label": "Label at the top",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "y_end_label",
+     "label": "Top label text",
+     "kind": "text",
+     "options": [],
+     "default": "y"
+    },
+    {
+     "key": "x_left_end",
+     "label": "Left end",
+     "kind": "choice",
+     "options": [
+      "Plain",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "Plain"
+    },
+    {
+     "key": "x_right_end",
+     "label": "Right end",
+     "kind": "choice",
+     "options": [
+      "Plain",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "Plain"
+    },
+    {
+     "key": "y_bottom_end",
+     "label": "Bottom end",
+     "kind": "choice",
+     "options": [
+      "Plain",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "Plain"
+    },
+    {
+     "key": "y_top_end",
+     "label": "Top end",
+     "kind": "choice",
+     "options": [
+      "Plain",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "Plain"
     }
    ],
    "handle_list": [

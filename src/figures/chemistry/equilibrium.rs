@@ -1,7 +1,7 @@
 //! Equilibrium graphs for a generic reversible reaction aA + bB <-> cC + dD with coefficients 0-4 (0 leaves a species
 //! out), a phase for each species, initial concentrations and Kc. Four graphs of the same reaction: concentration
 //! against time, the ICE (Initial-Change-Equilibrium) table, the reaction quotient Q against time with the K line, and
-//! the forward and reverse rates meeting at equilibrium. Up to two timed disturbances (add or remove a species,
+//! the forward and reverse rates meeting at equilibrium. Up to three timed disturbances (add or remove a species,
 //! change volume, change temperature) show how each successive equilibrium responds, with Q against K before and
 //! after. Drawn with `svg::Doc` only; original drawing.
 //!
@@ -16,7 +16,7 @@
 //!
 //! The curves between the start and equilibrium are schematic kinetics, not a measured rate law: elementary
 //! mass-action kinetics (forward rate kf prod [reactant]^coef, reverse rate kr prod [product]^coef) with kf / kr = K and
-//! the time unit chosen so that the approach is within 0.01 % of finished at t = 5, integrated with implicit Euler
+//! the time unit chosen so that the approach is within 0.01 % of finished at the specified time, integrated with implicit Euler
 //! steps (stable for any K) and checked against the exact equilibrium. The plateau values printed and drawn are the
 //! exact equilibrium values, never the integrated ones. A change of temperature uses the van 't Hoff equation with a
 //! constant enthalpy change, and gives the forward and reverse rate constants equal and opposite changes.
@@ -46,6 +46,18 @@ pub const MODES: [&str; 4] = ["Concentration vs time", "ICE table", "Q vs time",
 pub const TASKS: [&str; 4] = ["Find the equilibrium concentrations from K", "Find K from equilibrium data", "Predict the direction (Q vs K)", "Read the equilibrium values off the graph"];
 pub const PHASES: [&str; 4] = ["gas (g)", "aqueous (aq)", "solid (s)", "liquid (l)"];
 pub const DISTS: [&str; 5] = ["None", "Add a species", "Remove a species", "Change the volume", "Change the temperature"];
+const STRESS_LABELS: [&str; 3] = ["Automatic", "Custom", "None"];
+const TITLE_MODES: [&str; 3] = ["Text", "Blank line", "None"];
+const END_LABEL_MODES: [&str; 2] = ["Text", "None"];
+const AXIS_END_STYLES: [&str; 3] = ["Plain", "Triangle arrow", "Line arrow"];
+const AXIS_END_KEYS: [&str; 4] = ["x_left_end", "x_right_end", "y_bottom_end", "y_top_end"];
+const AXIS_ARROW_LEN: f64 = 12.0;
+const X_RANGE: [&str; 3] = ["x_from", "x_to", "x_by"];
+const Y_RANGE: [&str; 3] = ["y_from", "y_to", "y_by"];
+const NUMBERING: [&str; 5] = ["Every line", "Every 2nd line", "Every 5th line", "Every 10th line", "No numbers"];
+const MINOR_GRID: [&str; 4] = ["None", "2 per block", "4 per block", "5 per block"];
+const FITTED_VALUE: f64 = -1e10;
+const AXIS_LIMIT: f64 = 1e9;
 pub const SPECS: [&str; 4] = ["A", "B", "C", "D"];
 const COEF: [&str; 4] = ["coef_a", "coef_b", "coef_c", "coef_d"];
 const NAME: [&str; 4] = ["name_a", "name_b", "name_c", "name_d"];
@@ -54,6 +66,102 @@ const INIT: [&str; 4] = ["init_a", "init_b", "init_c", "init_d"];
 const DEF_COEF: [i64; 4] = [1, 1, 2, 0];
 const DEF_NAME: [&str; 4] = ["H2", "I2", "HI", "D"];
 const DEF_INIT: [f64; 4] = [1.0, 1.0, 0.0, 0.0];
+const CUSTOM_REACTION: &str = "Custom reaction";
+const HEAT_CHOICES: [&str; 3] = ["Per stress", "Exothermic", "Endothermic"];
+const HEAT_MAGNITUDE: f64 = 50.0;
+
+struct ReactionPreset {
+    label: &'static str,
+    names: [&'static str; 4],
+    coef: [u32; 4],
+    phase: Phase,
+    concentrations: [f64; 4],
+    k: f64,
+}
+
+const REACTION_PRESETS: [ReactionPreset; 6] = [
+    ReactionPreset {
+        label: "Ammonia synthesis",
+        names: ["N2", "H2", "NH3", ""],
+        coef: [1, 3, 2, 0],
+        phase: Phase::G,
+        concentrations: [1.2, 3.0, 0.0, 0.0],
+        k: 0.7,
+    },
+    ReactionPreset {
+        label: "Hydrogen iodide formation",
+        names: ["H2", "I2", "HI", ""],
+        coef: [1, 1, 2, 0],
+        phase: Phase::G,
+        concentrations: [1.0, 0.8, 0.0, 0.0],
+        k: 50.0,
+    },
+    ReactionPreset {
+        label: "Dinitrogen tetroxide dissociation",
+        names: ["N2O4", "", "NO2", ""],
+        coef: [1, 0, 2, 0],
+        phase: Phase::G,
+        concentrations: [1.0, 0.0, 0.0, 0.0],
+        k: 0.2,
+    },
+    ReactionPreset {
+        label: "Sulfur trioxide formation",
+        names: ["SO2", "O2", "SO3", ""],
+        coef: [2, 1, 2, 0],
+        phase: Phase::G,
+        concentrations: [1.0, 0.6, 0.0, 0.0],
+        k: 10.0,
+    },
+    ReactionPreset {
+        label: "Phosphorus pentachloride dissociation",
+        names: ["PCl5", "", "PCl3", "Cl2"],
+        coef: [1, 0, 1, 1],
+        phase: Phase::G,
+        concentrations: [0.8, 0.0, 0.0, 0.0],
+        k: 0.25,
+    },
+    ReactionPreset {
+        label: "Iron(III) thiocyanate formation",
+        names: ["Fe3+", "SCN-", "FeSCN2+", ""],
+        coef: [1, 1, 1, 0],
+        phase: Phase::Aq,
+        concentrations: [0.002, 0.002, 0.0, 0.0],
+        k: 890.0,
+    },
+];
+
+fn reaction_preset(p: &Params) -> Option<&'static ReactionPreset> {
+    REACTION_PRESETS.iter().find(|preset| preset.label == p.s("reaction"))
+}
+
+fn reaction_heat(p: &Params) -> &'static str {
+    if reaction_preset(p).is_some() {
+        return HEAT_CHOICES[0];
+    }
+    choice_or(p, "reaction_heat", &HEAT_CHOICES, HEAT_CHOICES[0])
+}
+
+pub fn control_label(key: &str, p: &Params) -> Option<String> {
+    if p.s("mode") == MODES[2] && let Some(i) = Y_RANGE.iter().position(|k| *k == key) {
+        return Some(format!("{} (log₁₀ Q)", ["From", "To", "Count by"][i]));
+    }
+    let preset = reaction_preset(p)?;
+    let i = INIT.iter().position(|k| *k == key)?;
+    Some(format!("Initial [{}] (M)", pretty(preset.names[i])))
+}
+
+/// Display preset formulas in species pickers while keeping the A–D values used by specs.
+pub fn preset_species_choice(key: &str, choice: &str, p: &Params) -> Option<(String, bool)> {
+    if key != "eq_species" && !DIST_KEYS.iter().any(|dist| dist.species == key) {
+        return None;
+    }
+    let preset = reaction_preset(p)?;
+    let i = SPECS.iter().position(|s| *s == choice)?;
+    let active = preset.coef[i] != 0;
+    let label = if active { pretty(preset.names[i]) } else { format!("{choice} (absent)") };
+    Some((label, active))
+}
+
 pub const K_LO: f64 = 1e-30;
 pub const K_HI: f64 = 1e30;
 pub const K_DEF: f64 = 50.0;
@@ -72,6 +180,8 @@ struct DistKeys {
     enthalpy: &'static str,
     before: &'static str,
     after: &'static str,
+    label_mode: &'static str,
+    label_text: &'static str,
     default_time: f64,
     min_time: f64,
     max_time: f64,
@@ -80,16 +190,27 @@ struct DistKeys {
 const FIRST: DistKeys = DistKeys {
     kind: "dist", time: "dist_time", species: "dist_species", amount: "dist_amount",
     volume: "dist_factor", enthalpy: "dist_dh", before: "dist_t1", after: "dist_t2",
+    label_mode: "dist_label_mode", label_text: "dist_label_text",
     default_time: 8.0, min_time: T_D_LO, max_time: T_D_HI,
 };
 const SECOND: DistKeys = DistKeys {
     kind: "dist2", time: "dist2_time", species: "dist2_species", amount: "dist2_amount",
     volume: "dist2_factor", enthalpy: "dist2_dh", before: "dist2_t1", after: "dist2_t2",
+    label_mode: "dist2_label_mode", label_text: "dist2_label_text",
     default_time: 16.0, min_time: T_D_LO + STRESS_GAP, max_time: SECOND_TIME_MAX,
 };
+const THIRD: DistKeys = DistKeys {
+    kind: "dist3", time: "dist3_time", species: "dist3_species", amount: "dist3_amount",
+    volume: "dist3_factor", enthalpy: "dist3_dh", before: "dist3_t1", after: "dist3_t2",
+    label_mode: "dist3_label_mode", label_text: "dist3_label_text",
+    default_time: 24.0, min_time: T_D_LO + 2.0 * STRESS_GAP, max_time: 72.0,
+};
+const DIST_KEYS: [&DistKeys; 3] = [&FIRST, &SECOND, &THIRD];
 
 /// The time (on the axis) at which the approach to equilibrium is within 0.01 % of finished.
 const T_OK: f64 = 5.0;
+const FIRST_EQ_MIN: f64 = 0.001;
+const FIRST_EQ_MAX: f64 = 1_000_000.0;
 /// Implicit Euler step, in the model's own time unit (the relaxation time at equilibrium is 1).
 const H: f64 = 0.01;
 const TAU_MAX: f64 = 60.0;
@@ -111,7 +232,16 @@ fn params() -> Vec<ParamDef> {
     let lab_n = ["Name of A", "Name of B", "Name of C", "Name of D"];
     let lab_p = ["Phase of A", "Phase of B", "Phase of C", "Phase of D"];
     let lab_i = ["Initial [A] (M)", "Initial [B] (M)", "Initial [C] (M)", "Initial [D] (M)"];
+    let reactions: Vec<_> = std::iter::once(CUSTOM_REACTION)
+        .chain(REACTION_PRESETS.iter().map(|preset| preset.label))
+        .collect();
     let mut v = vec![
+        ParamDef::choice("reaction", "Reaction", &reactions, CUSTOM_REACTION)
+            .hint("Selecting a named reaction loads illustrative starting concentrations and K. Choose Custom reaction to enter your own species, coefficients and phases."),
+        ParamDef::choice("reaction_heat", "Forward reaction", &HEAT_CHOICES, HEAT_CHOICES[0])
+            .hint("Choose whether the forward reaction releases or absorbs heat. Per stress uses the signed enthalpy entered for a temperature change."),
+        ParamDef::float("reaction_heat_magnitude", "Enthalpy magnitude (kJ/mol)", 0.01, 1000.0, 0.01, HEAT_MAGNITUDE)
+            .hint("A positive magnitude. The forward reaction's heat setting supplies the sign for every temperature change."),
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
         ParamDef::choice("task", "The student copy asks", &TASKS, TASKS[0]).hint("Find the equilibrium concentrations: K is given. Find K: one equilibrium concentration is given and K is not printed. Predict the direction: K is given and the student compares Q with K. Read the values off the graph: K is not printed"),
     ];
@@ -129,12 +259,15 @@ fn params() -> Vec<ParamDef> {
     }
     v.extend([
         ParamDef::float("k", "Equilibrium constant K (Kc)", 0.0, K_HI, 0.01, K_DEF).hint("Kept to 4 significant figures. K = 0 is drawn as 1e-30 and K above 1e30 as 1e30. Not used when the question is to find K"),
+        ParamDef::float("equilibrium_time", "Time to first equilibrium", FIRST_EQ_MIN, FIRST_EQ_MAX, 0.0, T_OK)
+            .hint("Sets the duration of the initial approach in arbitrary time units. A stress during that approach acts on the mixture at the entered time."),
         ParamDef::choice("eq_species", "Equilibrium value given for", &SPECS, SPECS[2]).hint("For the question that finds K: which species' equilibrium concentration is given"),
         ParamDef::float("eq_value", "Its equilibrium concentration (M)", 0.0, C_HI, 0.01, 0.8),
     ]);
     for (keys, label, timing) in [
-        (&FIRST, "First disturbance", "In arbitrary time units. The first approach to equilibrium finishes by t = 5"),
+        (&FIRST, "First disturbance", "In arbitrary time units. A stress can interrupt the initial approach to equilibrium"),
         (&SECOND, "Second disturbance", "In arbitrary time units. Leave at least 6 time units after the first disturbance"),
+        (&THIRD, "Third disturbance", "In arbitrary time units. Leave at least 6 time units after the second disturbance"),
     ] {
         v.extend([
             ParamDef::choice(keys.kind, label, &DISTS, DISTS[0]),
@@ -145,16 +278,42 @@ fn params() -> Vec<ParamDef> {
             ParamDef::float(keys.enthalpy, "Enthalpy change ΔH (kJ/mol)", -1000.0, 1000.0, 1.0, -50.0).hint("For the change of temperature: van 't Hoff, taking ΔH as constant"),
             ParamDef::float(keys.before, "Temperature before (K)", 100.0, 3000.0, 1.0, 298.0),
             ParamDef::float(keys.after, "Temperature after (K)", 100.0, 3000.0, 1.0, 350.0),
+            ParamDef::choice(keys.label_mode, "Graph caption", &STRESS_LABELS, STRESS_LABELS[0]),
+            ParamDef::text(keys.label_text, "Caption text", ""),
         ]);
     }
     v.extend([
         ParamDef::int("sig", "Significant figures in answers", 2, 5, 3),
         ParamDef::bool("grid", "Grid lines", true),
+        ParamDef::choice("minor_grid", "Minor gridlines", &MINOR_GRID, MINOR_GRID[0]),
+        ParamDef::bool("curve_labels", "Show curve labels", true),
+        ParamDef::choice("chart_title_mode", "Chart title", &TITLE_MODES, TITLE_MODES[2]),
+        ParamDef::text("chart_title", "Heading text", ""),
+        ParamDef::choice("x_title_mode", "Horizontal axis title", &TITLE_MODES, TITLE_MODES[0]),
+        ParamDef::text("x_title", "Horizontal title text", "").hint("Leave empty for the automatic time title"),
+        ParamDef::choice("y_title_mode", "Vertical axis title", &TITLE_MODES, TITLE_MODES[0]),
+        ParamDef::text("y_title", "Vertical title text", "").hint("Leave empty for the automatic title for the plotted quantity"),
         ParamDef::bool("readout", "Working under the graph", true),
         answers_param().hint("Off keeps the reaction, the givens, the axes and the curves, and turns x, K, the equilibrium values, Q, the direction and the new equilibrium into blanks"),
         svg::style_param(),
         svg::label_size_param(),
     ]);
+    for keys in [X_RANGE, Y_RANGE] {
+        for (key, label) in keys.into_iter().zip(["From", "To", "Count by"]) {
+            v.push(ParamDef::float(key, label, FITTED_VALUE, AXIS_LIMIT, 0.0, FITTED_VALUE));
+        }
+    }
+    v.extend([
+        ParamDef::choice("x_num", "Numbering", &NUMBERING, NUMBERING[0]),
+        ParamDef::choice("y_num", "Numbering", &NUMBERING, NUMBERING[0]),
+        ParamDef::choice("x_end_label_mode", "Label at the right end", &END_LABEL_MODES, END_LABEL_MODES[1]),
+        ParamDef::text("x_end_label", "Right-end label text", "x"),
+        ParamDef::choice("y_end_label_mode", "Label at the top", &END_LABEL_MODES, END_LABEL_MODES[1]),
+        ParamDef::text("y_end_label", "Top label text", "y"),
+    ]);
+    v.extend(AXIS_END_KEYS.into_iter().zip(["Left end", "Right end", "Bottom end", "Top end"]).map(|(key, label)| {
+        ParamDef::choice(key, label, &AXIS_END_STYLES, AXIS_END_STYLES[0])
+    }));
     v
 }
 
@@ -560,6 +719,8 @@ pub struct Setup {
     pub k_param: f64,
     pub eq_i: usize,
     pub eq_v: f64,
+    reaction_dh: Option<f64>,
+    equilibrium_time: f64,
     disturbances: Vec<Disturbance>,
     pub sig: usize,
     pub grid: bool,
@@ -575,26 +736,13 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut n: Vec<String> = Vec::new();
     let mode = match choice_or(p, "mode", &MODES, MODES[0]) { m if m == MODES[1] => Mode::Ice, m if m == MODES[2] => Mode::Quot, m if m == MODES[3] => Mode::Rates, _ => Mode::Conc };
     let task = match choice_or(p, "task", &TASKS, TASKS[0]) { m if m == TASKS[1] => Task::FindK, m if m == TASKS[2] => Task::Direction, m if m == TASKS[3] => Task::Read, _ => Task::FindEq };
-    let mut coef = [0u32; 4];
-    for i in 0..4 {
-        coef[i] = match num(p, COEF[i]) { None => DEF_COEF[i] as u32, Some(v) if v.is_nan() => DEF_COEF[i] as u32, Some(v) => v.round().clamp(0.0, 4.0) as u32 };
-    }
-    if coef[0] + coef[1] == 0 { coef[0] = 1; n.push("A reaction needs a reactant, so the coefficient of A is 1.".into()); }
-    if coef[2] + coef[3] == 0 { coef[2] = 1; n.push("A reaction needs a product, so the coefficient of C is 1.".into()); }
-    let mut ph = [Phase::G; 4];
-    for i in 0..4 {
-        ph[i] = match choice_or(p, PHASE[i], &PHASES, PHASES[0]) { s if s == PHASES[1] => Phase::Aq, s if s == PHASES[2] => Phase::S, s if s == PHASES[3] => Phase::L, _ => Phase::G };
-    }
-    if !(0..4).any(|i| coef[i] > 0 && ph[i].in_k()) {
-        let i = (0..4).find(|&i| coef[i] > 0).unwrap_or(0);
-        ph[i] = Phase::G;
-        n.push(format!("Every species is a solid or a liquid, which leaves nothing in K, so {} is taken as a gas.", SPECS[i]));
-    }
-    let rx = Rxn { coef, ph };
-    let mut names: [String; 4] = Default::default();
-    for i in 0..4 {
-        names[i] = match p.0.get(NAME[i]) { Some(Value::S(s)) => clean_name(s, SPECS[i]), _ => DEF_NAME[i].to_string() };
-    }
+    let (rx, names) = match reaction_preset(p) {
+        Some(preset) => (
+            Rxn { coef: preset.coef, ph: [preset.phase; 4] },
+            preset.names.map(str::to_string),
+        ),
+        None => read_custom_reaction(p, &mut n),
+    };
     let mut c0 = [0.0; 4];
     for i in 0..4 {
         if !rx.act(i) { continue; }
@@ -602,7 +750,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         if rx.ink(i) {
             c0[i] = bounded(p, INIT[i], &nm, DEF_INIT[i], 0.0, C_HI, &mut n);
         } else if num(p, INIT[i]).is_some_and(|v| v > 0.0) {
-            n.push(format!("{} is a {}: its amount is not used, as it is left out of K and taken to be present in excess.", pretty(&names[i]), if ph[i] == Phase::S { "solid" } else { "liquid" }));
+            n.push(format!("{} is a {}: its amount is not used, as it is left out of K and taken to be present in excess.", pretty(&names[i]), if rx.ph[i] == Phase::S { "solid" } else { "liquid" }));
         }
     }
     let k_param = match num(p, "k") {
@@ -625,15 +773,48 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         eq_i = j;
     }
     let eq_v = bounded(p, "eq_value", "The equilibrium concentration given", 0.8, 0.0, C_HI, &mut n);
+    let heat = reaction_heat(p);
+    let reaction_dh = (heat != HEAT_CHOICES[0]).then(|| {
+        let magnitude = bounded(
+            p, "reaction_heat_magnitude", "The enthalpy magnitude",
+            HEAT_MAGNITUDE, 0.01, 1000.0, &mut n,
+        );
+        if heat == HEAT_CHOICES[1] { -magnitude } else { magnitude }
+    });
     let mut disturbances = Vec::new();
-    if let Some(first) = read_disturbance(p, &FIRST, &rx, None, &mut n) {
-        let second = read_disturbance(p, &SECOND, &rx, Some(&first), &mut n);
-        disturbances.push(first);
-        disturbances.extend(second);
+    for keys in DIST_KEYS {
+        let Some(event) = read_disturbance(p, keys, &rx, &disturbances, reaction_dh, &mut n) else { break; };
+        disturbances.push(event);
     }
     let sig = match num(p, "sig") { Some(v) if v.is_finite() => v.round().clamp(2.0, 5.0) as usize, _ => 3 };
-    let st = Setup { mode, task, rx, names, c0, k_param, eq_i, eq_v, disturbances, sig, grid: bo(p, "grid", true), readout: bo(p, "readout", true) };
+    let equilibrium_time = bounded(p, "equilibrium_time", "Time to first equilibrium", T_OK, FIRST_EQ_MIN, FIRST_EQ_MAX, &mut n);
+    let st = Setup { mode, task, rx, names, c0, k_param, eq_i, eq_v, reaction_dh, equilibrium_time, disturbances, sig, grid: bo(p, "grid", true), readout: bo(p, "readout", true) };
     (st, n)
+}
+
+fn read_custom_reaction(p: &Params, n: &mut Vec<String>) -> (Rxn, [String; 4]) {
+    let mut coef = std::array::from_fn(|i| match num(p, COEF[i]) {
+        Some(v) if !v.is_nan() => v.round().clamp(0.0, 4.0) as u32,
+        _ => DEF_COEF[i] as u32,
+    });
+    if coef[0] + coef[1] == 0 { coef[0] = 1; n.push("A reaction needs a reactant, so the coefficient of A is 1.".into()); }
+    if coef[2] + coef[3] == 0 { coef[2] = 1; n.push("A reaction needs a product, so the coefficient of C is 1.".into()); }
+    let mut ph = PHASE.map(|key| match choice_or(p, key, &PHASES, PHASES[0]) {
+        s if s == PHASES[1] => Phase::Aq,
+        s if s == PHASES[2] => Phase::S,
+        s if s == PHASES[3] => Phase::L,
+        _ => Phase::G,
+    });
+    if !(0..4).any(|i| coef[i] > 0 && ph[i].in_k()) {
+        let i = (0..4).find(|&i| coef[i] > 0).unwrap_or(0);
+        ph[i] = Phase::G;
+        n.push(format!("Every species is a solid or a liquid, which leaves nothing in K, so {} is taken as a gas.", SPECS[i]));
+    }
+    let names = std::array::from_fn(|i| match p.0.get(NAME[i]) {
+        Some(Value::S(s)) => clean_name(s, SPECS[i]),
+        _ => DEF_NAME[i].to_string(),
+    });
+    (Rxn { coef, ph }, names)
 }
 
 #[derive(Clone, Debug)]
@@ -659,10 +840,48 @@ fn disturbance_kind(p: &Params, keys: &DistKeys) -> DKind {
 }
 
 pub fn relevant(key: &str, p: &Params) -> bool {
-    let first = disturbance_kind(p, &FIRST);
-    let keys = if key.starts_with("dist2") { &SECOND } else if key.starts_with("dist") { &FIRST } else { return true };
-    let second = keys.kind == SECOND.kind;
-    if second && first == DKind::None {
+    if key == "minor_grid" {
+        return p.s("mode") != MODES[1] && bo(p, "grid", true);
+    }
+    if axis_range_field(key) || AXIS_END_KEYS.contains(&key) || matches!(key, "x_num" | "y_num" | "x_end_label_mode" | "y_end_label_mode") {
+        return p.s("mode") != MODES[1];
+    }
+    if matches!(key, "x_end_label" | "y_end_label") {
+        let mode = if key == "x_end_label" { "x_end_label_mode" } else { "y_end_label_mode" };
+        return p.s("mode") != MODES[1] && p.s(mode) == END_LABEL_MODES[0];
+    }
+    if key == "curve_labels" {
+        return p.s("mode") != MODES[1];
+    }
+    if key == "chart_title_mode" || key == "chart_title" {
+        return p.s("mode") != MODES[1] && (key == "chart_title_mode" || p.s("chart_title_mode") == TITLE_MODES[0]);
+    }
+    if matches!(key, "x_title_mode" | "y_title_mode" | "x_title" | "y_title") {
+        return p.s("mode") != MODES[1] && match key {
+            "x_title" => p.s("x_title_mode") == TITLE_MODES[0],
+            "y_title" => p.s("y_title_mode") == TITLE_MODES[0],
+            _ => true,
+        };
+    }
+    if key == "reaction_heat" {
+        return reaction_preset(p).is_none();
+    }
+    if key == "reaction_heat_magnitude" {
+        return reaction_heat(p) != HEAT_CHOICES[0];
+    }
+    if let Some(preset) = reaction_preset(p) {
+        if COEF.contains(&key) || NAME.contains(&key) || PHASE.contains(&key) {
+            return false;
+        }
+        if let Some(i) = INIT.iter().position(|k| *k == key) {
+            return preset.coef[i] != 0;
+        }
+    }
+    let Some((index, keys)) = DIST_KEYS.iter().enumerate().rev().find(|(_, keys)| key.starts_with(keys.kind)) else {
+        return true;
+    };
+    let predecessors = &DIST_KEYS[..index];
+    if predecessors.iter().any(|keys| disturbance_kind(p, keys) == DKind::None) {
         return false;
     }
     let kind = disturbance_kind(p, keys);
@@ -670,35 +889,53 @@ pub fn relevant(key: &str, p: &Params) -> bool {
     if key == keys.species || key == keys.amount { return matches!(kind, DKind::Add | DKind::Remove); }
     if key == keys.volume { return kind == DKind::Volume; }
     if key == keys.before || key == keys.enthalpy {
-        return kind == DKind::Temp && !(second && first == DKind::Temp);
+        return kind == DKind::Temp && !predecessors.iter().any(|keys| disturbance_kind(p, keys) == DKind::Temp)
+            && (key != keys.enthalpy || reaction_heat(p) == HEAT_CHOICES[0]);
     }
     if key == keys.after { return kind == DKind::Temp; }
+    if key == keys.label_text {
+        return kind != DKind::None && p.s(keys.label_mode) == STRESS_LABELS[1];
+    }
     kind != DKind::None
 }
 
-fn second_time_min(first: f64) -> f64 {
-    // A second time is at least 12 and has four significant figures, so round its minimum up to hundredths.
-    ((first + STRESS_GAP) * 100.0 - 1e-9).ceil() / 100.0
+fn next_time_min(preceding: f64) -> f64 {
+    // Later times are at least 12 and have four significant figures. Round the minimum up to hundredths.
+    ((preceding + STRESS_GAP) * 100.0 - 1e-9).ceil() / 100.0
 }
 
 pub fn panel_changed(key: &str, p: &mut Params) {
-    if matches!(key, "dist" | "dist_time" | "dist2" | "dist2_time") {
+    if key == "reaction" && let Some(preset) = reaction_preset(p) {
+        for (key, value) in INIT.into_iter().zip(preset.concentrations) {
+            p.set_f(key, value);
+        }
+        p.set_f("k", preset.k);
+        for key in std::iter::once("eq_species").chain(DIST_KEYS.map(|keys| keys.species)) {
+            if preset_species_choice(key, p.s(key), p).is_some_and(|(_, active)| !active) {
+                p.set_s(key, SPECS[0]);
+            }
+        }
+    }
+    if DIST_KEYS.iter().any(|keys| key == keys.kind || key == keys.time) {
         normalize_disturbance_times(p);
     }
 }
 
 pub(crate) fn normalize_disturbance_times(p: &mut Params) {
-    if disturbance_kind(p, &FIRST) == DKind::None || disturbance_kind(p, &SECOND) == DKind::None {
-        return;
-    }
-    let earliest = second_time_min(sig4(p.f(FIRST.time)));
-    if p.f(SECOND.time) < earliest {
-        p.set_f(SECOND.time, earliest);
+    for pair in DIST_KEYS.windows(2) {
+        let [before, after] = pair else { unreachable!() };
+        if disturbance_kind(p, before) == DKind::None || disturbance_kind(p, after) == DKind::None {
+            break;
+        }
+        let earliest = next_time_min(sig4(p.f(before.time)));
+        if p.f(after.time) < earliest {
+            p.set_f(after.time, earliest);
+        }
     }
 }
 
 fn read_disturbance(
-    p: &Params, keys: &DistKeys, rx: &Rxn, previous: Option<&Disturbance>, n: &mut Vec<String>,
+    p: &Params, keys: &DistKeys, rx: &Rxn, previous: &[Disturbance], reaction_dh: Option<f64>, n: &mut Vec<String>,
 ) -> Option<Disturbance> {
     let kind = disturbance_kind(p, keys);
     if kind == DKind::None {
@@ -712,19 +949,20 @@ fn read_disturbance(
     }
     let amount = bounded(p, keys.amount, "The amount added or removed", 0.5, 0.0, C_HI, n);
     let volume = bounded(p, keys.volume, "The volume factor", 2.0, 0.1, 10.0, n);
-    let (dh, before) = match previous.filter(|d| d.kind == DKind::Temp) {
+    let (dh, before) = match previous.iter().rev().find(|d| d.kind == DKind::Temp) {
         Some(d) => (d.dh, d.after),
         None => (
-            bounded(p, keys.enthalpy, "ΔH", -50.0, -1000.0, 1000.0, n),
+            reaction_dh.unwrap_or_else(|| bounded(p, keys.enthalpy, "ΔH", -50.0, -1000.0, 1000.0, n)),
             bounded(p, keys.before, "The first temperature", 298.0, 100.0, 3000.0, n),
         ),
     };
     let after = bounded(p, keys.after, "The second temperature", 350.0, 100.0, 3000.0, n);
     let mut time = bounded(p, keys.time, "The disturbance time", keys.default_time, keys.min_time, keys.max_time, n);
-    if let Some(d) = previous {
-        let earliest = second_time_min(d.time);
+    if let Some(d) = previous.last() {
+        let earliest = next_time_min(d.time);
         if time < earliest {
-            n.push(format!("The second disturbance is drawn at t = {} to leave 6 time units after the first.", given_fmt(earliest)));
+            let (which, preceding) = if keys.kind == THIRD.kind { ("third", "second") } else { ("second", "first") };
+            n.push(format!("The {which} disturbance is drawn at t = {} to leave 6 time units after the {preceding}.", given_fmt(earliest)));
             time = earliest;
         }
     }
@@ -742,6 +980,7 @@ pub struct Disturbed {
     input: Disturbance,
     k_before: f64,
     before_stuck: bool,
+    before_settled: bool,
     pub c_after: [f64; 4],
     pub k_after: f64,
     pub sol: Sol,
@@ -809,7 +1048,7 @@ fn model(st: &Setup, n: &mut Vec<String>) -> Model {
     let q0 = rx.q(&rx.conc(&c0, 0.0));
     let (kf, kr) = rx.rate_consts(&c0, k, &sol);
     let sim = simulate(rx, &c0, kf, kr, &sol);
-    let tpt = sim.tau_ok / T_OK;
+    let tpt = sim.tau_ok / st.equilibrium_time;
     let mut disturbances: Vec<Disturbed> = Vec::new();
     if dir == Dir::Stuck && !st.disturbances.is_empty() {
         n.push("There is no equilibrium to disturb, so the disturbance is not drawn.".into());
@@ -818,17 +1057,24 @@ fn model(st: &Setup, n: &mut Vec<String>) -> Model {
             let (before, kk, forward, reverse) = disturbances.last().map_or(
                 (&sol, k, kf, kr), |d| (&d.sol, d.k_after, d.kf, d.kr),
             );
-            disturbances.push(apply_disturbance(st, input, before, kk, (forward, reverse), n));
+            let before_settled = !disturbances.is_empty() || input.time >= st.equilibrium_time || sol.x == 0.0;
+            let concentrations = if before_settled {
+                before.c
+            } else {
+                n.push(format!("The stress at t = {} interrupts the initial approach. It acts on the concentrations at that time.", given_fmt(input.time)));
+                rx.conc(&c0, sim.at(input.time * tpt))
+            };
+            disturbances.push(apply_disturbance(st, input, concentrations, (before.stuck, before_settled), kk, (forward, reverse), n));
         }
     }
     Model { st: st.clone(), k, sol, dir, q0, kf, kr, sim, disturbances, tpt }
 }
 
 fn apply_disturbance(
-    st: &Setup, input: &Disturbance, before: &Sol, k: f64, rates: (f64, f64), n: &mut Vec<String>,
+    st: &Setup, input: &Disturbance, ce: [f64; 4], (before_stuck, before_settled): (bool, bool),
+    k: f64, rates: (f64, f64), n: &mut Vec<String>,
 ) -> Disturbed {
     let rx = &st.rx;
-    let ce = before.c;
     let (kf, kr) = rates;
     let mut ca = ce;
     let mut k2 = k;
@@ -879,7 +1125,7 @@ fn apply_disturbance(
     let sim2 = simulate(rx, &ca, kf2, kr2, &sol2);
     let q_after = rx.q(&ca);
     Disturbed {
-        input: input.clone(), k_before: k, before_stuck: before.stuck, c_after: ca, k_after: k2, sol: sol2,
+        input: input.clone(), k_before: k, before_stuck, before_settled, c_after: ca, k_after: k2, sol: sol2,
         dir: dir2, q_after, kf: kf2, kr: kr2, sim: sim2, effect,
         what_s: if what_s.is_empty() { what.clone() } else { what_s }, what, clamp,
     }
@@ -907,7 +1153,11 @@ const NS: usize = 400;
 impl Model {
     /// The end of the time axis.
     pub fn t_end(&self) -> f64 {
-        self.disturbances.last().map_or(8.0, |d| (d.input.time + 10.0).ceil())
+        self.disturbances.last().map_or_else(|| 8.0_f64.max(self.st.equilibrium_time + 3.0), |d| (d.input.time + 10.0).ceil())
+    }
+
+    fn initial_interrupted(&self) -> bool {
+        self.disturbances.first().is_some_and(|d| !d.before_settled)
     }
 
     fn has_temperature_change(&self) -> bool {
@@ -920,8 +1170,12 @@ impl Model {
 
     /// One segment per concentration state, with separate pre- and post-event samples at the same time.
     pub fn traj(&self) -> Vec<Vec<Pt4>> {
+        self.traj_through(self.t_end())
+    }
+
+    fn traj_through(&self, t_end: f64) -> Vec<Vec<Pt4>> {
         let rx = &self.st.rx;
-        let t_end = self.t_end();
+        let fitted_end = self.t_end();
         let multi = self.disturbances.len() > 1;
         let mut segments = Vec::with_capacity(self.disturbances.len() + 1);
         for i in 0..=self.disturbances.len() {
@@ -931,22 +1185,23 @@ impl Model {
                 |d| (d.input.time, &d.c_after, &d.sol, &*d.sim, d.kf, d.kr),
             );
             let end = self.disturbances.get(i).map_or(t_end, |d| d.input.time);
-            // Each timed stress follows a plateau. Fit slow schematic approaches into five units
-            // and use the exact solved equilibrium for the plateau, including the sample before the jump.
-            let tpt = if multi { self.tpt.max(sim.tau_ok / T_OK) } else { self.tpt };
-            let fitted_extent = if multi { sim.at(T_OK * tpt) } else { 0.0 };
+            let custom_first = i == 0 && self.st.equilibrium_time != T_OK;
+            let fit = multi && !custom_first;
+            let base_tpt = if previous.is_some() { self.sim.tau_ok / T_OK } else { self.tpt };
+            let tpt = if fit { base_tpt.max(sim.tau_ok / T_OK) } else { base_tpt };
+            let fitted_extent = if fit { sim.at(T_OK * tpt) } else { 0.0 };
             let sample = |t: f64| {
                 let elapsed = t - start;
                 let c = if previous.is_some() && t == start {
                     *c0
-                } else if multi && elapsed >= T_OK {
+                } else if (fit && elapsed >= T_OK) || (custom_first && elapsed >= self.st.equilibrium_time) {
                     sol.c
                 } else {
                     let x = sim.at(elapsed * tpt);
-                    let x = if multi && fitted_extent != 0.0 {
+                    let x = if fit && fitted_extent != 0.0 {
                         sol.x * (x / fitted_extent).clamp(0.0, 1.0)
                     } else { x };
-                    self.state(c0, sol, x)
+                    if custom_first { rx.conc(c0, x) } else { self.state(c0, sol, x) }
                 };
                 let (rf, rr) = rx.rates(&c, kf, kr);
                 Pt4 { t, c, q: rx.q(&c), rf, rr }
@@ -954,13 +1209,30 @@ impl Model {
             let mut points = vec![sample(start)];
             // Preserve the original sampling grid for existing specs.
             for j in 1..=NS {
-                let t = t_end * j as f64 / NS as f64;
+                let t = fitted_end * j as f64 / NS as f64;
                 if t > start && t <= end {
+                    points.push(sample(t));
+                }
+            }
+            if end > fitted_end {
+                // Give the remaining approach finer samples near the fitted end even on a long axis.
+                let stretch = (end - fitted_end).ln_1p();
+                for j in 1..32 {
+                    let t = fitted_end + (stretch * f64::from(j) / 32.0).exp_m1();
                     points.push(sample(t));
                 }
             }
             if points.last().unwrap().t < end {
                 points.push(sample(end));
+            }
+            if custom_first && self.st.equilibrium_time < end {
+                let settle = self.st.equilibrium_time;
+                for step in 1..=32 {
+                    let t = settle * f64::from(step) / 32.0;
+                    if let Err(index) = points.binary_search_by(|p| p.t.total_cmp(&t)) {
+                        points.insert(index, sample(t));
+                    }
+                }
             }
             segments.push(points);
         }
@@ -1253,6 +1525,9 @@ pub fn readout(m: &Model, ans: bool) -> Vec<String> {
         let heat = if d.input.kind == DKind::Temp { format!(", ΔH = {} kJ/mol", given_fmt(d.input.dh)) } else { String::new() };
         format!("Disturbance at t = {}: {what}{heat}.", given_fmt(d.input.time))
     };
+    if m.initial_interrupted() {
+        v.push("The first equilibrium calculation describes the mixture if it were left undisturbed.".into());
+    }
     if !ans {
         v.push(format!("K expression: K = {BLANK}"));
         match st.task {
@@ -1275,7 +1550,8 @@ pub fn readout(m: &Model, ans: bool) -> Vec<String> {
     match st.task {
         Task::FindEq => v.extend(solve_lines(st, &st.c0, m.k, &m.sol, m.dir)),
         Task::Read => {
-            v.push(format!("The curves level off at {}.", species_list(st, |i| format!("{} M", sf(m.sol.c[i], sg)))));
+            let subject = if m.initial_interrupted() { "Without the stress, the curves would level off at" } else { "The curves level off at" };
+            v.push(format!("{subject} {}.", species_list(st, |i| format!("{} M", sf(m.sol.c[i], sg)))));
             v.extend(k_from_data_lines(m));
         }
         Task::FindK => v.extend(k_from_data_lines(m)),
@@ -1294,7 +1570,9 @@ pub fn readout(m: &Model, ans: bool) -> Vec<String> {
     for (i, d) in m.disturbances.iter().enumerate() {
         v.push(dline(d));
         if let Some(c) = &d.clamp { v.push(c.clone()); }
-        if d.before_stuck {
+        if !d.before_settled {
+            v.push("The stress acts during the initial approach, before the first plateau.".into());
+        } else if d.before_stuck {
             v.push("Just before, the concentrations are unchanged because the previous mixture could not react.".into());
         } else {
             v.push(format!("Just before, the system is at equilibrium: Q = K = {}.", kf(d.k_before)));
@@ -1304,7 +1582,7 @@ pub fn readout(m: &Model, ans: bool) -> Vec<String> {
             v.push(format!("van 't Hoff, with ΔH constant: K{k_sub} = K exp[−(ΔH / R)(1/T₂ − 1/T₁)] = {} exp[−({} J/mol / 8.314 J/(mol K))(1/{} − 1/{})] = {}.", kf(d.k_before), given_fmt(d.input.dh * 1000.0), given_fmt(d.input.after), given_fmt(d.input.before), kf(d.k_after)));
         }
         let cmp = cmp_qk(d.q_after, d.k_after);
-        if !d.effect {
+        if !d.effect && d.before_settled {
             if d.before_stuck {
                 v.push("The previous mixture stays unchanged.".into());
             } else {
@@ -1341,7 +1619,7 @@ fn k_from_data_lines(m: &Model) -> Vec<String> {
 }
 
 fn stress_k_subscript(event: usize) -> &'static str {
-    ["₂", "₃"][event]
+    ["₂", "₃", "₄"][event]
 }
 
 /// The figure's description for a screen reader: ASCII, short, no number, nothing the student copy hides.
@@ -1403,11 +1681,175 @@ fn time_axis(t: f64) -> Axis {
     Axis { lo: 0.0, hi: t, ticks: (0..=n).map(|k| (k as f64 * step, fmt(k as f64 * step))).collect(), exp: 0 }
 }
 
+fn axis_text_lines(mode: &str, text: &str, automatic: String, fs: f64, length: f64) -> Vec<String> {
+    if mode != TITLE_MODES[0] {
+        return Vec::new();
+    }
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.is_empty() { vec![automatic] } else { wrap(&words, fs, (length - 8.0).max(40.0)) }
+}
+
 /// A decade written as a tick, always as 10ⁿ so the axis has one format.
 fn decade(e: i32) -> String { format!("10{}", sup(e)) }
 
+fn fitted_axes(m: &Model, ans: bool) -> (Axis, Axis) {
+    let st = &m.st;
+    let y = match st.mode {
+        Mode::Rates => {
+            let hi: f64 = 1.05;
+            let step: f64 = 0.2;
+            let n = (hi / step + 1e-9).floor() as i64;
+            Axis { lo: 0.0, hi, ticks: (0..=n).map(|k| (k as f64 * step, fmt(k as f64 * step))).collect(), exp: 0 }
+        }
+        Mode::Quot => {
+            // Leave the unknown K and the result of a temperature change out of a student scale.
+            let k_known = ans || matches!(st.task, Task::FindEq | Task::Direction);
+            let (a, b) = if k_known {
+                let a = m.k.log10();
+                let (lo, hi) = if ans {
+                    m.disturbances.iter().map(|d| d.k_after.log10()).fold((a, a), |(lo, hi), k| (lo.min(k), hi.max(k)))
+                } else { (a, a) };
+                (lo.floor() - 4.0, hi.ceil() + 4.0)
+            } else { (-6.0, 6.0) };
+            let step = (((b - a) / 8.0).ceil()).max(1.0);
+            let mut ticks = Vec::new();
+            let mut e = a;
+            while e <= b + 1e-9 { ticks.push((e, decade(e as i32))); e += step; }
+            Axis { lo: a, hi: b, ticks, exp: 0 }
+        }
+        _ => axis(0.0, m.c_bound_for(ans || st.task == Task::Read) * 1.06, 6.0),
+    };
+    (time_axis(m.t_end()), y)
+}
+
+impl Axis {
+    fn range(&self) -> [f64; 3] {
+        let by = self.ticks.get(1).map_or(self.hi - self.lo, |tick| tick.0 - self.ticks[0].0);
+        [self.lo, self.hi, by]
+    }
+
+    fn with_range(self, p: &Params, keys: [&str; 3], name: &str, log: bool, notes: &mut Vec<String>) -> Self {
+        let overrides = keys.map(|k| range_value(p, k));
+        if overrides.iter().all(Option::is_none) {
+            return self;
+        }
+        let fitted = self.range();
+        let [lo, hi, mut by] = std::array::from_fn(|i| overrides[i].unwrap_or(fitted[i]));
+        let span = hi - lo;
+        if span <= 1e-25_f64.max(lo.abs().max(hi.abs()) * 1e-12) || (log && (lo < -300.0 || hi > 300.0)) {
+            notes.push(format!("The {name} axis is fitted until its end is above its start and the range is usable."));
+            return self;
+        }
+        if by <= 0.0 || span / by > 40.0 || (log && by > 600.0) {
+            by = nice_step(span, 8.0).max(span / 40.0);
+            notes.push(format!("The {name} axis uses a readable interval of {}.", sft(by, 6)));
+        }
+        let count = (span / by - 1e-9).ceil().max(1.0) as usize;
+        let grid_end = lo + count as f64 * by;
+        if log && grid_end > 300.0 {
+            notes.push(format!("The {name} axis is fitted until its last decade is in range."));
+            return self;
+        }
+        let hi = if grid_end > hi && (grid_end - hi) / by > 1e-9 {
+            notes.push(format!("The {name} grid extends to {} to complete the last interval.", sft(grid_end, 8)));
+            grid_end
+        } else { hi };
+        let digits = ((lo.abs().max(hi.abs()).log10().floor() - by.log10().floor() + 2.0) as usize).clamp(8, 16);
+        let mut ticks: Vec<_> = (0..=count).map(|i| {
+            let v = lo + i as f64 * by;
+            let label = if log && (v - v.round()).abs() < 1e-9 {
+                decade(v.round() as i32)
+            } else if log {
+                sft(10f64.powf(v), 5)
+            } else {
+                sft(v, digits)
+            };
+            (v.min(hi), label)
+        }).collect();
+        ticks.dedup_by(|a, b| a.0 == b.0);
+        Axis { lo, hi, ticks, exp: 0 }
+    }
+
+    fn label_room(&self, gap: impl Fn(&str, &str) -> f64) -> f64 {
+        self.ticks.windows(2).map(|pair| {
+            let (a, b) = (&pair[0], &pair[1]);
+            gap(&a.1, &b.1) * ((self.hi - self.lo) / (b.0 - a.0))
+        }).fold(0.0, f64::max).ceil()
+    }
+}
+
+fn range_value(p: &Params, key: &str) -> Option<f64> {
+    num(p, key).filter(|v| v.is_finite() && v.abs() <= AXIS_LIMIT)
+}
+
+pub fn axis_range_field(key: &str) -> bool {
+    X_RANGE.contains(&key) || Y_RANGE.contains(&key)
+}
+
+pub fn axis_range_input(text: &str) -> Option<f64> {
+    let v = text.trim().parse::<f64>().ok()?;
+    (v.is_finite() && v.abs() <= AXIS_LIMIT).then_some(v)
+}
+
+pub fn axis_range_text(key: &str, p: &Params) -> Option<String> {
+    let (vertical, i) = X_RANGE.iter().position(|k| *k == key).map(|i| (false, i))
+        .or_else(|| Y_RANGE.iter().position(|k| *k == key).map(|i| (true, i)))?;
+    let v = range_value(p, key).unwrap_or_else(|| {
+        let (x, y) = fitted_axes(&model_of(p), bo(p, SHOW_ANSWERS, true));
+        if vertical { y.range()[i] } else { x.range()[i] }
+    });
+    Some(if v != 0.0 && v.abs() < 1e-8 { format!("{v:.7e}") } else { fmt(v).replace('−', "-") })
+}
+
+pub fn axis_range_summary(section: &str, p: &Params) -> Option<String> {
+    let keys = match section {
+        "Horizontal axis" => X_RANGE,
+        "Vertical axis" => Y_RANGE,
+        _ => return None,
+    };
+    let custom = keys.iter().any(|key| range_value(p, key).is_some());
+    Some(if custom { "Custom range" } else { "Fitted range" }.to_owned())
+}
+
+pub fn fit_axes(p: &mut Params) {
+    for key in X_RANGE.into_iter().chain(Y_RANGE) {
+        p.set_f(key, FITTED_VALUE);
+    }
+}
+
+fn numbered(p: &Params, key: &str, index: usize) -> bool {
+    match p.s(key) {
+        "Every 2nd line" => index.is_multiple_of(2),
+        "Every 5th line" => index.is_multiple_of(5),
+        "Every 10th line" => index.is_multiple_of(10),
+        "No numbers" => false,
+        _ => true,
+    }
+}
+
+fn minor_ticks(axis: &Axis, divisions: usize) -> impl Iterator<Item = f64> + '_ {
+    let step = axis.range()[2];
+    axis.ticks.iter().flat_map(move |(major, _)| {
+        (1..divisions).map(move |i| major + step * i as f64 / divisions as f64)
+    }).filter(|v| *v < axis.hi)
+}
+
 type Pt = (f64, f64);
 type Bx = (f64, f64, f64, f64);
+
+fn draw_axis_end(d: &mut Doc, key: &str, style: &str, (x, y): Pt, (dx, dy): Pt, ink: &str) {
+    if style == AXIS_END_STYLES[0] { return; }
+    let tip = (x + dx * AXIS_ARROW_LEN, y + dy * AXIS_ARROW_LEN);
+    d.raw(&format!(r#"<g data-axis-end="{key}">"#));
+    if style == AXIS_END_STYLES[1] {
+        d.arrow(x, y, tip.0, tip.1, ink, 1.6);
+    } else {
+        let (bx, by) = (tip.0 - 6.5 * dx, tip.1 - 6.5 * dy);
+        d.line(x, y, tip.0, tip.1, ink, 1.6);
+        d.polyline(&[(bx - 4.0 * dy, by + 4.0 * dx), tip, (bx + 4.0 * dy, by - 4.0 * dx)], ink, 1.6);
+    }
+    d.raw("</g>");
+}
 
 const COLS: [&str; 4] = ["#1f5fbf", "#c2540a", "#2e7d32", "#8e24aa"];
 const PCOLS: [&str; 4] = ["#000000", "#3a3a3a", "#1c1c1c", "#505050"];
@@ -1455,17 +1897,40 @@ fn spread(ys: &[f64], hs: &[f64], lo: f64, hi: f64, gap: f64) -> Vec<f64> {
 }
 
 /// Markers on a curve at fixed times (staggered by curve), each exactly on a sampled vertex of the curve.
-fn put_marks(marks: &mut Vec<String>, px: &dyn Fn(f64) -> f64, py: &mut dyn FnMut(f64) -> f64, pts: &[Pt4], t0: f64, k: usize, feat: &str, shape: usize, colour: &str, f: &dyn Fn(&Pt4) -> f64) {
+fn put_marks(marks: &mut Vec<String>, pts: &[Pt4], t0: f64, k: usize, feat: &str, shape: usize, colour: &str, point: &mut dyn FnMut(&Pt4) -> Option<Pt>) {
     for off in [0.0, 1.7] {
         let target = t0 + 1.0 + 0.45 * k as f64 + off;
         if target > t0 + 4.4 { continue; }
-        if let Some(p) = pts.iter().find(|p| p.t >= target) { marks.push(marker_el(shape, px(p.t), py(f(p)), 3.6, colour, feat)); }
+        if let Some((x, y)) = pts.iter().find(|p| p.t >= target).and_then(&mut *point) {
+            marks.push(marker_el(shape, x, y, 3.6, colour, feat));
+        }
     }
 }
 
 /// A label in the right margin, joined to the end of its curve by a leader line.
 /// `worst` is the widest the key's lines that the student copy hides could be, so the margin does not depend on the answer.
 struct Item { feat: String, y: f64, colour: String, lines_key: Vec<String>, lines_shown: Vec<String>, worst: Vec<String> }
+
+fn point_at(segments: &[Vec<Pt4>], t: f64, log_floor: f64, log_ceil: f64) -> Option<Pt4> {
+    let points = segments.iter().rev().find(|points| points.first().is_some_and(|p| p.t <= t))?;
+    let i = points.partition_point(|p| p.t < t);
+    let Some(b) = points.get(i) else { return points.last().copied(); };
+    let Some(a) = i.checked_sub(1).and_then(|i| points.get(i)) else { return Some(*b); };
+    let u = (t - a.t) / (b.t - a.t);
+    let lerp = |a, b| a + (b - a) * u;
+    let q = |v: f64| {
+        if v.is_infinite() { log_ceil }
+        else if v.is_nan() || v <= 0.0 { log_floor }
+        else { v.log10() }
+    };
+    Some(Pt4 {
+        t,
+        c: std::array::from_fn(|i| lerp(a.c[i], b.c[i])),
+        q: 10f64.powf(lerp(q(a.q), q(b.q))),
+        rf: lerp(a.rf, b.rf),
+        rr: lerp(a.rr, b.rr),
+    })
+}
 
 /// The widest a value printed to `n` significant figures can be: "1.2345 × 10⁻³⁰".
 fn worst_value(n: usize) -> String { format!("1.{} \u{d7} 10{}", "2345678".chars().cycle().take(n.max(1) - 1).collect::<String>(), sup(-30)) }
@@ -1480,19 +1945,28 @@ fn equation_rows(st: &Setup, x0: f64, y: f64, fs: f64, w: f64, ink_c: &str) -> (
     let arrow = |cx: f64, cy: f64| format!(r##"<path d="M{:.2},{:.2} L{:.2},{:.2} L{:.2},{:.2} M{:.2},{:.2} L{:.2},{:.2} L{:.2},{:.2}" fill="none" stroke="{ink_c}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" data-o="arrow"/>"##, cx - 13.0, cy - 3.2, cx + 13.0, cy - 3.2, cx + 8.5, cy - 6.6, cx + 13.0, cy + 3.2, cx - 13.0, cy + 3.2, cx - 8.5, cy + 6.6);
     let lh = 1.5 * fs;
     let mut out = String::new();
-    if lw + rw + 56.0 <= w - 2.0 * x0 {
+    let height = if lw + rw + 56.0 <= w - 2.0 * x0 {
         let by = y + 0.76 * fs;
         out.push_str(&text_el(x0, by, fs, "start", ink_c, &left, "note"));
         out.push_str(&arrow(x0 + lw + 22.0, by - 0.32 * fs));
         out.push_str(&text_el(x0 + lw + 44.0, by, fs, "start", ink_c, &r, "note"));
-        (out, lh)
+        lh
     } else {
         let by = y + 0.76 * fs;
         out.push_str(&text_el(x0, by, fs, "start", ink_c, &left, "note"));
         out.push_str(&arrow(x0 + 14.0, by + lh - 0.32 * fs));
         out.push_str(&text_el(x0, by + 2.0 * lh, fs, "start", ink_c, &r, "note"));
-        (out, 3.0 * lh)
+        3.0 * lh
+    };
+    let Some(dh) = st.reaction_dh else { return (out, height); };
+    let behavior = if dh < 0.0 { HEAT_CHOICES[1] } else { HEAT_CHOICES[2] };
+    let signed = if dh < 0.0 { given_fmt(dh) } else { format!("+{}", given_fmt(dh)) };
+    let text = format!("{behavior} forward reaction (ΔH = {signed} kJ/mol)");
+    let lines = wrap(&text, fs, w - 2.0 * x0);
+    for (i, line) in lines.iter().enumerate() {
+        out.push_str(&text_el(x0, y + height + 0.76 * fs + i as f64 * lh, fs, "start", ink_c, line, "note"));
     }
+    (out, height + lines.len() as f64 * lh)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1515,9 +1989,20 @@ pub struct Report {
     pub notes: Vec<String>,
 }
 
-fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>, st_grid: bool, with_readout: bool) -> (String, Report) {
+fn draw_plot(m: &Model, p: &Params, ans: bool, lab: f64, print: bool, mut notes: Vec<String>) -> (String, Report) {
     let st = &m.st;
     let rx = &st.rx;
+    let ylog = st.mode == Mode::Quot;
+    let (fitted_x, fitted_y) = fitted_axes(m, ans);
+    let (fit_x, fit_y) = ((fitted_x.lo, fitted_x.hi), (fitted_y.lo, fitted_y.hi));
+    let xa = fitted_x.with_range(p, X_RANGE, "horizontal", false, &mut notes);
+    let ya = fitted_y.with_range(p, Y_RANGE, "vertical", ylog, &mut notes);
+    let x_window = fit_x != (xa.lo, xa.hi);
+    let y_window = fit_y != (ya.lo, ya.hi);
+    let clip_window = x_window || y_window;
+    let visible_time = |v: f64| (xa.lo..=xa.hi).contains(&v);
+    let fitted_end = m.t_end();
+    let t_end = fitted_end.max(xa.hi);
     let sg = st.sig;
     let ink_c = "#111111";
     let tick_c = "#444444";
@@ -1528,8 +2013,35 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     let fs_lab = 13.0 * lab;
     let fs_t = 14.0 * lab;
     let fs_ro = 13.0 * lab;
+    let ends = AXIS_END_KEYS.map(|key| choice_or(p, key, &AXIS_END_STYLES, AXIS_END_STYLES[0]));
+    let [arrow_left, arrow_right, arrow_bottom, arrow_top] = ends.map(|style| style != AXIS_END_STYLES[0]);
+    let left_arrow_room = if arrow_left { AXIS_ARROW_LEN + 4.0 } else { 0.0 };
+    let bottom_arrow_room = if arrow_bottom { AXIS_ARROW_LEN + 3.0 } else { 0.0 };
+    let top_arrow_room = if arrow_top { AXIS_ARROW_LEN + 3.0 } else { 0.0 };
     let lh = 1.2 * fs_lab;
     let w = (640.0 * (1.0 + 0.45 * (lab - 1.0))).round();
+    let captions: Vec<_> = m.disturbances.iter().zip(DIST_KEYS).map(|(d, keys)| {
+        if !visible_time(d.input.time) {
+            return (Vec::new(), false);
+        }
+        let mode = choice_or(p, keys.label_mode, &STRESS_LABELS, STRESS_LABELS[0]);
+        let automatic = mode == STRESS_LABELS[0];
+        let lines = if automatic {
+            let what = if ans { &d.what } else { &d.what_s };
+            let title = if m.disturbances.len() > 1 {
+                format!("t = {}: {what}", given_fmt(d.input.time))
+            } else {
+                what.clone()
+            };
+            vec![title]
+        } else if mode == STRESS_LABELS[1] {
+            let text = p.s(keys.label_text).split_whitespace().collect::<Vec<_>>().join(" ");
+            wrap(&text, fs_lab, w - 10.0)
+        } else {
+            Vec::new()
+        };
+        (lines, automatic)
+    }).collect();
     let task = st.task;
     // what each copy shows: the student copy of "predict the direction" draws no curve (it would show the direction);
     // the plateau lines and values are the answer except on the key
@@ -1540,46 +2052,20 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     let has_d = !m.disturbances.is_empty();
     let final_state = m.disturbances.last();
     let temp = m.has_temperature_change();
-    let t_end = m.t_end();
-    let tr = m.traj();
+    let tr = if t_end > fitted_end { m.traj_through(t_end) } else { m.traj() };
     let sp: Vec<usize> = (0..4).filter(|&i| rx.plotted(i)).collect();
     let last = tr.last().unwrap().last().unwrap();
+    let edge = if x_window { point_at(&tr, xa.hi, ya.lo, ya.hi).unwrap_or(*last) } else { *last };
+    let at_end = xa.hi >= fitted_end;
     // the rates are drawn relative to the largest value on the graph, so a disturbance that speeds both up stays on the axis
     let rmax = tr.iter().flatten().fold(0.0f64, |a, p| a.max(p.rf).max(p.rr));
 
     // ---- the y axis
-    let mut ylog = false;
-    let (ya, y_title): (Axis, String) = match st.mode {
-        Mode::Rates => {
-            let hi: f64 = 1.05;
-            let step: f64 = 0.2;
-            let n = (hi / step + 1e-9).floor() as i64;
-            (Axis { lo: 0.0, hi, ticks: (0..=n).map(|k| (k as f64 * step, fmt(k as f64 * step))).collect(), exp: 0 }, "Relative rate".to_string())
-        }
-        Mode::Quot => {
-            ylog = true;
-            // centred on K when K is given; the key also takes in the K after a change of temperature, the student copy
-            // does not (that K is an answer)
-            let (a, b) = if k_known {
-                let a = m.k.log10();
-                let (lo, hi) = if ans {
-                    m.disturbances.iter().map(|d| d.k_after.log10()).fold((a, a), |(lo, hi), k| (lo.min(k), hi.max(k)))
-                } else { (a, a) };
-                (lo.floor() - 4.0, hi.ceil() + 4.0)
-            } else { (-6.0, 6.0) };
-            let step = (((b - a) / 8.0).ceil()).max(1.0);
-            let mut ticks = Vec::new();
-            let mut e = a;
-            while e <= b + 1e-9 { ticks.push((e, decade(e as i32))); e += step; }
-            (Axis { lo: a, hi: b, ticks, exp: 0 }, "Q (reaction quotient)".to_string())
-        }
-        _ => {
-            let a = axis(0.0, m.c_bound_for(seen) * 1.06, 6.0);
-            let t = ax_title("Concentration", "M", a.exp);
-            (a, t)
-        }
+    let y_title = match st.mode {
+        Mode::Rates => "Relative rate".to_string(),
+        Mode::Quot => "Q (reaction quotient)".to_string(),
+        _ => ax_title("Concentration", "M", ya.exp),
     };
-    let xa = time_axis(t_end);
     let x_title = "Time (arbitrary units)".to_string();
 
     // ---- the margin labels, as the key would write them, so both copies share one frame
@@ -1588,16 +2074,20 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     match st.mode {
         Mode::Conc => {
             for &i in &sp {
-                let yv = if show_curves { last.c[i] } else { st.c0[i] };
+                let yv = if show_curves { edge.c[i] } else { st.c0[i] };
                 let fin_v = final_state.map_or(m.sol.c[i], |d| d.sol.c[i]);
-                items.push(Item { feat: format!("c{i}"), y: yv, colour: col(i).into(), lines_key: vec![st.br(i), format!("= {} M", sf(fin_v, sg))], lines_shown: vec![st.br(i)], worst: vec![format!("= {} M", worst_value(sg))] });
+                let mut lines_key = vec![st.br(i)];
+                if at_end { lines_key.push(format!("= {} M", sf(fin_v, sg))); }
+                items.push(Item { feat: format!("c{i}"), y: yv, colour: col(i).into(), lines_key, lines_shown: vec![st.br(i)], worst: vec![format!("= {} M", worst_value(sg))] });
             }
         }
         Mode::Quot => {
-            if show_curves { items.push(Item { feat: "q".into(), y: last.q, colour: col(0).into(), lines_key: vec!["Q".into()], lines_shown: vec!["Q".into()], worst: Vec::new() }); }
+            if show_curves { items.push(Item { feat: "q".into(), y: edge.q, colour: col(0).into(), lines_key: vec!["Q".into()], lines_shown: vec!["Q".into()], worst: Vec::new() }); }
             // the K after a change of temperature is an answer: the student copy has the line and the label of the
             // K it was given only
-            let kv = if ans { final_state.map_or(m.k, |d| d.k_after) } else { m.k };
+            let kv = if ans {
+                m.disturbances.iter().rev().find(|d| d.input.time <= xa.hi).map_or(m.k, |d| d.k_after)
+            } else { m.k };
             let given_k = matches!(task, Task::FindEq | Task::Direction);
             let shown = if given_k { vec!["K".to_string(), format!("= {}", kf(kv))] } else { vec!["K".to_string()] };
             let key_l = vec!["K".to_string(), format!("= {}", kf(kv))];
@@ -1608,9 +2098,9 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
         }
         Mode::Rates => {
             if show_curves && rmax > 0.0 {
-                items.push(Item { feat: "rf".into(), y: last.rf / rmax, colour: col(0).into(), lines_key: vec!["forward".into()], lines_shown: vec!["forward".into()], worst: Vec::new() });
-                items.push(Item { feat: "rr".into(), y: last.rr / rmax, colour: col(1).into(), lines_key: vec!["reverse".into()], lines_shown: vec!["reverse".into()], worst: Vec::new() });
-                if ans {
+                items.push(Item { feat: "rf".into(), y: edge.rf / rmax, colour: col(0).into(), lines_key: vec!["forward".into()], lines_shown: vec!["forward".into()], worst: Vec::new() });
+                items.push(Item { feat: "rr".into(), y: edge.rr / rmax, colour: col(1).into(), lines_key: vec!["reverse".into()], lines_shown: vec!["reverse".into()], worst: Vec::new() });
+                if ans && at_end {
                     let req = final_state.map_or(m.sol.c, |d| d.sol.c);
                     let (kf_, kr_) = final_state.map_or((m.kf, m.kr), |d| (d.kf, d.kr));
                     let r_eq = rx.rates(&req, kf_, kr_).0 / rmax;
@@ -1624,23 +2114,73 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     // the key's rate labels are there on every copy's frame, so the plot is as wide on a copy that draws no curve
     if st.mode == Mode::Rates && !show_curves { for sx in ["forward", "reverse", "equal"].iter().map(|x| x.to_string()).chain([format!("= {}", worst_value(sg))]) { max_key_w = max_key_w.max(text_w(&sx, fs_lab)); } }
     let ytw = ya.ticks.iter().map(|t| text_w(&t.1, fs_ax)).fold(0.0, f64::max);
-    let l = (18.0 + 1.12 * fs_t + ytw).round();
-    let r = (max_key_w + 30.0).max(24.0).round();
-    let band = if has_d { 2.0 * 1.35 * fs_lab * m.disturbances.len() as f64 + 6.0 } else { 0.0 };
-    let t = (14.0 * lab + band).round();
+    let mut l = (18.0 + 1.12 * fs_t + ytw).round();
+    let mut r = (max_key_w + 30.0).max(24.0).round();
+    let typed_x = X_RANGE.iter().any(|k| range_value(p, k).is_some());
+    let typed_y = Y_RANGE.iter().any(|k| range_value(p, k).is_some());
+    let w = if typed_x {
+        let half_width = |tick: &(f64, String)| 0.5 * text_w(&tick.1, fs_ax) + 4.0;
+        l = l.max(xa.ticks.first().map_or(0.0, half_width).ceil());
+        r = r.max(xa.ticks.last().map_or(0.0, half_width).ceil());
+        let label_room = xa.label_room(|a, b| 0.5 * (text_w(a, fs_ax) + text_w(b, fs_ax)) + 6.0);
+        w.max(l + r + label_room)
+    } else { w };
+    let chart_title_mode = choice_or(p, "chart_title_mode", &TITLE_MODES, TITLE_MODES[2]);
+    let title_fs = 17.0 * lab;
+    let title_step = 1.3 * title_fs;
+    let title_lines = if chart_title_mode == TITLE_MODES[0] {
+        let title = p.s("chart_title").split_whitespace().collect::<Vec<_>>().join(" ");
+        wrap(&title, title_fs, (w - l - r - 8.0).max(40.0))
+    } else {
+        Vec::new()
+    };
+    let title_height = if chart_title_mode == TITLE_MODES[1] || !title_lines.is_empty() {
+        title_step * title_lines.len().max(1) as f64 + 6.0
+    } else { 0.0 };
+    let caption_step = 1.35 * fs_lab;
+    let caption_rows = captions.iter().map(|(lines, automatic)| lines.len() + usize::from(*automatic)).sum::<usize>();
+    let band = if caption_rows > 0 { caption_step * caption_rows as f64 + 6.0 } else { 0.0 };
+    let t = (14.0 * lab + band + title_height).round();
     let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0).round();
-    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0)) + band).round();
+    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0)) + band + title_height).round();
+    let ph = if typed_y { ph.max(t + bm + ya.label_room(|_, _| 1.25 * fs_ax)) } else { ph };
+    let xm = choice_or(p, "x_title_mode", &TITLE_MODES, TITLE_MODES[0]);
+    let ym = choice_or(p, "y_title_mode", &TITLE_MODES, TITLE_MODES[0]);
+    let x_titles = axis_text_lines(xm, p.s("x_title"), x_title, fs_t, w - l - r);
+    let y_titles = axis_text_lines(ym, p.s("y_title"), y_title, fs_t, ph - t - bm);
+    let title_spacing = (1.3 * fs_t).ceil();
+    let x_end = axis_text_lines(p.s("x_end_label_mode"), p.s("x_end_label"), "x".into(), fs_t, w * 0.27);
+    let y_end = axis_text_lines(p.s("y_end_label_mode"), p.s("y_end_label"), "y".into(), fs_t, w * 0.27);
+    let width_of = |lines: &[String]| lines.iter().map(|line| text_w(line, fs_t)).fold(0.0, f64::max);
+    let y_end_half = 0.5 * width_of(&y_end);
+    let x_end_gap = 10.0 + xa.ticks.last().map_or(0.0, |tick| 0.5 * text_w(&tick.1, fs_ax));
+    let x_end_gap = if arrow_right { x_end_gap.max(AXIS_ARROW_LEN + 6.0) } else { x_end_gap };
+    let extra_right = if x_end.is_empty() { 0.0 } else { (x_end_gap + width_of(&x_end) + 5.0 - r).max(0.0).ceil() };
+    let extra_top = top_arrow_room + if y_end.is_empty() { 0.0 } else { y_end.len() as f64 * title_spacing + 8.0 };
+    let x_end_bottom = if x_end.is_empty() { 0.0 } else { fs_t + (x_end.len() - 1) as f64 * title_spacing + 6.0 };
+    let add_bottom = bottom_arrow_room + (x_titles.len().saturating_sub(1) as f64 * title_spacing).max((x_end_bottom - bm).ceil());
+    let add_left = left_arrow_room + (y_titles.len().saturating_sub(1) as f64 * title_spacing).max((y_end_half + 5.0 - l).ceil());
+    let (w, l, r, t, ph, bm) = (w + add_left + extra_right, l + add_left, r + extra_right, t + extra_top, ph + add_bottom + extra_top, bm + add_bottom);
     let fr = Frame { w, h: ph, l, r, t, b: bm, x0: xa.lo, x1: xa.hi, y0: ya.lo, y1: ya.hi };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
     let px = |x: f64| fr.px(x);
     let mut clipped = false;
-    let mut py = |v: f64| -> f64 {
-        let y = if ylog { if v.is_nan() { fr.py(ya.lo) } else if v <= 0.0 { fr.py(ya.lo) } else if v.is_infinite() { fr.py(ya.hi) } else { fr.py(v.log10()) } } else { fr.py(v) };
+    let project_y = |v: f64| {
+        if !ylog { fr.py(v) }
+        else if v.is_nan() || v <= 0.0 { bottom }
+        else if v.is_infinite() { top }
+        else { fr.py(v.log10()) }
+    };
+    let in_y = |y: f64| (top - 0.001..=bottom + 0.001).contains(&y);
+    let mark_point = |time, y| (visible_time(time) && in_y(y)).then(|| (px(time), y));
+    let mut py = |v: f64| {
+        let y = project_y(v);
         if y < top - 0.001 || y > bottom + 0.001 { clipped = true; }
-        y.clamp(top, bottom)
+        if y_window { y } else { y.clamp(top, bottom) }
     };
 
     let mut guides: Vec<String> = Vec::new();
+    let mut stress_guides: Vec<String> = Vec::new();
     let mut curves: Vec<String> = Vec::new();
     let mut marks: Vec<String> = Vec::new();
     let mut leaders: Vec<String> = Vec::new();
@@ -1650,8 +2190,8 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     let mut kpt: Option<Pt> = None;
     let guide_c = |i: usize| if print { "#7a7a7a" } else { col(i) };
     let stage_edges = |i: usize| {
-        let a = i.checked_sub(1).map_or(left, |j| px(m.disturbances[j].input.time));
-        let b = m.disturbances.get(i).map_or(right, |d| px(d.input.time));
+        let a = i.checked_sub(1).map_or_else(|| px(0.0), |j| px(m.disturbances[j].input.time));
+        let b = m.disturbances.get(i).map_or_else(|| px(t_end), |d| px(d.input.time));
         (a, b)
     };
     let states = || std::iter::once((&m.sol, m.kf, m.kr))
@@ -1664,12 +2204,13 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
                 if show_curves {
                     let pts: Vec<Pt> = tr.iter().flatten().map(|p| (px(p.t), py(p.c[i]))).collect();
                     curves.push(stroke_el(&pts, col(i), 2.6, dash(i), "curve", &feat));
-                    let f = move |p: &Pt4| p.c[i];
+                    let mut point = |p: &Pt4| mark_point(p.t, py(p.c[i]));
                     for segment in &tr {
-                        put_marks(&mut marks, &px, &mut py, segment, segment[0].t, i, &feat, i, col(i), &f);
+                        put_marks(&mut marks, segment, segment[0].t, i, &feat, i, col(i), &mut point);
                     }
                     if ans {
                         for (j, (sol, _, _)) in states().enumerate() {
+                            if j == 0 && m.initial_interrupted() { continue; }
                             let (a, b) = stage_edges(j);
                             let y = py(sol.c[i]);
                             guides.push(stroke_el(&[(a, y), (b, y)], guide_c(i), 1.2, "1.5 3", "guide", &format!("g{i}")));
@@ -1677,15 +2218,19 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
                     }
                 } else {
                     let y0 = py(st.c0[i]);
-                    guides.push(stroke_el(&[(left, y0), (right, y0)], guide_c(i), 1.2, "1.5 3", "guide", &feat));
+                    guides.push(stroke_el(&[(px(0.0), y0), (px(t_end), y0)], guide_c(i), 1.2, "1.5 3", "guide", &feat));
                 }
                 let y0 = py(st.c0[i]);
-                marks.push(marker_el(i, left, y0, 3.8, col(i), &feat));
-                starts.push((i, (left, y0)));
+                if visible_time(0.0) && in_y(y0) {
+                    let start = (px(0.0), y0);
+                    marks.push(marker_el(i, start.0, start.1, 3.8, col(i), &feat));
+                    starts.push((i, start));
+                }
             }
-            if !has_d {
+            if !has_d && show_curves && visible_time(t_end) {
                 if let Some(&i) = sp.iter().rev().find(|&&i| i >= 2).or(sp.first()) {
-                    if show_curves { plateau = Some((i, (right, py(last.c[i])))); }
+                    let y = py(last.c[i]);
+                    if in_y(y) { plateau = Some((i, (px(t_end), y))); }
                 }
             }
             // curves that coincide
@@ -1701,9 +2246,9 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
             if show_curves && m.dir != Dir::Stuck {
                 let pts: Vec<Pt> = tr.iter().flatten().map(|p| (px(p.t), py(p.q))).collect();
                 curves.push(stroke_el(&pts, col(0), 2.6, dash(0), "curve", "q"));
-                let f = |p: &Pt4| p.q;
+                let mut point = |p: &Pt4| mark_point(p.t, py(p.q));
                 for segment in &tr {
-                    put_marks(&mut marks, &px, &mut py, segment, segment[0].t, 0, "q", 0, col(0), &f);
+                    put_marks(&mut marks, segment, segment[0].t, 0, "q", 0, col(0), &mut point);
                 }
             }
             if k_known {
@@ -1714,7 +2259,7 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
                     let (a, b) = stage_edges(i);
                     let y = py(k);
                     curves.push(stroke_el(&[(a, y), (b, y)], if print { "#333333" } else { "#444444" }, 1.8, "7 4", "kline", "kline"));
-                    kpt = Some((b, y));
+                    if a <= right && b >= left && in_y(y) { kpt = Some((b.min(right), y)); }
                 }
             }
         }
@@ -1723,13 +2268,14 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
                 for (k, (name, f)) in [("rf", (|p: &Pt4| p.rf) as fn(&Pt4) -> f64), ("rr", (|p: &Pt4| p.rr) as fn(&Pt4) -> f64)].into_iter().enumerate() {
                     let pts: Vec<Pt> = tr.iter().flatten().map(|p| (px(p.t), py(f(p) / rmax))).collect();
                     curves.push(stroke_el(&pts, col(k), 2.6, dash(k), "curve", name));
-                    let g = move |p: &Pt4| f(p) / rmax;
+                    let mut point = |p: &Pt4| mark_point(p.t, py(f(p) / rmax));
                     for segment in &tr {
-                        put_marks(&mut marks, &px, &mut py, segment, segment[0].t, k, name, k, col(k), &g);
+                        put_marks(&mut marks, segment, segment[0].t, k, name, k, col(k), &mut point);
                     }
                 }
                 if ans {
                     for (i, (sol, kf, kr)) in states().enumerate() {
+                        if i == 0 && m.initial_interrupted() { continue; }
                         let (a, b) = stage_edges(i);
                         let y = py(rx.rates(&sol.c, kf, kr).0 / rmax);
                         guides.push(stroke_el(&[(a, y), (b, y)], guide_c(0), 1.2, "1.5 3", "guide", "req"));
@@ -1744,28 +2290,33 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     let mut ng = 0usize;
     let mut dist_pts = Vec::new();
     let mut tops: Vec<String> = Vec::new();
-    for (i, d) in m.disturbances.iter().enumerate() {
+    let mut row = 0;
+    for (i, (d, (lines, automatic))) in m.disturbances.iter().zip(&captions).enumerate() {
         let x_d = px(d.input.time);
-        // Give each event its own two rows so long labels never overlap another event's text.
-        let row1_base = 6.0 + 0.86 * fs_lab + i as f64 * 2.0 * 1.35 * fs_lab;
-        let row2_base = row1_base + 1.35 * fs_lab;
-        let dwhat = if ans { &d.what } else { &d.what_s };
-        let title = if m.disturbances.len() > 1 {
-            format!("t = {}: {dwhat}", given_fmt(d.input.time))
-        } else { dwhat.clone() };
-        let wd = text_w(&title, fs_lab);
-        let cx = x_d.clamp(wd / 2.0 + 3.0, w - wd / 2.0 - 3.0);
-        tops.push(label_el(cx, row1_base, fs_lab, "middle", ink_c, &title, "d", ng));
-        ng += 1;
-        let guide_start = if m.disturbances.len() > 1 { top } else { row1_base + 0.3 * fs_lab + 2.0 };
-        guides.push(stroke_el(&[(x_d, guide_start), (x_d, bottom)], "#666666", 1.2, "5 3", "guide", "d"));
         dist_pts.push((x_d, top));
-        if ans {
+        if !visible_time(d.input.time) { continue; }
+        let caption_base = |row: usize| title_height + 6.0 + 0.86 * fs_lab + row as f64 * caption_step;
+        for title in lines {
+            let half = (text_w(title, fs_lab) / 2.0 + 3.0).min(w / 2.0);
+            let cx = x_d.clamp(half, w - half);
+            tops.push(label_el(cx, caption_base(row), fs_lab, "middle", ink_c, title, "d", ng));
+            row += 1;
+            ng += 1;
+        }
+        let crosses_y_label = !y_end.is_empty() && (x_d - left).abs() < y_end_half + 4.0;
+        let guide_start = if m.disturbances.len() == 1 && row > 0 && !crosses_y_label {
+            caption_base(row - 1) + 0.3 * fs_lab + 2.0
+        } else { top };
+        stress_guides.push(stroke_el(&[(x_d, guide_start), (x_d, bottom)], "#666666", 1.2, "5 3", "guide", "d"));
+        if *automatic && ans {
+            let row2_base = caption_base(row);
             let cmp = cmp_qk(d.q_after, d.k_after);
-            let shift = if !d.effect { "no shift" } else { match cmp { '<' => "shifts right", '>' => "shifts left", _ => "no shift" } };
+            let shift = if !d.before_settled {
+                match cmp { '<' => "reacts forward", '>' => "reacts in reverse", _ => "at equilibrium" }
+            } else if !d.effect { "no shift" } else { match cmp { '<' => "shifts right", '>' => "shifts left", _ => "no shift" } };
             let k_sub = if d.input.kind == DKind::Temp { stress_k_subscript(i) } else { "" };
-            let after = format!("Q {} K{k_sub}: {shift}", if d.effect || d.before_stuck { cmp } else { '=' });
-            let before = if d.before_stuck { "No reaction" } else { "Q = K" };
+            let after = format!("Q {} K{k_sub}: {shift}", if d.effect || d.before_stuck || !d.before_settled { cmp } else { '=' });
+            let before = if !d.before_settled { "Initial approach" } else if d.before_stuck { "No reaction" } else { "Q = K" };
             let leftmost = text_w(before, fs_lab) + 9.0;
             let label_x = if m.disturbances.len() > 1 {
                 x_d.clamp(leftmost, w - text_w(&after, fs_lab) - 9.0)
@@ -1775,23 +2326,32 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
             tops.push(label_el(if m.disturbances.len() > 1 { label_x } else { x_d } + 6.0, row2_base, fs_lab, "start", ink_c, &after, "d", ng));
             ng += 1;
         }
+        row += usize::from(*automatic);
     }
 
     // ---- the margin labels and their leaders
+    if y_window { items.retain(|it| in_y(project_y(it.y))); }
     let ys: Vec<f64> = items.iter().map(|it| py(it.y)).collect();
     let hs: Vec<f64> = items.iter().map(|it| (it.lines_key.len().max(1) - 1) as f64 * lh + 1.16 * fs_lab).collect();
     let hs_shown: Vec<f64> = items.iter().map(|it| (it.lines_shown.len().max(1) - 1) as f64 * lh + 1.16 * fs_lab).collect();
     // the key's block heights decide the spacing on both copies, so a label sits at the same height on each
     let cy = spread(&ys, &hs, 2.0, bottom, 3.0);
     let xl = right + 14.0;
-    for (k, it) in items.iter().enumerate() {
+    let show_curve_labels = bo(p, "curve_labels", true) && (0.0..=t_end).contains(&xa.hi);
+    for (k, it) in items.iter().enumerate().filter(|_| show_curve_labels) {
         let lines = if ans { &it.lines_key } else { &it.lines_shown };
         if lines.is_empty() { continue; }
         let hh = if ans { hs[k] } else { hs_shown[k] };
         // the block hangs from the top of its slot (the slot has the key's height); the leader points at the middle of the block drawn
         let base1 = cy[k] - hs[k] / 2.0 + 0.86 * fs_lab;
         let cm = cy[k] - hs[k] / 2.0 + hh / 2.0;
-        let lead = if (cm - ys[k]).abs() < 0.5 { vec![(right, ys[k]), (xl - 3.0, ys[k])] } else { vec![(right, ys[k]), (right + 6.0, ys[k]), (xl - 3.0, cm)] };
+        let lead = if arrow_right && ys[k] > bottom - 6.0 {
+            vec![(right, ys[k]), (right + 3.0, bottom - 7.0), (xl - 3.0, cm)]
+        } else if (cm - ys[k]).abs() < 0.5 {
+            vec![(right, ys[k]), (xl - 3.0, ys[k])]
+        } else {
+            vec![(right, ys[k]), (right + 6.0, ys[k]), (xl - 3.0, cm)]
+        };
         leaders.push(stroke_el(&lead, "#444444", 1.0, "", "leader", &it.feat));
         for (j, line) in lines.iter().enumerate() {
             texts.push(label_el(xl, base1 + j as f64 * lh, fs_lab, "start", if print { ink_c } else { &it.colour }, line, &it.feat, ng));
@@ -1800,7 +2360,10 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     }
 
     // ---- notes on what the picture cannot show
-    if clipped { notes.push("Part of a curve goes beyond the range of the axis and is held at its edge.".into()); }
+    if clipped {
+        notes.push(if y_window { "Part of a curve falls outside the selected vertical range." }
+            else { "Part of a curve goes beyond the range of the axis and is held at its edge." }.into());
+    }
     if let Some(d) = final_state {
         if show_curves && st.mode == Mode::Conc {
             let span = m.c_bound();
@@ -1816,14 +2379,14 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     let mut caption = String::new();
     if show_curves {
         caption = "The curves are schematic mass-action kinetics in arbitrary time units; only the equilibrium values are exact.".to_string();
-        if m.disturbances.len() > 1 { caption.push_str(" Each approach is drawn to reach its plateau before the next disturbance."); }
+        if m.disturbances.len() > 1 && !m.initial_interrupted() { caption.push_str(" Each approach is drawn to reach its plateau before the next disturbance."); }
         if temp { caption.push_str(" Both rate constants change with temperature by the Arrhenius equation."); }
         notes.push("The curves are schematic mass-action kinetics on arbitrary time units; only the equilibrium values are exact.".into());
         if temp { notes.push(format!("For a change of temperature both rate constants follow the Arrhenius equation, with a forward activation energy of max(\u{394}H, 0) + {} kJ/mol and a reverse one of max(\u{2212}\u{394}H, 0) + {} kJ/mol, so both rise when the temperature rises and both fall when it falls; the new K is from the van 't Hoff equation.", EA_BASE / 1000.0, EA_BASE / 1000.0)); }
     }
 
     // ---- assemble
-    let ro_lines: Vec<String> = if with_readout { readout(m, ans) } else { Vec::new() };
+    let ro_lines: Vec<String> = if st.readout { readout(m, ans) } else { Vec::new() };
     let mut wrapped: Vec<String> = Vec::new();
     for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, w - 40.0)); }
     if !caption.is_empty() { wrapped.extend(wrap(&caption, fs_ro, w - 40.0)); }
@@ -1832,31 +2395,95 @@ fn draw_plot(m: &Model, ans: bool, lab: f64, print: bool, mut notes: Vec<String>
     let h = (ph + 8.0 + eq_h + 4.0 + if wrapped.is_empty() { 0.0 } else { wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
     let mut d = Doc::new(w, h);
     d.describe("Equilibrium graph", &describe(m, ans));
-    if st_grid {
+    let title_x = (left + right) / 2.0;
+    let title_y = 6.0 + 0.78 * title_fs;
+    for (i, line) in title_lines.iter().enumerate() {
+        d.raw(&text_el(title_x, title_y + i as f64 * title_step, title_fs, "middle", ink_c, line, "title"));
+    }
+    if chart_title_mode == TITLE_MODES[1] {
+        let half = (right - left) * 0.22;
+        d.raw(&stroke_el(&[(title_x - half, title_y), (title_x + half, title_y)], ink_c, 1.2, "", "title", "blank"));
+    }
+    if st.grid {
+        let divisions = match p.s("minor_grid") {
+            "2 per block" => 2,
+            "4 per block" => 4,
+            "5 per block" => 5,
+            _ => 1,
+        };
+        let minor_c = if print { "#e8e8e8" } else { "#edf0f4" };
+        for v in minor_ticks(&xa, divisions) {
+            let x = px(v);
+            d.raw(&format!(r##"<line x1="{x:.2}" y1="{top:.2}" x2="{x:.2}" y2="{bottom:.2}" stroke="{minor_c}" stroke-width="0.7" data-o="minor-grid"/>"##));
+        }
+        for v in minor_ticks(&ya, divisions) {
+            let y = fr.py(v);
+            d.raw(&format!(r##"<line x1="{left:.2}" y1="{y:.2}" x2="{right:.2}" y2="{y:.2}" stroke="{minor_c}" stroke-width="0.7" data-o="minor-grid"/>"##));
+        }
         for (v, _) in &xa.ticks { let x = px(*v); if x > left + 0.5 && x <= right + 0.01 { d.raw(&format!(r##"<line x1="{x:.2}" y1="{top:.2}" x2="{x:.2}" y2="{bottom:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
         for (v, _) in &ya.ticks { let y = fr.py(*v); if y < bottom - 0.5 && y >= top - 0.01 { d.raw(&format!(r##"<line x1="{left:.2}" y1="{y:.2}" x2="{right:.2}" y2="{y:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
     }
+    let open_clip = r#"<g clip-path="url(#equilibrium-window)">"#;
+    if clip_window {
+        d.raw(&format!(r#"<clipPath id="equilibrium-window"><rect x="{left:.3}" y="{top:.3}" width="{:.3}" height="{:.3}"/></clipPath>"#, right - left, bottom - top));
+        d.raw(open_clip);
+    }
     for g in &guides { d.raw(g); }
+    if clip_window { d.raw("</g>"); }
+    for g in &stress_guides { d.raw(g); }
+    if clip_window { d.raw(open_clip); }
     for c in curves.iter().rev() { d.raw(c); }
+    if clip_window { d.raw("</g>"); }
     for l in &leaders { d.raw(l); }
     for mk in &marks { d.raw(mk); }
     d.raw(&format!(r##"<path d="M{left:.2},{top:.2} L{left:.2},{bottom:.2} L{right:.2},{bottom:.2}" fill="none" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##));
-    let base_x = bottom + 7.0 + 0.76 * fs_ax;
-    for (v, label) in &xa.ticks {
+    for ((key, style), (start, direction)) in AXIS_END_KEYS.into_iter().zip(ends).zip([
+        ((left, bottom), (-1.0, 0.0)), ((right, bottom), (1.0, 0.0)),
+        ((left, bottom), (0.0, 1.0)), ((left, top), (0.0, -1.0)),
+    ]) {
+        draw_axis_end(&mut d, key, style, start, direction, ink_c);
+    }
+    let base_x = bottom + bottom_arrow_room + 7.0 + 0.76 * fs_ax;
+    for (i, (v, label)) in xa.ticks.iter().enumerate() {
         let x = px(*v);
         d.raw(&format!(r##"<line x1="{x:.2}" y1="{bottom:.2}" x2="{x:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, bottom + 5.0));
-        d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis"));
+        if numbered(p, "x_num", i) {
+            d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis"));
+        }
     }
-    for (v, label) in &ya.ticks {
+    for (i, (v, label)) in ya.ticks.iter().enumerate() {
         let y = fr.py(*v);
         if y < top - 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{:.2}" y1="{y:.2}" x2="{left:.2}" y2="{y:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, left - 5.0));
-        d.raw(&text_el(left - 8.0, y + 0.36 * fs_ax, fs_ax, "end", tick_c, label, "axis"));
+        if numbered(p, "y_num", i) {
+            let offset = if y >= bottom - 0.01 { left_arrow_room } else { 0.0 };
+            d.raw(&text_el(left - 8.0 - offset, y + 0.36 * fs_ax, fs_ax, "end", tick_c, label, "axis"));
+        }
     }
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t, fs_t, "middle", ink_c, &x_title, "axis"));
-    {
-        let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
-        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
+    let (x_center, x_base) = ((left + right) / 2.0, bottom + bottom_arrow_room + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t);
+    for (i, line) in x_titles.iter().enumerate() {
+        d.raw(&text_el(x_center, x_base + i as f64 * title_spacing, fs_t, "middle", ink_c, line, "axis"));
+    }
+    if xm == TITLE_MODES[1] {
+        let half = (right - left) * 0.22;
+        d.raw(&stroke_el(&[(x_center - half, x_base), (x_center + half, x_base)], ink_c, 1.2, "", "axis", "x-title-blank"));
+    }
+    let (y_base, y_center) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
+    for (i, line) in y_titles.iter().enumerate() {
+        let (tx, ty) = (y_base + i as f64 * title_spacing, y_center);
+        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(line)));
+    }
+    if ym == TITLE_MODES[1] {
+        let half = (bottom - top) * 0.22;
+        d.raw(&stroke_el(&[(y_base, y_center - half), (y_base, y_center + half)], ink_c, 1.2, "", "axis", "y-title-blank"));
+    }
+    for (i, line) in x_end.iter().enumerate() {
+        let y = bottom + bottom_arrow_room + fs_t + i as f64 * title_spacing;
+        d.raw(&text_el(right + x_end_gap, y, fs_t, "start", ink_c, line, "x-end-label"));
+    }
+    for (i, line) in y_end.iter().enumerate() {
+        let y = top - top_arrow_room - 3.0 - 0.86 * fs_t - (y_end.len() - 1 - i) as f64 * title_spacing;
+        d.raw(&text_el(left, y, fs_t, "middle", ink_c, line, "y-end-label"));
     }
     for tx in &tops { d.raw(tx); }
     for tx in &texts { d.raw(tx); }
@@ -1898,7 +2525,8 @@ fn ice_tables(m: &Model, ans: bool) -> Vec<Tbl> {
         ]
     };
     let first = mk("Initial (M)", &|i| given_fmt(st.c0[i]), &|i| st.c0[i] == 0.0, &|i| sf(m.sol.c[i], sg), if st.task == Task::FindK { Some(st.eq_i) } else { None });
-    let mut v = vec![Tbl { title: None, head: head.clone(), rows: first }];
+    let title = m.initial_interrupted().then(|| "Initial mixture if left undisturbed".into());
+    let mut v = vec![Tbl { title, head: head.clone(), rows: first }];
     for d in &m.disturbances {
         // Each starting row depends on a previous answer, so leave it blank on the student copy.
         let shown = |i: usize| if ans { sf(d.c_after[i], sg) } else { String::new() };
@@ -1976,7 +2604,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let lab = svg::label_factor(p.s("label_size"));
     let print = Fills::new(p).is_print();
     let ans = bo(p, SHOW_ANSWERS, true);
-    if st.mode == Mode::Ice { draw_ice(&m, ans, lab, print, notes, st.readout) } else { draw_plot(&m, ans, lab, print, notes, st.grid, st.readout) }
+    if st.mode == Mode::Ice { draw_ice(&m, ans, lab, print, notes, st.readout) } else { draw_plot(&m, p, ans, lab, print, notes) }
 }
 
 /// Editor notes: what was clamped, refused, rounded or left out.
@@ -2039,8 +2667,9 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
     }
     for (i, pos) in rep.dist_pts.into_iter().enumerate() {
         let d = &m.disturbances[i];
-        let keys = [&FIRST, &SECOND][i];
-        let lower = if i == 0 { keys.min_time } else { second_time_min(m.disturbances[i - 1].input.time) };
+        if !(fr.x0..=fr.x1).contains(&d.input.time) { continue; }
+        let keys = DIST_KEYS[i];
+        let lower = if i == 0 { keys.min_time } else { next_time_min(m.disturbances[i - 1].input.time) };
         let upper = m.disturbances.get(i + 1).map_or(keys.max_time, |next| keys.max_time.min(next.input.time - STRESS_GAP));
         let cur = d.input.time;
         let label = if m.disturbances.len() == 1 {

@@ -413,6 +413,13 @@ impl Workspace {
 
     /// Draws the card that follows param `key`, if any.
     pub(super) fn card_after(&mut self, ui: &mut Ui, fig: &str, key: &str, pdefs: &[ParamDef]) {
+        if fig == figures::chemistry::equilibrium::ID && key == "x_by" {
+            if action(ui, "Fit axes", true).clicked() {
+                let mut q = self.params.clone();
+                figures::chemistry::equilibrium::fit_axes(&mut q);
+                self.card_commit(q, true);
+            }
+        }
         // the inclined plane's "Add an object above" button sits under the first object's size
         if fig == "inclined-plane" && key == "size" {
             if let Some(card) = figures::chips_for(fig) {

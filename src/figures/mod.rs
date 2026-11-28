@@ -149,6 +149,9 @@ impl ParamDef {
 /// Labels that carry the user's own words (the predator-prey page names the animals: "Hares at
 /// the start", "Average lynx"). None when the key's label is fixed.
 pub fn dynamic_label(fig: &str, key: &str, p: &Params) -> Option<String> {
+    if fig == chemistry::equilibrium::ID {
+        return chemistry::equilibrium::control_label(key, p);
+    }
     if fig == "circle" {
         return circle::control_label(key, p);
     }
@@ -758,6 +761,7 @@ pub fn card_keys(id: &str) -> &'static [&'static str] {
 /// ranges also take a fraction or mixed number (-7/2, 3 1/2), which numbers that axis in fractions.
 pub fn typed_float(fig: &str, key: &str, text: &str, p: &mut Params) -> Option<f64> {
     match fig {
+        chemistry::equilibrium::ID if chemistry::equilibrium::axis_range_field(key) => chemistry::equilibrium::axis_range_input(text),
         chemistry::bond_energy::ID => chemistry::bond_energy::typed_float(key, text, p),
         "coordinate-grid" => math::grid_typed_float(key, text, p),
         "derivative-graphs" => math::derivative_graphs::typed(text).map(|t| t.v),
@@ -768,6 +772,7 @@ pub fn typed_float(fig: &str, key: &str, text: &str, p: &mut Params) -> Option<f
 /// How a figure shows a number box's value when it has its own way (None: the usual decimal).
 pub fn float_text(fig: &str, key: &str, p: &Params) -> Option<String> {
     match fig {
+        chemistry::equilibrium::ID => chemistry::equilibrium::axis_range_text(key, p),
         chemistry::bond_energy::ID => chemistry::bond_energy::float_text(key, p),
         "coordinate-grid" => math::grid_float_text(key, p),
         _ => None,

@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T07:48:09",
- "ours_built_at": "2026-11-28T15:48:09+00:00",
- "git": "a06cee39+dirty",
+ "checked_at": "2026-11-28T11:24:40",
+ "ours_built_at": "2026-11-28T19:24:34+00:00",
+ "git": "690d1f6f+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -13333,10 +13333,36 @@
   "equilibrium-graphs": {
    "caps": {
     "cap-01a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "core",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:reaction=Ammonia synthesis",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/9e08d3d7c42149c4.png"
+      },
+      {
+       "token": "changes:{\"reaction\":\"Dinitrogen tetroxide dissociation\",\"k\":0.2}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/86abb1412b478db9.png"
+      },
+      {
+       "token": "changes:reaction=Sulfur trioxide formation",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/b08d456c04d121d0.png"
+      },
+      {
+       "token": "changes:reaction=Phosphorus pentachloride dissociation",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/ba509058de39a588.png"
+      },
+      {
+       "token": "changes:reaction=Iron(III) thiocyanate formation",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/f48a47b0a0dd550e.png"
+      }
+     ]
     },
     "cap-01b": {
      "pass": true,
@@ -13345,16 +13371,37 @@
      "renders": [
       {
        "token": "changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/1ef66388963422dc.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/e391c93ec8c1b756.png"
       }
      ]
     },
     "cap-01c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:reaction_heat=Exothermic",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/97bf9229d4969382.png"
+      },
+      {
+       "token": "changes:reaction_heat=Endothermic",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/0dde2b2bc6026e3c.png"
+      },
+      {
+       "token": "changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1,\"k\":5.0,\"init_b\":0.6,\"dist\":\"Change the temperature\",\"reaction_heat\":\"Exothermic\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/8c38e420be516428.png"
+      },
+      {
+       "token": "changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1,\"k\":5.0,\"init_b\":0.6,\"dist\":\"Change the temperature\",\"reaction_heat\":\"Endothermic\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/adef8daf874ecdf5.png"
+      }
+     ]
     },
     "cap-02a": {
      "pass": true,
@@ -13363,8 +13410,8 @@
      "renders": [
       {
        "token": "changes:init_c=0.5",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/002f20830105b34b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/f63019763be0111c.png"
       }
      ]
     },
@@ -13375,16 +13422,27 @@
      "renders": [
       {
        "token": "changes:k=5",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/a8916397aa497779.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/cd37ff6505fa1f68.png"
       }
      ]
     },
     "cap-02c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:equilibrium_time=2",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/6849f18d157176a3.png"
+      },
+      {
+       "token": "changes:equilibrium_time=10",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/678b926de870bfee.png"
+      }
+     ]
     },
     "cap-03a": {
      "pass": true,
@@ -13393,18 +13451,18 @@
      "renders": [
       {
        "token": "changes:dist=Add a species",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/070461ba6cbd37e9.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/39d5889718456601.png"
       },
       {
        "token": "changes:dist=Remove a species",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/e6d873a92e12385a.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/ab40769a3ed0c27d.png"
       },
       {
        "token": "changes:{\"dist\":\"Add a species\",\"dist_time\":4.0}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/ce7a481f7c7fc3c6.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/a0f10872c9550aec.png"
       }
      ]
     },
@@ -13415,8 +13473,8 @@
      "renders": [
       {
        "token": "changes:dist=Change the volume",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/6b766ad04f71b3c4.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/976c8003dadae0fa.png"
       }
      ]
     },
@@ -13427,33 +13485,61 @@
      "renders": [
       {
        "token": "changes:dist=Change the temperature",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/9475543b06524f4f.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/daa2b18239cd3ec1.png"
       },
       {
        "token": "changes:{\"dist\":\"Change the temperature\",\"dist_t2\":250.0}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/20198ba471e640d9.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/eb6a02189109db41.png"
       }
      ]
     },
     "cap-03d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"dist\":\"Add a species\",\"dist2\":\"Change the volume\",\"dist2_factor\":0.5,\"dist3\":\"Change the temperature\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/6d71c881a758358e.png"
+      }
+     ]
     },
     "cap-04": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"Automatic\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/3f203d899182b9da.png"
+      },
+      {
+       "token": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"Custom\",\"dist_label_text\":\"Sample added\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/60ad3471118bd22b.png"
+      },
+      {
+       "token": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/fbe15f64979705e6.png"
+      }
+     ]
     },
     "cap-05a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:curve_labels=false",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/1dae230ebcc48c62.png"
+      }
+     ]
     },
     "cap-05b": {
      "pass": true,
@@ -13462,40 +13548,175 @@
      "renders": [
       {
        "token": "changes:style=Print",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/5c17885036b0612d.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/c95d5003300dfea9.png"
       }
      ]
     },
     "cap-06a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"chart_title_mode\":\"Text\",\"chart_title\":\"Ammonia at equilibrium\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/fc9c9331c25f5c21.png"
+      },
+      {
+       "token": "changes:chart_title_mode=Blank line",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/f50619aacc1a0b43.png"
+      }
+     ]
     },
     "cap-06b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"x_title\":\"Sample heading\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/690182f6bbe45d6d.png"
+      },
+      {
+       "token": "changes:{\"x_title_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/b8686b4063326e8c.png"
+      },
+      {
+       "token": "changes:{\"x_title_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/af0b76faed5f1302.png"
+      },
+      {
+       "token": "changes:{\"y_title\":\"Sample heading\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/41dd5b9e678d338b.png"
+      },
+      {
+       "token": "changes:{\"y_title_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/992b3a8063da3629.png"
+      },
+      {
+       "token": "changes:{\"y_title_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/3da84ce02d13249f.png"
+      }
+     ]
     },
     "cap-06c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"x_from\":1}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/d9202b033319eaf9.png"
+      },
+      {
+       "token": "changes:{\"x_to\":10}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/5070af66e6dc7065.png"
+      },
+      {
+       "token": "changes:{\"x_by\":2}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/e0c8ba3c30efc0c0.png"
+      },
+      {
+       "token": "changes:{\"y_from\":0.25}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/4af7f1666fbe5cd6.png"
+      },
+      {
+       "token": "changes:{\"y_to\":3.5}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/4c46f7c4e578bc0f.png"
+      },
+      {
+       "token": "changes:{\"y_by\":0.25}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/2d891c62622f2dd6.png"
+      },
+      {
+       "token": "changes:{\"x_by\":0.2}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/327e90c725eac54b.png"
+      }
+     ]
     },
     "cap-06d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"x_num\":\"Every 2nd line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/0aed91a53157e03b.png"
+      },
+      {
+       "token": "changes:{\"x_num\":\"Every 5th line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/cb5228ae25f85287.png"
+      },
+      {
+       "token": "changes:{\"x_num\":\"Every 10th line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/e95c75a42e6ef3d7.png"
+      },
+      {
+       "token": "changes:{\"x_num\":\"No numbers\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/c2723dcb44b07842.png"
+      },
+      {
+       "token": "changes:{\"y_num\":\"Every 2nd line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/52cae7ac678c2e7a.png"
+      },
+      {
+       "token": "changes:{\"y_num\":\"Every 5th line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/f2c97e07a8a56b4d.png"
+      },
+      {
+       "token": "changes:{\"y_num\":\"Every 10th line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/35b629570ef19a01.png"
+      },
+      {
+       "token": "changes:{\"y_num\":\"No numbers\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/cf1c747d4b143e1c.png"
+      }
+     ]
     },
     "cap-06e": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"minor_grid\":\"2 per block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/85647c7292a18f76.png"
+      },
+      {
+       "token": "changes:{\"minor_grid\":\"4 per block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/40528b31bf41421d.png"
+      },
+      {
+       "token": "changes:{\"minor_grid\":\"5 per block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/1697cca7d0cfabbb.png"
+      }
+     ]
     },
     "cap-06f": {
      "pass": true,
@@ -13504,22 +13725,74 @@
      "renders": [
       {
        "token": "changes:label_size=Large",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/equilibrium-graphs/a0e8979462b5895d.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/49d3d650900d93fa.png"
       }
      ]
     },
     "cap-07": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"x_end_label_mode\":\"Text\",\"x_end_label\":\"Elapsed\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/543626e67663d744.png"
+      },
+      {
+       "token": "changes:{\"y_end_label_mode\":\"Text\",\"y_end_label\":\"Amount\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/cf890167ddd9f3b5.png"
+      }
+     ]
     },
     "cap-08": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"x_left_end\":\"Triangle arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/806a8f130ae04c22.png"
+      },
+      {
+       "token": "changes:{\"x_left_end\":\"Line arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/57a22e50a215974e.png"
+      },
+      {
+       "token": "changes:{\"x_right_end\":\"Triangle arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/ba5c35f7162110fa.png"
+      },
+      {
+       "token": "changes:{\"x_right_end\":\"Line arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/d7cf13933a793e4f.png"
+      },
+      {
+       "token": "changes:{\"y_bottom_end\":\"Triangle arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/6b43407c56e7ff0d.png"
+      },
+      {
+       "token": "changes:{\"y_bottom_end\":\"Line arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/fc01f89587434cdb.png"
+      },
+      {
+       "token": "changes:{\"y_top_end\":\"Triangle arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/a02a994e09bc81a1.png"
+      },
+      {
+       "token": "changes:{\"y_top_end\":\"Line arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-main-landing/equilibrium-graphs/1b1a287f4b640f98.png"
+      }
+     ]
     }
    }
   },

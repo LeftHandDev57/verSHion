@@ -4386,6 +4386,10 @@ const SOLUBILITY_CURVES: &[Faq] = &[
 
 const EQUILIBRIUM_GRAPHS: &[Faq] = &[
     Faq {
+        q: "How do I start with a named reaction?",
+        a: "Use the Reaction menu to load the species, phases and coefficients for a named reaction. The starting concentrations and K are illustrative and editable. Choose Custom reaction to enter your own equation. You can set the forward reaction as exothermic or endothermic and use that enthalpy for each temperature change.",
+    },
+    Faq {
         q: "How is the equilibrium found, and is it exact?",
         a: "x is the amount of reaction (mol/L) as the equation is written: each reactant falls by its coefficient times x and each product rises by it, so x < 0 means the reaction ran in reverse. The equilibrium x is the root of K = (products) / (reactants) with every concentration at least 0, found numerically to full precision, for any coefficients from 1 to 4 and any K from 1e-30 to 1e30. Each printed value is that root rounded once, to the number of significant figures chosen. A quadratic is also solved by the formula, with the rejected root and the reason it is rejected.",
     },
@@ -4395,11 +4399,11 @@ const EQUILIBRIUM_GRAPHS: &[Faq] = &[
     },
     Faq {
         q: "Are the curves a real rate law?",
-        a: "No: they are schematic. The concentrations follow elementary mass-action kinetics (forward rate kf times the reactants' concentrations to their coefficients, reverse rate kr times the products'), with kf / kr = K and the time unit chosen so that the approach is finished by t = 5. The time axis is therefore in arbitrary units, and the rate graph is drawn relative to the faster starting rate. The plateau values printed and drawn are the exact equilibrium values, not the numbers from the curve.",
+        a: "No: they are schematic. The concentrations follow elementary mass-action kinetics (forward rate kf times the reactants' concentrations to their coefficients, reverse rate kr times the products'), with kf / kr = K and the time unit chosen so that the initial approach finishes at the time you enter. A stress during the initial approach starts from the concentrations at the event. The time axis is in arbitrary units, and the rate graph is drawn relative to the faster starting rate. The plateau values printed and drawn are the exact equilibrium values, not the numbers from the curve.",
     },
     Faq {
         q: "What disturbances can I apply, and how are they worked out?",
-        a: "At a chosen time, once equilibrium is reached, add or remove some of a species, change the volume (every concentration is divided by the factor) or change the temperature (K changes by the van 't Hoff equation, taking the enthalpy change as constant). Enable a second disturbance at least 6 time units after the first to apply it to the new equilibrium. A second temperature change starts from the temperature reached by the first. The key compares Q with K just after each event and solves for the new equilibrium. Removing more than is there removes all of it, with a note.",
+        a: "At a chosen time, add or remove some of a species, change the volume (every concentration is divided by the factor) or change the temperature (K changes by the van 't Hoff equation, taking the enthalpy change as constant). Apply up to three disturbances, with at least 6 time units between consecutive events. A later temperature change starts from the most recent temperature. The key compares Q with K just after each event and solves for the new equilibrium. Removing more than is there removes all of it, with a note.",
     },
     Faq {
         q: "What does the student copy leave out?",

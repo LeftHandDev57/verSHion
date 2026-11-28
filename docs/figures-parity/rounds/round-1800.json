@@ -1,0 +1,55 @@
+{
+ "round": 1800,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-01a",
+ "hypothesis": "A reaction preset control lets a teacher select any of six real reversible reactions without entering names, phases or stoichiometry manually. Presets are applied in the model and the panel exposes the corresponding species. Evidence: reaction choice options and changed renders; expected equilibrium-graphs +6.7 points.",
+ "started_at": "2026-11-27T18:10:34",
+ "git": "90f806db",
+ "before": {
+  "figure": 45.3,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:31:54",
+ "after": {
+  "figure": 52.0,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:reaction=Ammonia synthesis",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/3a4e0973cf4994b2.png"
+   },
+   {
+    "token": "changes:{\"reaction\":\"Dinitrogen tetroxide dissociation\",\"k\":0.2}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/3de3e9ab81ec0396.png"
+   },
+   {
+    "token": "changes:reaction=Sulfur trioxide formation",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/a00a57b761283471.png"
+   },
+   {
+    "token": "changes:reaction=Phosphorus pentachloride dissociation",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/bf848efc8b70e4fa.png"
+   },
+   {
+    "token": "changes:reaction=Iron(III) thiocyanate formation",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1800/equilibrium-graphs/bb19d2c64a0c3814.png"
+   }
+  ]
+ },
+ "checker": "pass: The Reaction menu exposes all six reversible reactions and updates the graph with the selected reaction’s species and stoichiometry.",
+ "result": "hit",
+ "evidence": "46 focused figtest tests passed including the 12,000-case label audit, editor and export; census passed with no changed IDs; scoped strict probe passed; task: reference 1 action, ours 4 to 2; student blanks verified; Print grayscale.",
+ "next": "equilibrium-graphs cap-01c"
+}

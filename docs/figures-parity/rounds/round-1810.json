@@ -1,0 +1,45 @@
+{
+ "round": 1810,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-06e",
+ "hypothesis": "A minor grid selector will add two, four, or five subdivisions to each major grid block. None keeps the opening grid. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T09:50:12",
+ "git": "eb17efd6",
+ "before": {
+  "figure": 88.0,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:02:30",
+ "after": {
+  "figure": 92.0,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"minor_grid\":\"2 per block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1810/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1810/equilibrium-graphs/d5580a9cf9a0aae1.png"
+   },
+   {
+    "token": "changes:{\"minor_grid\":\"4 per block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1810/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1810/equilibrium-graphs/c568744256eec0ec.png"
+   },
+   {
+    "token": "changes:{\"minor_grid\":\"5 per block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1810/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1810/equilibrium-graphs/f407830d5578fef0.png"
+   }
+  ]
+ },
+ "checker": "pass: The Minor gridlines control divides both axes’ major blocks into 2, 4, or 5 equal parts.",
+ "result": "hit",
+ "evidence": "56 focused tests passed with legacy audit deferred; census unchanged; strict scoped probe passed; reference 5 actions, editor after 6; independent check measured correct subdivisions, student and Print checked.",
+ "next": "equilibrium-graphs cap-07"
+}

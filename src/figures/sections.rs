@@ -1302,13 +1302,17 @@ const CIRCULAR_MOTION: &[RefSection] = &[
     s("Figure", &["dec", "show_answers", "style", "label_size"], ""),
 ];
 
-static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
-    s("Graph and reaction", &["mode", "task", "coef_a", "coef_b", "coef_c", "coef_d", "name_a", "name_b", "name_c", "name_d", "phase_a", "phase_b", "phase_c", "phase_d"], ""),
-    s("Starting concentrations and K", &["init_a", "init_b", "init_c", "init_d", "k", "eq_species", "eq_value"], ""),
-    s("First disturbance", &["dist", "dist_time", "dist_species", "dist_amount", "dist_factor", "dist_dh", "dist_t1", "dist_t2"], ""),
-    s("Second disturbance", &["dist2", "dist2_time", "dist2_species", "dist2_amount", "dist2_factor", "dist2_dh", "dist2_t1", "dist2_t2"], ""),
+static EQUILIBRIUM_GRAPHS: [RefSection; 10] = [
+    s("Graph and reaction", &["reaction", "reaction_heat", "reaction_heat_magnitude", "mode", "task", "coef_a", "coef_b", "coef_c", "coef_d", "name_a", "name_b", "name_c", "name_d", "phase_a", "phase_b", "phase_c", "phase_d"], ""),
+    s("Starting concentrations and K", &["init_a", "init_b", "init_c", "init_d", "k", "equilibrium_time", "eq_species", "eq_value"], ""),
+    s("First disturbance", &["dist", "dist_time", "dist_label_mode", "dist_label_text", "dist_species", "dist_amount", "dist_factor", "dist_dh", "dist_t1", "dist_t2"], ""),
+    s("Second disturbance", &["dist2", "dist2_time", "dist2_label_mode", "dist2_label_text", "dist2_species", "dist2_amount", "dist2_factor", "dist2_dh", "dist2_t1", "dist2_t2"], ""),
+    s("Third disturbance", &["dist3", "dist3_time", "dist3_label_mode", "dist3_label_text", "dist3_species", "dist3_amount", "dist3_factor", "dist3_dh", "dist3_t1", "dist3_t2"], ""),
     s("Working and answers", &["sig", "readout", "show_answers"], ""),
-    s("Appearance", &["grid", "style", "label_size"], ""),
+    s("Appearance", &["grid", "curve_labels", "style", "minor_grid", "label_size"], ""),
+    s("Titles", &["chart_title_mode", "chart_title", "x_title_mode", "x_title", "y_title_mode", "y_title"], ""),
+    s("Horizontal axis", &["x_from", "x_to", "x_by", "x_num", "x_end_label_mode", "x_end_label", "x_left_end", "x_right_end"], ""),
+    s("Vertical axis", &["y_from", "y_to", "y_by", "y_num", "y_end_label_mode", "y_end_label", "y_bottom_end", "y_top_end"], ""),
 ];
 
 static CLADOGRAM: [RefSection; 5] = [

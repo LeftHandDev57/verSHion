@@ -28,6 +28,68 @@ fn i(k: &'static str, v: i64) -> (&'static str, Value) { (k, Value::I(v)) }
 fn svg_of(list: &[(&'static str, Value)]) -> String { def().svg(&with(list)) }
 fn mdl(list: &[(&'static str, Value)]) -> Model { model_of(&with(list)) }
 
+#[test]
+fn reaction_presets_use_balanced_equations_and_editable_concentrations() {
+    let equations = [
+        ("N₂(g) + 3 H₂(g)", "2 NH₃(g)"),
+        ("H₂(g) + I₂(g)", "2 HI(g)"),
+        ("N₂O₄(g)", "2 NO₂(g)"),
+        ("2 SO₂(g) + O₂(g)", "2 SO₃(g)"),
+        ("PCl₅(g)", "PCl₃(g) + Cl₂(g)"),
+        ("Fe³⁺(aq) + SCN⁻(aq)", "FeSCN²⁺(aq)"),
+    ];
+    for (preset, (lhs, rhs)) in REACTION_PRESETS.iter().zip(equations) {
+        let mut p = with(&[s("reaction", preset.label), s("name_a", "A"), s("dist_species", "B")]);
+        panel_changed("reaction", &mut p);
+        let (st, _) = read(&p);
+        assert_eq!(equation(&st), (lhs.to_string(), rhs.to_string()));
+        assert_eq!(st.c0, preset.concentrations);
+        assert_eq!(st.k_param, preset.k);
+        assert!(!relevant("name_a", &p));
+        assert_eq!(relevant("init_b", &p), preset.coef[1] != 0);
+        if preset.coef[1] == 0 {
+            assert_eq!(p.s("dist_species"), "A");
+        }
+
+        p.set_f("init_a", 1.5);
+        p.set_f("k", 0.3);
+        let (st, _) = read(&p);
+        assert_eq!(st.c0[0], 1.5);
+        assert_eq!(st.k_param, 0.3);
+
+        p.set_s("reaction", CUSTOM_REACTION);
+        let (st, _) = read(&p);
+        assert_eq!(st.names[0], "A");
+        assert!(relevant("name_a", &p));
+    }
+}
+
+#[test]
+fn reaction_heat_controls_the_temperature_response() {
+    for (behavior, dh) in [(HEAT_CHOICES[1], -40.0), (HEAT_CHOICES[2], 40.0)] {
+        let list = [
+            s("reaction_heat", behavior),
+            f("reaction_heat_magnitude", 40.0),
+            s("dist", DISTS[4]),
+            f("dist_dh", -dh),
+            s("dist2", DISTS[4]),
+            f("dist2_t2", 400.0),
+            b(SHOW_ANSWERS, false),
+        ];
+        let p = with(&list);
+        let m = model_of(&p);
+        assert_eq!(m.st.reaction_dh, Some(dh));
+        assert!(!relevant("dist_dh", &p));
+        assert_eq!(m.disturbances.len(), 2);
+        for d in &m.disturbances {
+            assert_eq!(d.input.dh, dh);
+            assert_eq!(d.k_after > d.k_before, dh > 0.0);
+            assert_eq!(d.dir, if dh > 0.0 { Dir::Forward } else { Dir::Reverse });
+        }
+        assert!(def().svg(&p).contains(&format!("{behavior} forward reaction")));
+    }
+}
+
 const CONC: &str = "Concentration vs time";
 const ICE: &str = "ICE table";
 const QUOT: &str = "Q vs time";
@@ -951,6 +1013,284 @@ fn the_time_unit_makes_the_first_approach_finish_at_five() {
     }
 }
 
+#[test]
+fn configured_equilibrium_time_preserves_the_early_stress_time_and_mass_balance() {
+    for time in [0.001, 2.0, 10.0, 90.0] {
+        let given = [f("equilibrium_time", time)];
+        let m = mdl(&given);
+        let curve = m.traj();
+        let plateau = curve[0].iter().find(|p| p.t == time).unwrap();
+        assert_eq!(plateau.c, m.sol.c);
+        assert!(m.t_end() > time);
+    }
+
+    let p = with(&[f("equilibrium_time", 10.0), s("dist", DISTS[1]), f("dist_time", 8.0)]);
+    let m = model_of(&p);
+    let curve = m.traj();
+    let before = curve[0].last().unwrap();
+    let after = &curve[1][0];
+    assert_eq!((before.t, after.t), (8.0, 8.0));
+    assert_ne!(before.c, m.sol.c);
+    assert!((after.c[0] - before.c[0] - 0.5).abs() < 1e-12);
+    assert_eq!(&after.c[1..], &before.c[1..]);
+    assert!(readout(&m, true).iter().any(|line| line.contains("before the first plateau")));
+    assert!(!readout(&m, true).iter().any(|line| line.contains("Just before, the system is at equilibrium")));
+    assert!(ice_tables(&m, false)[0].title.is_some());
+}
+
+#[test]
+fn three_stresses_preserve_order_and_the_mixture_produced_by_each() {
+    let mut p = with(&[
+        s("dist", DISTS[4]), f("dist_time", 12.0), f("dist_t2", 320.0),
+        s("dist2", DISTS[3]), f("dist2_time", 12.0),
+        s("dist3", DISTS[4]), f("dist3_time", 18.0), f("dist3_t2", 350.0),
+    ]);
+    normalize_disturbance_times(&mut p);
+    assert_eq!((p.f("dist2_time"), p.f("dist3_time")), (18.0, 24.0));
+    let m = model_of(&p);
+    let [first, second, third] = m.disturbances.as_slice() else { panic!("expected three modeled stresses") };
+    assert_eq!(second.c_after, first.sol.c.map(|c| c / 2.0));
+    assert_eq!(third.c_after, second.sol.c);
+    assert_eq!(third.input.before, 320.0);
+    assert_eq!(third.k_before, first.k_after);
+    assert_eq!(m.traj().len(), 4);
+    assert!(def().svg(&p).contains("K₄"));
+    assert!(!relevant("dist3_t1", &p));
+
+    p.set_s("dist2", DISTS[0]);
+    assert_eq!(model_of(&p).disturbances.len(), 1);
+    assert!(!relevant("dist3", &p));
+}
+
+#[test]
+fn stress_caption_modes_leave_the_guides_and_act_independently() {
+    for show_answers in [false, true] {
+        let svg = svg_of(&[
+            s("dist", DISTS[1]), s("dist_label_mode", "Custom"),
+            s("dist_label_text", "Sample <one>"),
+            s("dist2", DISTS[3]), s("dist2_label_mode", "None"),
+            s("dist3", DISTS[4]), b(SHOW_ANSWERS, show_answers),
+        ]);
+        let caption = texts(&svg).into_iter().filter(|t| t.feat == "d").map(|t| t.text).collect::<Vec<_>>();
+        assert!(caption.iter().any(|text| text == "Sample <one>"));
+        assert!(caption.iter().any(|text| text.contains("t = 24:")));
+        assert!(!caption.iter().any(|text| text.contains("t = 8:") || text.contains("t = 16:")));
+        assert_eq!(geo(&svg).paths.iter().filter(|(kind, feat, ..)| kind == "guide" && feat == "d").count(), 3);
+    }
+}
+
+#[test]
+fn hiding_curve_labels_preserves_curves_and_worked_values() {
+    for mode in [CONC, QUOT, RATES] {
+        let shown = svg_of(&[s("mode", mode)]);
+        let hidden = svg_of(&[s("mode", mode), b("curve_labels", false)]);
+        let curve_paths = |svg| {
+            geo(svg).paths.into_iter().filter(|(kind, ..)| kind == "curve" || kind == "kline").collect::<Vec<_>>()
+        };
+        assert_eq!(curve_paths(&shown), curve_paths(&hidden), "{mode}");
+        assert!(texts(&shown).iter().any(|t| t.kind == "label"), "{mode}");
+        assert!(texts(&hidden).iter().all(|t| t.kind != "label"), "{mode}");
+        assert_eq!(note_text(&shown), note_text(&hidden), "{mode}");
+    }
+}
+
+#[test]
+fn chart_title_text_and_blank_modes_reserve_space_above_the_graph() {
+    let heading = "Ammonia at equilibrium";
+    let text = svg_of(&[s("chart_title_mode", "Text"), s("chart_title", heading)]);
+    let blank = svg_of(&[s("chart_title_mode", "Blank line"), s("chart_title", heading)]);
+    let absent = svg_of(&[s("chart_title", heading)]);
+    assert!(texts(&text).iter().any(|t| t.kind == "title" && t.text == heading));
+    assert!(!blank.contains(heading));
+    assert!(geo(&blank).paths.iter().any(|(kind, feat, ..)| kind == "title" && feat == "blank"));
+    assert_eq!(crate::figures::svg_size(&blank), crate::figures::svg_size(&text));
+    assert!(crate::figures::svg_size(&absent).1 < crate::figures::svg_size(&text).1);
+}
+
+#[test]
+fn axis_titles_can_be_written_set_blank_or_removed_independently() {
+    let x = svg_of(&[s("x_title", "Elapsed time"), s("y_title_mode", "Blank line")]);
+    assert!(texts(&x).iter().any(|t| t.kind == "axis" && t.text == "Elapsed time"));
+    assert!(geo(&x).paths.iter().any(|(_, feat, ..)| feat == "y-title-blank"));
+    assert!(!x.contains("Concentration (M)"));
+
+    let y = svg_of(&[s("x_title_mode", "Blank line"), s("y_title", "Amount in solution")]);
+    assert!(texts(&y).iter().any(|t| t.kind == "axis" && t.text == "Amount in solution" && t.rot.is_some()));
+    assert!(geo(&y).paths.iter().any(|(_, feat, ..)| feat == "x-title-blank"));
+    assert!(!y.contains("Time (arbitrary units)"));
+
+    let absent = svg_of(&[s("x_title_mode", "None"), s("y_title_mode", "None")]);
+    assert!(!absent.contains("Time (arbitrary units)"));
+    assert!(!absent.contains("Concentration (M)"));
+    assert!(!absent.contains("title-blank"));
+}
+
+#[test]
+fn typed_axis_bounds_spacing_and_fit_round_trip() {
+    let opening = with(&[]);
+    let mut p = with(&[
+        f("x_from", 0.5), f("x_to", 6.5), f("x_by", 2.0),
+        f("y_from", 0.25), f("y_to", 1.75), f("y_by", 0.5),
+    ]);
+    let (svg, report) = build(&p);
+    let fr = report.frame;
+    assert_eq!((fr.x0, fr.x1, fr.y0, fr.y1), (0.5, 6.5, 0.25, 1.75));
+    assert!(svg.contains("clip-path=\"url(#equilibrium-window)\""));
+    assert!(report.starts.is_empty());
+    for label in ["0.5", "2.5", "4.5", "6.5", "0.25", "0.75", "1.25", "1.75"] {
+        assert!(texts(&svg).iter().any(|t| t.kind == "axis" && t.text == label), "{label}");
+    }
+    let saved = crate::figures::spec::spec_for(ID, &p);
+    let reloaded = crate::figures::spec::params_from_spec(&def(), &saved);
+    assert_eq!(build(&reloaded).0, svg);
+    assert_eq!(axis_range_text("x_by", &reloaded).as_deref(), Some("2"));
+    let extended = with(&[f("x_to", 7.0), f("x_by", 3.0)]);
+    let (_, report) = build(&extended);
+    assert_eq!(report.frame.x1, 9.0);
+    assert!(report.notes.iter().any(|s| s.contains("extends to 9")));
+    assert_eq!(report.model.traj_through(9.0).last().unwrap().last().unwrap().t, 9.0);
+    fit_axes(&mut p);
+    assert_eq!(build(&opening).0, build(&p).0);
+    assert_eq!(axis_range_text("x_to", &p).as_deref(), Some("8"));
+}
+
+#[test]
+fn log_quotient_range_and_extreme_axis_steps_stay_renderable() {
+    let p = with(&[s("mode", QUOT), f("y_from", -2.0), f("y_to", 4.0), f("y_by", 2.0)]);
+    let (log_svg, report) = build(&p);
+    assert_eq!((report.frame.y0, report.frame.y1), (-2.0, 4.0));
+    for label in [decade(-2), decade(0), decade(2), decade(4)] {
+        assert!(texts(&log_svg).iter().any(|t| t.kind == "axis" && t.text == label));
+    }
+    let dense = with(&[f("x_from", 0.0), f("x_to", 12.0), f("x_by", 1e-12)]);
+    let (svg, report) = build(&dense);
+    assert_eq!(report.frame.x1, 12.0);
+    assert!(texts(&svg).iter().filter(|t| t.kind == "axis").count() < 50);
+    assert!(report.notes.iter().any(|s| s.contains("readable interval")));
+
+    let small_intervals = with(&[f("x_by", 0.2), f("y_by", 0.0625)]);
+    let (svg, report) = build(&small_intervals);
+    let fr = report.frame;
+    let line_width = text_w("1.2", 12.0);
+    assert!(fr.px(1.4) - fr.px(1.2) > line_width);
+    assert!(fr.py(0.0625) - fr.py(0.125) >= 15.0 - 1e-9);
+    assert!(texts(&svg).iter().any(|t| t.kind == "axis" && t.text == "0.0625"));
+}
+
+#[test]
+fn axis_numbering_keeps_the_grid_and_ticks_for_each_interval() {
+    fn strokes(svg: &str) -> Vec<&str> {
+        svg.split('<').filter(|s| s.starts_with("path ") || s.starts_with("line ")).collect()
+    }
+
+    let base = with(&[f("x_to", 10.0), f("y_to", 2.5), f("y_by", 0.25)]);
+    let opening = build(&base).0;
+    let geometry = strokes(&opening);
+    for (mode, count) in NUMBERING.into_iter().zip([11, 6, 3, 2, 0]) {
+        for (key, anchor, opposite) in [("x_num", "middle", "end"), ("y_num", "end", "middle")] {
+            let mut p = base.clone();
+            p.set_s(key, mode);
+            let svg = build(&p).0;
+            let labels = texts(&svg);
+            let ticks = |anchor| labels.iter().filter(|t| t.kind == "axis" && t.anchor == anchor && t.text.parse::<f64>().is_ok()).count();
+            assert_eq!(ticks(anchor), count, "{key} {mode}");
+            assert_eq!(ticks(opposite), 11);
+            assert_eq!(strokes(&svg), geometry);
+        }
+    }
+}
+
+#[test]
+fn minor_grid_divides_major_blocks_evenly_on_both_axes() {
+    fn lines(svg: &str, kind: &str) -> Vec<String> {
+        svg.split('<').filter(|tag| tag.starts_with("line ") && attr(tag, "data-o").as_deref() == Some(kind))
+            .map(str::to_string).collect()
+    }
+
+    let opening = svg_of(&[]);
+    assert!(lines(&opening, "minor-grid").is_empty());
+    for (divisions, mode) in [2, 4, 5].into_iter().zip(MINOR_GRID.into_iter().skip(1)) {
+        let p = with(&[s("minor_grid", mode)]);
+        let (svg, report) = build(&p);
+        let major = lines(&svg, "grid");
+        let minor = lines(&svg, "minor-grid");
+        let fr = report.frame;
+        assert_eq!(major, lines(&opening, "grid"));
+        assert_eq!(minor.len(), 13 * (divisions - 1));
+        let first_x = fr.px(1.0 / divisions as f64);
+        let first_y = fr.py(0.5 / divisions as f64);
+        assert!(minor.iter().any(|tag| (attr_f(tag, "x1").unwrap() - first_x).abs() < 0.01));
+        assert!(minor.iter().any(|tag| (attr_f(tag, "y1").unwrap() - first_y).abs() < 0.01));
+    }
+    let hidden = svg_of(&[s("minor_grid", MINOR_GRID[3]), b("grid", false)]);
+    assert!(lines(&hidden, "minor-grid").is_empty());
+    assert!(lines(&hidden, "grid").is_empty());
+}
+
+#[test]
+fn axis_end_labels_are_independent_of_axis_titles_and_each_other() {
+    let opening = svg_of(&[]);
+    let mut p = with(&[
+        s("x_end_label_mode", "Text"), s("x_end_label", "Elapsed & counted"),
+        s("y_end_label_mode", "Text"), s("y_end_label", "Amount"),
+    ]);
+    let (svg, report) = build(&p);
+    let notes = texts(&svg);
+    let right = notes.iter().find(|t| t.kind == "x-end-label").unwrap();
+    let top = notes.iter().find(|t| t.kind == "y-end-label").unwrap();
+    assert_eq!(right.text, "Elapsed & counted");
+    assert_eq!(top.text, "Amount");
+    assert!(right.x > report.frame.right() && right.y > report.frame.bottom());
+    assert!((top.x - report.frame.left()).abs() < 0.01 && top.y < report.frame.top());
+    assert!(svg.contains(r"Time (arbitrary units)"));
+    assert!(svg.contains("Concentration (M)"));
+
+    p.set_s("x_end_label_mode", "None");
+    let vertical_only = build(&p).0;
+    assert!(!vertical_only.contains("x-end-label"));
+    assert!(vertical_only.contains("Amount"));
+    p.set_s("y_end_label_mode", "None");
+    assert_eq!(build(&p).0, opening);
+
+    p.set_s("dist", "Add a species");
+    let guide_start = |svg: &str| {
+        geo(svg).paths.into_iter().find(|(kind, feat, ..)| kind == "guide" && feat == "d").unwrap().2[0]
+    };
+    let before = guide_start(&build(&p).0);
+    p.set_s("y_end_label_mode", "Text");
+    let (svg, report) = build(&p);
+    assert_eq!(guide_start(&svg), before);
+    assert!(before.1 < report.frame.top());
+}
+
+#[test]
+fn each_axis_end_takes_either_arrowhead_and_can_return_to_plain() {
+    let opening = svg_of(&[]);
+    for (index, key) in AXIS_END_KEYS.into_iter().enumerate() {
+        for style in AXIS_END_STYLES.into_iter().skip(1) {
+            let mut p = with(&[s(key, style)]);
+            let (svg, report) = build(&p);
+            assert_eq!(svg.matches("data-axis-end=").count(), 1);
+            let section = svg.split(&format!(r#"data-axis-end="{key}">"#)).nth(1).unwrap().split("</g>").next().unwrap();
+            let shape = if style == "Line arrow" { "<polyline" } else { "<polygon" };
+            let tag = section.split(shape).nth(1).unwrap().split('>').next().unwrap();
+            let points = attr(tag, "points").unwrap();
+            let point = points.split_whitespace().nth(usize::from(style == "Line arrow")).unwrap();
+            let (x, y) = point.split_once(',').unwrap();
+            let tip = (x.parse::<f64>().unwrap(), y.parse::<f64>().unwrap());
+            let fr = report.frame;
+            let expect = [
+                (fr.left() - AXIS_ARROW_LEN, fr.bottom()),
+                (fr.right() + AXIS_ARROW_LEN, fr.bottom()),
+                (fr.left(), fr.bottom() + AXIS_ARROW_LEN),
+                (fr.left(), fr.top() - AXIS_ARROW_LEN),
+            ][index];
+            assert!((tip.0 - expect.0).abs() < 0.01 && (tip.1 - expect.1).abs() < 0.01, "{key} {style}");
+            p.set_s(key, "Plain");
+            assert_eq!(build(&p).0, opening);
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------------------------
 // The student copy

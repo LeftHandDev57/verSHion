@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T15:48:09+00:00 · probe: 2026-11-28T07:48:09
+Generated: 2026-11-28T19:24:40+00:00 · probe: 2026-11-28T11:24:40
 
-**Pooled 93.9** · mean 93.8 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 94.5** · mean 94.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -48,13 +48,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `equilibrium-graphs`: 45 (34/75)
-  - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
-  - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence
-  - cap-02c [control 3] Set the time at which equilibrium is first reached — no evidence
-  - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
-  - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
-  - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
 - `probability-tree`: 65 (49/75)
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
@@ -98,6 +91,7 @@ Comparable with the frozen baseline: **yes**
 - `dna-protein-synthesis`: 100 (102/102)
 - `dot-and-cross`: 100 (56/56)
 - `enzyme-kinetics`: 100 (85/85)
+- `equilibrium-graphs`: 100 (75/75)
 - `free-body-diagram`: 100 (67/67)
 - `gas-syringe`: 100 (32/32)
 - `gel-electrophoresis`: 100 (90/90)

@@ -1,0 +1,45 @@
+{
+ "round": 1804,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-04",
+ "hypothesis": "Each stress will keep its automatically generated words, use a teacher-written caption, or omit the text over its guide. Evidence will show distinct captions and a bare guide. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T07:59:04",
+ "git": "daa14835",
+ "before": {
+  "figure": 64.0,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:20:45",
+ "after": {
+  "figure": 68.0,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"Automatic\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1804/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1804/equilibrium-graphs/16ac08123b16250e.png"
+   },
+   {
+    "token": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"Custom\",\"dist_label_text\":\"Sample added\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1804/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1804/equilibrium-graphs/14c50cd71d5e8984.png"
+   },
+   {
+    "token": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1804/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1804/equilibrium-graphs/2abbb1447cf645e2.png"
+   }
+  ]
+ },
+ "checker": "pass: Each stress supports automatic, custom, or blank captions while keeping its dashed guide and concentration curves.",
+ "result": "hit",
+ "evidence": "49 focused tests passed on retry; the 12,000-case legacy label audit passed before the test-selector-only fix; census unchanged and scoped strict probe passed; reference 2 actions, editor after 7.",
+ "next": "equilibrium-graphs cap-05a"
+}

@@ -1,0 +1,65 @@
+{
+ "round": 1808,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-06c",
+ "hypothesis": "Typed bounds and tick spacing on both axes will let a teacher set a zoom window and restore the fitted view with one button. Evidence will move each bound and tick interval. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T08:56:16",
+ "git": "4edaf980",
+ "before": {
+  "figure": 80.0,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:38:45",
+ "after": {
+  "figure": 84.0,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_from\":1}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/8819b4ce42494ba7.png"
+   },
+   {
+    "token": "changes:{\"x_to\":10}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/9cd5a46203d677d2.png"
+   },
+   {
+    "token": "changes:{\"x_by\":2}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/cd97912b96c58d5f.png"
+   },
+   {
+    "token": "changes:{\"y_from\":0.25}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/692c8f191c06e7e8.png"
+   },
+   {
+    "token": "changes:{\"y_to\":3.5}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/9ed13807730116a3.png"
+   },
+   {
+    "token": "changes:{\"y_by\":0.25}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/b15c4c2d0957a257.png"
+   },
+   {
+    "token": "changes:{\"x_by\":0.2}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1808/equilibrium-graphs/8856cd185475d720.png"
+   }
+  ]
+ },
+ "checker": "pass: Both axes accept typed bounds and intervals, and Fit axes restores the opening graph.",
+ "result": "hit",
+ "evidence": "54 focused tests passed with legacy audit deferred; dense tick spacing and marker clipping verified on retry; census unchanged; strict scoped probe passed; reference 7 actions, editor after 9; Fit chart pixel-identical to opening.",
+ "next": "equilibrium-graphs cap-06d"
+}

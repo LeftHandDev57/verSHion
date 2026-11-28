@@ -1,0 +1,40 @@
+{
+ "round": 1811,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-07",
+ "hypothesis": "Text or None settings on the two axis panels will add user text beside the positive end of each axis, independently of axis titles and numbering. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T10:02:30",
+ "git": "3088e465",
+ "before": {
+  "figure": 92.0,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:53:57",
+ "after": {
+  "figure": 96.0,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_end_label_mode\":\"Text\",\"x_end_label\":\"Elapsed\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1811/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1811/equilibrium-graphs/f55669871beb13f8.png"
+   },
+   {
+    "token": "changes:{\"y_end_label_mode\":\"Text\",\"y_end_label\":\"Amount\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1811/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1811/equilibrium-graphs/560b6bb80ed03dc6.png"
+   }
+  ]
+ },
+ "checker": "pass: Each axis independently shows the teacher’s custom end label or hides it, with the existing graph, student copy, and Print behavior intact.",
+ "result": "hit",
+ "evidence": "57 focused tests passed after the stress-guide fix, legacy audit deferred; census unchanged; strict scoped probe passed; reference 7 actions, editor after 11; student, Print, and stressed render checked.",
+ "next": "equilibrium-graphs cap-08"
+}

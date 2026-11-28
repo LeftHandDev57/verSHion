@@ -2506,7 +2506,10 @@ impl Workspace {
                         }
                         let id = ui.make_persistent_id(("fig_sec", def.id, sec.title.as_str()));
                         let relevant: Vec<usize> = sec.items.iter().copied().filter(|&i| figures::param_relevant(def.id, pdefs[i].key, &self.params)).collect();
-                        let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
+                        let equilibrium_summary = if def.id == figures::chemistry::equilibrium::ID {
+                            figures::chemistry::equilibrium::axis_range_summary(&sec.title, &self.params)
+                        } else { None };
+                        let summary = equilibrium_summary.or_else(|| (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten()).or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
                         let mut reset = false;
                         let mut restore_view = false;
                         let (mut reset_labels, mut straighten) = (false, false);
@@ -2538,7 +2541,7 @@ impl Workspace {
                                 if si_ == 0 && !classic_in_chips {
                                     self.classic_combo(ui, def.id);
                                 }
-                                let pair_ok = |i: usize| skin && (matches!(def.id, "titration-curve" | "heating-cooling-curve") || (def.id == "population-growth" && matches!(pdefs[i].key, "n0" | "r" | "k" | "tspan"))) && matches!(pdefs[i].kind, Kind::Float { .. });
+                                let pair_ok = |i: usize| skin && (matches!(def.id, "titration-curve" | "heating-cooling-curve") || (def.id == "population-growth" && matches!(pdefs[i].key, "n0" | "r" | "k" | "tspan")) || (def.id == figures::chemistry::equilibrium::ID && matches!(pdefs[i].key, "x_from" | "x_to" | "y_from" | "y_to"))) && matches!(pdefs[i].kind, Kind::Float { .. });
                                 // the biology page's "Time in" select takes one half-width column of its own
                                 let half_alone_of = |i: usize| skin && ((def.id == "population-growth" && pdefs[i].key == "unit") || (def.id == "predator-prey" && pdefs[i].key == "cycle"));
                                 // the predator-prey card sets prey | predators side by side in each row
@@ -4435,7 +4438,10 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 });
             });
         }
-        Kind::Float { min, max, .. } if theme::chem_skin() || fig == figures::chemistry::bond_energy::ID => {
+        Kind::Float { min, max, .. } if theme::chem_skin()
+            || fig == figures::chemistry::bond_energy::ID
+            || (fig == figures::chemistry::equilibrium::ID && figures::chemistry::equilibrium::axis_range_field(pd.key)) =>
+        {
             // the chemistry page types every number into a boxed field (no sliders)
             param_label(ui, label, pd.hint);
             let id = ui.make_persistent_id(("chem_float", fig, pd.key));
@@ -4684,7 +4690,20 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             if theme::chem_skin() && fig == "lewis-structures" && pd.key == "title_style" {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("seg_icons"), true));
             }
-            if theme::chem_skin() && fig == "lewis-structures" && pd.key == "question" {
+            let equilibrium_species = |choice: &str| {
+                (fig == figures::chemistry::equilibrium::ID)
+                    .then(|| figures::chemistry::equilibrium::preset_species_choice(pd.key, choice, p))
+                    .flatten()
+            };
+            if let Some((selected, _)) = equilibrium_species(&cur) {
+                shell_combo(ui, ("fig_param", pd.key), &selected, |ui| {
+                    for option in opts {
+                        if let Some((name, true)) = equilibrium_species(option) {
+                            ui.selectable_value(&mut cur, option.to_string(), name);
+                        }
+                    }
+                });
+            } else if theme::chem_skin() && fig == "lewis-structures" && pd.key == "question" {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("pills_small"), true));
                 pills(ui, opts, &mut cur);
             } else if theme::chem_skin() && fig == "frequency-table" && pd.key == "relative" {
@@ -6636,7 +6655,8 @@ mod tests {
         assert_eq!(ws.params.s("dist"), "Add a species");
         assert_eq!(count_text(&ctx, &mut ws, "Species added or removed"), 1);
         open_section(&ctx, &mut ws, "Second disturbance");
-        click_nth(&ctx, &mut ws, "None", 0);
+        // The first disturbance's caption controls have a "None" button above this dropdown.
+        click_nth(&ctx, &mut ws, "None", 1);
         click_nth(&ctx, &mut ws, "Change the volume", 0);
         assert_eq!(ws.params.s("dist2"), "Change the volume");
         assert_eq!(count_text(&ctx, &mut ws, "Volume changes by a factor of"), 1);
