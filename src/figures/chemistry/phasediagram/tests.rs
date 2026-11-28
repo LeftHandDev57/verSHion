@@ -1750,6 +1750,8 @@ fn every_blank_on_a_student_copy_is_numbered_and_listed_in_the_working() {
     let work = rep.readout.join("\n");
     assert_eq!(numbered_lines(&work, false), (1..=9).collect::<Vec<_>>(), "{work}");
     for n in 1..=9 { assert!(work.contains(&format!("{n}. ______")), "{n}"); }
+    assert!(work.contains("Point 8: T =") && work.contains("Point 9: T ="), "{work}");
+    assert!(!work.contains("Triple point") && !work.contains("Critical point"), "{work}");
     // the key prints the names against the same numbers, in one place
     let mut k = all.to_vec();
     k.push(b(SHOW_ANSWERS, true));
@@ -2117,4 +2119,37 @@ fn region_label_modes_use_distinct_letters_and_preserve_the_student_copy() {
     let student = def().svg(&with(&[s("lab_regions", "Letters"), b(SHOW_ANSWERS, false)]));
     assert!(desc_of(&student).contains("lettered regions"));
     assert!(!student.contains("data-f=\"reg:solid\""));
+}
+
+#[test]
+fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
+    let named = svg_of(&[b("isobar", false)]);
+    let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);
+    let combined = svg_of(&[
+        s("lab_special", "Letters"), s("lab_regions", "Letters"), i("n_points", 1), b("isobar", false),
+    ]);
+    let blank = svg_of(&[s("lab_special", BLANKLAB), b(SHOW_ANSWERS, false), b("isobar", false)]);
+    let off = svg_of(&[s("lab_special", OFF), b("isobar", false)]);
+    for (feature, name, letter, combined_letter) in [
+        ("tp", "Triple point", "A", "I"),
+        ("cp", "Critical point", "B", "J"),
+    ] {
+        assert_eq!(labels_of(&named, feature), [name]);
+        assert_eq!(labels_of(&lettered, feature), [letter]);
+        assert_eq!(labels_of(&combined, feature), [combined_letter]);
+        assert!(labels_of(&blank, feature).first().is_some_and(|label| label.ends_with(BLANK)));
+        assert!(labels_of(&off, feature).is_empty());
+        let expected = geo(&named).marks.into_iter().find(|mark| mark.0 == feature).unwrap();
+        for svg in [&lettered, &blank, &off] {
+            assert!(geo(svg).marks.contains(&expected));
+        }
+        assert!(all_text(&lettered).contains(&format!("{name} ({letter})")));
+    }
+    let student = def().svg(&with(&[s("lab_special", "Letters"), b(SHOW_ANSWERS, false), b("isobar", false)]));
+    assert!(desc_of(&student).contains("lettered landmarks"));
+    assert!(all_text(&student).contains("Point A"));
+    assert!(!all_text(&student).contains("Triple point"));
+    assert!(!all_text(&student).contains("Critical point"));
+    assert!(!student.contains("data-f=\"tp\""));
+    assert!(!student.contains("data-f=\"cp\""));
 }

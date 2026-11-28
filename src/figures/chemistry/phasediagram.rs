@@ -48,7 +48,7 @@ const SCHEMATIC: &str = "Schematic (not to scale)";
 pub const PAXES: [&str; 3] = ["Logarithmic", "Linear", SCHEMATIC];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
 pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
-const REGION_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
+const LETTER_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
@@ -102,9 +102,9 @@ fn params() -> Vec<ParamDef> {
         t("d_t", "D: temperature", PT_DEFAULTS[3].0),
         pr("d_p", "D: pressure (atm)", PT_DEFAULTS[3].1),
         ParamDef::bool("path", "Heating path (key)", true).hint("Arrows along the isobar on the key, with the temperature of each change written at the axis"),
-        ParamDef::choice("lab_regions", "Region labels", &REGION_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
+        ParamDef::choice("lab_regions", "Region labels", &LETTER_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
         ParamDef::choice("lab_curves", "Curve labels", &LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
-        ParamDef::choice("lab_special", "Triple and critical point labels", &LABS, LABS[0]),
+        ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
         ParamDef::bool("grid", "Grid lines", true),
         ParamDef::int("dec", "Decimal places for readings", 0, 2, 0).hint("Temperatures read from the diagram are rounded to this many places; pressures to 2 significant figures"),
@@ -629,7 +629,7 @@ fn got(p: &Params, k: &str) -> Got {
 pub enum Lab { Show, Letters, Blank, Off }
 
 fn lab_of(p: &Params, key: &str) -> Lab {
-    let options: &[&str] = if key == "lab_regions" { &REGION_LABS } else { &LABS };
+    let options: &[&str] = if matches!(key, "lab_regions" | "lab_special") { &LETTER_LABS } else { &LABS };
     match choice_or(p, key, options, LABS[0]) {
         "Letters" => Lab::Letters,
         "Blank for students" => Lab::Blank,
@@ -1082,6 +1082,16 @@ fn lab_text(l: Lab, ans: bool, name: &str, tag: Option<usize>) -> Option<String>
         Lab::Show | Lab::Letters => Some(name.to_string()),
         Lab::Blank => Some(if ans { name.to_string() } else { tag.map_or_else(|| BLANK.to_string(), |n| format!("{n} {BLANK}")) }),
         Lab::Off => None,
+    }
+}
+
+fn landmark_labels(st: &Setup) -> [&'static str; 2] {
+    if st.lab_spec != Lab::Letters { return ["Triple point", "Critical point"]; }
+    // The four plotted points and the four regions each reserve a separate block of letters.
+    match (st.pts.is_empty(), st.lab_reg == Lab::Letters) {
+        (true, false) => ["A", "B"],
+        (false, true) => ["I", "J"],
+        _ => ["E", "F"],
     }
 }
 
@@ -1668,8 +1678,9 @@ pub fn build(p: &Params) -> (String, Report) {
             jobs.push(Job { own: own.into(), text: text.clone(), variants: vec![vec![text]], anchor: at, cands: { let (x, y, fs, lh) = (at.0, at.1, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: false, ess, lead: Some((vec![at], 6.5)) });
         }
     };
-    push_point("tp", st.lab_spec, "Triple point", tp, true);
-    push_point("cp", st.lab_spec, "Critical point", cp, true);
+    let [triple_label, critical_label] = landmark_labels(&st);
+    push_point("tp", st.lab_spec, triple_label, tp, true);
+    push_point("cp", st.lab_spec, critical_label, cp, true);
     for (feat, name) in [("vap", "Vaporisation"), ("melt", "Melting"), ("sub", "Sublimation")] {
         let Some(text) = lab_text(st.lab_cur, ans, name, tag_of(feat)) else { continue };
         let all: Vec<Pt> = curve_pieces.iter().find(|c| c.0 == feat).map(|c| c.1.iter().flatten().copied().collect()).unwrap_or_default();
@@ -2126,12 +2137,12 @@ pub fn build(p: &Params) -> (String, Report) {
 fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     // a student copy with a blank label must not name what the blank hides
     let blanked = !ans && [st.lab_reg, st.lab_cur, st.lab_spec].contains(&Lab::Blank);
-    let mut s = String::from(if blanked {
-        "Pressure against temperature diagram for one substance with numbered blanks to fill in"
-    } else if st.lab_reg == Lab::Letters {
-        "Pressure against temperature diagram for one substance with lettered regions"
-    } else {
-        "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point"
+    let mut s = String::from(match (blanked, st.lab_reg == Lab::Letters, st.lab_spec == Lab::Letters) {
+        (true, _, _) => "Pressure against temperature diagram for one substance with numbered blanks to fill in",
+        (false, true, true) => "Pressure against temperature diagram for one substance with lettered regions and landmarks",
+        (false, true, false) => "Pressure against temperature diagram for one substance with lettered regions",
+        (false, false, true) => "Pressure against temperature diagram for one substance with lettered landmarks",
+        (false, false, false) => "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point",
     });
     if st.isobar.is_some() { s.push_str(", an isobar"); }
     if st.isotherm.is_some() { s.push_str(", an isotherm"); }
@@ -2157,11 +2168,22 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     let pressure = st.pressure;
     let pu = pressure.name();
     let mut v: Vec<String> = Vec::new();
+    let [triple, critical] = landmark_labels(st);
+    let (triple, critical) = match (st.lab_spec, ans) {
+        (Lab::Letters, true) => (format!("Triple point ({triple})"), format!("Critical point ({critical})")),
+        (Lab::Letters, false) => (format!("Point {triple}"), format!("Point {critical}")),
+        (Lab::Blank, false) => {
+            let point = |feature| tags.iter().find(|t| t.0 == feature)
+                .map_or_else(|| "Point".to_string(), |t| format!("Point {}", t.2));
+            (point("tp"), point("cp"))
+        }
+        _ => (triple.to_string(), critical.to_string()),
+    };
     if ans || st.values {
-        v.push(format!("Triple point: T = {} {u}, P = {}. Critical point: T = {} {u}, P = {}.", gfmt(g.tt), pressure.given(g.pt), gfmt(g.tc), pressure.given(g.pc)));
+        v.push(format!("{triple}: T = {} {u}, P = {}. {critical}: T = {} {u}, P = {}.", gfmt(g.tt), pressure.given(g.pt), gfmt(g.tc), pressure.given(g.pc)));
     } else {
-        v.push(format!("Triple point: T = {BLANK} {u}, P = {BLANK} {pu}"));
-        v.push(format!("Critical point: T = {BLANK} {u}, P = {BLANK} {pu}"));
+        v.push(format!("{triple}: T = {BLANK} {u}, P = {BLANK} {pu}"));
+        v.push(format!("{critical}: T = {BLANK} {u}, P = {BLANK} {pu}"));
     }
     if let Some(pl) = st.isobar {
         let ps = pressure.given(pl);

@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T07:35:56+00:00",
- "probe_checked_at": "2026-11-27T23:35:56",
+ "generated_at": "2026-11-28T07:45:22+00:00",
+ "probe_checked_at": "2026-11-27T23:45:21",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 44.3,
-   "got": 31.0,
+   "score": 48.6,
+   "got": 34.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Name the triple and critical points, letter them, leave blank lines, or leave them bare",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04c",
      "class": "version",

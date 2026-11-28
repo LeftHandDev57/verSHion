@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T07:35:54+00:00",
-  "src_mtime": 1795850697.862985,
-  "git": "f9b3a25b+dirty",
+  "built_at": "2026-11-28T07:45:19+00:00",
+  "src_mtime": 1795851864.6161983,
+  "git": "811039c1+dirty",
   "figures": 213
  },
  "figures": {
@@ -18618,6 +18618,7 @@
      "kind": "choice",
      "options": [
       "Labelled",
+      "Letters",
       "Blank for students",
       "Off"
      ],

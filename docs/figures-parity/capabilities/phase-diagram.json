@@ -56,7 +56,7 @@
    "id": "cap-04b",
    "text": "Name the triple and critical points, letter them, leave blank lines, or leave them bare",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:lab_special=Labelled + changes:lab_special=Letters + changes:{\"lab_special\":\"Blank for students\",\"show_answers\":false} + changes:lab_special=Off",
    "note": "ours: names, blank lines or none (lab_special); no letters"
   },
   {
