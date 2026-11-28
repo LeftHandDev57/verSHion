@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T02:57:44+00:00",
- "probe_checked_at": "2026-11-27T18:57:44",
+ "generated_at": "2026-11-28T03:07:58+00:00",
+ "probe_checked_at": "2026-11-27T19:07:58",
  "comparable": true,
  "drift": [],
  "pooled": 92.8,
@@ -1434,18 +1434,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 44.7,
-   "got": 34.0,
+   "score": 48.7,
+   "got": 37.0,
    "total": 76.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-01e",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave the data empty for blank axes for students to plot on",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02",
      "class": "control",

@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T02:57:44+00:00 · probe: 2026-11-27T18:57:44
+Generated: 2026-11-28T03:07:58+00:00 · probe: 2026-11-27T19:07:58
 
 **Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -55,13 +55,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `scatterplot`: 45 (34/76)
-  - cap-01e [version 3] Leave the data empty for blank axes for students to plot on — no evidence
-  - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
-  - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
-  - cap-04a [control 3] Write the line's equation — no evidence
-  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
-  - cap-04c [control 3] Write the correlation coefficient r — no evidence
 - `equilibrium-graphs`: 45 (34/75)
   - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
   - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence
@@ -69,6 +62,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
+- `scatterplot`: 49 (37/76)
+  - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
+  - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
+  - cap-04a [control 3] Write the line's equation — no evidence
+  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
+  - cap-04c [control 3] Write the correlation coefficient r — no evidence
+  - cap-04d [control 3] Write r squared instead of r — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

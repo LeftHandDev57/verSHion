@@ -2100,7 +2100,7 @@ const HISTOGRAM: &[Faq] = &[
 const SCATTERPLOT: &[Faq] = &[
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The points stay and the line of best fit, its equation and r are hidden, so students draw their own line and find r. Student + key saves both versions.",
+        a: "Clear the data to give students a blank plot. To give them the points and ask them to find the fit, turn off Show answers. Student + key saves both versions.",
     },
     Faq {
         q: "How do I enter the pairs?",

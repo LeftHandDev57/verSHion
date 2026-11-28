@@ -35,7 +35,7 @@
    "id": "cap-01e",
    "text": "Leave the data empty for blank axes for students to plot on",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:pts=",
    "note": "empty data shows 'Enter some (x, y) pairs'; the student copy keeps the points"
   },
   {

@@ -56,7 +56,7 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
 fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::data("pts", "Pairs (x, y)", 2, "1, 52\n2, 55\n2.5, 61\n3, 60\n4, 68\n4.5, 71\n5, 70\n6, 79\n6.5, 77\n7, 85\n8, 88\n9, 93")
-            .hint("Leave pairs empty with Manual axes for blank graph paper. Axis extension controls lengthen only the axes; grid bounds remain independent."),
+            .hint("Clear the pairs for a blank plot. Manual axes let you set its scale. Axis extensions leave the grid bounds in place."),
         ParamDef::bool("fit", "Line of best fit", true),
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::bool("rval", "Write the correlation r", false),
@@ -236,15 +236,24 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         let report = if capture { diagnostics::unavailable(&svg, reason) } else { serde_json::Value::Null };
         (svg, report)
     };
-    let pts = data::pairs(&point_rows(p.s("pts")));
-    let manual=p.s("axes_mode")=="Manual";
-    if pts.is_empty() && !manual {
+    let point_text = p.s("pts");
+    let pts = data::pairs(&point_rows(point_text));
+    let manual = p.s("axes_mode") == "Manual";
+    if pts.is_empty() && !manual && !point_text.trim().is_empty() {
         return message("empty_automatic_data", "Enter some (x, y) pairs");
     }
-    let (xlo, xhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.0), b.max(q.0)));
-    let (ylo, yhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.1), b.max(q.1)));
-    let (ax0, ax1, xs) = if manual {(p.f("xmin"),p.f("xmax"),p.f("xstep"))}else{axis_range(xlo, xhi)};
-    let (ay0, ay1, ys) = if manual {(p.f("ymin"),p.f("ymax"),p.f("ystep"))}else{axis_range(ylo, yhi)};
+    let ((ax0, ax1, xs), (ay0, ay1, ys)) = if manual {
+        (
+            (p.f("xmin"), p.f("xmax"), p.f("xstep")),
+            (p.f("ymin"), p.f("ymax"), p.f("ystep")),
+        )
+    } else if pts.is_empty() {
+        ((0.0, 10.0, 1.0), (0.0, 10.0, 1.0))
+    } else {
+        let (xlo, xhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.0), b.max(q.0)));
+        let (ylo, yhi) = pts.iter().fold((f64::MAX, f64::MIN), |(a, b), q| (a.min(q.1), b.max(q.1)));
+        (axis_range(xlo, xhi), axis_range(ylo, yhi))
+    };
     if manual && (!(ax1>ax0 && ay1>ay0 && xs>0.0 && ys>0.0) || (ax1-ax0)/xs>400.0 || (ay1-ay0)/ys>400.0) {return message("invalid_manual_axes", "Manual axes need increasing ranges and at most 400 grid intervals");}
     let fills = Fills::new(p);
     let k = svg::label_factor(p.s("label_size"));
@@ -518,7 +527,23 @@ mod tests {
 
     #[test]
     fn manual_blank_grid_has_no_synthetic_points_or_answers() {
-        let mut p=defaults();p.set_s("axes_mode","Manual");p.set_s("pts","");p.set_s("x_title","");p.set_s("y_title","");p.set_b("zero_labels",false);let s=render(&p);assert!(!s.contains("<circle")&&!s.contains("Enter some"));p.set_f("xmax",p.f("xmin"));assert!(render(&p).contains("Manual axes need"));
+        let mut p = defaults();
+        p.set_s("pts", "");
+        p.set_s("x_title", "");
+        p.set_s("y_title", "");
+        p.set_b("zero_labels", false);
+        p.set_b("eq", true);
+        p.set_b("rval", true);
+        let blank = render(&p);
+        assert_eq!(blank.matches(">10<").count(), 2, "both blank axes extend to 10");
+        assert!(!blank.contains("<circle") && !blank.contains("Enter some"));
+        assert!(!blank.contains("y = ") && !blank.contains("r = "));
+        p.set_b(SHOW_ANSWERS, false);
+        assert_eq!(blank, render(&p), "the blank plot works as a student copy");
+        p.set_s("axes_mode", "Manual");
+        assert_eq!(blank, render(&p), "manual axes start with the same scale");
+        p.set_f("xmax", p.f("xmin"));
+        assert!(render(&p).contains("Manual axes need"));
     }
 
     #[test]
@@ -639,7 +664,7 @@ mod tests {
                 assert!(!svg.contains("NaN") && !svg.contains("inf"), "{text:?}");
             }
         }
-        p.set_s("pts", "");
+        p.set_s("pts", "abc");
         assert!(render(&p).contains("Enter some"));
     }
 

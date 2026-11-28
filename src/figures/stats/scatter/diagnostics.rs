@@ -481,6 +481,13 @@ mod tests {
         p.set_s("axes_mode", "Automatic"); p.set_s("pts", "");
         let (svg, r) = render_with_diagnostics(&p);
         assert_eq!(svg, render(&p));
+        assert_eq!(r["status"], "complete");
+        assert_eq!(r["counts"]["authored"], 0);
+        assert_eq!(r["counts"]["emitted"], 0);
+        assert_eq!(r["axes"]["present"], true);
+        p.set_s("pts", "abc");
+        let (svg, r) = render_with_diagnostics(&p);
+        assert_eq!(svg, render(&p));
         assert_eq!(r["status"], "not_a_plot");
         p.set_s("axes_mode", "Manual"); p.set_f("xmax", -1.0);
         let (svg, r) = render_with_diagnostics(&p);
