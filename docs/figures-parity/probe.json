@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T19:47:40",
- "ours_built_at": "2026-11-28T03:47:39+00:00",
- "git": "6402b9c9+dirty",
+ "checked_at": "2026-11-27T19:57:26",
+ "ours_built_at": "2026-11-28T03:57:25+00:00",
+ "git": "bff8f7b9+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -22293,8 +22293,8 @@
      "renders": [
       {
        "token": "changes:{\"pts\": \"1, 20\\n3, 35\\n4, 33\\n6, 50\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/dc277579dd5aabbc.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/3955a4eb646f762b.png"
       }
      ]
     },
@@ -22305,8 +22305,8 @@
      "renders": [
       {
        "token": "changes:pts=3, 7",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/4771b4173c63f454.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/11073a7143f39cf1.png"
       }
      ]
     },
@@ -22317,8 +22317,8 @@
      "renders": [
       {
        "token": "changes:{\"pts\": \"1\\t20\\n3\\t35\\n4\\t33\\n6\\t50\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/a7acf0f3b051b45c.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/77505d14414e5456.png"
       }
      ]
     },
@@ -22329,8 +22329,8 @@
      "renders": [
       {
        "token": "changes:pts=(3, 72), (5, 80)",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/c4a9c432fb512eb2.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/8bbc941cc9df2fef.png"
       }
      ]
     },
@@ -22341,8 +22341,8 @@
      "renders": [
       {
        "token": "changes:pts=",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/ec1a0f6bfc34ca93.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/d055592dec19df5c.png"
       }
      ]
     },
@@ -22353,8 +22353,8 @@
      "renders": [
       {
        "token": "changes:point_mark=Crosses",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/ff883ca89034f22d.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/e957e3e88c9819af.png"
       }
      ]
     },
@@ -22365,8 +22365,8 @@
      "renders": [
       {
        "token": "changes:fit=false",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/06a65dfc0ac4fef9.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/960a47ce5ba0674e.png"
       }
      ]
     },
@@ -22377,8 +22377,8 @@
      "renders": [
       {
        "token": "changes:{\"fit_source\":\"Typed equation\",\"fit_equation\":\"y = 3x + 65\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/b1ceb2245a85b643.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/6e481fae655e1175.png"
       }
      ]
     },
@@ -22389,8 +22389,8 @@
      "renders": [
       {
        "token": "changes:{\"eq\":true,\"eq_position\":\"Below plot\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/eaada5000c0d8061.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/bb548d7100e11193.png"
       }
      ]
     },
@@ -22401,13 +22401,13 @@
      "renders": [
       {
        "token": "changes:eq_blank=true",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/f2be831bfcc2bdd2.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/7098eb0e4ef536a5.png"
       },
       {
        "token": "changes:{\"eq_blank\":true,\"show_answers\":false}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/2321ee9ff47e3bdb.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/81fe596b25767b29.png"
       }
      ]
     },
@@ -22418,16 +22418,22 @@
      "renders": [
       {
        "token": "changes:{\"rval\":true,\"r_position\":\"Below plot\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/86a4fc342ef84f23.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/5e57c8727e4cdc85.png"
       }
      ]
     },
     "cap-04d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"rval\":true,\"r_statistic\":\"r squared\",\"r_position\":\"Below plot\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/e16c2e2d71b65731.png"
+      }
+     ]
     },
     "cap-04e": {
      "pass": false,
@@ -22442,8 +22448,8 @@
      "renders": [
       {
        "token": "changes:title=Study time and test scores",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/c555623237f2e8b1.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/4e3ffc6f01a0a368.png"
       }
      ]
     },
@@ -22454,8 +22460,8 @@
      "renders": [
       {
        "token": "changes:x_title=Hours of sleep",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/c0f4257400dcdde2.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/285cc7440add8ef6.png"
       }
      ]
     },
@@ -22466,8 +22472,8 @@
      "renders": [
       {
        "token": "changes:y_title=Marks",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/2a4f25b4d84bf4b4.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/2a4f0e60638b129a.png"
       }
      ]
     },
@@ -22496,8 +22502,8 @@
      "renders": [
       {
        "token": "changes:{\"pts\": \"10, 200\\n20, 400\\n30, 500\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/451957a77db09f29.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/11e3ba865accef87.png"
       }
      ]
     },
@@ -22514,8 +22520,8 @@
      "renders": [
       {
        "token": "changes:grid=false",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/063282d4418a8a9f.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/0372ec810a772bab.png"
       }
      ]
     },

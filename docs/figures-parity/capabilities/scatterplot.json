@@ -84,7 +84,7 @@
    "id": "cap-04d",
    "text": "Write r squared instead of r",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"rval\":true,\"r_statistic\":\"r squared\",\"r_position\":\"Below plot\"}",
    "note": ""
   },
   {

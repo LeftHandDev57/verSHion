@@ -27,7 +27,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "eq") => p.b("fit") && !p.b("eq_blank"),
         ("scatterplot", "fit_equation") => p.b("fit") && p.s("fit_source") == "Typed equation",
         ("scatterplot", "eq_position") => p.b("fit") && p.b("eq") && !p.b("eq_blank"),
-        ("scatterplot", "r_position") => p.b("rval"),
+        ("scatterplot", "r_position" | "r_statistic") => p.b("rval"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -68,7 +68,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("eq_blank", "Blank equation line", false),
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::choice("eq_position", "Equation position", &["Inside plot", "Below plot"], "Inside plot"),
-        ParamDef::bool("rval", "Write the correlation r", false),
+        ParamDef::bool("rval", "Write correlation", false),
+        ParamDef::choice("r_statistic", "Correlation statistic", &["r", "r squared"], "r"),
         ParamDef::choice("r_position", "Correlation position", &["Inside plot", "Below plot"], "Inside plot"),
         ParamDef::choice("point_mark", "Point mark", &["Dots", "Crosses"], "Dots"),
         ParamDef::choice("point_size", "Point size", &["Small", "Medium", "Large"], "Medium"),
@@ -375,7 +376,14 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         (None, eq_text)
     };
     let r_text = if answers && p.b("rval") {
-        f.and_then(|f| f.r).map(|r| format!("r = {}", chart::fmt((r * 1000.0).round() / 1000.0)))
+        f.and_then(|f| f.r).map(|r| {
+            let (label, value) = if p.s("r_statistic") == "r squared" {
+                ("r\u{b2}", r * r)
+            } else {
+                ("r", r)
+            };
+            format!("{label} = {}", chart::fmt((value * 1000.0).round() / 1000.0))
+        })
     } else {
         None
     };
@@ -914,6 +922,22 @@ mod tests {
         assert!(baseline(&svg, "r = 0.991") > baseline(&svg, "y ="));
         p.set_b(SHOW_ANSWERS, false);
         assert!(!render(&p).contains("r = "));
+    }
+
+    #[test]
+    fn squared_correlation_uses_the_unrounded_pearson_value() {
+        let mut p = defaults();
+        p.set_b("rval", true);
+        assert!(render(&p).contains("r = 0.991"));
+        p.set_s("r_statistic", "r squared");
+        let squared = render(&p);
+        assert!(squared.contains("r\u{b2} = 0.982") && !squared.contains("r = "));
+        p.set_s("pts", "1, 0\n2, 1\n3, 4");
+        assert!(render(&p).contains("r\u{b2} = 0.923"), "squaring r rounded to 0.961 would give 0.924");
+        p.set_s("pts", "1, 4\n2, 3\n3, 2");
+        assert!(render(&p).contains("r\u{b2} = 1"));
+        p.set_b(SHOW_ANSWERS, false);
+        assert!(!render(&p).contains("r\u{b2} = "));
     }
 
     #[test]

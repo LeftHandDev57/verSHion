@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:47:39+00:00",
-  "src_mtime": 1795837461.6964197,
-  "git": "6402b9c9+dirty",
+  "built_at": "2026-11-28T03:57:25+00:00",
+  "src_mtime": 1795838048.233555,
+  "git": "bff8f7b9+dirty",
   "figures": 213
  },
  "figures": {
@@ -36844,10 +36844,20 @@
     },
     {
      "key": "rval",
-     "label": "Write the correlation r",
+     "label": "Write correlation",
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "r_statistic",
+     "label": "Correlation statistic",
+     "kind": "choice",
+     "options": [
+      "r",
+      "r squared"
+     ],
+     "default": "r"
     },
     {
      "key": "r_position",

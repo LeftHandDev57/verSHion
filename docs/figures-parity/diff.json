@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T03:47:40+00:00",
+ "generated_at": "2026-11-28T03:57:26+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -2319,6 +2319,7 @@
     "eq",
     "eq_position",
     "rval",
+    "r_statistic",
     "r_position",
     "point_mark",
     "point_size",
@@ -2363,7 +2364,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 51,
+   "param_count": 52,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,
