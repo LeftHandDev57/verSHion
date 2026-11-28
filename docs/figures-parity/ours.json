@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T07:58:31+00:00",
-  "src_mtime": 1795852654.9265566,
-  "git": "67b7b0bd+dirty",
+  "built_at": "2026-11-28T08:13:32+00:00",
+  "src_mtime": 1795853549.920773,
+  "git": "fe0a0d42+dirty",
   "figures": 213
  },
  "figures": {
@@ -18631,6 +18631,13 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "landmark_guides",
+     "label": "Landmark guides to the axes",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "grid",

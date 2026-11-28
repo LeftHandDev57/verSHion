@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T07:58:34+00:00 · probe: 2026-11-27T23:58:33
+Generated: 2026-11-28T08:13:36+00:00 · probe: 2026-11-28T00:13:36
 
 **Pooled 93.1** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -62,13 +62,6 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `phase-diagram`: 53 (37/70)
-  - cap-05a [control 3] Draw dashed lines from the triple and critical points to the axes — no evidence
-  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
-  - cap-06b [version 3] Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line — no evidence
-  - cap-07a [control 3] Shade the supercritical fluid region — no evidence
-  - cap-07b [version 3] Shuffle the letters — no evidence
-  - cap-07c [control 3] Choose the curve's color — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
@@ -76,6 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+- `phase-diagram`: 57 (40/70)
+  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
+  - cap-06b [version 3] Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line — no evidence
+  - cap-07a [control 3] Shade the supercritical fluid region — no evidence
+  - cap-07b [version 3] Shuffle the letters — no evidence
+  - cap-07c [control 3] Choose the curve's color — no evidence
+  - cap-07d [control 3] Give the chart a title as text, a blank line, or none — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

@@ -1,0 +1,35 @@
+{
+ "round": 1107,
+ "figure": "phase-diagram",
+ "capability": "cap-05a",
+ "hypothesis": "A landmark guides switch lets teachers project the triple and critical points to the temperature and pressure axes with dashed lines. Evidence: turning it on shows four segments from the existing markers to the corresponding axes. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T00:11:00",
+ "git": "fe0a0d42",
+ "before": {
+  "figure": 52.9,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:24:54",
+ "after": {
+  "figure": 57.1,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:landmark_guides=true",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1107/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1107/phase-diagram/f1ec37b84d798d4b.png"
+   }
+  ]
+ },
+ "checker": "pass: The Axes and range checkbox draws four dashed guides from the triple and critical points to the correct axis coordinates.",
+ "result": "hit",
+ "evidence": "52 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 2, verSHion 2 blocked to 3 complete.",
+ "next": "phase-diagram cap-05b"
+}

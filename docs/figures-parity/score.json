@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T07:58:34+00:00",
- "probe_checked_at": "2026-11-27T23:58:33",
+ "generated_at": "2026-11-28T08:13:36+00:00",
+ "probe_checked_at": "2026-11-28T00:13:36",
  "comparable": true,
  "drift": [],
  "pooled": 93.1,
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 52.9,
-   "got": 37.0,
+   "score": 57.1,
+   "got": 40.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw dashed lines from the triple and critical points to the axes",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05b",
      "class": "version",

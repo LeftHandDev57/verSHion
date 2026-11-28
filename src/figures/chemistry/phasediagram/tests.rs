@@ -2181,3 +2181,31 @@ fn boundary_letters_follow_the_regions_and_precede_the_landmarks() {
     assert!(desc_of(&student).contains("lettered phase boundaries"));
     assert_eq!(geo(&lettered).paths, geo(&named).paths);
 }
+
+#[test]
+fn dashed_landmark_guides_reach_both_axes_in_each_layout() {
+    let projected = |feature: &str| matches!(feature, "project-tp" | "project-cp");
+    for layout in PAXES {
+        let base = geo(&svg_of(&[s("paxis", layout), b("isobar", false)]));
+        for answers in [true, false] {
+            let params = with(&[
+                s("paxis", layout), b("isobar", false),
+                b("landmark_guides", true), b(SHOW_ANSWERS, answers),
+            ]);
+            let (svg, report) = build(&params);
+            let mut geometry = geo(&svg);
+            for (feature, (x, y)) in [("project-tp", report.tp), ("project-cp", report.cp)] {
+                let guide = geometry.paths.iter().find(|path| path.1 == feature).unwrap();
+                assert_eq!(guide.0, "guide");
+                assert!(guide.3.ends_with("|4 3"));
+                assert_eq!(guide.2.len(), 3);
+                for (actual, expected) in guide.2.iter().zip([(report.frame.left(), y), (x, y), (x, report.frame.bottom())]) {
+                    assert!((actual.0 - expected.0).abs() <= 0.01 && (actual.1 - expected.1).abs() <= 0.01);
+                }
+            }
+            geometry.paths.retain(|path| !projected(&path.1));
+            assert_eq!(geometry.paths, base.paths);
+            assert_eq!(geometry.marks, base.marks);
+        }
+    }
+}

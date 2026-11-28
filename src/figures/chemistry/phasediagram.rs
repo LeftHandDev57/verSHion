@@ -108,6 +108,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
+        ParamDef::bool("landmark_guides", "Landmark guides to the axes", false).hint("Draw dashed lines from the triple and critical points to both axes."),
         ParamDef::bool("grid", "Grid lines", true),
         ParamDef::int("dec", "Decimal places for readings", 0, 2, 0).hint("Temperatures read from the diagram are rounded to this many places; pressures to 2 significant figures"),
         answers_param().hint("Off keeps every curve and line and turns the readings, the phases at A to D and the heating path into blanks"),
@@ -665,6 +666,7 @@ pub struct Setup {
     pub lab_cur: Lab,
     pub lab_spec: Lab,
     pub values: bool,
+    landmark_guides: bool,
     pub path: bool,
     pub grid: bool,
     pub dec: usize,
@@ -857,7 +859,8 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let st = Setup {
         sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar, isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
-        values: bo(p, "values", true), path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
+        values: bo(p, "values", true), landmark_guides: bo(p, "landmark_guides", false),
+        path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
     };
     (st, n)
 }
@@ -1578,6 +1581,15 @@ pub fn build(p: &Params) -> (String, Report) {
     // the supercritical region's dashed edges (not phase boundaries)
     strokes.push(Stroke { pts: vec![cp, (cp.0, top)], sty: s_g, kind: "guide", feat: "scv".into() });
     strokes.push(Stroke { pts: vec![cp, (right, cp.1)], sty: s_g, kind: "guide", feat: "sch".into() });
+    if st.landmark_guides {
+        let style = Sty { c: ink_c, w: 1.0, dash: "4 3" };
+        for (point, feature) in [(tp, "project-tp"), (cp, "project-cp")] {
+            if (left..=right).contains(&point.0) && (top..=bottom).contains(&point.1) {
+                let pts = vec![(left, point.1), point, (point.0, bottom)];
+                strokes.push(Stroke { pts, sty: style, kind: "guide", feat: feature.into() });
+            }
+        }
+    }
     marks.push(Mark { x: tp.0, y: tp.1, r: 4.2, fill: ink_c, stroke: "none", feat: "tp".into() });
     marks.push(Mark { x: cp.0, y: cp.1, r: 4.2, fill: "#ffffff", stroke: ink_c, feat: "cp".into() });
 
@@ -1721,7 +1733,7 @@ pub fn build(p: &Params) -> (String, Report) {
     jobs.sort_by_key(|j| (j.ans, !j.ess));
     let nb = jobs.iter().filter(|j| !j.ans).count();
     let bounds = (left + 3.0, right - 3.0, top + 2.0, bottom - 3.0);
-    let aguide = |s: &Stroke| s.kind == "guide" && s.feat != "scv" && s.feat != "sch";
+    let aguide = |s: &Stroke| s.kind == "guide" && !matches!(s.feat.as_str(), "scv" | "sch" | "project-tp" | "project-cp");
     let mut hard: Vec<Chunk> = Vec::new();
     let mut soft: Vec<Chunk> = Vec::new();
     let mut soft_ans: Vec<Chunk> = Vec::new();
@@ -2161,6 +2173,7 @@ fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     };
     if st.isobar.is_some() { s.push_str(", an isobar"); }
     if st.isotherm.is_some() { s.push_str(", an isotherm"); }
+    if st.landmark_guides { s.push_str(", dashed guides to the axes"); }
     if !an.points.is_empty() { s.push_str(", labelled points"); }
     if ans && st.isobar.is_some() && st.path { s.push_str(", heating arrows"); }
     if st.schematic { s.push_str(", not drawn to scale"); }

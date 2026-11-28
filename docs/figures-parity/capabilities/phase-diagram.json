@@ -70,7 +70,7 @@
    "id": "cap-05a",
    "text": "Draw dashed lines from the triple and critical points to the axes",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:landmark_guides=true",
    "note": "ours always draws dotted lines from the critical point as the edges of the supercritical region; no switch, and none from the triple point to the pressure axis"
   },
   {
