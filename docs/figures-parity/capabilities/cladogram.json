@@ -56,7 +56,7 @@
    "id": "cap-06",
    "text": "Write the traits, leave numbered blank lines, draw ticks alone, or leave them off",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:trait_marks=Names + param-choice:trait_marks=Blank lines + param-choice:trait_marks=Ticks only + param-choice:trait_marks=Off + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Names\"} + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Blank lines\"} + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Ticks only\"} + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Off\"}",
    "note": ""
   },
   {

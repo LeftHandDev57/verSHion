@@ -3986,6 +3986,12 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
             continue;
         }
         let part = match (&d.kind, p.0.get(d.key)) {
+            (Kind::Choice(_), Some(Value::S(v))) if d.key == "trait_marks" => Some(match v.as_str() {
+                "Blank lines" => "Trait blanks",
+                "Ticks only" => "Trait ticks",
+                "Off" => "Traits off",
+                _ => "Named traits",
+            }.into()),
             (Kind::Choice(_), Some(Value::S(v))) if !v.is_empty() => Some(v.clone()),
             (Kind::Text, Some(Value::S(v))) if !v.trim().is_empty() => Some(v.chars().take(18).collect()),
             (Kind::Bool, Some(Value::B(true))) => {

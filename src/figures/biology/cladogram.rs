@@ -41,6 +41,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Write a trait after the closing bracket of the clade that shares it."),
         ParamDef::choice("taxon_labels", "Taxon names", &["Names", "Blank lines"], "Names"),
         ParamDef::int("blank_taxon", "Leave one name blank", 0, MAX_TAXA, 0),
+        ParamDef::choice("trait_marks", "Trait marks", &["Names", "Blank lines", "Ticks only", "Off"], "Names"),
         ParamDef::choice("shape", "Shape", &["rectangular", "slanted", "diagonal"], "rectangular"),
         svg::style_param(),
         svg::label_size_param(),
@@ -182,6 +183,32 @@ pub fn place(root: &Node) -> Placed {
     walk(root, maxd, &mut row, &mut p);
     p
 }
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TraitMarks {
+    Names,
+    Blanks,
+    Ticks,
+    Off,
+}
+
+fn trait_order(placed: &Placed) -> Vec<usize> {
+    let mut order: Vec<_> = placed.nodes.iter().enumerate()
+        .filter(|(_, (_, depth, _))| *depth > 0)
+        .map(|(i, _)| i)
+        .collect();
+    // A clade comes before its descendants and before the next clade in tip order.
+    order.sort_by_key(|&i| {
+        let (_, depth, row) = placed.nodes[i];
+        let first = placed.fork_spans.iter()
+            .find(|&&(x, y, _, _)| x == depth && y == row)
+            .map_or(0, |&(_, _, first, _)| first as usize);
+        (first, depth)
+    });
+    order
+}
+
+fn trait_blank(number: usize) -> String { format!("{number}. __________") }
 
 fn walk(n: &Node, maxd: usize, row: &mut usize, p: &mut Placed) -> (usize, f64) {
     let x = maxd - height(n);
@@ -603,6 +630,11 @@ fn fit_slanted_traits(
             {
                 continue;
             }
+            if width == 0.0 {
+                occupied.push(tick_box);
+                fit = Some((mark, mark));
+                break;
+            }
             for forward in [
                 0.0, size, -size, 2.0 * size, -2.0 * size, 3.0 * size, -3.0 * size,
                 4.0 * size, -4.0 * size, hx, -hx,
@@ -729,7 +761,20 @@ pub fn build(p: &Params) -> String {
     let diagonal = p.s("shape") == "diagonal";
     let slanted = diagonal || p.s("shape") == "slanted";
     let clade_traits = p.b("clade_traits");
-    let root_trait = p.s("root_trait").trim();
+    let trait_marks = match p.s("trait_marks") {
+        "Blank lines" => TraitMarks::Blanks,
+        "Ticks only" => TraitMarks::Ticks,
+        "Off" => TraitMarks::Off,
+        _ => TraitMarks::Names,
+    };
+    let stem_trait = p.s("root_trait").trim();
+    let root_blank = trait_blank(1);
+    let root_trait = match trait_marks {
+        TraitMarks::Names => stem_trait,
+        TraitMarks::Blanks if !stem_trait.is_empty() => &root_blank,
+        _ => "",
+    };
+    let root_tick = !stem_trait.is_empty() && trait_marks != TraitMarks::Off;
     let blank_taxa = p.s("taxon_labels") == "Blank lines";
     let taxon_line = 64.0 * lab;
     let ink = if print { "#555555" } else { INK };
@@ -739,6 +784,24 @@ pub fn build(p: &Params) -> String {
     let too_long = p.s("tree").chars().count() >= MAX_TREE_CHARS;
     let node = if too_long { Err(TOO_LONG.to_string()) } else { parse(p.s("tree")) };
     let maxd = node.as_ref().map(height).unwrap_or(0);
+    let mut placed = node.as_ref().ok().map(place);
+    if clade_traits && let Some(placed) = placed.as_mut() {
+        match trait_marks {
+            TraitMarks::Names => (),
+            TraitMarks::Blanks => {
+                let first = 1 + usize::from(!stem_trait.is_empty());
+                for (number, index) in trait_order(placed).into_iter().enumerate() {
+                    placed.nodes[index].0 = trait_blank(first + number);
+                }
+            }
+            TraitMarks::Ticks => {
+                for (label, depth, _) in &mut placed.nodes {
+                    if *depth > 0 { label.clear(); }
+                }
+            }
+            TraitMarks::Off => placed.nodes.retain(|&(_, depth, _)| depth == 0),
+        }
+    }
     let mut names = node.as_ref().map(|n| leaves(n)).unwrap_or_default();
     let n_leaves = names.len().max(1);
     let blank_index = usize::try_from(p.i("blank_taxon")).ok()
@@ -764,11 +827,13 @@ pub fn build(p: &Params) -> String {
         let width = name_w(label, size);
         if diagonal { width.max(real_w(label, size)) } else { width }
     };
-    let widest_anc = node.as_ref().map(|n| ancestor_labels(n).into_iter().map(|l| ancestor_width(&l)).fold(0.0f64, f64::max)).unwrap_or(0.0);
+    let widest_anc = placed.as_ref().map_or(0.0, |p| {
+        p.nodes.iter().map(|(label, _, _)| ancestor_width(label)).fold(0.0, f64::max)
+    });
     let root_w = node.as_ref().map(|n| if n.is_leaf() { 0.0 } else { name_w(&n.label, 11.0 * lab) }).unwrap_or(0.0);
     let root_trait_size = 11.0 * lab;
     let root_trait_w = name_w(root_trait, root_trait_size).max(real_w(root_trait, root_trait_size));
-    let stem_width = if root_trait.is_empty() { 0.0 } else if diagonal { 42.0 * lab } else { (root_trait_w + 24.0 * lab).max(54.0 * lab) };
+    let stem_width = if stem_trait.is_empty() { 0.0 } else if diagonal { 42.0 * lab } else { (root_trait_w + 24.0 * lab).max(54.0 * lab) };
     let tip_width = if diagonal {
         names.iter().map(|name| name_w(name, 12.0 * lab).max(real_w(name, 12.0 * lab))).fold(writing_width, f64::max)
     } else { 0.0 };
@@ -784,7 +849,6 @@ pub fn build(p: &Params) -> String {
     // Keep leaf order left to right. Reversing depth puts the root below them.
     let orient = |(depth, row), span| if diagonal { (row, span - depth) } else { (depth, row) };
     let tick_radius = 5.0 * lab;
-    let placed = node.as_ref().ok().map(place);
     let mut forks = Vec::new();
     let mut geometry_scale = 1.0;
     let mut slanted_traits = None;
@@ -799,10 +863,11 @@ pub fn build(p: &Params) -> String {
             position_segment(edge, |x, y| orient((x as f64 * step_x, y * row_gap), base_width))
         }).collect();
         let has_traits = labels.iter().any(Option::is_some);
-        let has_crossing = (diagonal || has_traits) && branches.iter().enumerate().any(|(i, &edge)| {
+        let check_geometry = diagonal || has_traits || trait_marks == TraitMarks::Off;
+        let has_crossing = check_geometry && branches.iter().enumerate().any(|(i, &edge)| {
             branches[..i].iter().any(|&other| branches_conflict(edge, other))
         });
-        let has_unary_turn = (diagonal || has_traits) && placed.unary.iter().any(|&(x, y)| {
+        let has_unary_turn = check_geometry && placed.unary.iter().any(|&(x, y)| {
             let incoming = placed.edges.iter().position(|&(_, _, cx, cy)| (cx, cy) == (x, y));
             let outgoing = placed.edges.iter().position(|&(px, py, _, _)| (px, py) == (x, y));
             incoming.zip(outgoing).is_some_and(|(i, j)| {
@@ -822,7 +887,7 @@ pub fn build(p: &Params) -> String {
         if !has_crossing && !has_unary_turn {
             slanted_traits = fit(&branches, width, tree_height, 1.0);
         }
-        if (diagonal || has_traits) && slanted_traits.is_none() {
+        if check_geometry && slanted_traits.is_none() {
             let positioned = |forks: &[(usize, f64, Point)], span| placed.edges.iter().map(|&edge| {
                 position_segment(edge, |x, y| {
                     let (x, y) = fork_position(forks, x, y, step_x);
@@ -972,19 +1037,24 @@ pub fn build(p: &Params) -> String {
                 let (rx, ry) = position(0, root_y);
                 let stem = if diagonal { (rx, ry + stem_width, rx, ry) } else { (rx - stem_width, ry, rx, ry) };
                 let center = midpoint(stem);
-                let tick = trait_tick(center, if diagonal { (0.0, 1.0) } else { (1.0, 0.0) }, tick_radius);
                 d.line(stem.0, stem.1, stem.2, stem.3, branch, 2.0);
-                d.line(tick.0, tick.1, tick.2, tick.3, ink, 2.0);
-                segs.extend([stem, tick]);
-                let size = root_trait_size;
-                let (lx, baseline, anchor) = if diagonal {
-                    (center.0 + tick_radius + 4.0 * lab, center.1 + size * 0.3, "start")
-                } else {
-                    (center.0, ry + tick_radius + size, "middle")
-                };
-                d.raw(&label_el(lx, baseline, size, anchor, ink, root_trait, false));
-                let start = if diagonal { lx } else { lx - root_trait_w / 2.0 };
-                root_trait_box = Some((start, start + root_trait_w, baseline - size * 0.8, baseline + size * 0.25));
+                segs.push(stem);
+                if root_tick {
+                    let tick = trait_tick(center, if diagonal { (0.0, 1.0) } else { (1.0, 0.0) }, tick_radius);
+                    d.line(tick.0, tick.1, tick.2, tick.3, ink, 2.0);
+                    segs.push(tick);
+                }
+                if !root_trait.is_empty() {
+                    let size = root_trait_size;
+                    let (lx, baseline, anchor) = if diagonal {
+                        (center.0 + tick_radius + 4.0 * lab, center.1 + size * 0.3, "start")
+                    } else {
+                        (center.0, ry + tick_radius + size, "middle")
+                    };
+                    d.raw(&label_el(lx, baseline, size, anchor, ink, root_trait, false));
+                    let start = if diagonal { lx } else { lx - root_trait_w / 2.0 };
+                    root_trait_box = Some((start, start + root_trait_w, baseline - size * 0.8, baseline + size * 0.25));
+                }
             }
             let mut trait_anchors = Vec::new();
             if clade_traits {
@@ -1020,6 +1090,7 @@ pub fn build(p: &Params) -> String {
                 .collect();
             taken.extend(root_trait_box);
             for (label, x, y) in &placed.nodes {
+                if label.is_empty() { continue; }
                 let trait_anchor = trait_anchors.iter().find(|(cx, cy, _, _, _, _)| cx == x && cy == y);
                 if let Some(&(_, _, _, _, _, Some((lx, ly)))) = trait_anchor {
                     let size = 11.0 * lab;
@@ -1029,7 +1100,7 @@ pub fn build(p: &Params) -> String {
                     continue;
                 }
                 if !slanted && trait_anchor.is_none() {
-                    let clearance = if *x == 0 && stem_width > 0.0 {
+                    let clearance = if *x == 0 && root_tick {
                         tick_radius + root_trait_size * 0.25 + 2.0
                     } else {
                         5.0
@@ -1344,6 +1415,52 @@ mod tests {
         let mut both = all.to_vec();
         both.push(("blank_taxon", Value::I(2)));
         assert_eq!(render_of(&all), render_of(&both));
+    }
+
+    #[test]
+    fn trait_mark_modes_keep_names_blanks_ticks_and_the_root_stem_distinct() {
+        let tree = "((Skate, Salmon)Skeleton, ((Turtle, Mouse)Amnion, Salamander)Limbs)Crown";
+        let placed = place(&parse(tree).unwrap());
+        let ordered: Vec<_> = trait_order(&placed).into_iter().map(|i| placed.nodes[i].0.as_str()).collect();
+        assert_eq!(ordered, ["Skeleton", "Limbs", "Amnion"]);
+        let traits = ["Vertebrae", "Skeleton", "Limbs", "Amnion"];
+        for shape in ["rectangular", "slanted", "diagonal"] {
+            let mode = |value| render_of(&[
+                s("tree", tree), s("shape", shape), s("root_trait", "Vertebrae"),
+                s("trait_marks", value), ("clade_traits", Value::B(true)),
+            ]);
+            let off = mode("Off");
+            let branch_count = placed.edges.len() + 1
+                + if shape == "rectangular" { placed.bars.len() } else { 0 };
+            assert_eq!(lines(&off).len(), branch_count, "{shape}: bare tree and root stem");
+            for choice in ["Names", "Blank lines", "Ticks only", "Off"] {
+                let svg = mode(choice);
+                let expected_ticks = if choice == "Off" { 0 } else { traits.len() };
+                assert_eq!(lines(&svg).len(), branch_count + expected_ticks, "{shape}: {choice}");
+                for (i, name) in traits.iter().enumerate() {
+                    assert_eq!(svg.contains(name), choice == "Names", "{shape}: {choice}, {name}");
+                    assert_eq!(svg.contains(&trait_blank(i + 1)), choice == "Blank lines", "{shape}: {choice}, {i}");
+                }
+                assert!(svg.contains("Crown") && svg.contains("Salamander"), "{shape}: {choice}");
+            }
+        }
+    }
+
+    #[test]
+    fn hiding_trait_marks_keeps_slanted_unary_branches_straight() {
+        let tree = "(A, (B)Trait, C, D, E, F, G, H, I, J, K, L, M, N, O, P)";
+        let svg = render_of(&[
+            s("tree", tree), s("shape", "slanted"), s("trait_marks", "Off"),
+            ("clade_traits", Value::B(true)),
+        ]);
+        let branches = lines(&svg);
+        assert_eq!(branches.len(), place(&parse(tree).unwrap()).edges.len());
+        let (ax, ay, bx, by) = branches[2];
+        let (_, _, cx, cy) = branches[0];
+        assert!(((bx - ax) * (cy - by) - (by - ay) * (cx - bx)).abs() < 5.0);
+        assert!(branches.iter().enumerate().all(|(i, &edge)| {
+            branches[..i].iter().all(|&other| !branches_cross(edge, other))
+        }));
     }
 
     #[test]

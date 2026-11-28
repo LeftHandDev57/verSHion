@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T09:26:52+00:00",
-  "src_mtime": 1795857652.3160985,
-  "git": "71889b70+dirty",
+  "built_at": "2026-11-28T09:44:39+00:00",
+  "src_mtime": 1795858802.579333,
+  "git": "2218abef+dirty",
   "figures": 213
  },
  "figures": {
@@ -9421,6 +9421,18 @@
      "kind": "int",
      "options": [],
      "default": "0"
+    },
+    {
+     "key": "trait_marks",
+     "label": "Trait marks",
+     "kind": "choice",
+     "options": [
+      "Names",
+      "Blank lines",
+      "Ticks only",
+      "Off"
+     ],
+     "default": "Names"
     },
     {
      "key": "shape",

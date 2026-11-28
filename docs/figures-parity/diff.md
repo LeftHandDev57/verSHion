@@ -106,7 +106,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
-| cladogram | `cladogram` | 8 | 0 | 7 | — | 68 |
+| cladogram | `cladogram` | 9 | 0 | 7 | — | 76 |
 | dna-protein-synthesis | `dna-protein-synthesis` | 32 | 0 | 8 | — | 100 |
 | enzyme-activity | `enzyme-kinetics` | 52 | 1 | 6 | — | 100 |
 | gel-electrophoresis | `gel-electrophoresis` | 19 | 17 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T09:26:52+00:00 · probe: 2026-11-28T01:26:52
+Generated: 2026-11-28T09:44:40+00:00 · probe: 2026-11-28T01:44:40
 
-**Pooled 93.0** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -193,8 +193,7 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `cladogram`: 68 (25/37)
-  - cap-06 [version 3] Write the traits, leave numbered blank lines, draw ticks alone, or leave them off — no evidence
+- `cladogram`: 76 (28/37)
   - cap-07a [control 3] Number the nodes — no evidence
   - cap-07b [control 3] Write a chart title — no evidence
   - cap-07c [version 3] Print an answer key line — no evidence
