@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T03:36:18+00:00",
- "probe_checked_at": "2026-11-27T19:36:18",
+ "generated_at": "2026-11-28T04:01:01+00:00",
+ "probe_checked_at": "2026-11-27T20:01:01",
  "comparable": true,
  "drift": [],
  "pooled": 92.8,
- "mean": 91.9,
+ "mean": 92.0,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 22.8,
-   "got": 21.0,
+   "score": 28.3,
+   "got": 26.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05a",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Conical pendulum: the string's angle from the vertical, 15° to 60°",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02a",
      "class": "control",

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:36:16+00:00",
-  "src_mtime": 1795831819.3979673,
-  "git": "30d2d996+dirty",
+  "built_at": "2026-11-28T04:00:59+00:00",
+  "src_mtime": 1795838122.5650816,
+  "git": "27cb172f+dirty",
   "figures": 213
  },
  "figures": {
@@ -35340,6 +35340,13 @@
      "kind": "float",
      "options": [],
      "default": "40.0"
+    },
+    {
+     "key": "pendulum_angle",
+     "label": "String tilt from vertical (°)",
+     "kind": "int",
+     "options": [],
+     "default": "30"
     },
     {
      "key": "dec",

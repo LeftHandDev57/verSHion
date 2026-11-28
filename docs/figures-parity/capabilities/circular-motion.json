@@ -77,7 +77,7 @@
    "id": "cap-05a",
    "text": "Conical pendulum: the string's angle from the vertical, 15° to 60°",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":15} + changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60}",
    "note": ""
   },
   {

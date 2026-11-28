@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T03:36:18+00:00 · probe: 2026-11-27T19:36:18
+Generated: 2026-11-28T04:01:01+00:00 · probe: 2026-11-27T20:01:01
 
-**Pooled 92.8** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -20,13 +20,6 @@ Comparable with the frozen baseline: **yes**
   - cap-03b [control 3] Write pressures in atm or kPa — no evidence
   - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
   - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
-- `circular-motion`: 23 (21/92)
-  - cap-05a [core 5] Conical pendulum: the string's angle from the vertical, 15° to 60° — no evidence
-  - cap-02a [control 3] From above: put a string, a turntable or a road around the object — no evidence
-  - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
-  - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
-  - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
-  - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
 - `reaction-rate-graph`: 27 (19/71)
   - cap-02a [core 5] Draw [A], ln[A] and 1/[A] against time side by side — no evidence
   - cap-02b [core 5] Draw any one of [A], ln[A] or 1/[A] against time on its own — no evidence
@@ -34,6 +27,13 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
+- `circular-motion`: 28 (26/92)
+  - cap-02a [control 3] From above: put a string, a turntable or a road around the object — no evidence
+  - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
+  - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
+  - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
+  - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
+  - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence

@@ -23,6 +23,9 @@ const ROW_FS: f64 = 15.0;
 const TOP_VIEW: &str = "Top view";
 const VERTICAL: &str = "Vertical circle";
 const CONICAL: &str = "Conical pendulum";
+const PENDULUM_ANGLE_MIN: i64 = 15;
+const PENDULUM_ANGLE_MAX: i64 = 60;
+const PENDULUM_ANGLE_DEFAULT: i64 = 30;
 const TOP: &str = "Top";
 const BOTTOM: &str = "Bottom";
 const BOTH: &str = "Top and bottom";
@@ -52,6 +55,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("speed", "Speed (m/s)", 0.2, 30.0, 0.1, 6.0)
             .hint("In a vertical circle, use the instantaneous speed at each position shown."),
         ParamDef::float("angle", "Where the body is (degrees)", 0.0, 360.0, 5.0, 40.0),
+        ParamDef::int("pendulum_angle", "String tilt from vertical (°)", PENDULUM_ANGLE_MIN, PENDULUM_ANGLE_MAX, PENDULUM_ANGLE_DEFAULT),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -73,6 +77,7 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "position" | "direction" => vertical(p),
         "angle" => p.s("setup") == TOP_VIEW,
+        "pendulum_angle" => p.s("setup") == CONICAL,
         "speed" => p.s("setup") != CONICAL,
         _ => true,
     }
@@ -312,8 +317,12 @@ fn render_vertical(p: &Params) -> String {
 
 fn render_conical(p: &Params) -> String {
     let (mass, radius, _) = given(p);
-    let angle = 30.0_f64;
-    let (sin, cos) = angle.to_radians().sin_cos();
+    let angle = if p.0.contains_key("pendulum_angle") {
+        p.i("pendulum_angle").clamp(PENDULUM_ANGLE_MIN, PENDULUM_ANGLE_MAX)
+    } else {
+        PENDULUM_ANGLE_DEFAULT
+    };
+    let (sin, cos) = (angle as f64).to_radians().sin_cos();
     let print = p.s("style") == "Print";
     let lab = svg::label_factor(p.s("label_size"));
     let dec = p.i("dec").clamp(1, 4);
@@ -608,6 +617,26 @@ mod tests {
         slack.set_f("speed", 0.2);
         let (student, key) = answer_pair(&def(), &slack).unwrap();
         assert!(!student.contains(SLACK) && key.contains(SLACK));
+    }
+
+    #[test]
+    fn conical_string_tilt_moves_the_bob_and_updates_the_results() {
+        let mut p = with(&[s("setup", CONICAL)]);
+        let default = render_conical(&p);
+        p.0.remove("pendulum_angle");
+        assert_eq!(render_conical(&p), default);
+
+        for (angle, orbit_px, speed, tension) in [
+            (15, "44.52", "1.99", "20.31"),
+            (60, "148.96", "5.05", "39.24"),
+        ] {
+            p.set_i("pendulum_angle", angle);
+            let svg = render_conical(&p);
+            assert!(svg.contains(&format!("rx=\"{orbit_px}\"")));
+            assert!(svg.contains(&format!("string angle {angle}°")));
+            assert!(svg.contains(&format!("Orbital speed  {speed} m/s")));
+            assert!(svg.contains(&format!("String tension  {tension} N")));
+        }
     }
 
     /// Writes every example (Colour, Print, student, key) to $VERSHION_PNG_DIR.

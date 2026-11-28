@@ -6722,10 +6722,16 @@ mod tests {
 
         click_nth(&ctx, &mut ws, "Conical pendulum", 0);
         assert_eq!(ws.params.s("setup"), "Conical pendulum");
+        assert_eq!(count_text(&ctx, &mut ws, "String tilt from vertical"), 1);
+        let default_conical = ws.output().unwrap().svg.unwrap();
+        assert!(default_conical.contains("Orbital speed  2.91 m/s"));
+        assert!(default_conical.contains("String tension  22.66 N"));
+
+        ws.params.set_i("pendulum_angle", 60);
         let pendulum = ws.output().unwrap();
         let svg = pendulum.svg.unwrap();
-        assert!(svg.contains("<ellipse") && svg.contains("Orbital speed  2.91 m/s"));
-        assert!(svg.contains("String tension  22.66 N"));
+        assert!(svg.contains("<ellipse") && svg.contains("Orbital speed  5.05 m/s"));
+        assert!(svg.contains("String tension  39.24 N"));
         let saved = Workspace::from_spec(&pendulum.spec.unwrap(), true).unwrap();
         from_link = Workspace::new(false);
         from_link.apply_link(&ws.share_link().unwrap()).unwrap();
