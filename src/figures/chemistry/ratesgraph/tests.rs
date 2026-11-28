@@ -107,6 +107,10 @@ fn geo(svg: &str) -> Geo {
             g.paths.push((kind, feat, pts, style));
         } else if tag.starts_with("circle ") {
             g.marks.push((feat, (attr_f(tag, "cx").unwrap(), attr_f(tag, "cy").unwrap(), attr_f(tag, "r").unwrap())));
+        } else if tag.starts_with("polygon ") && feat == "sample" {
+            let vertices = path_pts(&attr(tag, "points").unwrap());
+            let (x, y) = (vertices[0].0, vertices[1].1);
+            g.marks.push((feat, (x, y, y - vertices[0].1)));
         }
     }
     g
@@ -114,6 +118,197 @@ fn geo(svg: &str) -> Geo {
 
 fn path_of(svg: &str, feat: &str) -> Vec<Pt> {
     geo(svg).paths.into_iter().find(|p| p.1 == feat).map(|p| p.2).unwrap_or_else(|| panic!("no {feat} path"))
+}
+
+#[test]
+fn comparison_uses_one_reaction_and_time_range() {
+    let params = with(&[s("mode", COMPARE), s("order", "Second"), f("a0", 2.0), f("k", 0.25), f("tmax", 4.0)]);
+    let (svg, report) = build(&params);
+    let plots = geo(&svg);
+    let concentration = path_of(&svg, "curveA");
+    let transformed: Vec<_> = plots.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").collect();
+    assert_eq!(transformed.len(), 3);
+    let concentrations = to_data(&concentration, &report.frame);
+    assert!((concentrations.last().unwrap().1 - 2.0 / 3.0).abs() < 1e-5);
+
+    let log = &transformed[1].2;
+    let reciprocal = &transformed[2].2;
+    for path in [log, reciprocal] {
+        assert!(path.first().unwrap().0 > 0.0);
+        assert!((path.last().unwrap().0 - report.frame.right()).abs() < 0.001);
+    }
+    // The reciprocal starts at 0.5 and ends at 1.5. With a y range of 0..2, those
+    // positions can be checked directly on the common panel height and baseline.
+    let height = report.frame.bottom() - report.frame.top();
+    let y = |value| report.frame.bottom() - height * value / 2.0;
+    assert!((reciprocal[0].1 - y(0.5)).abs() < 0.001);
+    assert!((reciprocal.last().unwrap().1 - y(1.5)).abs() < 0.001);
+    assert!((reciprocal[160].1 - y(1.0)).abs() < 0.001);
+    let log_y = |concentration: f64| report.frame.bottom() - height * (concentration.ln() + 0.5) / 1.5;
+    assert!((log[0].1 - log_y(2.0)).abs() < 0.001);
+    assert!((log.last().unwrap().1 - log_y(2.0 / 3.0)).abs() < 0.001);
+}
+
+#[test]
+fn zero_order_comparison_stops_transformed_curves_before_depletion() {
+    let (svg, report) = build(&with(&[s("mode", COMPARE), s("order", "Zero")]));
+    let plots = geo(&svg);
+    let transformed: Vec<_> = plots.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").collect();
+    assert_eq!(transformed.len(), 3);
+    for (_, _, path, _) in &transformed[1..] {
+        assert!(path.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
+        assert!(path.last().unwrap().0 < report.frame.right());
+    }
+}
+
+#[test]
+fn standalone_time_plots_transform_the_selected_reaction() {
+    for (order, t, concentration) in [
+        ("Zero", 4.0, 1.0f64),
+        ("First", 2.0, 2.0 * (-0.5f64).exp()),
+        ("Second", 1.0, 4.0 / 3.0),
+    ] {
+        for (mode, axis_label, expected_y) in [
+            (CONC, "[A]", concentration),
+            (LOG_PLOT, "ln [A]", concentration.ln()),
+            (RECIPROCAL_PLOT, "1/[A]", concentration.recip()),
+        ] {
+            let params = with(&[
+                s("mode", mode),
+                s("order", order),
+                f("a0", 2.0),
+                f("k", 0.25),
+                f("tmax", 8.0),
+                b("half_lives", false),
+            ]);
+            let (svg, report) = build(&params);
+            let curve = if mode == CONC { "curveA" } else { "transform" };
+            let paths = geo(&svg);
+            assert_eq!(paths.paths.iter().filter(|path| path.0 == "curve").count(), 1);
+            assert!(texts(&svg).iter().any(|text| text.rot.is_some() && text.text.starts_with(axis_label)));
+            assert!(!desc_of(&svg).chars().any(|c| c.is_ascii_digit()));
+            let points = to_data(&path_of(&svg, curve), &report.frame);
+            // Interpolate the sampled polyline at the known time.
+            let segment = points.windows(2).find(|p| p[0].0 <= t && t <= p[1].0).unwrap();
+            let (a, b) = (segment[0], segment[1]);
+            let y = a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0);
+            assert!((y - expected_y).abs() < 1e-4, "{order} {mode}: {y}");
+            if order == "Zero" && mode != CONC {
+                assert!(points.last().unwrap().0 < 8.0);
+                assert!(points.iter().all(|&(x, y)| x.is_finite() && y.is_finite()));
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_time_plot_student_copy_and_print() {
+    let params = with(&[
+        s("mode", LOG_PLOT),
+        s("order", "Second"),
+        s("style", "Print"),
+        s("given", CURVE_GIVEN),
+        b(SHOW_ANSWERS, false),
+    ]);
+    let (svg, report) = build(&params);
+    assert!(notes_text(&svg).contains("Is this plot a straight line? ______"));
+    assert!(!notes_text(&svg).contains("second"));
+    assert!(!desc_of(&svg).contains("second"));
+    assert_eq!(geo(&svg).paths.into_iter().find(|path| path.1 == "transform").unwrap().3, "#000000|2.6|");
+    let handle = handles(ID, &params, (report.frame.w, report.frame.h)).unwrap().remove(0);
+    let mut edited = params.clone();
+    handle.drag.unwrap()(&mut edited, (report.frame.left(), report.frame.py(0.5f64.ln())));
+    assert_eq!(edited.f("a0"), 0.5);
+    assert_eq!(edited.s("order"), "Second");
+}
+
+#[test]
+fn time_plots_support_each_point_count_and_curve_visibility() {
+    for mode in [CONC, LOG_PLOT, RECIPROCAL_PLOT, LIN, COMPARE] {
+        let panels = if mode == COMPARE { 3 } else { 1 };
+        for count in 5..=10 {
+            for (series, curves, point_count) in [
+                (TIME_SERIES[0], panels, 0),
+                (TIME_SERIES[1], 0, count * panels),
+                (TIME_SERIES[2], panels, count * panels),
+            ] {
+                let svg = svg_of(&[
+                    s("mode", mode),
+                    s("time_series", series),
+                    i("point_count", count as i64),
+                    b("half_lives", false),
+                ]);
+                let plot = geo(&svg);
+                assert_eq!(plot.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").count(), curves);
+                assert_eq!(plot.marks.iter().filter(|mark| mark.0 == "sample").count(), point_count);
+            }
+        }
+    }
+    assert_eq!(svg_of(&[s("mode", RATE)]), svg_of(&[s("mode", RATE), s("time_series", TIME_SERIES[2])]));
+}
+
+#[test]
+fn data_markers_follow_the_reaction_and_survive_print_and_student_copy() {
+    let cases = [
+        (CONC, (-1.5f64).exp()),
+        (LOG_PLOT, -1.5),
+        (RECIPROCAL_PLOT, 1.5f64.exp()),
+    ];
+    for (mode, expected) in cases {
+        let p = with(&[
+            s("mode", mode),
+            s("time_series", TIME_SERIES[1]),
+            i("point_count", 5),
+            s("style", "Print"),
+            s("given", CURVE_GIVEN),
+            b(SHOW_ANSWERS, false),
+        ]);
+        let (svg, report) = build(&p);
+        let plot = geo(&svg);
+        let data: Vec<Pt> = plot.marks.into_iter()
+            .filter_map(|(name, (x, y, _))| (name == "sample").then_some((x, y)))
+            .collect();
+        assert_eq!(data.len(), 5);
+        let (time, value) = to_data(&data, &report.frame)[2];
+        assert!((time - 15.0).abs() < 1e-4);
+        assert!((value - expected).abs() < 1e-4);
+        assert!(!notes_text(&svg).contains("first order"));
+        assert_eq!(svg.matches(r##"fill="#000000" stroke="#ffffff" stroke-width="1" data-o="mark" data-f="sample""##).count(), 5);
+    }
+
+    let p = with(&[
+        s("mode", COMPARE),
+        s("order", "Zero"),
+        s("time_series", TIME_SERIES[1]),
+        i("point_count", 10),
+    ]);
+    let (svg, _) = build(&p);
+    let data: Vec<_> = geo(&svg).marks.into_iter().filter(|mark| mark.0 == "sample").collect();
+    assert_eq!(data.len(), 30);
+    assert!(data.iter().all(|(_, (x, y, _))| x.is_finite() && y.is_finite()));
+    let setup = setup(&p);
+    let samples = setup.data_points();
+    assert_eq!(samples.len(), 10);
+    assert!(samples.iter().all(|&(time, concentration)| time < setup.kin.t_end().unwrap() && concentration > 0.0));
+}
+
+#[test]
+fn time_data_preserves_enabled_half_life_and_tangent_annotations() {
+    let baseline = svg_of(&[b("tangent", true)]);
+    let baseline_geo = geo(&baseline);
+    let guides: Vec<_> = baseline_geo.marks.iter().filter(|(name, _)| name.starts_with("hl")).collect();
+    assert_eq!(guides.len(), 3);
+    let tangent: Vec<_> = baseline_geo.strokes.iter().filter(|(kind, _, _)| kind == "tangent").collect();
+    assert!(!tangent.is_empty());
+    for series in [TIME_SERIES[1], TIME_SERIES[2]] {
+        let params = with(&[b("tangent", true), s("time_series", series)]);
+        let (svg, report) = build(&params);
+        let plot = geo(&svg);
+        assert_eq!(plot.marks.iter().filter(|(name, _)| name.starts_with("hl")).collect::<Vec<_>>(), guides);
+        assert_eq!(plot.strokes.iter().filter(|(kind, _, _)| kind == "tangent").collect::<Vec<_>>(), tangent);
+        assert!(report.readout.iter().any(|line| line.starts_with("Rate at t = 10 s")));
+        assert_eq!(crate::figures::param_relevant(ID, "product", &params), series == TIME_SERIES[2]);
+    }
 }
 
 /// The pixel points of a path as data values through the report's frame.

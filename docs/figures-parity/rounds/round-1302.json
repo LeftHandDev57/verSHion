@@ -1,0 +1,29 @@
+{
+ "round": 1302,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-03a",
+ "hypothesis": "Adding a Plot marks choice and a 5–10 point count lets teachers show a time curve, a set of sampled data points, or both across all time plots. Evidence changes:time_series=Data points, changes:time_series=Curve and data points, and changes with both the new data mode and a count of five. Expected reaction-rate-graph +7.1 points.",
+ "started_at": "2026-11-27T19:51:43",
+ "git": "6fd6a042",
+ "before": {
+  "figure": 40.8,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:46:48",
+ "after": {
+  "figure": 40.8,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "core",
+  "renders": []
+ },
+ "checker": "fail: Curve and data points removes the enabled half-life dots even where no sample overlaps them.",
+ "result": "miss",
+ "evidence": "New point-count and sample-geometry tests passed in figtest with one Cargo job, incremental compilation off, and verSHion optimization off. Census passed with zero changed IDs. The app task showed points alone and points with curves, reference 6 actions and verSHion 3 → 10. The checker also found that exposed tangent controls were suppressed in points-only mode. Cleared provisional evidence and regenerated the comparable score. The full figure regression run was in progress at closure.",
+ "next": "reaction-rate-graph cap-03a retry with independent annotations"
+}

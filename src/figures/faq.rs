@@ -4309,8 +4309,12 @@ const ENERGY_BAR_CHART: &[Faq] = &[
 
 const REACTION_RATE_GRAPH: &[Faq] = &[
     Faq {
-        q: "What do the three graphs show?",
+        q: "What does each graph option show?",
         a: "Concentration vs time draws [A] against t from the integrated rate law of the chosen order: [A] = [A]\u{2080} \u{2212} kt (zero order, which stops at 0 when A is used up), [A] = [A]\u{2080}e^(\u{2212}kt) (first order) and 1/[A] = 1/[A]\u{2080} + kt (second order). Linearised plots the quantity that gives a straight line for that order: [A], ln [A] or 1/[A] against t, with slope \u{2212}k, \u{2212}k or +k. Rate vs concentration plots rate = k[A]\u{207f}: flat for zero order, a line through the origin for first order, a parabola for second order.",
+    },
+    Faq {
+        q: "How can students compare all three rate-law plots?",
+        a: "Choose Compare rate-law plots to see [A], ln [A], and 1/[A] for the same reaction over the same time range. The straight plot identifies the order. To show a single plot for any order, choose Concentration vs time, ln [A] vs time, or 1/[A] vs time. Plot marks shows the curve, 5 to 10 evenly spaced data points, or both. Both transforms need positive concentrations, so zero-order data points stop before the reaction ends.",
     },
     Faq {
         q: "Is the half-life always constant?",

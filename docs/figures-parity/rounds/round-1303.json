@@ -1,0 +1,29 @@
+{
+ "round": 1303,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-03a",
+ "hypothesis": "Keep time data visually distinct from half-life markers and preserve enabled tangents on concentration plots with data. The teacher can show 5–10 samples, a curve, or both, with the existing annotations available. Evidence: time_series choices and a five-point comparison render. Expected +7.1.",
+ "started_at": "2026-11-27T20:47:33",
+ "git": "e510419a",
+ "before": {
+  "figure": 40.8,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:08:16",
+ "after": {
+  "figure": 40.8,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "core",
+  "renders": []
+ },
+ "checker": "fail: Zero-order Data points mode omits the enabled tangents and tells the teacher to use a line the graph does not draw.",
+ "result": "miss",
+ "evidence": "All 28 reaction-rate-graph tests passed. Tests used figtest with one Cargo job, incremental compilation off, and verSHion optimization off. Census passed with zero changed IDs. Reference task used 6 actions, verSHion used 10 before and after. Student and grayscale Print passed the visual check. Cleared provisional evidence so the failed edge case earned no score. The broader figures suite had not finished.",
+ "next": "Stop after consecutive misses in rounds 1302 and 1303"
+}
