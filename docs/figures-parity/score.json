@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T15:36:58+00:00",
- "probe_checked_at": "2026-11-28T07:36:58",
+ "generated_at": "2026-11-28T15:48:09+00:00",
+ "probe_checked_at": "2026-11-28T07:48:09",
  "comparable": true,
  "drift": [],
- "pooled": 93.4,
- "mean": 93.1,
+ "pooled": 93.9,
+ "mean": 93.8,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1605,82 +1605,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 36.7,
-   "got": 18.0,
+   "score": 100.0,
+   "got": 49.0,
    "total": 49.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-01",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw the molecule wedge-and-dash instead of ball-and-stick",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw the central atom's lone pairs as lobes, as dots, or hide them",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Show the lone pairs on the outer atoms",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the shape's name",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the electron geometry",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the AXE notation",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write your own text on the angle labels",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a chart title",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03b",
-     "class": "interaction",
-     "weight": 2.0,
-     "text": "Turn the model by dragging it",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "waves": {
    "score": 100.0,

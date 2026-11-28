@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T15:36:58+00:00 · probe: 2026-11-28T07:36:58
+Generated: 2026-11-28T15:48:09+00:00 · probe: 2026-11-28T07:48:09
 
-**Pooled 93.4** · mean 93.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.9** · mean 93.8 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -20,13 +20,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
   - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
   - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
-- `vsepr-shapes`: 37 (18/49)
-  - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
-  - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
-  - cap-04a [control 3] Draw the central atom's lone pairs as lobes, as dots, or hide them — no evidence
-  - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
-  - cap-05a [control 3] Write the shape's name — no evidence
-  - cap-05b [control 3] Write the electron geometry — no evidence
 - `scatterplot`: 37 (28/76)
   - cap-01b [control 3] Type the points into a two-column x / y table — no evidence
   - cap-01d [control 3] Write the points as (3, 72), (5, 80) — no evidence
@@ -164,4 +157,5 @@ Comparable with the frozen baseline: **yes**
 - `venn-diagram`: 100 (53/53)
 - `volume-by-displacement`: 100 (58/58)
 - `volume-reading`: 100 (59/59)
+- `vsepr-shapes`: 100 (49/49)
 - `waves`: 100 (100/100)

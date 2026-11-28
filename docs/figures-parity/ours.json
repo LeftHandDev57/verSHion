@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:36:57+00:00",
-  "src_mtime": 1795879477.736784,
-  "git": "0df616f5+dirty",
+  "built_at": "2026-11-28T15:48:09+00:00",
+  "src_mtime": 1795879864.0243726,
+  "git": "a06cee39+dirty",
   "figures": 213
  },
  "figures": {
@@ -20070,11 +20070,18 @@
   "vsepr-shapes": {
    "id": "vsepr-shapes",
    "title": "VSEPR Shapes",
-   "blurb": "A rotatable ball-and-stick model of a simple molecule; the key can show lone pairs, atom labels and bond angles.",
+   "blurb": "A rotatable molecule with ball-and-stick and wedge-and-dash views, plus lone pairs, atom labels and bond angles.",
    "params": [
     {
+     "key": "formula",
+     "label": "Formula",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
      "key": "molecule",
-     "label": "Molecule",
+     "label": "Preset molecule",
      "kind": "choice",
      "options": [
       "BeCl2",
@@ -20090,6 +20097,26 @@
      "default": "CH4"
     },
     {
+     "key": "bond_drawing",
+     "label": "Bond drawing",
+     "kind": "choice",
+     "options": [
+      "Ball-and-stick",
+      "Wedge-and-dash"
+     ],
+     "default": "Ball-and-stick"
+    },
+    {
+     "key": "lone_form",
+     "label": "Lone-pair drawing",
+     "kind": "choice",
+     "options": [
+      "Dots",
+      "Lobes"
+     ],
+     "default": "Dots"
+    },
+    {
      "key": "lone",
      "label": "Show lone pairs",
      "kind": "bool",
@@ -20097,11 +20124,78 @@
      "default": "true"
     },
     {
+     "key": "outer_lone",
+     "label": "Show outer lone pairs",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "shape_name",
+     "label": "Show shape name",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "electron_geometry",
+     "label": "Show electron geometry",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "axe_notation",
+     "label": "AXE display",
+     "kind": "choice",
+     "options": [
+      "With formula",
+      "Separate row",
+      "Hidden"
+     ],
+     "default": "With formula"
+    },
+    {
      "key": "angles",
      "label": "Show bond angles",
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "angle_label",
+     "label": "Bond angle label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "axial_angle_label",
+     "label": "Axial–equatorial label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "equatorial_angle_label",
+     "label": "Equatorial angle label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "apex_angle_label",
+     "label": "Apex-to-base label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "base_angle_label",
+     "label": "Base angle label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "labels",
@@ -20132,6 +20226,23 @@
      "default": "true"
     },
     {
+     "key": "title_style",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Text"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "title",
+     "label": "Heading text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
      "key": "style",
      "label": "Style",
      "kind": "choice",
@@ -20153,8 +20264,16 @@
      "default": "Medium"
     }
    ],
-   "handle_list": [],
-   "handles": false,
+   "handle_list": [
+    {
+     "actions": [
+      "drag"
+     ],
+     "edit": null,
+     "tip": "Drag to rotate the molecule"
+    }
+   ],
+   "handles": true,
    "label_drag": false,
    "show_answers": true,
    "style": true,

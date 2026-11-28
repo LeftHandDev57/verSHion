@@ -1,0 +1,35 @@
+{
+ "round": 1400,
+ "figure": "vsepr-shapes",
+ "capability": "cap-01",
+ "hypothesis": "A formula field lets a teacher build a VSEPR model for a single-centre molecule or ion beyond the presets. Evidence changes:formula=SO4 2-; expected vsepr-shapes +10.2. The existing renderer will use inferred electron domains and preserve preset renderings.",
+ "started_at": "2026-11-27T16:30:19",
+ "git": "30d2d996",
+ "before": {
+  "figure": 36.7,
+  "pooled": 92.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:29:48",
+ "after": {
+  "figure": 46.9,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:formula=SO4 2-",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/b5948c4b150f28cc.png"
+   }
+  ]
+ },
+ "checker": "pass: The desktop Formula field draws sulfate as tetrahedral AX4 with a 2− charge and an ideal 109.5° bond angle.",
+ "result": "hit",
+ "evidence": "Framework: 44 VSEPR tests and census_baseline passed under figtest; zero census hashes changed. Strict VSEPR probe passed. Xvfb task: reference 2 actions, ours unavailable → 2. Student and grayscale Print checked. The full figure suite was superseded by review fixes.",
+ "next": "vsepr-shapes cap-02a"
+}

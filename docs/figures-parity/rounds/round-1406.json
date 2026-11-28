@@ -1,0 +1,40 @@
+{
+ "round": 1406,
+ "figure": "vsepr-shapes",
+ "capability": "cap-05c",
+ "hypothesis": "A Labels control lets teachers include or omit AXE notation independently of the geometry rows. Evidence changes:axe_notation=Hidden; expected vsepr-shapes +6.1. The default keeps the existing molecule caption.",
+ "started_at": "2026-11-28T01:26:10",
+ "git": "6582ee72",
+ "before": {
+  "figure": 77.6,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:36:28",
+ "after": {
+  "figure": 83.7,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:axe_notation=Separate row",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/fad316c4e21eae2f.png"
+   },
+   {
+    "token": "changes:axe_notation=Hidden",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/221c7851a090de87.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can show or hide AXE notation and give students a blank to fill in.",
+ "result": "hit",
+ "evidence": "50 focused figtest tests pass; full census passes with zero changed IDs; strict probe passes; Framework Xvfb and grayscale Print checked; reference 3 actions, ours incomplete to 4. Separate row provides a student blank and With formula preserves the original default.",
+ "next": "vsepr-shapes cap-05e"
+}

@@ -843,6 +843,7 @@ pub fn param_relevant(id: &str, key: &str, p: &Params) -> bool {
         "chromatography" | "electrochemical-cells" if key == "title" => p.s("title_style") == "Text",
         "electrochemical-cells" if key == "voltage" => p.s("voltage_source") == "Custom",
         "electrochemical-cells" if key == "give_reading" => p.s("meter") != "Coil of wire",
+        chemistry::vsepr::ID => chemistry::vsepr::relevant(key, p),
         chemistry::equilibrium::ID => chemistry::equilibrium::relevant(key, p),
         "pulley" => physics::pulley_relevant(key, p),
         segment::ID => segment::relevant(key, p),

@@ -443,7 +443,7 @@ mod tests {
         "roller-coaster", "sampling-distribution", "scatterplot", "segment-addition", "sentence-diagram", "sine-cosine", "slope-triangle", "soil-texture", "sorting-passes", "spring", "standing-wave", "state-machine",
         "stem-and-leaf", "strata", "structure-chart", "supply-demand", "swot", "t-account", "time-value",
         "timeline", "topo-contours", "torque", "trace-table", "tree-diagram", "trial-balance", "triangle-centres",
-        "vsepr-shapes", "xylem-phloem",
+        "xylem-phloem",
     ];
 
     #[test]
