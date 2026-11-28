@@ -2,6 +2,8 @@
 //! of each whole path (the product along it) worked out on the right. The student copy (Show
 //! answers off) keeps the tree and leaves the path probabilities as blanks, and can leave the
 //! branch probabilities blank too.
+use num_rational::BigRational;
+
 use crate::figures::chart::{self, INK};
 use crate::figures::svg::{self, Doc};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
@@ -52,6 +54,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("third", "Third stage (after every second-stage outcome)", "").hint("Optional"),
         ParamDef::text("fourth", "Fourth stage (after every third-stage outcome)", "").hint("Optional"),
         ParamDef::bool("products", "Work out each path", true),
+        ParamDef::bool("fraction_products", "Reduce fractional path probabilities", false)
+            .hint("When every branch on a path uses a fraction, display its product in lowest terms."),
         ParamDef::bool("blank_probs", "Leave the branch probabilities blank in the student copy", false),
         ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
@@ -251,13 +255,20 @@ fn render(p: &Params) -> String {
     }
     let prod_on = p.b("products");
     let separator = if p.b("compact_paths") { "" } else { ", " };
-    let path_text = |leaf: usize| -> (String, Option<f64>) {
+    let fraction_products = p.b("fraction_products");
+    let path_text = |leaf: usize| -> (String, Option<String>) {
         let mut names = Vec::new();
         let mut prod = Some(1.0);
+        let mut exact = fraction_products.then(|| BigRational::from_integer(1.into()));
         let mut cur = leaf;
         loop {
-            if let Some((_, pp)) = &t.nodes[cur].p {
+            if let Some((text, pp)) = &t.nodes[cur].p {
                 prod = prod.zip(*pp).map(|(a, b)| a * b);
+                if let Some(acc) = exact.take() {
+                    exact = text.split_once('/')
+                        .and_then(|_| text.parse::<BigRational>().ok())
+                        .map(|fraction| acc * fraction);
+                }
                 names.push(t.nodes[cur].label.clone());
             }
             match (0..n).find(|i| t.nodes[*i].kids.contains(&cur)) {
@@ -266,12 +277,13 @@ fn render(p: &Params) -> String {
             }
         }
         names.reverse();
-        (names.join(separator), prod)
+        let value = exact.map(|p| p.to_string()).or_else(|| prod.map(fmt4));
+        (names.join(separator), value)
     };
     let prod_w = if prod_on {
         leaves.iter().map(|l| {
             let (names, product) = path_text(*l);
-            let result_w = product.map_or(fs * 5.0, |value| tw(&format!(" = {}", fmt4(value))));
+            let result_w = product.map_or(fs * 5.0, |value| tw(&format!(" = {value}")));
             tw(&names) + result_w
         }).fold(80.0, f64::max) + 20.0
     } else {
@@ -317,7 +329,7 @@ fn render(p: &Params) -> String {
             draw_text(&mut d, px, yy, fs * 0.95, "start", &names);
             let after = px + tw(&names) + fs * 0.4;
             if let Some(value) = prod.filter(|_| answers) {
-                draw_text(&mut d, after, yy, fs * 0.95, "start", &format!("= {}", fmt4(value)));
+                draw_text(&mut d, after, yy, fs * 0.95, "start", &format!("= {value}"));
             } else {
                 draw_text(&mut d, after, yy, fs * 0.95, "start", "=");
                 d.line(after + fs, yy + 2.0, after + fs * 4.6, yy + 2.0, ink, 1.0);
@@ -357,6 +369,18 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn fraction_products_reduce_exactly_and_leave_mixed_paths_in_decimals() {
+        let mut p = defaults();
+        p.set_s("first", "H 2/4, T 0.5");
+        p.set_s("second", "H 3/9, T 6/9");
+        assert!(render(&p).contains(">= 0.1667<"));
+        p.set_b("fraction_products", true);
+        let svg = render(&p);
+        assert!(svg.contains(">= 1/6<") && svg.contains(">= 1/3<"));
+        assert!(svg.contains(">= 0.1667<") && svg.contains(">= 0.3333<"));
     }
 
     #[test]

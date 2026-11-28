@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T16:34:50+00:00 · probe: 2026-11-28T08:34:50
+Generated: 2026-11-28T16:43:45+00:00 · probe: 2026-11-28T08:43:45
 
-**Pooled 93.0** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -69,13 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `probability-tree`: 73 (55/75)
-  - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+- `probability-tree`: 77 (58/75)
   - cap-04a [version 3] Show, blank (for students) or hide the outcomes, set on its own — no evidence
   - cap-04c [version 3] Show, blank (for students) or hide the path names, set on its own — no evidence
   - cap-05a [control 3] Grow the tree top to bottom instead of left to right — no evidence
   - cap-05b [control 3] Write a label at the start of the tree — no evidence
   - cap-05c [control 3] Write a title over each stage — no evidence
+  - cap-04i [interaction 2] Click any single label on the figure to make it a blank — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

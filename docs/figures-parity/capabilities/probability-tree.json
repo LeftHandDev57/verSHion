@@ -91,7 +91,7 @@
    "id": "cap-03d",
    "text": "Multiply fraction branches out to a fraction in lowest terms",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"first\":\"H 2/4, T 2/4\",\"second\":\"H 2/4, T 2/4\",\"fraction_products\":true}",
    "note": "products are written as decimals (fmt4)"
   },
   {
