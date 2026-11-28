@@ -42,7 +42,7 @@
    "id": "cap-03b",
    "text": "Write pressures in atm or kPa",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:pressure_unit=kPa",
    "note": "atm only"
   },
   {

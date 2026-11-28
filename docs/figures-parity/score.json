@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T06:49:59+00:00",
- "probe_checked_at": "2026-11-27T22:49:59",
+ "generated_at": "2026-11-28T07:22:33+00:00",
+ "probe_checked_at": "2026-11-27T23:22:33",
  "comparable": true,
  "drift": [],
  "pooled": 92.9,
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 35.7,
-   "got": 25.0,
+   "score": 40.0,
+   "got": 28.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write pressures in atm or kPa",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04a",
      "class": "version",

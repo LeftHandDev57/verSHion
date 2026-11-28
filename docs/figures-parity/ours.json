@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T06:49:52+00:00",
-  "src_mtime": 1795846325.6545644,
-  "git": "1647aafa+dirty",
+  "built_at": "2026-11-28T07:22:31+00:00",
+  "src_mtime": 1795850107.9862387,
+  "git": "3796d57b+dirty",
   "figures": 213
  },
  "figures": {
@@ -18416,6 +18416,16 @@
       "Celsius (°C)"
      ],
      "default": "Kelvin (K)"
+    },
+    {
+     "key": "pressure_unit",
+     "label": "Pressure unit",
+     "kind": "choice",
+     "options": [
+      "atm",
+      "kPa"
+     ],
+     "default": "atm"
     },
     {
      "key": "paxis",

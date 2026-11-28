@@ -42,6 +42,8 @@ pub const SUBSTANCES: [&str; 9] = [
     "Water", "Carbon dioxide", "Typical substance", "Custom", "Nitrogen", "Oxygen", "Argon", "Methane", "Ammonia",
 ];
 pub const UNITS: [&str; 2] = ["Kelvin (K)", "Celsius (\u{b0}C)"];
+const PRESSURE_UNITS: [&str; 2] = ["atm", "kPa"];
+const KPA_PER_ATM: f64 = 101.325;
 const SCHEMATIC: &str = "Schematic (not to scale)";
 pub const PAXES: [&str; 3] = ["Logarithmic", "Linear", SCHEMATIC];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
@@ -73,6 +75,8 @@ fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("The real substances use published triple and critical points and a normal boiling or sublimation point. Custom uses the phase points entered below."),
         ParamDef::choice("unit", "Temperature unit", &UNITS, UNITS[0]).hint("Every temperature typed here and printed on the figure is in this unit; changing it re-reads the numbers you typed"),
+        ParamDef::choice("pressure_unit", "Pressure unit", &PRESSURE_UNITS, PRESSURE_UNITS[0])
+            .hint("Converts the pressure fields and labels to the chosen unit."),
         ParamDef::choice("paxis", "Axis layout", &PAXES, PAXES[0]).hint("Logarithmic and Linear use numbered axes. Schematic shows the key values at fixed markers. Edit custom triple and critical values in Values."),
         t("tt", "Custom: triple point temperature", 273.16).hint("Custom only; in the unit chosen above"),
         pr("pt", "Custom: triple point pressure (atm)", 0.00603).hint("Custom only"),
@@ -84,7 +88,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("normal_boil", "Custom: normal boiling point", "")
             .hint("Optional temperature at 1 atm, in the chosen unit. Leave blank to estimate it from the triple and critical points."),
         ParamDef::bool("isobar", "Isobar (line of constant pressure)", true).hint("The key shows where it crosses the curves and the changes on heating"),
-        pr("p_line", "Isobar pressure (atm)", 1.0).hint("1 atm gives the normal melting, boiling and sublimation points"),
+        pr("p_line", "Isobar pressure (atm)", 1.0).hint("1 atm or 101.325 kPa gives the normal melting, boiling and sublimation points"),
         ParamDef::bool("isotherm", "Isotherm (line of constant temperature)", false),
         t("t_line", "Isotherm temperature", 300.0).hint("In the unit chosen above"),
         ParamDef::int("n_points", "Points A to D shown", 0, 4, 0).hint("Mark points by their temperature and pressure; the key names the phase at each"),
@@ -529,6 +533,59 @@ pub fn gfmt(v: f64) -> String { sf_fmt(v, 6) }
 /// A pressure read from the diagram: 2 significant figures.
 pub fn pread(v: f64) -> String { sf_fmt(v, 2) }
 
+#[derive(Clone, Copy, Debug)]
+enum PressureUnit {
+    Atm,
+    Kpa,
+}
+
+impl PressureUnit {
+    fn for_params(p: &Params) -> Self {
+        if p.s("pressure_unit") == "kPa" { Self::Kpa } else { Self::Atm }
+    }
+
+    fn name(self) -> &'static str {
+        match self { Self::Atm => "atm", Self::Kpa => "kPa" }
+    }
+
+    fn display(self, atm: f64) -> f64 {
+        match self { Self::Atm => atm, Self::Kpa => atm * KPA_PER_ATM }
+    }
+
+    fn given(self, atm: f64) -> String {
+        format!("{} {}", gfmt(self.display(atm)), self.name())
+    }
+
+    fn typed(self, atm: f64) -> String {
+        format!("{} {}", typed(self.display(atm)), self.name())
+    }
+
+    fn rounded(self, atm: f64) -> String {
+        pread(self.display(atm))
+    }
+
+    fn rounding_changed(self, before: f64, after: f64) -> bool {
+        match self {
+            Self::Atm => before != after,
+            Self::Kpa => sig6(self.display(before)) != sig6(self.display(after)),
+        }
+    }
+}
+
+pub fn kpa_pressure_field(key: &str, p: &Params) -> bool {
+    p.s("pressure_unit") == "kPa" && matches!(key, "pt" | "pc" | "p_line" | "a_p" | "b_p" | "c_p" | "d_p")
+}
+
+/// Pressure parameters and handles stay in atm. Convert only the visible input.
+pub fn pressure_input(key: &str, text: &str, p: &Params) -> Option<f64> {
+    let value = text.trim().parse::<f64>().ok()?;
+    Some(if kpa_pressure_field(key, p) { value / KPA_PER_ATM } else { value })
+}
+
+pub fn pressure_text(key: &str, p: &Params) -> Option<String> {
+    kpa_pressure_field(key, p).then(|| sig6(p.f(key) * KPA_PER_ATM).to_string())
+}
+
 /// A temperature read from the diagram: `dec` decimals, rounded half away from zero (a value within binary noise of
 /// a decimal tie counts as the tie), no minus sign on zero.
 pub fn tfmt(v: f64, dec: usize) -> String {
@@ -588,6 +645,7 @@ pub struct Setup {
     pub off: f64,
     pub log: bool,
     pub schematic: bool,
+    pressure: PressureUnit,
     pub giv: Giv,
     pub isobar: Option<f64>,
     /// (the temperature in the unit chosen, in kelvin)
@@ -609,8 +667,18 @@ fn keep6(v: f64, what: &str, unit: &str, n: &mut Vec<String>) -> f64 {
     r
 }
 
+/// Round the model's pressure in atm and show the repair in the selected unit.
+fn keep_pressure(v: f64, what: &str, pressure: PressureUnit, notes: &mut Vec<String>) -> f64 {
+    let r = sig6(v);
+    if pressure.rounding_changed(v, r) {
+        notes.push(format!("{what} = {} {} is kept to 6 significant figures, so it is drawn and printed as {}.",
+            fmt(pressure.display(v)), pressure.name(), gfmt(pressure.display(r))));
+    }
+    r
+}
+
 /// The four custom values, or None (with the reason in `n`) when they cannot be drawn.
-fn custom_values(p: &Params, off: f64, u: &str, n: &mut Vec<String>) -> Option<(f64, f64, f64, f64)> {
+fn custom_values(p: &Params, off: f64, u: &str, pressure: PressureUnit, n: &mut Vec<String>) -> Option<(f64, f64, f64, f64)> {
     let mut vals = [273.16, 0.00603, 647.0, 218.0];
     for (k, key) in ["tt", "pt", "tc", "pc"].iter().enumerate() {
         match got(p, key) {
@@ -620,19 +688,20 @@ fn custom_values(p: &Params, off: f64, u: &str, n: &mut Vec<String>) -> Option<(
         }
     }
     let [tt, pt, tc, pc] = vals;
+    let pu = pressure.name();
     let (ttk, tck) = (tt + off, tc + off);
     let fail = |n: &mut Vec<String>, s: String| { n.push(format!("{s}, so the Typical substance is drawn instead.")); None };
     if !(ttk > 0.0) { return fail(n, format!("The triple point temperature must be greater than 0 K (T = {} {u} is at or below absolute zero)", typed(tt))); }
     if !(tck > 0.0) { return fail(n, format!("The critical temperature must be greater than 0 K (T = {} {u} is at or below absolute zero)", typed(tc))); }
-    if !(pt > 0.0) { return fail(n, format!("The triple point pressure must be greater than 0 atm (P = {} atm)", typed(pt))); }
-    if !(pc > 0.0) { return fail(n, format!("The critical pressure must be greater than 0 atm (P = {} atm)", typed(pc))); }
+    if !(pt > 0.0) { return fail(n, format!("The triple point pressure must be greater than 0 {pu} (P = {})", pressure.typed(pt))); }
+    if !(pc > 0.0) { return fail(n, format!("The critical pressure must be greater than 0 {pu} (P = {})", pressure.typed(pc))); }
     if ttk >= tck { return fail(n, format!("The triple point must be at a lower temperature than the critical point (triple point {} {u}, critical point {} {u})", typed(tt), typed(tc))); }
-    if pt >= pc { return fail(n, format!("The triple point must be at a lower pressure than the critical point (triple point {} atm, critical point {} atm)", typed(pt), typed(pc))); }
+    if pt >= pc { return fail(n, format!("The triple point must be at a lower pressure than the critical point (triple point {}, critical point {})", pressure.typed(pt), pressure.typed(pc))); }
     if ttk < 1.0 || tck > T_MAX { return fail(n, format!("The temperatures must lie between 1 K and {T_MAX} K ({} {u} and {} {u} are outside)", typed(tt), typed(tc))); }
-    if pt < P_MIN || pc > P_MAX { return fail(n, format!("The pressures must lie between {} and {} atm ({} atm and {} atm are outside)", gfmt(P_MIN), gfmt(P_MAX), typed(pt), typed(pc))); }
+    if pt < P_MIN || pc > P_MAX { return fail(n, format!("The pressures must lie between {} and {} {pu} ({} and {} are outside)", gfmt(pressure.display(P_MIN)), gfmt(pressure.display(P_MAX)), pressure.typed(pt), pressure.typed(pc))); }
     if tck < 1.05 * ttk { return fail(n, format!("The critical temperature is too close to the triple point temperature to draw ({} {u} and {} {u}); it must be at least 5% higher in kelvin", typed(tt), typed(tc))); }
-    if pc < 2.0 * pt { return fail(n, format!("The critical pressure is too close to the triple point pressure to draw ({} atm and {} atm); it must be at least twice as high", typed(pt), typed(pc))); }
-    Some((keep6(tt, "The triple point temperature", u, n), keep6(pt, "The triple point pressure", "atm", n), keep6(tc, "The critical temperature", u, n), keep6(pc, "The critical pressure", "atm", n)))
+    if pc < 2.0 * pt { return fail(n, format!("The critical pressure is too close to the triple point pressure to draw ({} and {}); it must be at least twice as high", pressure.typed(pt), pressure.typed(pc))); }
+    Some((keep6(tt, "The triple point temperature", u, n), keep_pressure(pt, "The triple point pressure", pressure, n), keep6(tc, "The critical temperature", u, n), keep_pressure(pc, "The critical pressure", pressure, n)))
 }
 
 /// Read an optional temperature as entered, using the same precision as the other custom givens.
@@ -652,7 +721,7 @@ fn normal_input(p: &Params, key: &str, label: &str, off: f64, unit: &str, notes:
     None
 }
 
-fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, notes: &mut Vec<String>) {
+fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, pressure: PressureUnit, notes: &mut Vec<String>) {
     let boil = normal_input(p, "normal_boil", "The normal boiling point", off, unit, notes);
     let melt = normal_input(p, "normal_melt", "The normal melting point", off, unit, notes);
     let mut boiling_anchored = false;
@@ -661,7 +730,7 @@ fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, notes: &mut V
             sub.anchor_boiling(t);
             boiling_anchored = true;
         } else {
-            notes.push("The normal boiling point requires 1 atm and its temperature to lie between the triple and critical points. The usual vapour curve is used.".into());
+            notes.push(format!("The normal boiling point requires {} and its temperature to lie between the triple and critical points. The usual vapour curve is used.", pressure.given(1.0)));
         }
     }
     let ceiling = if sub.pt < 1.0 && sub.pc > 1.0 { sub.tvap(1.0) } else { sub.tc };
@@ -670,7 +739,7 @@ fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, notes: &mut V
             sub.anchor_melting(t);
             return;
         }
-        notes.push("The normal melting point requires a triple pressure below 1 atm and a temperature below the normal boiling point, or below the critical temperature when there is no normal boiling point.".into());
+        notes.push(format!("The normal melting point requires a triple pressure below {} and a temperature below the normal boiling point, or below the critical temperature when there is no normal boiling point.", pressure.given(1.0)));
     }
     if boiling_anchored {
         let automatic = sub.tm(1.0).min((sub.tt + ceiling) / 2.0);
@@ -681,6 +750,8 @@ fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, notes: &mut V
 fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut n: Vec<String> = Vec::new();
     let celsius = choice_or(p, "unit", &UNITS, UNITS[0]) == UNITS[1];
+    let pressure = PressureUnit::for_params(p);
+    let pu = pressure.name();
     let off = if celsius { K0 } else { 0.0 };
     let u = if celsius { "\u{b0}C" } else { "K" };
     let slope = choice_or(p, "melt_slope", &SLOPES, SLOPES[0]);
@@ -688,11 +759,11 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut custom = which == "Custom";
     let typical = || preset("Typical substance").unwrap_or_else(|| Sub::new("Typical substance", 200.0, 0.05, 400.0, 50.0, false));
     let (sub, giv) = if custom {
-        match custom_values(p, off, u, &mut n) {
+        match custom_values(p, off, u, pressure, &mut n) {
             Some((tt, pt, tc, pc)) => {
                 let neg = slope == SLOPES[2];
                 let mut sub = Sub::new("This substance", tt + off, pt, tc + off, pc, neg);
-                custom_normals(&mut sub, p, off, u, &mut n);
+                custom_normals(&mut sub, p, off, u, pressure, &mut n);
                 (sub, Giv { tt, pt, tc, pc })
             }
             None => { custom = false; let s = typical(); (s, Giv { tt: sig6(s.tt - off), pt: s.pt, tc: sig6(s.tc - off), pc: s.pc }) }
@@ -708,23 +779,23 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     };
     let mid_u = sig6(((sub.tt + sub.tc) / 2.0 - off) * 1.0);
     let range = sub.limit();
-    let ih = format!("outside the range this diagram models (ice Ih, up to {} atm)", gfmt(ICE_PMAX));
+    let ih = format!("outside the range this diagram models (ice Ih, up to {})", pressure.given(ICE_PMAX));
     let isobar_raw = if bo(p, "isobar", true) {
         Some(match got(p, "p_line") {
             Got::Missing => 1.0,
-            Got::Bad => { n.push("The isobar's pressure is not a number, so it is drawn at P = 1 atm.".into()); 1.0 }
-            Got::Num(v) if v <= 0.0 => { n.push(format!("The isobar's pressure must be greater than 0 atm (P = {} atm), so it is drawn at P = 1 atm.", typed(v))); 1.0 }
-            Got::Num(v) if v > P_MAX => { n.push(format!("P = {} atm is larger than this diagram can draw; the isobar is drawn at {} atm.", typed(v), gfmt(P_MAX))); P_MAX }
-            Got::Num(v) if v < P_MIN => { n.push(format!("P = {} atm is smaller than this diagram can draw; the isobar is drawn at {} atm.", typed(v), gfmt(P_MIN))); P_MIN }
+            Got::Bad => { n.push(format!("The isobar's pressure is not a number, so it is drawn at P = {}.", pressure.given(1.0))); 1.0 }
+            Got::Num(v) if v <= 0.0 => { n.push(format!("The isobar's pressure must be greater than 0 {pu} (P = {}), so it is drawn at P = {}.", pressure.typed(v), pressure.given(1.0))); 1.0 }
+            Got::Num(v) if v > P_MAX => { n.push(format!("P = {} is larger than this diagram can draw; the isobar is drawn at {}.", pressure.typed(v), pressure.given(P_MAX))); P_MAX }
+            Got::Num(v) if v < P_MIN => { n.push(format!("P = {} is smaller than this diagram can draw; the isobar is drawn at {}.", pressure.typed(v), pressure.given(P_MIN))); P_MIN }
             Got::Num(v) => {
                 let r = sig6(v);
-                if r != v { n.push(format!("The isobar's pressure {} atm is kept to 6 significant figures, so it is drawn and printed as {} atm.", fmt(v), gfmt(r))); }
+                if pressure.rounding_changed(v, r) { n.push(format!("The isobar's pressure {} {pu} is kept to 6 significant figures, so it is drawn and printed as {}.", fmt(pressure.display(v)), pressure.given(r))); }
                 r
             }
         })
     } else { None };
     let isobar = isobar_raw.and_then(|v| match range {
-        Some((pmax, _)) if v > pmax => { n.push(format!("The isobar at P = {} atm is {ih}, so it is not drawn and nothing is read from it.", gfmt(sig6(v)))); None }
+        Some((pmax, _)) if v > pmax => { n.push(format!("The isobar at P = {} is {ih}, so it is not drawn and nothing is read from it.", pressure.given(sig6(v)))); None }
         _ => Some(v),
     });
     let isotherm_raw = if bo(p, "isotherm", false) {
@@ -763,18 +834,18 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         };
         if !(t + off > 0.0) { bad(&mut n, format!("its temperature must be above 0 K (T = {} {u} is at or below absolute zero)", typed(t))); continue; }
         if t + off > T_LINE_MAX { bad(&mut n, format!("its temperature {} {u} is higher than this diagram can draw", typed(t))); continue; }
-        if !(pr > 0.0) { bad(&mut n, format!("its pressure must be greater than 0 atm (P = {} atm)", typed(pr))); continue; }
-        if !(P_MIN..=P_MAX).contains(&pr) { bad(&mut n, format!("its pressure {} atm is outside the range this diagram can draw ({} to {} atm)", typed(pr), gfmt(P_MIN), gfmt(P_MAX))); continue; }
-        if let Some((pmax, _)) = range { if pr > pmax { bad(&mut n, format!("its pressure {} atm is {ih}", gfmt(sig6(pr)))); continue; } }
+        if !(pr > 0.0) { bad(&mut n, format!("its pressure must be greater than 0 {pu} (P = {})", pressure.typed(pr))); continue; }
+        if !(P_MIN..=P_MAX).contains(&pr) { bad(&mut n, format!("its pressure {} is outside the range this diagram can draw ({} to {} {pu})", pressure.typed(pr), gfmt(pressure.display(P_MIN)), gfmt(pressure.display(P_MAX)))); continue; }
+        if let Some((pmax, _)) = range { if pr > pmax { bad(&mut n, format!("its pressure {} is {ih}", pressure.given(sig6(pr)))); continue; } }
         let (rt, rp) = (sig6(t), sig6(pr));
         if rt != t { n.push(format!("Point {name}'s temperature {} {u} is kept to 6 significant figures, so it is drawn and printed as {} {u}.", fmt(t), gfmt(rt))); }
-        if rp != pr { n.push(format!("Point {name}'s pressure {} atm is kept to 6 significant figures, so it is drawn and printed as {} atm.", fmt(pr), gfmt(rp))); }
+        if pressure.rounding_changed(pr, rp) { n.push(format!("Point {name}'s pressure {} {pu} is kept to 6 significant figures, so it is drawn and printed as {}.", fmt(pressure.display(pr)), pressure.given(rp))); }
         pts.push(PointIn { i: k, t_u: rt, t_k: rt + off, p: rp });
     }
     let dec = match p.0.get("dec") { Some(Value::I(i)) => (*i).clamp(0, 2) as usize, Some(Value::F(v)) if v.is_finite() => v.round().clamp(0.0, 2.0) as usize, _ => 0 };
     let axes = choice_or(p, "paxis", &PAXES, PAXES[0]);
     let st = Setup {
-        sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, giv, isobar, isotherm, pts,
+        sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar, isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
         values: bo(p, "values", true), path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
     };
@@ -1028,7 +1099,7 @@ fn wrap_ro(s: &str, fs: f64, max_w: f64) -> Vec<String> {
     let sup_ten = |w: &str| w.starts_with("10") && w.chars().any(|c| "\u{207b}\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}".contains(c));
     for (i, w) in all.iter().enumerate() {
         let core = w.trim_end_matches(|c: char| c == '.' || c == ',' || c == ';' || c == ':' || c == ')');
-        let unit = matches!(core, "K" | "\u{b0}C" | "atm") && i > 0;
+        let unit = matches!(core, "K" | "\u{b0}C" | "atm" | "kPa") && i > 0;
         let times = *w == "\u{d7}" && all.get(i + 1).is_some_and(|n| sup_ten(n));
         let ten = sup_ten(w) && i > 0 && all[i - 1] == "\u{d7}";
         match words.last_mut() { Some(l) if unit || times || ten => { l.push(' '); l.push_str(w); } _ => words.push(w.to_string()) }
@@ -1297,6 +1368,8 @@ pub fn build(p: &Params) -> (String, Report) {
     let print = fills.is_print();
     let ans = bo(p, SHOW_ANSWERS, true);
     let (off, dec, log) = (st.off, st.dec, st.log);
+    let pressure = st.pressure;
+    let pu = pressure.name();
     let u = if st.celsius { "\u{b0}C" } else { "K" };
 
     let ink_c = "#111111";
@@ -1354,7 +1427,14 @@ pub fn build(p: &Params) -> (String, Report) {
         if e_hi < e_lo + 2.0 { e_hi = e_lo + 2.0; }
         let count = (e_hi - e_lo) as i64 + 1;
         let stp = ((count as f64) / 7.0).ceil().max(1.0) as i64;
-        let ticks = (0..count).filter(|k| k % stp == 0).map(|k| { let e = e_lo as i64 + k; (e as f64, pow10_label(e as i32)) }).collect();
+        let ticks = (0..count).filter(|k| k % stp == 0).map(|k| {
+            let e = e_lo as i64 + k;
+            let label = match pressure {
+                PressureUnit::Atm => pow10_label(e as i32),
+                PressureUnit::Kpa => gfmt(pressure.display(10f64.powi(e as i32))),
+            };
+            (e as f64, label)
+        }).collect();
         (e_lo, e_hi, 10f64.powf(e_lo), 10f64.powf(e_hi), ticks)
     } else {
         let top_raw = (sub.pc * 1.35).max(if ps.is_empty() { 0.0 } else { pmax_x * if pmax_x >= sub.pc * 0.99 { 1.3 } else { 1.12 } });
@@ -1362,7 +1442,7 @@ pub fn build(p: &Params) -> (String, Report) {
         let mut top = ((top_raw / step) - 1e-9).ceil() * step;
         if let Some((pmax, _)) = sub.limit() { top = top.min(pmax); }
         let k1 = ((top / step) + 1e-9).floor() as i64;
-        let ticks = (0..=k1.min(60)).map(|k| { let v = k as f64 * step; (v, fmt(v)) }).collect();
+        let ticks = (0..=k1.min(60)).map(|k| { let v = k as f64 * step; (v, fmt(pressure.display(v))) }).collect();
         (0.0, top, 0.0, top, ticks)
     };
     let p_lo_eff = if log { p_bot } else { 0.0 };
@@ -1386,13 +1466,13 @@ pub fn build(p: &Params) -> (String, Report) {
         let mut ps_all: Vec<f64> = ps.clone();
         if let Some(a) = &along { ps_all.extend(a.0.iter().filter(|c| c.curve == Curve::Melt).map(|c| c.p)); }
         if ps_all.iter().any(|&q| sub.extrapolated(q)) {
-            notes.push(format!("Above {} atm the melting curve of this substance is the fit continued past the pressures it was measured to, so a value read there is an extrapolation.", gfmt(CO2_PFIT)));
+            notes.push(format!("Above {} the melting curve of this substance is the fit continued past the pressures it was measured to, so a value read there is an extrapolation.", pressure.given(CO2_PFIT)));
         }
     }
     let an = Analysis { heat: heat.clone(), along: along.clone(), xsect, points };
 
     // ---- the annotations written at the axes (key only; their room is kept on the student copy too)
-    let y_ann_txt: Vec<String> = an.along.as_ref().map_or_else(Vec::new, |(cs, _)| cs.iter().filter(|c| matches!(c.curve, Curve::Sub | Curve::Melt | Curve::Vap)).map(|c| pread(c.p)).collect());
+    let y_ann_txt: Vec<String> = an.along.as_ref().map_or_else(Vec::new, |(cs, _)| cs.iter().filter(|c| matches!(c.curve, Curve::Sub | Curve::Melt | Curve::Vap)).map(|c| pressure.rounded(c.p)).collect());
     let schematic_axes = st.schematic.then(|| {
         let x = SchematicAxis {
             values: [ta.x0, sub.tt - off, sub.tc - off, ta.x1],
@@ -1406,7 +1486,7 @@ pub fn build(p: &Params) -> (String, Report) {
             if ans || st.values { format!("{} {unit}", gfmt(value)) } else { BLANK.to_string() }
         };
         ta.ticks = vec![(x.positions[1], tick(st.giv.tt, u)), (x.positions[2], tick(st.giv.tc, u))];
-        py_ticks = vec![(y.positions[1], tick(st.giv.pt, "atm")), (y.positions[2], tick(st.giv.pc, "atm"))];
+        py_ticks = vec![(y.positions[1], tick(pressure.display(st.giv.pt), pu)), (y.positions[2], tick(pressure.display(st.giv.pc), pu))];
         (x, y)
     });
     let ytw = if st.schematic {
@@ -1553,7 +1633,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 if ans {
                     let g = format!("h{}", &feat[1..]);
                     strokes.push(Stroke { pts: vec![(left, y), (x, y)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'y', pos: y, text: pread(c.p), feat: g });
+                    anns.push(Ann { axis: 'y', pos: y, text: pressure.rounded(c.p), feat: g });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -1597,7 +1677,7 @@ pub fn build(p: &Params) -> (String, Report) {
         }), color: lab_c, ans: false, ess: false, lead: Some((lead_pts, 0.0)) });
     }
     if let (Some(pl), Some(y)) = (st.isobar, isobar_y) {
-        let text = format!("P = {} atm", gfmt(pl));
+        let text = format!("P = {}", pressure.given(pl));
         let (fs, lh2) = (fs_lab, lh);
         jobs.push(Job { own: "isobar".into(), text: text.clone(), variants: vec![vec![text]], anchor: (right, y), cands: Box::new(move |k| along_right(left, right, y, fs, lh2, k, lab)), color: lab_c, ans: false, ess: false, lead: None });
     }
@@ -1988,11 +2068,11 @@ pub fn build(p: &Params) -> (String, Report) {
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="axis">{}</text>"##, esc(&a.text)));
     }
     let x_title = format!("Temperature ({u})");
-    let y_title = if log && !st.schematic { "Pressure (atm, log scale)" } else { "Pressure (atm)" };
+    let y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
     d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t, fs_t, "middle", ink_c, &x_title, "axis"));
     {
         let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
-        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(y_title)));
+        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
     }
     for (feat, sg) in leader_lines.iter().chain(reg_leads.iter()) {
         d.raw(&format!(r##"<path d="{}" fill="none" stroke="{ink_c}" stroke-width="1" stroke-linecap="round" data-o="leader" data-f="{feat}"/>"##, path_d(&[sg.0, sg.1])));
@@ -2059,49 +2139,51 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     let dec = st.dec;
     let tr = |tk: f64| format!("{} {u}", tfmt(tk - off, dec));
     let g = st.giv;
+    let pressure = st.pressure;
+    let pu = pressure.name();
     let mut v: Vec<String> = Vec::new();
     if ans || st.values {
-        v.push(format!("Triple point: T = {} {u}, P = {} atm. Critical point: T = {} {u}, P = {} atm.", gfmt(g.tt), gfmt(g.pt), gfmt(g.tc), gfmt(g.pc)));
+        v.push(format!("Triple point: T = {} {u}, P = {}. Critical point: T = {} {u}, P = {}.", gfmt(g.tt), pressure.given(g.pt), gfmt(g.tc), pressure.given(g.pc)));
     } else {
-        v.push(format!("Triple point: T = {BLANK} {u}, P = {BLANK} atm"));
-        v.push(format!("Critical point: T = {BLANK} {u}, P = {BLANK} atm"));
+        v.push(format!("Triple point: T = {BLANK} {u}, P = {BLANK} {pu}"));
+        v.push(format!("Critical point: T = {BLANK} {u}, P = {BLANK} {pu}"));
     }
     if let Some(pl) = st.isobar {
-        let ps = gfmt(pl);
+        let ps = pressure.given(pl);
         if !ans {
-            v.push(format!("Isobar at P = {ps} atm: the phase changes on heating, and the temperature of each = {BLANK}"));
+            v.push(format!("Isobar at P = {ps}: the phase changes on heating, and the temperature of each = {BLANK}"));
         } else if let Some((case, steps)) = &an.heat {
             let normal = eq(pl, 1.0);
-            let nm = |what: &str| if normal { format!("Normal {what} point") } else { format!("{} point at {ps} atm", { let mut c = what.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }) };
-            let nl = |what: &str| if normal { format!("normal {what} point") } else { format!("{what} point at {ps} atm") };
+            let nm = |what: &str| if normal { format!("Normal {what} point") } else { format!("{} point at {ps}", { let mut c = what.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }) };
+            let nl = |what: &str| if normal { format!("normal {what} point") } else { format!("{what} point at {ps}") };
             let rounded = format!("(read from the diagram and rounded to {})", dec_words(dec));
             match case {
                 HCase::Below => {
                     let ts = tr(steps[0].t);
-                    v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} gas at {ts} (sublimation). {ps} atm is below the triple-point pressure ({} atm), so there is no liquid at this pressure.", gfmt(g.pt)));
-                    let tail = if normal { format!("{} has no normal melting point and no normal boiling point.", sub.name) } else { format!("{} has no melting point and no boiling point at {ps} atm.", sub.name) };
+                    v.push(format!("Heating along the isobar at {ps}: solid \u{2192} gas at {ts} (sublimation). {ps} is below the triple-point pressure ({}), so there is no liquid at this pressure.", pressure.given(g.pt)));
+                    let tail = if normal { format!("{} has no normal melting point and no normal boiling point.", sub.name) } else { format!("{} has no melting point and no boiling point at {ps}.", sub.name) };
                     v.push(format!("{} = {ts} {rounded}. {tail}", nm("sublimation")));
                 }
                 HCase::AtTriple => {
-                    v.push(format!("The isobar at {ps} atm passes through the triple point ({} {u}): solid, liquid and gas are in equilibrium only there. Heating changes the solid to gas at the triple point, with no stable liquid.", gfmt(g.tt)));
+                    v.push(format!("The isobar at {ps} passes through the triple point ({} {u}): solid, liquid and gas are in equilibrium only there. Heating changes the solid to gas at the triple point, with no stable liquid.", gfmt(g.tt)));
                     v.push(format!("The melting, boiling and sublimation points all coincide at the triple point, {} {u}.", gfmt(g.tt)));
                 }
                 HCase::Between => {
                     let (tm, tv) = (tr(steps[0].t), tr(steps[1].t));
-                    v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} liquid at {tm}, then liquid \u{2192} gas at {tv}."));
+                    v.push(format!("Heating along the isobar at {ps}: solid \u{2192} liquid at {tm}, then liquid \u{2192} gas at {tv}."));
                     v.push(format!("{} = {tm}; {} = {tv} {rounded}.", nm("melting"), nl("boiling")));
                 }
                 HCase::AtCritical => {
                     let (tm, mw) = (tr(steps[0].t), steps[0].to.word());
-                    v.push(format!("Heating along the isobar at {ps} atm, which is the critical pressure: solid \u{2192} {mw} at {tm}; the line then passes through the critical point ({} {u}), where the liquid becomes a supercritical fluid with no boiling and no phase change.", gfmt(g.tc)));
+                    v.push(format!("Heating along the isobar at {ps}, which is the critical pressure: solid \u{2192} {mw} at {tm}; the line then passes through the critical point ({} {u}), where the liquid becomes a supercritical fluid with no boiling and no phase change.", gfmt(g.tc)));
                     v.push(format!("{} = {tm} {rounded}. There is no boiling point at this pressure.", nm("melting")));
                 }
                 HCase::Above => {
                     let (tm, mw) = (tr(steps[0].t), steps[0].to.word());
                     if steps[0].to == Phase::Super {
-                        v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} supercritical fluid at {tm}. The melting curve has passed the critical temperature ({} {u}) here, so the solid melts straight into the supercritical fluid, with no liquid and no boiling.", gfmt(g.tc)));
+                        v.push(format!("Heating along the isobar at {ps}: solid \u{2192} supercritical fluid at {tm}. The melting curve has passed the critical temperature ({} {u}) here, so the solid melts straight into the supercritical fluid, with no liquid and no boiling.", gfmt(g.tc)));
                     } else {
-                        v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} {mw} at {tm}. {ps} atm is above the critical pressure ({} atm), so the liquid does not boil: above the critical temperature ({} {u}) it becomes a supercritical fluid gradually, without a phase change.", gfmt(g.pc), gfmt(g.tc)));
+                        v.push(format!("Heating along the isobar at {ps}: solid \u{2192} {mw} at {tm}. {ps} is above the critical pressure ({}), so the liquid does not boil: above the critical temperature ({} {u}) it becomes a supercritical fluid gradually, without a phase change.", pressure.given(g.pc), gfmt(g.tc)));
                     }
                     v.push(format!("{} = {tm} {rounded}. There is no boiling point at this pressure.", nm("melting")));
                 }
@@ -2118,22 +2200,22 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
             if real.is_empty() {
                 line.push_str("no phase boundary is crossed in the diagram.");
             } else {
-                let parts: Vec<String> = real.iter().map(|c| format!("{} \u{2192} {} at about {} atm ({})", c.from.word(), c.to.word(), pread(c.p), if c.curve == Curve::Triple { "the triple point, where the isotherm passes through it" } else { match (c.from, c.to) { (Phase::Gas, Phase::Liquid) => "condensation", (Phase::Gas, Phase::Solid) => "deposition", (Phase::Liquid | Phase::Super, Phase::Solid) => "freezing", (Phase::Solid, Phase::Liquid | Phase::Super) => "melting", (Phase::Liquid, Phase::Gas) => "boiling", _ => "sublimation" } })).collect();
+                let parts: Vec<String> = real.iter().map(|c| format!("{} \u{2192} {} at about {} {pu} ({})", c.from.word(), c.to.word(), pressure.rounded(c.p), if c.curve == Curve::Triple { "the triple point, where the isotherm passes through it" } else { match (c.from, c.to) { (Phase::Gas, Phase::Liquid) => "condensation", (Phase::Gas, Phase::Solid) => "deposition", (Phase::Liquid | Phase::Super, Phase::Solid) => "freezing", (Phase::Solid, Phase::Liquid | Phase::Super) => "melting", (Phase::Liquid, Phase::Gas) => "boiling", _ => "sublimation" } })).collect();
                 line.push_str(&parts.join(", then "));
                 line.push('.');
             }
-            if eq(tk, sub.tc) { line.push_str(&format!(" This is the critical temperature ({} {u}): the gas never condenses, and at the critical pressure ({} atm) the liquid and the gas become one fluid, above it a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), gfmt(g.pc))); }
-            else if tk > sub.tc { line.push_str(&format!(" Above the critical temperature ({} {u}) the gas never condenses; at pressures above {} atm it is a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), gfmt(g.pc))); }
+            if eq(tk, sub.tc) { line.push_str(&format!(" This is the critical temperature ({} {u}): the gas never condenses, and at the critical pressure ({}) the liquid and the gas become one fluid, above it a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), pressure.given(g.pc))); }
+            else if tk > sub.tc { line.push_str(&format!(" Above the critical temperature ({} {u}) the gas never condenses; at pressures above {} it is a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), pressure.given(g.pc))); }
             if *outside { line.push_str(" Crossings outside the pressure range drawn are not listed."); }
             v.push(line);
         }
         if let (Some(pl), Some(wh)) = (st.isobar, an.xsect) {
-            let (ps, _) = (gfmt(pl), 0);
-            if ans { v.push(format!("At T = {ts} {u} and P = {ps} atm (where the isobar and the isotherm cross): {}.", wh.text())); } else { v.push(format!("Phase where the isobar and the isotherm cross (T = {ts} {u}, P = {ps} atm) = {BLANK}")); }
+            let ps = pressure.given(pl);
+            if ans { v.push(format!("At T = {ts} {u} and P = {ps} (where the isobar and the isotherm cross): {}.", wh.text())); } else { v.push(format!("Phase where the isobar and the isotherm cross (T = {ts} {u}, P = {ps}) = {BLANK}")); }
         }
     }
     for (q, wh) in &an.points {
-        let head = format!("Phase at {} (T = {} {u}, P = {} atm) = ", LETTERS[q.i], gfmt(q.t_u), gfmt(q.p));
+        let head = format!("Phase at {} (T = {} {u}, P = {}) = ", LETTERS[q.i], gfmt(q.t_u), pressure.given(q.p));
         v.push(if ans { format!("{head}{}", wh.text()) } else { format!("{head}{BLANK}") });
     }
     if !tags.is_empty() {
@@ -2151,7 +2233,7 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     } else if matches!(sub.melt, Melt::Custom { .. }) {
         "Schematic diagram: the curves are drawn through the supplied data. Temperatures and pressures read from the diagram are rounded.".to_string()
     } else if matches!(sub.melt, Melt::Ice) {
-        format!("Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and is drawn only as far as {} atm, where the equation behind it ends. Temperatures and pressures read from it are rounded.", gfmt(ICE_PMAX))
+        format!("Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and is drawn only as far as {}, where the equation behind it ends. Temperatures and pressures read from it are rounded.", pressure.given(ICE_PMAX))
     } else {
         "Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and stays almost vertical at every pressure drawn. Temperatures and pressures read from it are rounded.".to_string()
     });

@@ -4333,7 +4333,7 @@ const REACTION_RATE_GRAPH: &[Faq] = &[
 const PHASE_DIAGRAM: &[Faq] = &[
     Faq {
         q: "Are the curves drawn to scale?",
-        a: "Logarithmic and Linear axis layouts show numerical scales. Schematic puts the triple and critical values beside fixed markers on the axes. Edit those values in the panel for a custom substance. Each real substance uses published triple and critical points and a normal boiling or sublimation point. The curves between those points are approximations. Water and carbon dioxide use measured melting curves. The other substances use a schematic melting curve with an exaggerated slope. Temperatures and pressures read from the diagram are rounded.",
+        a: "Logarithmic and Linear axis layouts show numerical scales. Schematic puts the triple and critical values beside fixed markers on the axes. Edit those values in the panel for a custom substance. Pressure unit in Appearance switches the inputs and labels between atm and kPa. Each real substance uses published triple and critical points and a normal boiling or sublimation point. The curves between those points are approximations. Water and carbon dioxide use measured melting curves. The other substances use a schematic melting curve with an exaggerated slope. Temperatures and pressures read from the diagram are rounded.",
     },
     Faq {
         q: "Why does carbon dioxide have no boiling point at 1 atm?",

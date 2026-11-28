@@ -2484,7 +2484,7 @@ impl Workspace {
                         }
                         let id = ui.make_persistent_id(("fig_sec", def.id, sec.title.as_str()));
                         let relevant: Vec<usize> = sec.items.iter().copied().filter(|&i| figures::param_relevant(def.id, pdefs[i].key, &self.params)).collect();
-                        let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
+                        let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(def.id, &pdefs, &self.params, &relevant));
                         let mut reset = false;
                         let (mut reset_labels, mut straighten) = (false, false);
                         let mut st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, if skin { (def.id == "population-growth" && sec.title == "Graphs") || (def.id == "gel-electrophoresis" && si_ == 1) || (si_ == 0 && def.subject != figures::Subject::Physics && def.id != "pedigree" && !((shell || def.subject == figures::Subject::Math) && (figures::measures_for(def.id).is_some() || figures::rows_for(def.id).is_some()))) || sec.title.to_lowercase().contains("reading") || (def.id == figures::nets::ID && si_ == 0) } else { si_ < open_sections(def.id) });
@@ -3978,7 +3978,7 @@ fn cover_partial_rows(ui: &Ui, viewport: egui::Rect, rows: &[(f32, f32)], say: b
 }
 
 /// A short live summary under a section header: the first few meaningful values.
-fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
+fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for &i in items {
         let d = &defs[i];
@@ -3995,7 +3995,13 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
                 let said = parts.iter().any(|t| t.starts_with("show "));
                 Some(if said { l.strip_prefix("show ").map(str::to_string).unwrap_or(l) } else { l })
             }
-            (Kind::Float { .. }, Some(Value::F(v))) => Some(format!("{} {}", short_label(d.label), (v * 100.0).round() / 100.0)),
+            (Kind::Float { .. }, Some(Value::F(v))) => {
+                let kpa = (fig == figures::chemistry::phasediagram::ID)
+                    .then(|| figures::chemistry::phasediagram::pressure_text(d.key, p))
+                    .flatten();
+                let value = kpa.map_or_else(|| ((v * 100.0).round() / 100.0).to_string(), |v| format!("{v} kPa"));
+                Some(format!("{} {value}", short_label(d.label)))
+            }
             // "Decimals in relative frequencies" read as "relative frequencies 1" and ran the
             // summary off its line; a count of decimals says itself in two words
             (Kind::Int { .. }, Some(Value::I(v))) if d.label.starts_with("Decimals") => Some(format!("{v} decimal{}", if *v == 1 { "" } else { "s" })),
@@ -4348,7 +4354,13 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         0.0
     };
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("pop_label_tight"), tight));
-    let dyn_label = figures::dynamic_label(fig, pd.key, p);
+    let phase_kpa = fig == figures::chemistry::phasediagram::ID
+        && figures::chemistry::phasediagram::kpa_pressure_field(pd.key, p);
+    let dyn_label = if phase_kpa {
+        Some(pd.label.replace("(atm)", "(kPa)"))
+    } else {
+        figures::dynamic_label(fig, pd.key, p)
+    };
     let mut label = dyn_label.as_deref().or_else(|| figures::label_for(fig, pd.key, p)).unwrap_or(pd.label);
     if fig == "length-reading" && ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("phys_skin_page"))).unwrap_or(false) {
         // the physics page has no "Units" caption over its Metric / Imperial toggle, and calls the ruler's size "Length"
@@ -4401,7 +4413,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 });
             });
         }
-        Kind::Float { min, max, .. } if theme::chem_skin() || fig == figures::chemistry::bond_energy::ID => {
+        Kind::Float { min, max, .. } if theme::chem_skin() || fig == figures::chemistry::bond_energy::ID || phase_kpa => {
             // the chemistry page types every number into a boxed field (no sliders)
             param_label(ui, label, pd.hint);
             let id = ui.make_persistent_id(("chem_float", fig, pd.key));

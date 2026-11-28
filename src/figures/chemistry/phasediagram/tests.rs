@@ -2045,3 +2045,49 @@ fn schematic_axis_labels_follow_the_values_at_fixed_landmarks() {
     (h.drag.unwrap())(&mut changed, expected);
     assert!(close(changed.f("p_line"), 2.0, 1e-10));
 }
+
+#[test]
+fn pressure_units_convert_labels_and_entries_without_changing_the_model() {
+    let atm = with(&[
+        s("substance", CUSTOM), f("pt", 0.006), f("pc", 200.0),
+        b("isotherm", true), f("t_line", 400.0),
+        i("n_points", 1), f("a_p", 2.0), b(SHOW_ANSWERS, true),
+    ]);
+    let mut kpa = atm.clone();
+    kpa.set_s("pressure_unit", "kPa");
+    let default = build(&atm).1;
+    for layout in PAXES {
+        kpa.set_s("paxis", layout);
+        let (svg, converted) = build(&kpa);
+        let text = all_text(&svg);
+        assert!(text.contains("Pressure (kPa"));
+        for pressure in ["0.60795 kPa", "20265 kPa", "101.325 kPa", "202.65 kPa"] {
+            assert!(text.contains(pressure), "missing {pressure} in {layout}");
+        }
+        assert!(!text.contains(" atm"));
+        assert_eq!(converted.sub.pt, default.sub.pt);
+        assert_eq!(converted.sub.pc, default.sub.pc);
+        assert_eq!(converted.heat.unwrap().1[1].t, default.heat.as_ref().unwrap().1[1].t);
+        assert_eq!(converted.points[0].at, default.points[0].at);
+    }
+
+    let visible = crate::figures::float_text(ID, "p_line", &kpa).unwrap();
+    assert_eq!(visible, "101.325");
+    let triple = crate::figures::typed_float(ID, "pt", "0.81", &mut kpa).unwrap();
+    kpa.set_f("pt", triple);
+    let (report, notes) = read(&kpa);
+    assert_eq!(report.pressure.given(report.giv.pt), "0.81 kPa");
+    assert!(notes.is_empty(), "{notes:?}");
+    let stored = crate::figures::typed_float(ID, "p_line", "202.65", &mut kpa).unwrap();
+    assert_eq!(stored, 2.0);
+    kpa.set_f("p_line", stored);
+    kpa.set_s("pressure_unit", "atm");
+    assert_eq!(kpa.f("p_line"), 2.0);
+    assert_eq!(crate::figures::float_text(ID, "p_line", &kpa), None);
+    kpa.set_b(SHOW_ANSWERS, false);
+    kpa.set_b("values", false);
+    kpa.set_s("pressure_unit", "kPa");
+    let text = all_text(&build(&kpa).0);
+    assert!(text.contains("______ kPa"));
+    assert!(!text.contains("20265 kPa"));
+}

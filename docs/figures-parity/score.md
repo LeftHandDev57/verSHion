@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T06:49:59+00:00 · probe: 2026-11-27T22:49:59
+Generated: 2026-11-28T07:22:33+00:00 · probe: 2026-11-27T23:22:33
 
 **Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -27,13 +27,6 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-- `phase-diagram`: 36 (25/70)
-  - cap-03b [control 3] Write pressures in atm or kPa — no evidence
-  - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-04c [version 3] Name the phase boundaries, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-05a [control 3] Draw dashed lines from the triple and critical points to the axes — no evidence
-  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
@@ -48,6 +41,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
+- `phase-diagram`: 40 (28/70)
+  - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-04c [version 3] Name the phase boundaries, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-05a [control 3] Draw dashed lines from the triple and critical points to the axes — no evidence
+  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
+  - cap-06b [version 3] Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence

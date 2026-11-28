@@ -759,6 +759,7 @@ pub fn card_keys(id: &str) -> &'static [&'static str] {
 pub fn typed_float(fig: &str, key: &str, text: &str, p: &mut Params) -> Option<f64> {
     match fig {
         chemistry::bond_energy::ID => chemistry::bond_energy::typed_float(key, text, p),
+        chemistry::phasediagram::ID => chemistry::phasediagram::pressure_input(key, text, p),
         "coordinate-grid" => math::grid_typed_float(key, text, p),
         "derivative-graphs" => math::derivative_graphs::typed(text).map(|t| t.v),
         _ => text.trim().parse::<f64>().ok(),
@@ -769,6 +770,7 @@ pub fn typed_float(fig: &str, key: &str, text: &str, p: &mut Params) -> Option<f
 pub fn float_text(fig: &str, key: &str, p: &Params) -> Option<String> {
     match fig {
         chemistry::bond_energy::ID => chemistry::bond_energy::float_text(key, p),
+        chemistry::phasediagram::ID => chemistry::phasediagram::pressure_text(key, p),
         "coordinate-grid" => math::grid_float_text(key, p),
         _ => None,
     }
