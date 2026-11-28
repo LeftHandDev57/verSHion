@@ -16,15 +16,48 @@ pub fn def() -> FigureDef {
     }
 }
 
+#[derive(Clone, Copy)]
+struct RegionKeys {
+    shape: &'static str,
+    by: &'static str,
+    area: &'static str,
+    lower: &'static str,
+    upper: &'static str,
+    show_prob: &'static str,
+}
+
+const REGION_KEYS: [RegionKeys; 4] = [
+    RegionKeys { shape: "region", by: "by", area: "area", lower: "a", upper: "b", show_prob: "show_prob" },
+    RegionKeys { shape: "region_2", by: "by_2", area: "area_2", lower: "a_2", upper: "b_2", show_prob: "show_prob_2" },
+    RegionKeys { shape: "region_3", by: "by_3", area: "area_3", lower: "a_3", upper: "b_3", show_prob: "show_prob_3" },
+    RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4" },
+];
+
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
-    match (fig, key) {
-        ("normal-curve", "a") => p.s("by") != "Area" && matches!(p.s("region"), "Above" | "Between" | "Outside"),
-        ("normal-curve", "b") => p.s("by") != "Area" && matches!(p.s("region"), "Below" | "Between" | "Outside"),
-        ("normal-curve", "area") => p.s("by") == "Area" && p.s("region") != "None",
-        ("normal-curve", "sd_guide_style") => p.b("sd_guides"),
-        ("normal-curve", "by" | "show_prob") => p.s("region") != "None",
-        _ => true,
+    if fig != "normal-curve" {
+        return true;
     }
+    if key == "sd_guide_style" {
+        return p.b("sd_guides");
+    }
+    for keys in REGION_KEYS {
+        let shape = p.s(keys.shape);
+        let area_mode = p.s(keys.by) == "Area";
+        if key == keys.lower {
+            return !area_mode && matches!(shape, "Above" | "Between" | "Outside");
+        }
+        if key == keys.upper {
+            return !area_mode && matches!(shape, "Below" | "Between" | "Outside");
+        }
+        let active = !matches!(shape, "" | "None");
+        if key == keys.area {
+            return active && area_mode;
+        }
+        if key == keys.by || key == keys.show_prob {
+            return active;
+        }
+    }
+    true
 }
 
 pub fn examples(id: &str) -> Option<Vec<Example>> {
@@ -50,16 +83,23 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
 }
 
 fn params() -> Vec<ParamDef> {
-    vec![
+    let mut defs = vec![
         ParamDef::float("mean", "Mean", -10000.0, 10000.0, 1.0, 100.0),
         ParamDef::float("sd", "Standard deviation", 0.001, 10000.0, 1.0, 15.0),
-        ParamDef::choice("region", "Shade", &["None", "Below", "Above", "Between", "Outside"], "Between").hint("Below and Above use one bound; Between shades the middle; Outside shades both tails"),
-        ParamDef::choice("by", "Find bounds from", &["x values", "z-scores", "Area"], "x values"),
-        ParamDef::text("area", "Shaded area", "")
-            .hint("Enter a decimal, fraction or percent. Two-bound regions use equal distances from the mean."),
-        ParamDef::float("a", "Lower bound", -10000.0, 10000.0, 0.5, 85.0),
-        ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
-        ParamDef::bool("show_prob", "Write the area as a probability", true),
+    ];
+    for (slot, keys) in REGION_KEYS.into_iter().enumerate() {
+        defs.extend([
+            ParamDef::choice(keys.shape, "Shade", &["None", "Below", "Above", "Between", "Outside"], if slot == 0 { "Between" } else { "None" })
+                .hint("Below and Above use one bound. Between shades the middle, and Outside shades both tails."),
+            ParamDef::choice(keys.by, "Find bounds from", &["x values", "z-scores", "Area"], "x values"),
+            ParamDef::text(keys.area, "Shaded area", "")
+                .hint("Enter a decimal, fraction or percent. Two-bound regions use equal distances from the mean."),
+            ParamDef::float(keys.lower, "Lower bound", -10000.0, 10000.0, 0.5, 85.0 + 15.0 * slot as f64),
+            ParamDef::float(keys.upper, "Upper bound", -10000.0, 10000.0, 0.5, if slot == 0 { 115.0 } else { 100.0 + 15.0 * slot as f64 }),
+            ParamDef::bool(keys.show_prob, "Write the area as a probability", true),
+        ]);
+    }
+    defs.extend([
         ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
         ParamDef::choice("sd_guide_style", "Guide style", &["Dashed", "Solid"], "Dashed"),
         ParamDef::choice("section_percent", "Section percentages", &["Off", "Empirical rule", "Exact"], "Off"),
@@ -75,7 +115,8 @@ fn params() -> Vec<ParamDef> {
         svg::style_param(),
         svg::label_size_param(),
         answers_param().hint("Off keeps the shaded region and hides the result students need to find"),
-    ]
+    ]);
+    defs
 }
 
 // ───────────────────────── the maths ─────────────────────────
@@ -286,6 +327,70 @@ fn unlabelled_source_bell_curve_keeps_seven_upward_ticks_without_answers() {
     let mut p=Params::defaults(&params());p.set_s("region","None");p.set_s("ticks","None");p.set_s("tick_direction","Above");p.set_b("show_prob",false);let s=render(&p);let xml=roxmltree::Document::parse(&s).unwrap();assert_eq!(xml.descendants().filter(|n|n.has_tag_name("text")).count(),0);assert_eq!(xml.descendants().filter(|n|n.has_tag_name("polyline")).count(),1);let ticks:Vec<_>=xml.descendants().filter(|n|n.has_tag_name("line")&&n.attribute("stroke-width")==Some("1.8")).collect();assert_eq!(ticks.len(),7);for t in ticks{assert!(t.attribute("y2").unwrap().parse::<f64>().unwrap()<t.attribute("y1").unwrap().parse::<f64>().unwrap());}
 }
 
+struct ShadedRegion<'a> {
+    shape: &'a str,
+    slot: usize,
+    by_z: bool,
+    target: Option<&'a str>,
+    area: Option<f64>,
+    z: (f64, f64),
+    values: (f64, f64),
+    show_prob: bool,
+    error: Option<&'static str>,
+}
+
+impl<'a> ShadedRegion<'a> {
+    fn read(p: &'a Params, slot: usize, keys: RegionKeys, mean: f64, sd: f64) -> Option<Self> {
+        let shape = p.s(keys.shape);
+        if matches!(shape, "" | "None") {
+            return None;
+        }
+        let by_z = p.s(keys.by) == "z-scores";
+        let target = (p.s(keys.by) == "Area").then(|| p.s(keys.area).trim());
+        let area = target.and_then(parse_area);
+        let values = region_bounds(shape, p.f(keys.lower), p.f(keys.upper));
+        let error = if target.is_some() && area.is_none() {
+            Some("Enter an area greater than 0 and less than 1")
+        } else if area.is_none() && !(values.0.is_finite() && values.1.is_finite()) {
+            Some("Enter the bounds as numbers")
+        } else {
+            None
+        };
+        let z = if let Some(area) = area {
+            bounds_for_area(shape, area)
+        } else if by_z {
+            values
+        } else {
+            ((values.0 - mean) / sd, (values.1 - mean) / sd)
+        };
+        let values = if area.is_some() { (mean + z.0 * sd, mean + z.1 * sd) } else { values };
+        Some(Self { shape, slot, by_z, target, area, z, values, show_prob: p.b(keys.show_prob), error })
+    }
+
+    fn readout(&self, show_answers: bool) -> Option<String> {
+        if let Some(error) = self.error {
+            return Some(error.into());
+        }
+        if !self.show_prob {
+            return None;
+        }
+        if !show_answers {
+            return self.target.map(|area| format!("Shaded area = {area}"));
+        }
+        let var = if self.by_z { "Z" } else { "X" };
+        let num = |v: f64| chart::fmt((v * 1000.0).round() / 1000.0);
+        let (a, b) = (num(self.values.0), num(self.values.1));
+        let event = match self.shape {
+            "Below" => format!("{var} < {b}"),
+            "Above" => format!("{var} > {a}"),
+            "Between" => format!("{a} < {var} < {b}"),
+            _ => format!("{var} < {a} or {var} > {b}"),
+        };
+        let prob = prob_text(self.area.unwrap_or_else(|| probability(self.shape, self.z.0, self.z.1)));
+        Some(format!("P({event}) = {prob}"))
+    }
+}
+
 fn render(p: &Params) -> String {
     let fills = Fills::new(p);
     let ink = if fills.is_print() { "#181818" } else { INK };
@@ -308,22 +413,20 @@ fn render(p: &Params) -> String {
     if !(mean.is_finite() && sd.is_finite() && sd > 0.0) {
         return message("The standard deviation must be above 0");
     }
-    let region = p.s("region");
-    let by_z = p.s("by") == "z-scores";
-    let to_z = |v: f64| if by_z { v } else { (v - mean) / sd };
-    let (ra, rb) = region_bounds(region, p.f("a"), p.f("b"));
-    let area_mode = p.s("by") == "Area" && region != "None";
-    let area = if area_mode { parse_area(p.s("area")) } else { None };
-    let invalid_area = area_mode && area.is_none();
-    let (za, zb) = if let Some(area) = area {
-        bounds_for_area(region, area)
-    } else {
-        if !(ra.is_finite() && rb.is_finite()) {
-            return message("Enter the bounds as numbers");
+    let regions: Vec<_> = REGION_KEYS.into_iter().enumerate()
+        .filter_map(|(slot, keys)| ShadedRegion::read(p, slot, keys, mean, sd))
+        .collect();
+    if let [region] = regions.as_slice() {
+        if region.target.is_none() {
+            if let Some(error) = region.error {
+                return message(error);
+            }
         }
-        (to_z(ra), to_z(rb))
-    };
+    }
+    let multiple = regions.len() > 1;
     let show_answers = p.b(SHOW_ANSWERS);
+    let readout_count = regions.iter().filter(|r| r.show_prob || r.error.is_some()).count();
+    let region_fill = |slot: usize| fills.series(slot + usize::from(fills.is_print()));
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
@@ -345,7 +448,6 @@ fn render(p: &Params) -> String {
         "Mean and SD" => symbolic_tick(tick),
         _ => chart::fmt(mean + f64::from(tick) * sd),
     };
-    let readout = region != "None" && (p.b("show_prob") || invalid_area);
     let tick_extent = if p.s("tick_extent") == "4 SD" { 4 } else { 3 };
     let range_sd = if tick_extent == 4 { RANGE_SD + 0.25 } else { RANGE_SD };
 
@@ -414,8 +516,8 @@ fn render(p: &Params) -> String {
         }
     }
     let extra_height = (primary_levels.len().saturating_sub(1) + secondary_levels.len().saturating_sub(1)) as f64 * fs * 1.2;
-    let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 } + extra_height;
-    let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout { fs * 2.2 } else { 0.0 };
+    let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 } + extra_height + fs * 1.6 * readout_count.saturating_sub(1) as f64;
+    let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout_count > 0 { fs * (2.2 + 1.6 * readout_count.saturating_sub(1) as f64) } else { 0.0 };
     let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 } + extra_height;
     let f = chart::Frame { w, h, l: margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
 
@@ -431,7 +533,6 @@ fn render(p: &Params) -> String {
         label(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
 
-    let region_fill = fills.series(usize::from(fills.is_print()));
     // Keep sampling near the mean even when a custom tick is far into a tail.
     let curve_points = |lo: f64, hi: f64| {
         let point = |z| (f.px(z), f.py(pdf(z)));
@@ -454,12 +555,20 @@ fn render(p: &Params) -> String {
         }
         points
     };
-    let shade = if invalid_area { "None" } else { region };
-    for (lo, hi) in intervals(shade, za, zb, plot_lo, plot_hi) {
-        let mut points = vec![(f.px(lo), f.bottom())];
-        points.extend(curve_points(lo, hi));
-        points.push((f.px(hi), f.bottom()));
-        d.poly(&points, &region_fill, "none", 0.0);
+    for region in regions.iter().filter(|region| region.error.is_none()) {
+        let fill = region_fill(region.slot);
+        if multiple {
+            d.raw("<g opacity=\"0.62\">");
+        }
+        for (lo, hi) in intervals(region.shape, region.z.0, region.z.1, plot_lo, plot_hi) {
+            let mut points = vec![(f.px(lo), f.bottom())];
+            points.extend(curve_points(lo, hi));
+            points.push((f.px(hi), f.bottom()));
+            d.poly(&points, &fill, "none", 0.0);
+        }
+        if multiple {
+            d.raw("</g>");
+        }
     }
     if p.b("sd_guides") {
         let guide_ink = if fills.is_print() { "#666666" } else { "#59616d" };
@@ -483,8 +592,11 @@ fn render(p: &Params) -> String {
 
     let mut occupied_labels = Vec::<(f64, f64, f64, f64)>::new();
     // Bound markers give the cutoff. In area mode that cutoff is the answer.
-    if shade != "None" && (!area_mode || show_answers) {
-        let marks: Vec<f64> = match region {
+    let mut drawn_cutoffs = Vec::<(f64, bool)>::new();
+    for region in regions.iter().filter(|region| region.error.is_none() && (region.target.is_none() || show_answers)) {
+        let (za, zb) = region.z;
+        let by_z = region.by_z;
+        let marks: Vec<f64> = match region.shape {
             "Below" => vec![zb],
             "Above" => vec![za],
             _ => vec![za, zb],
@@ -495,6 +607,10 @@ fn render(p: &Params) -> String {
             if z < plot_lo || z > plot_hi {
                 continue;
             }
+            if multiple && drawn_cutoffs.iter().any(|&(old_z, old_by_z)| old_z == z && old_by_z == by_z) {
+                continue;
+            }
+            drawn_cutoffs.push((z, by_z));
             let (x, y) = (f.px(z), f.py(pdf(z)));
             d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
             let value = if by_z { z } else { mean + z * sd };
@@ -504,11 +620,11 @@ fn render(p: &Params) -> String {
             // Put a pair on opposite sides so close bounds can both be read.
             let prefer_left = if paired { index == 0 } else { z < 0.0 };
             let outside = if prefer_left { x - 7.0 - width < 8.0 } else { x + 7.0 + width > w - 8.0 };
-            let to_left = prefer_left != ((tick_extent == 4 || !extra_ticks.is_empty()) && outside);
+            let to_left = prefer_left != ((multiple || tick_extent == 4 || !extra_ticks.is_empty()) && outside);
             let (lx, anchor) = if to_left { (x - 7.0, "end") } else { (x + 7.0, "start") };
             let (left, right) = if to_left { (lx - width, lx) } else { (lx, lx + width) };
             let mut ly = y - 7.0;
-            if tick_extent == 4 || !extra_ticks.is_empty() {
+            if multiple || tick_extent == 4 || !extra_ticks.is_empty() {
                 // The point nearest the mean is the highest curve point under the label.
                 ly = ly.min(closest_curve_y(left, right) - 7.0);
                 if let Some((old_left, old_right, old_y)) = previous_label {
@@ -517,6 +633,14 @@ fn render(p: &Params) -> String {
                     }
                 }
                 previous_label = Some((left, right, ly));
+            }
+            if multiple {
+                while let Some(top) = occupied_labels.iter()
+                    .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && ly - size - 2.0 < bottom && top < ly + 3.0)
+                    .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
+                {
+                    ly = top - 4.0;
+                }
             }
             label(&mut d, lx, ly, size, anchor, &text);
             occupied_labels.push((left - 2.0, right + 2.0, ly - size - 2.0, ly + 3.0));
@@ -617,27 +741,17 @@ fn render(p: &Params) -> String {
         label(&mut d, w / 2.0, h - 10.0, fs * 1.1, "middle", x_title);
     }
 
-    if invalid_area {
-        label(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", "Enter an area greater than 0 and less than 1");
-    } else if readout && show_answers {
-        let prob = prob_text(area.unwrap_or_else(|| probability(region, za, zb)));
-        let (va, vb) = if area.is_some() {
-            (mean + za * sd, mean + zb * sd)
-        } else {
-            (ra, rb)
-        };
-        let var = if by_z { "Z" } else { "X" };
-        let num = |v: f64| chart::fmt((v * 1000.0).round() / 1000.0);
-        let event = match region {
-            "Below" => format!("{var} < {}", num(vb)),
-            "Above" => format!("{var} > {}", num(va)),
-            "Between" => format!("{} < {var} < {}", num(va), num(vb)),
-            _ => format!("{var} < {} or {var} > {}", num(va), num(vb)),
-        };
-        label(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &format!("P({event}) = {prob}"));
-    } else if area_mode && readout {
-        let area_label = format!("Shaded area = {}", p.s("area").trim());
-        label(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &area_label);
+    for (index, region) in regions.iter().filter(|r| r.show_prob || r.error.is_some()).enumerate() {
+        if let Some(text) = region.readout(show_answers) {
+            let y = top - fs * (0.9 + 1.6 * (readout_count - 1 - index) as f64);
+            if multiple {
+                let x = f.left() + fs * 0.4;
+                d.rect(x, y - fs * 0.85, fs, fs * 0.85, &region_fill(region.slot), ink, 0.6);
+                label(&mut d, x + fs * 1.5, y, fs * 1.15, "start", &text);
+            } else {
+                label(&mut d, w / 2.0, y, fs * 1.15, "middle", &text);
+            }
+        }
     }
     d.finish()
 }
@@ -757,6 +871,31 @@ mod tests {
         assert_eq!(prob_text(0.999999), "> 0.9999");
         assert_eq!(prob_text(0.3), "0.3000");
         assert_eq!(prob_text(f64::NAN), "?", "an unusable probability is not printed as NaN");
+    }
+
+    #[test]
+    fn four_regions_share_one_curve_and_keep_their_own_probabilities() {
+        let mut p = defaults();
+        for (slot, keys) in REGION_KEYS.into_iter().enumerate() {
+            p.set_s(keys.shape, "Above");
+            p.set_f(keys.lower, 85.0 + 15.0 * slot as f64);
+        }
+        let svg = render(&p);
+        assert_eq!(svg.matches("<polygon").count(), 4);
+        assert_eq!(svg.matches("<polyline").count(), 1);
+        for text in ["P(X &gt; 85) = 0.8413", "P(X &gt; 100) = 0.5000", "P(X &gt; 115) = 0.1587", "P(X &gt; 130) = 0.0228"] {
+            assert!(svg.contains(text), "Missing {text}");
+        }
+        for slot in 0..4 {
+            let fill = Fills::new(&p).series(slot);
+            assert!(svg.contains(&format!(r#"fill="{fill}""#)));
+        }
+        p.set_b(SHOW_ANSWERS, false);
+        let svg = render(&p);
+        assert_eq!(svg.matches("<polygon").count(), 4);
+        assert!(!svg.contains("P(X"));
+        p.set_s("region_2", "None");
+        assert_eq!(render(&p).matches("<polygon").count(), 3);
     }
 
     #[test]

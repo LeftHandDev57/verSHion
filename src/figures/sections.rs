@@ -547,9 +547,12 @@ static SCATTERPLOT: [RefSection; 4] = [
     s("Appearance", &["point_size", "style", "label_size", "grid"], ""),
 ];
 
-static NORMAL_CURVE: [RefSection; 5] = [
+static NORMAL_CURVE: [RefSection; 8] = [
     s("Distribution", &["mean", "sd"], ""),
     s("Shaded region", &["region", "by", "area", "a", "b", "show_prob", "show_answers"], "Turn off Show answers to hide the result. The shaded region stays."),
+    s("Shaded region 2", &["region_2", "by_2", "area_2", "a_2", "b_2", "show_prob_2"], ""),
+    s("Shaded region 3", &["region_3", "by_3", "area_3", "a_3", "b_3", "show_prob_3"], ""),
+    s("Shaded region 4", &["region_4", "by_4", "area_4", "a_4", "b_4", "show_prob_4"], ""),
     s("Distribution guides", &["sd_guides", "sd_guide_style", "section_percent"], ""),
     s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "title", "x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),

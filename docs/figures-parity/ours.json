@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:27:52+00:00",
-  "src_mtime": 1795879239.8279824,
-  "git": "d01ae4fd+dirty",
+  "built_at": "2026-11-28T15:43:57+00:00",
+  "src_mtime": 1795879922.1059828,
+  "git": "6629ec89+dirty",
   "figures": 213
  },
  "figures": {
@@ -37308,6 +37308,162 @@
     },
     {
      "key": "show_prob",
+     "label": "Write the area as a probability",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "region_2",
+     "label": "Shade",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Below",
+      "Above",
+      "Between",
+      "Outside"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "by_2",
+     "label": "Find bounds from",
+     "kind": "choice",
+     "options": [
+      "x values",
+      "z-scores",
+      "Area"
+     ],
+     "default": "x values"
+    },
+    {
+     "key": "area_2",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "a_2",
+     "label": "Lower bound",
+     "kind": "float",
+     "options": [],
+     "default": "100.0"
+    },
+    {
+     "key": "b_2",
+     "label": "Upper bound",
+     "kind": "float",
+     "options": [],
+     "default": "115.0"
+    },
+    {
+     "key": "show_prob_2",
+     "label": "Write the area as a probability",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "region_3",
+     "label": "Shade",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Below",
+      "Above",
+      "Between",
+      "Outside"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "by_3",
+     "label": "Find bounds from",
+     "kind": "choice",
+     "options": [
+      "x values",
+      "z-scores",
+      "Area"
+     ],
+     "default": "x values"
+    },
+    {
+     "key": "area_3",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "a_3",
+     "label": "Lower bound",
+     "kind": "float",
+     "options": [],
+     "default": "115.0"
+    },
+    {
+     "key": "b_3",
+     "label": "Upper bound",
+     "kind": "float",
+     "options": [],
+     "default": "130.0"
+    },
+    {
+     "key": "show_prob_3",
+     "label": "Write the area as a probability",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "region_4",
+     "label": "Shade",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Below",
+      "Above",
+      "Between",
+      "Outside"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "by_4",
+     "label": "Find bounds from",
+     "kind": "choice",
+     "options": [
+      "x values",
+      "z-scores",
+      "Area"
+     ],
+     "default": "x values"
+    },
+    {
+     "key": "area_4",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "a_4",
+     "label": "Lower bound",
+     "kind": "float",
+     "options": [],
+     "default": "130.0"
+    },
+    {
+     "key": "b_4",
+     "label": "Upper bound",
+     "kind": "float",
+     "options": [],
+     "default": "145.0"
+    },
+    {
+     "key": "show_prob_4",
      "label": "Write the area as a probability",
      "kind": "bool",
      "options": [],
