@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T07:56:27+00:00",
-  "src_mtime": 1795851966.4125516,
-  "git": "5813db88",
+  "built_at": "2026-11-28T08:05:47+00:00",
+  "src_mtime": 1795852730.3579104,
+  "git": "08c08050+dirty",
   "figures": 213
  },
  "figures": {
@@ -37336,6 +37336,20 @@
       "None"
      ],
      "default": "Values"
+    },
+    {
+     "key": "second_ticks",
+     "label": "Second axis row",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "None",
+      "Values",
+      "z-scores",
+      "Mean and SD",
+      "Blank lines"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "tick_direction",

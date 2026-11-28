@@ -61,6 +61,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("show_prob", "Write the area as a probability", true),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
+        ParamDef::choice("second_ticks", "Second axis row", &["Automatic", "None", "Values", "z-scores", "Mean and SD", "Blank lines"], "Automatic")
+            .hint("Automatic adds a z-score row for Values and z-scores. An explicit choice sets the second row independently."),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
         ParamDef::text("x_title", "Horizontal axis title", ""),
@@ -294,9 +296,20 @@ fn render(p: &Params) -> String {
     let fs = 14.0 * k;
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
     let tick_mode = p.s("ticks");
-    let two_line = tick_mode == "Values and z-scores";
-    let first_label = |tick: i32| match tick_mode {
+    let combined = tick_mode == "Values and z-scores";
+    let primary = if combined { "Values" } else { tick_mode };
+    let second_setting = p.s("second_ticks");
+    let secondary = match second_setting {
+        "Automatic" | "" if combined => "z = score",
+        "Automatic" | "" => "None",
+        mode => mode,
+    };
+    let rows: Vec<_> = [primary, secondary].into_iter().filter(|mode| *mode != "None").collect();
+    let two_line = rows.len() == 2;
+    let row_size = |row: usize| if row == 0 { fs } else { fs * 0.9 };
+    let tick_label = |tick: i32, mode| match mode {
         "z-scores" => chart::fmt(f64::from(tick)),
+        "z = score" => format!("z = {}", chart::fmt(f64::from(tick))),
         "Mean and SD" => symbolic_tick(tick),
         _ => chart::fmt(mean + f64::from(tick) * sd),
     };
@@ -306,16 +319,15 @@ fn render(p: &Params) -> String {
 
     // Use a conservative width for digits, signs and punctuation in numeric labels.
     let label_width = |text: &str, size: f64| text.chars().count() as f64 * size * 0.67;
-    let blank_width = fs * 3.25;
     let mut tick_width = 0.0_f64;
-    if tick_mode == "Blank lines" {
-        tick_width = blank_width;
-    } else if (tick_extent == 4 || tick_mode == "Mean and SD") && tick_mode != "None" {
-        for tick in -tick_extent..=tick_extent {
-            tick_width = tick_width.max(label_width(&first_label(tick), fs));
-            if two_line {
-                let second = format!("z = {}", chart::fmt(f64::from(tick)));
-                tick_width = tick_width.max(label_width(&second, fs * 0.9));
+    let explicit_row = !matches!(second_setting, "Automatic" | "" | "None");
+    for (row, &mode) in rows.iter().enumerate() {
+        let size = row_size(row);
+        if mode == "Blank lines" {
+            tick_width = tick_width.max(size * 3.25);
+        } else if tick_extent == 4 || mode == "Mean and SD" || explicit_row {
+            for tick in -tick_extent..=tick_extent {
+                tick_width = tick_width.max(label_width(&tick_label(tick, mode), size));
             }
         }
     }
@@ -399,18 +411,15 @@ fn render(p: &Params) -> String {
     for kk in -tick_extent..=tick_extent {
         let x = f.px(kk as f64);
         d.line(x, f.bottom(), x, f.bottom() + if p.s("tick_direction")=="Above"{-7.0}else{7.0}, ink, 1.8);
-        if tick_mode == "None" {
-            continue;
-        }
-        let label_y = f.bottom() + 10.0 + fs;
-        if tick_mode == "Blank lines" {
-            d.line(x - blank_width / 2.0, label_y, x + blank_width / 2.0, label_y, ink, 1.1);
-            continue;
-        }
-        label(&mut d, x, label_y, fs, "middle", &first_label(kk));
-        if two_line {
-            let second = format!("z = {}", chart::fmt(f64::from(kk)));
-            label(&mut d, x, f.bottom() + 10.0 + fs * 2.2, fs * 0.9, "middle", &second);
+        for (row, &mode) in rows.iter().enumerate() {
+            let size = row_size(row);
+            let label_y = f.bottom() + 10.0 + if row == 0 { fs } else { fs * 2.2 };
+            if mode == "Blank lines" {
+                let half_width = size * 3.25 / 2.0;
+                d.line(x - half_width, label_y, x + half_width, label_y, ink, 1.1);
+            } else {
+                label(&mut d, x, label_y, size, "middle", &tick_label(kk, mode));
+            }
         }
     }
     if !x_title.is_empty() {
@@ -573,6 +582,35 @@ mod tests {
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
         assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn second_axis_row_can_be_configured_independently() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_s("ticks", "Values and z-scores");
+        let legacy = render(&p);
+        assert!(legacy.contains(">z = 0</text>"));
+        p.0.remove("second_ticks");
+        assert_eq!(render(&p), legacy);
+
+        p.set_s("ticks", "Values");
+        for (mode, middle) in [("Mean and SD", "μ"), ("z-scores", "0"), ("Values", "100")] {
+            p.set_s("second_ticks", mode);
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let labels: Vec<_> = xml.descendants().filter(|n| n.has_tag_name("text")).collect();
+            assert_eq!(labels.len(), 14);
+            assert_eq!(labels[6].text(), Some("100"));
+            assert_eq!(labels[7].text(), Some(middle));
+            assert_ne!(labels[6].attribute("y"), labels[7].attribute("y"));
+        }
+        p.set_s("second_ticks", "Blank lines");
+        assert_eq!(render(&p).matches(r#"stroke-width="1.1""#).count(), 7);
+        p.set_s("second_ticks", "Mean and SD");
+        p.set_s("ticks", "None");
+        let svg = render(&p);
+        assert!(svg.contains(">μ</text>") && !svg.contains(">100</text>"));
     }
 
     #[test]

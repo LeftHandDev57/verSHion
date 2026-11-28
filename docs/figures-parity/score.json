@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T07:56:27+00:00",
- "probe_checked_at": "2026-11-27T23:56:27",
+ "generated_at": "2026-11-28T08:05:49+00:00",
+ "probe_checked_at": "2026-11-28T00:05:49",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 57.9,
-   "got": 62.0,
+   "score": 60.7,
+   "got": 65.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add a second row of numbers under the first",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02f",
      "class": "control",

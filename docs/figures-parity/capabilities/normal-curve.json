@@ -49,7 +49,7 @@
    "id": "cap-02e",
    "text": "Add a second row of numbers under the first",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:second_ticks=Values + changes:second_ticks=z-scores + changes:second_ticks=Mean and SD + changes:second_ticks=Blank lines",
    "note": "only values over z-scores; the reference's second row can also be mu ± sigma or blank lines; evidence cleared at round-0 review (owner: strict, credit only a full match): was changes:ticks=Values and z-scores"
   },
   {
