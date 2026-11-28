@@ -106,7 +106,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
-| cladogram | `cladogram` | 6 | 0 | 7 | — | 43 |
+| cladogram | `cladogram` | 6 | 0 | 7 | — | 51 |
 | dna-protein-synthesis | `dna-protein-synthesis` | 32 | 0 | 8 | — | 100 |
 | enzyme-activity | `enzyme-kinetics` | 52 | 1 | 6 | — | 100 |
 | gel-electrophoresis | `gel-electrophoresis` | 19 | 17 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T08:27:11+00:00 · probe: 2026-11-28T00:27:11
+Generated: 2026-11-28T08:51:40+00:00 · probe: 2026-11-28T00:51:40
 
-**Pooled 92.9** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -179,13 +179,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `cladogram`: 43 (16/37)
-  - cap-04 [control 3] Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right — no evidence
-  - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
-  - cap-05b [version 3] Leave any one taxon's name blank — no evidence
-  - cap-06 [version 3] Write the traits, leave numbered blank lines, draw ticks alone, or leave them off — no evidence
-  - cap-07a [control 3] Number the nodes — no evidence
-  - cap-07b [control 3] Write a chart title — no evidence
 - `equilibrium-graphs`: 45 (34/75)
   - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
   - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence
@@ -193,6 +186,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
+- `cladogram`: 51 (19/37)
+  - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
+  - cap-05b [version 3] Leave any one taxon's name blank — no evidence
+  - cap-06 [version 3] Write the traits, leave numbered blank lines, draw ticks alone, or leave them off — no evidence
+  - cap-07a [control 3] Number the nodes — no evidence
+  - cap-07b [control 3] Write a chart title — no evidence
+  - cap-07c [version 3] Print an answer key line — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

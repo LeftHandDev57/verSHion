@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T08:27:11+00:00",
- "probe_checked_at": "2026-11-28T00:27:11",
+ "generated_at": "2026-11-28T08:51:40+00:00",
+ "probe_checked_at": "2026-11-28T00:51:40",
  "comparable": true,
  "drift": [],
  "pooled": 92.9,
- "mean": 92.2,
+ "mean": 92.3,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -290,18 +290,11 @@
    ]
   },
   "cladogram": {
-   "score": 43.2,
-   "got": 16.0,
+   "score": 51.4,
+   "got": 19.0,
    "total": 37.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05a",
      "class": "version",

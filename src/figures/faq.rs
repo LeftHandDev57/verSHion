@@ -898,8 +898,8 @@ const CLADOGRAM: &[Faq] = &[
         a: "Enter it in Root trait. A tick on the stem before the first split shows that every taxon shares the trait.",
     },
     Faq {
-        q: "What is the difference between the rectangular and slanted shapes?",
-        a: "They show the same tree. The rectangular shape keeps every branch horizontal with a vertical bar at each branching point, which makes the order of the leaves easy to read across the page; the slanted shape draws each branch as a diagonal, which looks more like a family tree drawn by hand.",
+        q: "How do the three shapes lay out the tree?",
+        a: "Rectangular uses horizontal branches and vertical bars at the splits. Slanted draws straight branches to taxa on the right. Diagonal puts the taxa across the top and the root below.",
     },
     Faq {
         q: "Does the order of the leaves mean anything?",

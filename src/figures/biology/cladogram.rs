@@ -39,7 +39,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Label the stem before the first split."),
         ParamDef::bool("clade_traits", "Mark clade traits on branches", false)
             .hint("Write a trait after the closing bracket of the clade that shares it."),
-        ParamDef::choice("shape", "Shape", &["rectangular", "slanted"], "rectangular"),
+        ParamDef::choice("shape", "Shape", &["rectangular", "slanted", "diagonal"], "rectangular"),
         svg::style_param(),
         svg::label_size_param(),
     ]
@@ -716,7 +716,8 @@ fn fork_position(forks: &[(usize, f64, Point)], x: usize, y: f64, step_x: f64) -
 pub fn build(p: &Params) -> String {
     let print = p.s("style") == "Print";
     let lab = svg::label_factor(p.s("label_size"));
-    let slanted = p.s("shape") == "slanted";
+    let diagonal = p.s("shape") == "diagonal";
+    let slanted = diagonal || p.s("shape") == "slanted";
     let clade_traits = p.b("clade_traits");
     let root_trait = p.s("root_trait").trim();
     let ink = if print { "#555555" } else { INK };
@@ -726,7 +727,8 @@ pub fn build(p: &Params) -> String {
     let too_long = p.s("tree").chars().count() >= MAX_TREE_CHARS;
     let node = if too_long { Err(TOO_LONG.to_string()) } else { parse(p.s("tree")) };
     let maxd = node.as_ref().map(height).unwrap_or(0);
-    let n_leaves = node.as_ref().map(|n| leaves(n).len()).unwrap_or(1).max(1);
+    let names = node.as_ref().map(|n| leaves(n)).unwrap_or_default();
+    let n_leaves = names.len().max(1);
     // (round 5) measured by width, not by characters (see `text_w`)
     let widest = node
         .as_ref()
@@ -736,37 +738,50 @@ pub fn build(p: &Params) -> String {
     // (round 2) an ancestor's label sits above and to the left of its branching point: the column must be wide enough for
     // the widest of them (or it would run back over the previous branch), and the left margin for the root's.
     // (round 10) a name drawn as runs is measured by its real width (`name_w`); any other exactly as before
-    let widest_anc = node.as_ref().map(|n| ancestor_labels(n).into_iter().map(|l| name_w(&l, 11.0 * lab)).fold(0.0f64, f64::max)).unwrap_or(0.0);
+    let ancestor_width = |label: &str| {
+        let size = 11.0 * lab;
+        let width = name_w(label, size);
+        if diagonal { width.max(real_w(label, size)) } else { width }
+    };
+    let widest_anc = node.as_ref().map(|n| ancestor_labels(n).into_iter().map(|l| ancestor_width(&l)).fold(0.0f64, f64::max)).unwrap_or(0.0);
     let root_w = node.as_ref().map(|n| if n.is_leaf() { 0.0 } else { name_w(&n.label, 11.0 * lab) }).unwrap_or(0.0);
     let root_trait_size = 11.0 * lab;
     let root_trait_w = name_w(root_trait, root_trait_size).max(real_w(root_trait, root_trait_size));
-    let stem_width = if root_trait.is_empty() { 0.0 } else { (root_trait_w + 24.0 * lab).max(54.0 * lab) };
-    let left = 30.0 + root_w + stem_width;
+    let stem_width = if root_trait.is_empty() { 0.0 } else if diagonal { 42.0 * lab } else { (root_trait_w + 24.0 * lab).max(54.0 * lab) };
+    let tip_width = if diagonal {
+        names.iter().map(|name| name_w(name, 12.0 * lab).max(real_w(name, 12.0 * lab))).fold(0.0, f64::max)
+    } else { 0.0 };
+    let left = if diagonal { 18.0 + tip_width.max(widest_anc) / 2.0 } else { 30.0 + root_w + stem_width };
+    let right = if diagonal { left.max(root_trait_w + 16.0 * lab) } else { 0.0 };
     let step_x = (STEP_X * lab).max(widest_anc + 30.0);
     let base_width = maxd as f64 * step_x;
     let mut width = base_width;
-    let row_gap = LEAF_GAP * lab;
-    let mut tree_height = ((n_leaves - 1) as f64).max(1.0) * LEAF_GAP * lab;
-    let top = 34.0;
+    let row_gap = if diagonal { (tip_width + 14.0 * lab).max(LEAF_GAP * lab) } else { LEAF_GAP * lab };
+    let rows_span = ((n_leaves - 1) as f64).max(1.0);
+    let mut tree_height = if diagonal { rows_span * row_gap } else { rows_span * LEAF_GAP * lab };
+    let top = if diagonal { 22.0 + 16.0 * lab } else { 34.0 };
+    // Keep leaf order left to right. Reversing depth puts the root below them.
+    let orient = |(depth, row), span| if diagonal { (row, span - depth) } else { (depth, row) };
     let tick_radius = 5.0 * lab;
     let placed = node.as_ref().ok().map(place);
     let mut forks = Vec::new();
     let mut geometry_scale = 1.0;
     let mut slanted_traits = None;
-    if let Some(placed) = placed.as_ref().filter(|_| slanted && clade_traits) {
+    if let Some(placed) = placed.as_ref().filter(|_| diagonal || (slanted && clade_traits)) {
         let size = 11.0 * lab;
         let labels: Vec<_> = placed.edges.iter().map(|&(_, _, x, y)| {
             placed.nodes.iter().find(|&&(_, nx, ny)| nx == x && ny == y)
-                .map(|(label, _, _)| name_w(label, size))
+                .filter(|_| clade_traits)
+                .map(|(label, _, _)| ancestor_width(label))
         }).collect();
         let branches: Vec<_> = placed.edges.iter().map(|&edge| {
-            position_segment(edge, |x, y| (x as f64 * step_x, y * row_gap))
+            position_segment(edge, |x, y| orient((x as f64 * step_x, y * row_gap), base_width))
         }).collect();
         let has_traits = labels.iter().any(Option::is_some);
-        let has_crossing = has_traits && branches.iter().enumerate().any(|(i, &edge)| {
+        let has_crossing = (diagonal || has_traits) && branches.iter().enumerate().any(|(i, &edge)| {
             branches[..i].iter().any(|&other| branches_conflict(edge, other))
         });
-        let has_unary_turn = has_traits && placed.unary.iter().any(|&(x, y)| {
+        let has_unary_turn = (diagonal || has_traits) && placed.unary.iter().any(|&(x, y)| {
             let incoming = placed.edges.iter().position(|&(_, _, cx, cy)| (cx, cy) == (x, y));
             let outgoing = placed.edges.iter().position(|&(px, py, _, _)| (px, py) == (x, y));
             incoming.zip(outgoing).is_some_and(|(i, j)| {
@@ -775,18 +790,22 @@ pub fn build(p: &Params) -> String {
                 (bx - ax) * (cy - by) != (by - ay) * (cx - bx)
             })
         });
-        let fit = |branches: &[Segment], span, height, scale| fit_slanted_traits(
-            branches, &labels, size, tick_radius, scale,
-            (2.0 - left, span * scale + 6.0, 2.0 - top, height * scale + 24.0),
-        );
+        let fit = |branches: &[Segment], span, height, scale| {
+            let bounds = if diagonal {
+                (2.0 - left, height * scale + right - 2.0, 0.0, span * scale + 24.0)
+            } else {
+                (2.0 - left, span * scale + 6.0, 2.0 - top, height * scale + 24.0)
+            };
+            fit_slanted_traits(branches, &labels, size, tick_radius, scale, bounds)
+        };
         if !has_crossing && !has_unary_turn {
             slanted_traits = fit(&branches, width, tree_height, 1.0);
         }
-        if has_traits && slanted_traits.is_none() {
-            let positioned = |forks: &[(usize, f64, Point)]| placed.edges.iter().map(|&edge| {
+        if (diagonal || has_traits) && slanted_traits.is_none() {
+            let positioned = |forks: &[(usize, f64, Point)], span| placed.edges.iter().map(|&edge| {
                 position_segment(edge, |x, y| {
                     let (x, y) = fork_position(forks, x, y, step_x);
-                    (x, y * row_gap)
+                    orient((x, y * row_gap), span)
                 })
             }).collect::<Vec<_>>();
             // Try local row gaps and shallower diagonals before scaling both
@@ -803,10 +822,14 @@ pub fn build(p: &Params) -> String {
                     let height = rows[n_leaves - 1].max(1.0) * row_gap;
                     for fraction in [0.0, 0.2, 0.4, 0.6, 0.8, 1.0] {
                         let span = base_width + fraction * (max_width - base_width);
-                        let footprint = ((span + left + 50.0) / 731.0).max((height + top + 102.0) / 553.0);
+                        let footprint = if diagonal {
+                            ((height + left + right) / 731.0).max((span + top + stem_width + 102.0) / 553.0)
+                        } else {
+                            ((span + left + 50.0) / 731.0).max((height + top + 102.0) / 553.0)
+                        };
                         if footprint >= best_footprint { break; }
                         let candidate = separated_forks(placed, maxd, &rows, span / maxd as f64);
-                        if let Some(labels) = fit(&positioned(&candidate), span, height, 1.0) {
+                        if let Some(labels) = fit(&positioned(&candidate, span), span, height, 1.0) {
                             slanted_traits = Some(labels);
                             forks = candidate;
                             width = span;
@@ -819,7 +842,7 @@ pub fn build(p: &Params) -> String {
             }
             if slanted_traits.is_none() {
                 forks = separated_forks(placed, maxd, &trait_rows(placed, 0.0, None), step_x);
-                let branches = positioned(&forks);
+                let branches = positioned(&forks, base_width);
                 let limit = trait_clearance_scale(&branches, &labels, size, tick_radius);
                 loop {
                     slanted_traits = fit(&branches, width, tree_height, geometry_scale);
@@ -839,7 +862,7 @@ pub fn build(p: &Params) -> String {
         let (ls, br, lv) = (leaves(root).len(), branch_points(root), height(root));
         format!("{ls} {}, {br} {}, {lv} {}", plural(ls, "leaf", "leaves"), plural(br, "branching point", "branching points"), plural(lv, "level", "levels"))
     });
-    let mut w = (tree_w + label_w + 28.0).max(360.0);
+    let mut w = if diagonal { (left + tree_height * geometry_scale + right).max(360.0) } else { (tree_w + label_w + 28.0).max(360.0) };
     if let Some(t) = &count_text {
         w = w.max(24.0 + text_w(t, 12.0 * lab) + 12.0);
     }
@@ -848,15 +871,17 @@ pub fn build(p: &Params) -> String {
     // wider than the estimate)
     w = w.max(24.0 + prefix_w + text_w(&widest, 12.0 * lab) * 1.06 + 14.0);
     // (round 8) every leaf label fits by the conservative width too (o/p/b/d-heavy names drew wider than estimated)
-    let names = node.as_ref().map(|n| leaves(n)).unwrap_or_default();
-    for l in &names { w = w.max(tree_w + 8.0 + safe_w(l, 12.0 * lab).max(name_w(l, 12.0 * lab)) + 6.0); }
+    if !diagonal {
+        for l in &names { w = w.max(tree_w + 8.0 + safe_w(l, 12.0 * lab).max(name_w(l, 12.0 * lab)) + 6.0); }
+    }
     // (round 8 major) the order line is one Latin `<text>` only when every name is Latin; otherwise one name per row
     let latin_line = all_latin(&names);
     let rows = if latin_line { Vec::new() } else { order_rows(&names) };
     let num_w = rows.iter().map(|r| text_w(&r.0, 12.0 * lab)).fold(0.0f64, f64::max);
     let row_x = 24.0 + 12.0 * lab + num_w + 6.0 * lab;
     for (_, name) in &rows { w = w.max(row_x + safe_w(name, 12.0 * lab).max(text_w(name, 12.0 * lab) * 1.06).max(name_w(name, 12.0 * lab)) + 14.0); }
-    let h = top + tree_height * geometry_scale + 40.0 * lab;
+    let h = if diagonal { top + width * geometry_scale + stem_width + 40.0 * lab }
+        else { top + tree_height * geometry_scale + 40.0 * lab };
     // (round 2) the text under the picture wraps to the CANVAS, not to a fixed character count; (round 5) to its width.
     let leaf_max = (w - 24.0 - prefix_w - 12.0).max(40.0);
     let err_max = (w - 48.0).max(60.0);
@@ -884,7 +909,17 @@ pub fn build(p: &Params) -> String {
             let py = |y: f64| top + y * LEAF_GAP * lab * geometry_scale;
             let position = |x, y| {
                 let (x, y) = fork_position(&forks, x, y, step_x);
-                (left + x * geometry_scale, py(y))
+                if diagonal {
+                    let (x, y) = orient((x, y * row_gap), width);
+                    (left + x * geometry_scale, top + y * geometry_scale)
+                } else {
+                    (left + x * geometry_scale, py(y))
+                }
+            };
+            let tip_label = |x, y| {
+                let (lx, ly) = position(x, y);
+                if diagonal { (lx, ly - 8.0 * lab, "middle") }
+                else { (lx + 8.0, ly + 4.5 * lab, "start") }
             };
             let edge_segment = |(x0, y0, x1, y1)| {
                 position_segment((x0, if slanted { y0 } else { y1 }, x1, y1), position)
@@ -910,17 +945,21 @@ pub fn build(p: &Params) -> String {
             if stem_width > 0.0 {
                 let root_y = placed.bars.last().map_or(0.0, |&(_, a, b)| (a + b) / 2.0);
                 let (rx, ry) = position(0, root_y);
-                let stem = (rx - stem_width, ry, rx, ry);
+                let stem = if diagonal { (rx, ry + stem_width, rx, ry) } else { (rx - stem_width, ry, rx, ry) };
                 let center = midpoint(stem);
-                let tick = trait_tick(center, (1.0, 0.0), tick_radius);
+                let tick = trait_tick(center, if diagonal { (0.0, 1.0) } else { (1.0, 0.0) }, tick_radius);
                 d.line(stem.0, stem.1, stem.2, stem.3, branch, 2.0);
                 d.line(tick.0, tick.1, tick.2, tick.3, ink, 2.0);
                 segs.extend([stem, tick]);
                 let size = root_trait_size;
-                let baseline = ry + tick_radius + size;
-                d.raw(&label_el(center.0, baseline, size, "middle", ink, root_trait, false));
-                root_trait_box = Some((center.0 - root_trait_w / 2.0, center.0 + root_trait_w / 2.0,
-                    baseline - size * 0.8, baseline + size * 0.25));
+                let (lx, baseline, anchor) = if diagonal {
+                    (center.0 + tick_radius + 4.0 * lab, center.1 + size * 0.3, "start")
+                } else {
+                    (center.0, ry + tick_radius + size, "middle")
+                };
+                d.raw(&label_el(lx, baseline, size, anchor, ink, root_trait, false));
+                let start = if diagonal { lx } else { lx - root_trait_w / 2.0 };
+                root_trait_box = Some((start, start + root_trait_w, baseline - size * 0.8, baseline + size * 0.25));
             }
             let mut trait_anchors = Vec::new();
             if clade_traits {
@@ -944,14 +983,19 @@ pub fn build(p: &Params) -> String {
             let mut taken: Vec<(f64, f64, f64, f64)> = placed
                 .leaves
                 .iter()
-                .map(|(label, x, y)| { let (lx, ly) = position(*x, *y); let (lx, ly) = (lx + 8.0, ly + 4.5 * lab); (lx, lx + name_w(label, 12.0 * lab), ly - 12.0 * lab * 0.8, ly + 12.0 * lab * 0.25) })
+                .map(|(label, x, y)| {
+                    let (lx, ly, _) = tip_label(*x, *y);
+                    let width = if diagonal { name_w(label, 12.0 * lab).max(real_w(label, 12.0 * lab)) } else { name_w(label, 12.0 * lab) };
+                    let start = if diagonal { lx - width / 2.0 } else { lx };
+                    (start, start + width, ly - 12.0 * lab * 0.8, ly + 12.0 * lab * 0.25)
+                })
                 .collect();
             taken.extend(root_trait_box);
             for (label, x, y) in &placed.nodes {
                 let trait_anchor = trait_anchors.iter().find(|(cx, cy, _, _, _, _)| cx == x && cy == y);
                 if let Some(&(_, _, _, _, _, Some((lx, ly)))) = trait_anchor {
                     let size = 11.0 * lab;
-                    let half_width = name_w(label, size) / 2.0;
+                    let half_width = ancestor_width(label) / 2.0;
                     taken.push((lx - half_width, lx + half_width, ly - 0.8 * size, ly + 0.25 * size));
                     d.raw(&label_el(lx, ly, size, "middle", ink, label, true));
                     continue;
@@ -976,7 +1020,7 @@ pub fn build(p: &Params) -> String {
                 // and to its right); the nearest place no branch crosses wins, and only when there is none, the one
                 // crossed least.
                 let size = 11.0 * lab;
-                let lw = name_w(label, size);
+                let lw = ancestor_width(label);
                 let (fx, fy) = trait_anchor.map_or_else(|| position(*x, *y), |&(_, _, tx, ty, _, _)| (tx, ty));
                 let from_above = placed.edges.iter().any(|(x0, y0, x1, y1)| *x1 == *x && *y1 == *y && position(*x0, *y0).1 < position(*x, *y).1);
                 let gap = if trait_anchor.is_some() { 7.0 * lab } else { 5.0 };
@@ -1054,8 +1098,8 @@ pub fn build(p: &Params) -> String {
                 d.raw(&label_el(best.0, best.1, size, best.2, ink, label, true));
             }
             for (label, x, y) in &placed.leaves {
-                let (lx, ly) = position(*x, *y);
-                d.raw(&label_el(lx + 8.0, ly + 4.5 * lab, 12.0 * lab, "start", leaf_col, label, false));
+                let (lx, ly, anchor) = tip_label(*x, *y);
+                d.raw(&label_el(lx, ly, 12.0 * lab, anchor, leaf_col, label, false));
             }
         }
         Err(e) => {
@@ -1197,6 +1241,44 @@ mod tests {
             };
             (num("x1"), num("y1"), num("x2"), num("y2"))
         }).collect()
+    }
+
+    #[test]
+    fn a_wide_ancestor_label_fits_in_the_diagonal_canvas() {
+        let label = "W".repeat(48);
+        let svg = render_of(&[s("tree", &format!("(A, B){label}")), s("shape", "diagonal")]);
+        let (x, _, size, anchor, _) = ancestor_texts(&svg).into_iter()
+            .find(|(_, _, _, _, text)| text == &label).expect("ancestor label");
+        let width = real_w(&label, size).max(name_w(&label, size));
+        let start = match anchor.as_str() {
+            "middle" => x - width / 2.0,
+            "end" => x - width,
+            _ => x,
+        };
+        assert!(start >= 2.0 && start + width <= canvas_w(&svg) - 2.0);
+    }
+
+    #[test]
+    fn diagonal_tips_share_a_top_row_above_the_root() {
+        let tree = "(A, (B, (C, (D, E)))Clade trait, F)";
+        let svg = render_of(&[
+            s("tree", tree), s("shape", "diagonal"), s("root_trait", "Shared ancestry"),
+            ("clade_traits", Value::B(true)),
+        ]);
+        let tips: Vec<_> = boxes(&svg).into_iter()
+            .filter(|(_, _, _, _, text)| text.len() == 1 && "ABCDEF".contains(text.as_str()))
+            .collect();
+        assert_eq!(tips.iter().map(|tip| tip.4.as_str()).collect::<Vec<_>>(), ["A", "B", "C", "D", "E", "F"]);
+        assert!(tips.windows(2).all(|pair| pair[0].0 < pair[1].0 && pair[0].1 == pair[1].1));
+        assert!(tips.iter().all(|tip| tip.3 == "middle"));
+        let segments = lines(&svg);
+        let edge_count = place(&parse(tree).unwrap()).edges.len();
+        let branches = &segments[..edge_count];
+        assert!(branches.iter().all(|&(x0, y0, x1, y1)| y0 > y1 && y1 > tips[0].1 && (x0, y0) != (x1, y1)));
+        assert!(branches.iter().enumerate().all(|(i, &edge)| branches[..i].iter().all(|&other| !branches_cross(edge, other))));
+        let (sx, sy, ex, ey) = segments[edge_count];
+        assert!(sx == ex && sy > ey);
+        assert!(branches.iter().any(|&(x, y, _, _)| x == ex && y == ey));
     }
 
     #[test]
