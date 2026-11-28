@@ -43,6 +43,7 @@ const MARK_VALUES: [(&str, &str); 6] = [
     ("mark_5", "Value 5"),
     ("mark_6", "Value 6"),
 ];
+const MARK_LIMIT_SD: f64 = 6.0;
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     if fig != "normal-curve" {
@@ -334,6 +335,17 @@ fn percent_text(area: f64) -> String {
     }
 }
 
+fn mark_value_text(value: f64) -> String {
+    let text = if value == 0.0 {
+        "0".into()
+    } else if (1e-6..1e15).contains(&value.abs()) {
+        value.to_string()
+    } else {
+        format!("{value:e}")
+    };
+    text.replace('-', "−")
+}
+
 // ───────────────────────── drawing ─────────────────────────
 
 const RANGE_SD: f64 = 4.0;
@@ -453,6 +465,7 @@ struct CutoffLabel {
     z: f64,
     by_z: bool,
     visible: bool,
+    draw_guide: bool,
     guide_x: f64,
     guide_y: f64,
     x: f64,
@@ -569,13 +582,19 @@ fn render(p: &Params) -> String {
     for (key, _) in MARK_VALUES {
         let Some(value) = parse_number(p.s(key)) else { continue };
         let z = (value - mean) / sd;
-        if z.is_finite() && z.abs() <= 1e15 {
+        if z.abs() <= MARK_LIMIT_SD {
+            let text = mark_value_text(value);
+            if marked_values.iter().any(|(other, label)| *other == z && *label == text) {
+                continue;
+            }
             if z.abs() > range_sd {
                 plot_extent = plot_extent.max(z.abs() + 0.35);
             }
-            marked_values.push((z, chart::fmt(value)));
+            marked_values.push((z, text));
         }
     }
+    let same_position = |a: f64, b: f64| (a - b).abs() <= 1e-9;
+    let has_mark = |z: f64| marked_values.iter().any(|(mark, _)| same_position(*mark, z));
     let (plot_lo, plot_hi) = (-plot_extent, plot_extent);
     let margin = (tick_width / 2.0 + 8.0).max(28.0);
     let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
@@ -649,6 +668,11 @@ fn render(p: &Params) -> String {
             let (x, y) = (f.px(z), f.py(pdf(z)));
             let value = if by_z { z } else { mean + z * sd };
             let text = if by_z { format!("z = {}", chart::fmt((value * 1000.0).round() / 1000.0)) } else { chart::fmt((value * 1000.0).round() / 1000.0) };
+            // A mark already supplies the dotted guide and may also supply the label.
+            if marked_values.iter().any(|(mark, label)| same_position(*mark, z) && *label == text) {
+                continue;
+            }
+            let draw_guide = !has_mark(z);
             let size = fs * 0.95;
             let width = label_width(&text, size);
             // Put a pair on opposite sides so close bounds can both be read.
@@ -673,15 +697,15 @@ fn render(p: &Params) -> String {
             previous_label = Some((left, right, ly));
             let bounds = (left - 2.0, right + 2.0, ly - size - 2.0, ly + 3.0);
             occupied_labels.push(bounds);
-            cutoff_labels.push(CutoffLabel { z, by_z, visible, guide_x: x, guide_y: y, x: lx, y: ly, anchor, text, bounds });
+            cutoff_labels.push(CutoffLabel { z, by_z, visible, draw_guide, guide_x: x, guide_y: y, x: lx, y: ly, anchor, text, bounds });
         }
     }
 
     let mark_size = fs * 0.95;
     let mut mark_labels = Vec::new();
-    for (z, text) in marked_values {
+    for &(z, ref text) in &marked_values {
         let (x, y) = (f.px(z), f.py(pdf(z)));
-        let inset = label_width(&text, mark_size) / 2.0 + 4.0;
+        let inset = label_width(text, mark_size) / 2.0 + 4.0;
         let label_x = x.clamp(inset, w - inset);
         let (left, right) = (label_x - inset, label_x + inset);
         let label_y = (y - 7.0).min(closest_curve_y(left, right) - 7.0);
@@ -745,6 +769,9 @@ fn render(p: &Params) -> String {
         let guide_ink = if fills.is_print() { "#666666" } else { "#59616d" };
         for step in -tick_extent..=tick_extent {
             let z = f64::from(step);
+            if has_mark(z) {
+                continue;
+            }
             let x = f.px(z);
             let y = f.py(pdf(z));
             if p.s("sd_guide_style") == "Solid" {
@@ -763,8 +790,10 @@ fn render(p: &Params) -> String {
 
     occupied_labels.clear();
     for cutoff in cutoff_labels.into_iter().filter(|cutoff| cutoff.visible) {
-        let (x, y) = (cutoff.guide_x, cutoff.guide_y + cutoff_padding);
-        d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
+        if cutoff.draw_guide {
+            let (x, y) = (cutoff.guide_x, cutoff.guide_y + cutoff_padding);
+            d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
+        }
         label(&mut d, cutoff.x, cutoff.y + cutoff_padding, fs * 0.95, cutoff.anchor, &cutoff.text);
         let (left, right, label_top, label_bottom) = cutoff.bounds;
         occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
@@ -772,7 +801,7 @@ fn render(p: &Params) -> String {
     for (x, y, label_x, label_y, text, (left, right, label_top, label_bottom)) in mark_labels {
         let y = y + cutoff_padding;
         d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 4"/>"#, f.bottom()));
-        label(&mut d, label_x, label_y + cutoff_padding, mark_size, "middle", &text);
+        label(&mut d, label_x, label_y + cutoff_padding, mark_size, "middle", text);
         occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
     }
 
@@ -1188,6 +1217,52 @@ mod tests {
         assert!(relevant("normal-curve", "mark_2", &p));
         p.set_s("mark_6", "NaN");
         assert_eq!(render(&p).matches("stroke-dasharray=\"1 4\"").count(), 4);
+    }
+
+    #[test]
+    fn marked_values_keep_precision_and_respect_the_reference_reach() {
+        let mut p = defaults();
+        let unmarked = render(&p);
+        for far in ["1000", "190.001", "9.999"] {
+            p.set_s("mark_1", far);
+            assert_eq!(render(&p), unmarked);
+        }
+        for boundary in ["10", "190"] {
+            p.set_s("mark_1", boundary);
+            assert!(render(&p).contains(&format!(">{boundary}</text>")));
+        }
+
+        p.set_s("region", "None");
+        p.set_f("mean", 0.0);
+        p.set_f("sd", 1.0);
+        p.set_s("mark_1", "0.0000004");
+        p.set_s("mark_2", "0.1234567");
+        let svg = render(&p);
+        assert!(svg.contains(">4e−7</text>"));
+        assert!(svg.contains(">0.1234567</text>"));
+    }
+
+    #[test]
+    fn coincident_mark_cutoff_and_sd_guide_share_one_dotted_line() {
+        let mut p = defaults();
+        p.set_b("sd_guides", true);
+        p.set_s("sd_guide_style", "Solid");
+        p.set_s("mark_1", "85");
+        p.set_s("mark_2", "85.0");
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let dots: Vec<_> = xml.descendants().filter(|node| node.attribute("stroke-dasharray") == Some("1 4")).collect();
+        assert_eq!(dots.len(), 1);
+        let x = dots[0].attribute("x1");
+        let guides: Vec<_> = xml.descendants().filter(|node| {
+            if !node.has_tag_name("line") || node.attribute("x1") != x || node.attribute("x2") != x {
+                return false;
+            }
+            let y = |key| node.attribute(key).unwrap().parse::<f64>().unwrap();
+            y("y2") < y("y1")
+        }).collect();
+        assert_eq!(guides, dots);
+        assert_eq!(svg.matches(">85</text>").count(), 2, "one axis tick and one mark label");
     }
 
     #[test]

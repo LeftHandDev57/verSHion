@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T16:39:39+00:00 · probe: 2026-11-28T08:39:39
+Generated: 2026-11-28T16:50:12+00:00 · probe: 2026-11-28T08:50:11
 
 **Pooled 93.4** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -74,8 +74,7 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `normal-curve`: 83 (89/107)
-  - cap-05a [control 3] Mark a value with a dotted line up to the curve, labelled with the value — no evidence
+- `normal-curve`: 86 (92/107)
   - cap-05b [control 3] Label a marked value with its z-score — no evidence
   - cap-05c [control 3] Label a marked value with its percentile rank — no evidence
   - cap-05d [control 3] Label a marked value with your own text — no evidence

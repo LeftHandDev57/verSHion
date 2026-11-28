@@ -161,7 +161,7 @@
    "id": "cap-05a",
    "text": "Mark a value with a dotted line up to the curve, labelled with the value",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:mark_1=107.5 + changes:mark_1=85",
    "note": "dashed markers are drawn only at the shading bounds, not at a free marked value"
   },
   {
