@@ -233,7 +233,11 @@ def parsed_source_map(case,page,questions,previous=None):
         # Section letters the importer kept as headings ("A)" over items 1-6; holdout v25 Tutoring
         # Hour, printed A1-A6 and B1-B4) join the label: heading letter + label.
         sect=lambda i:next((m.group(1) for h in (i.get('headings') or []) if (m:=re.fullmatch(r'\s*(?:Section\s*)?([A-Za-z])[).:]?\s*',str(h),re.I))),None)
-        numbers=[table.get(lab(i.get('label')),table.get(bare(i.get('label')),table.get(lab((sect(i) or '')+str(i.get('label') or ''))))) for i in items]
+        # A word-only key also matches a label that starts with it ("Challenge" / "Challenge problem";
+        # holdout v26 Berkeley).
+        words={k:v for k,v in table.items() if k.isalpha()}
+        wordy=lambda l:next((v for k,v in words.items() if lab(l).startswith(k)),None)
+        numbers=[table.get(lab(i.get('label')),table.get(bare(i.get('label')),table.get(lab((sect(i) or '')+str(i.get('label') or '')),wordy(i.get('label'))))) for i in items]
     elif case.get('dotted_full'):
         numbers=[int(m.group(1))*100+int(m.group(2)) if (m:=re.fullmatch(r'\s*(?:Q(?:uestion)?\s*)?(\d+)\.(\d+)\s*(?:\(?[a-z]\)?)?\s*',str(i.get('label') or ''),re.I)) else None for i in items]
     elif case.get('dotted_labels'):
