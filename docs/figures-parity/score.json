@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T06:10:34+00:00",
- "probe_checked_at": "2026-11-27T21:07:48",
+ "generated_at": "2026-11-28T15:36:58+00:00",
+ "probe_checked_at": "2026-11-28T07:36:58",
  "comparable": true,
  "drift": [],
- "pooled": 93.0,
- "mean": 92.2,
+ "pooled": 93.4,
+ "mean": 93.1,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -290,82 +290,11 @@
    ]
   },
   "cladogram": {
-   "score": 13.5,
-   "got": 5.0,
+   "score": 100.0,
+   "got": 37.0,
    "total": 37.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-02a",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Mark a trait as a tick on the branch leading into each clade",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark one trait on the root, shared by every taxon",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Write the taxon names, or leave blank lines for them",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave any one taxon's name blank",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Write the traits, leave numbered blank lines, draw ticks alone, or leave them off",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Number the nodes",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a chart title",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Print an answer key line",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "composite-shape": {
    "score": 100.0,

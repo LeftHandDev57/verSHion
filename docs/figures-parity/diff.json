@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T06:10:34+00:00",
+ "generated_at": "2026-11-28T15:36:58+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -7246,11 +7246,19 @@
    "text_sha256": "64a129d2cf06426aa8e1c21072c68afc8a2a9e4eceff4f744a7b6ae11fb2f6bf",
    "params": [
     "tree",
+    "root_trait",
+    "clade_traits",
+    "taxon_labels",
+    "blank_taxon",
+    "trait_marks",
     "shape",
+    "number_nodes",
+    "chart_title",
+    "answer_key",
     "style",
     "label_size"
    ],
-   "param_count": 4,
+   "param_count": 12,
    "handles": 0,
    "label_drag": false,
    "show_answers": false,

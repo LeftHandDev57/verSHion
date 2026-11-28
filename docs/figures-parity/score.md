@@ -1,18 +1,11 @@
 # Figures parity score
 
-Generated: 2026-11-28T06:10:34+00:00 · probe: 2026-11-27T21:07:48
+Generated: 2026-11-28T15:36:58+00:00 · probe: 2026-11-28T07:36:58
 
-**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.4** · mean 93.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
-- `cladogram`: 14 (5/37)
-  - cap-02a [core 5] Mark a trait as a tick on the branch leading into each clade — no evidence
-  - cap-02b [control 3] Mark one trait on the root, shared by every taxon — no evidence
-  - cap-03 [control 3] Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits — no evidence
-  - cap-04 [control 3] Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right — no evidence
-  - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
-  - cap-05b [version 3] Leave any one taxon's name blank — no evidence
 - `phase-diagram`: 17 (12/70)
   - cap-01a [core 5] Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia — no evidence
   - cap-01b [core 5] Draw your own substance from its triple point, critical point and normal melting and boiling points — no evidence
@@ -104,6 +97,7 @@ Comparable with the frozen baseline: **yes**
 - `bohr-model`: 100 (64/64)
 - `box-plot`: 100 (57/57)
 - `circuit-diagram`: 100 (61/61)
+- `cladogram`: 100 (37/37)
 - `composite-shape`: 100 (50/50)
 - `cone`: 100 (66/66)
 - `coordinate-grid`: 100 (153/153)

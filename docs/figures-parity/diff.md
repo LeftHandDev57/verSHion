@@ -1,6 +1,6 @@
 # Figures parity diff
 
-Reference scraped 2026-11-27T21:30:07+00:00 · local `/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/main-score-gt1iMj/ours.json`
+Reference scraped 2026-11-27T21:30:07+00:00 · local `docs/figures-parity/ours.json`
 
 The click/drag column is a keyword hint. The ledger and the round's task run are the authority.
 
@@ -106,7 +106,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
-| cladogram | `cladogram` | 4 | 0 | 7 | — | 14 |
+| cladogram | `cladogram` | 12 | 0 | 7 | — | 100 |
 | dna-protein-synthesis | `dna-protein-synthesis` | 32 | 0 | 8 | — | 100 |
 | enzyme-activity | `enzyme-kinetics` | 52 | 1 | 6 | — | 100 |
 | gel-electrophoresis | `gel-electrophoresis` | 19 | 17 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
@@ -124,19 +124,12 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T06:10:34+00:00 · probe: 2026-11-27T21:07:48
+Generated: 2026-11-28T15:36:58+00:00 · probe: 2026-11-28T07:36:58
 
-**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.4** · mean 93.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
-- `cladogram`: 14 (5/37)
-  - cap-02a [core 5] Mark a trait as a tick on the branch leading into each clade — no evidence
-  - cap-02b [control 3] Mark one trait on the root, shared by every taxon — no evidence
-  - cap-03 [control 3] Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits — no evidence
-  - cap-04 [control 3] Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right — no evidence
-  - cap-05a [version 3] Write the taxon names, or leave blank lines for them — no evidence
-  - cap-05b [version 3] Leave any one taxon's name blank — no evidence
 - `phase-diagram`: 17 (12/70)
   - cap-01a [core 5] Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia — no evidence
   - cap-01b [core 5] Draw your own substance from its triple point, critical point and normal melting and boiling points — no evidence
@@ -228,6 +221,7 @@ Comparable with the frozen baseline: **yes**
 - `bohr-model`: 100 (64/64)
 - `box-plot`: 100 (57/57)
 - `circuit-diagram`: 100 (61/61)
+- `cladogram`: 100 (37/37)
 - `composite-shape`: 100 (50/50)
 - `cone`: 100 (66/66)
 - `coordinate-grid`: 100 (153/153)

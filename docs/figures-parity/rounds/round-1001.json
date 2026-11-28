@@ -1,0 +1,35 @@
+{
+ "round": 1001,
+ "figure": "cladogram",
+ "capability": "cap-02b",
+ "hypothesis": "A root trait field lets a teacher label the stem before the first split; evidence changes:root_trait=Shared ancestry; expected cladogram +8.1.",
+ "started_at": "2026-11-27T23:55:59",
+ "git": "9e26fe26",
+ "before": {
+  "figure": 27.0,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:18:51",
+ "after": {
+  "figure": 35.1,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:root_trait=Shared ancestry",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/593280bb3bc75c97.png"
+   }
+  ]
+ },
+ "checker": "pass: Root trait adds one labeled tick on the stem before the first split in both shapes.",
+ "result": "hit",
+ "evidence": "34 cladogram tests passed; census passed with no changed IDs; strict cladogram probe passed; share-link round trips passed; task ref 2 actions, ours 2 to 2",
+ "next": "cladogram cap-03"
+}

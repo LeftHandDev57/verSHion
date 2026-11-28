@@ -1,0 +1,35 @@
+{
+ "round": 1005,
+ "figure": "cladogram",
+ "capability": "cap-05b",
+ "hypothesis": "Let teachers select one taxon from the current tree to leave a writing line at its tip. Evidence param:blank_taxon and changes:blank_taxon=2. Expected cladogram +8.1.",
+ "started_at": "2026-11-28T01:09:54",
+ "git": "71889b70",
+ "before": {
+  "figure": 59.5,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:29:33",
+ "after": {
+  "figure": 67.6,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:blank_taxon=2",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/9371719fe6077d66.png"
+   }
+  ]
+ },
+ "checker": "pass: The Worksheet selector blanks exactly one taxon in the cladogram and its order list.",
+ "result": "hit",
+ "evidence": "39 cladogram tests, share-link round trips and full default-render census pass; no census ids changed; strict probe passes; reference 1 action, verSHion 3 unfinished to 4 finished.",
+ "next": "cladogram cap-06"
+}

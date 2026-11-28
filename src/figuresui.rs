@@ -3986,6 +3986,12 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
             continue;
         }
         let part = match (&d.kind, p.0.get(d.key)) {
+            (Kind::Choice(_), Some(Value::S(v))) if d.key == "trait_marks" => Some(match v.as_str() {
+                "Blank lines" => "Trait blanks",
+                "Ticks only" => "Trait ticks",
+                "Off" => "Traits off",
+                _ => "Named traits",
+            }.into()),
             (Kind::Choice(_), Some(Value::S(v))) if !v.is_empty() => Some(v.clone()),
             (Kind::Text, Some(Value::S(v))) if !v.trim().is_empty() => Some(v.chars().take(18).collect()),
             (Kind::Bool, Some(Value::B(true))) => {
@@ -3999,6 +4005,7 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
             // "Decimals in relative frequencies" read as "relative frequencies 1" and ran the
             // summary off its line; a count of decimals says itself in two words
             (Kind::Int { .. }, Some(Value::I(v))) if d.label.starts_with("Decimals") => Some(format!("{v} decimal{}", if *v == 1 { "" } else { "s" })),
+            (Kind::Int { .. }, Some(Value::I(_))) if d.key == "blank_taxon" => None,
             (Kind::Int { .. }, Some(Value::I(v))) => Some(format!("{} {}", short_label(d.label), v)),
             _ => None,
         };
@@ -4456,6 +4463,24 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 }
                 p.0.insert(pd.key.to_string(), Value::F(v.clamp(*min, *max)));
             }
+        }
+        Kind::Int { .. } if fig == "cladogram" && pd.key == "blank_taxon" => {
+            let choices: Vec<_> = figures::biology::cladogram::taxon_names(p).iter().enumerate()
+                .map(|(i, name)| format!("{}. {name}", i + 1)).collect();
+            let selected = usize::try_from(p.i(pd.key)).unwrap_or(0);
+            let shown = selected.checked_sub(1).and_then(|i| choices.get(i))
+                .map_or("None", String::as_str);
+            param_label(ui, label, pd.hint);
+            shell_combo(ui, ("fig_param", pd.key), shown, |ui| {
+                if ui.selectable_label(shown == "None", "None").clicked() {
+                    p.set_i(pd.key, 0);
+                }
+                for (i, name) in choices.iter().enumerate() {
+                    if ui.add(Button::selectable(selected == i + 1, name).truncate()).clicked() {
+                        p.set_i(pd.key, (i + 1) as i64);
+                    }
+                }
+            });
         }
         Kind::Int { min, max } => {
             let mut v = p.i(pd.key);

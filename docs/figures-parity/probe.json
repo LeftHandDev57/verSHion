@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T21:07:48",
- "ours_built_at": "2026-11-28T05:04:13+00:00",
- "git": "e510419a+dirty",
+ "checked_at": "2026-11-28T07:36:58",
+ "ours_built_at": "2026-11-28T15:36:57+00:00",
+ "git": "0df616f5+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -12465,70 +12465,160 @@
      "renders": [
       {
        "token": "changes:tree=((((Lamprey, Shark), Perch), Frog), Lizard)",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/cladogram/75fd76180d0904cf.png"
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/ecc2a8acb6d56784.png"
       }
      ]
     },
     "cap-02a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "core",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/3dba85d6ee111685.png"
+      }
+     ]
     },
     "cap-02b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:root_trait=Shared ancestry",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/a9e6fe4dfbff131c.png"
+      }
+     ]
     },
     "cap-03": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"tree\":\"(Lamprey, (Skate, (Salmon, (Salamander, (Turtle, Mouse)Amniotic membranes)Limbs with digits)Bony skeleton)Jaws)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/49c567795a3d2598.png"
+      },
+      {
+       "token": "changes:{\"tree\":\"(Moss, (Clubmoss, (Fern, (Pine, (Lily)Flowers)Seeds)Megaphylls)Vascular tissue)\",\"root_trait\":\"Protected embryos\",\"clade_traits\":true}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/57a9606c5b0fdeb1.png"
+      },
+      {
+       "token": "changes:{\"tree\":\"(Gibbon, (Orangutan, (Gorilla, (Chimpanzee, Human))))\",\"root_trait\":\"No external tail\",\"clade_traits\":true}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/d747bf41b0c4014c.png"
+      },
+      {
+       "token": "changes:{\"tree\":\"(A, (B, (C, (D, (E, F)5)4)3)2)\",\"root_trait\":\"1\",\"clade_traits\":true}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/e70acfc875d1fd34.png"
+      }
+     ]
     },
     "cap-04": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:shape=diagonal",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/051b41a7de1100c5.png"
+      }
+     ]
     },
     "cap-05a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "version",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:taxon_labels=Blank lines",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/5d434c27d9f52a31.png"
+      }
+     ]
     },
     "cap-05b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "version",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:blank_taxon=2",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/1ac25dc14412a1a2.png"
+      }
+     ]
     },
     "cap-06": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "version",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Names\"}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/03c011591281bb37.png"
+      },
+      {
+       "token": "changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Blank lines\"}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/6c7f39a80080fec2.png"
+      },
+      {
+       "token": "changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Ticks only\"}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/5070fc6df8ef5bb9.png"
+      },
+      {
+       "token": "changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Off\"}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/b24841c171b51ff7.png"
+      }
+     ]
     },
     "cap-07a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:number_nodes=true",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/237a4149f7b5366b.png"
+      }
+     ]
     },
     "cap-07b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:chart_title=Vertebrate relationships",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/9cb2f0b84271dcc8.png"
+      }
+     ]
     },
     "cap-07c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "version",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"taxon_labels\":\"Blank lines\",\"trait_marks\":\"Blank lines\",\"answer_key\":true}",
+       "opening": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/Documents/GitHub/verSHion/.figures-parity/renders/cladogram/8104dc74ea23c0cd.png"
+      }
+     ]
     }
    }
   },
@@ -24766,6 +24856,7 @@
   }
  },
  "merged_figure_sources": {
-  "probability-tree": "4504fa2c"
+  "probability-tree": "4504fa2c",
+  "cladogram": "8c70dd91"
  }
 }

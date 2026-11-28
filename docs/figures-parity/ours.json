@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T05:04:13+00:00",
-  "src_mtime": 1795841346.4899468,
-  "git": "e510419a+dirty",
+  "built_at": "2026-11-28T15:36:57+00:00",
+  "src_mtime": 1795879477.736784,
+  "git": "0df616f5+dirty",
   "figures": 213
  },
  "figures": {
@@ -9392,14 +9392,79 @@
      "default": "(((Human, Chimp), Gorilla), Orangutan)"
     },
     {
+     "key": "root_trait",
+     "label": "Root trait",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "clade_traits",
+     "label": "Mark clade traits on branches",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "taxon_labels",
+     "label": "Taxon names",
+     "kind": "choice",
+     "options": [
+      "Names",
+      "Blank lines"
+     ],
+     "default": "Names"
+    },
+    {
+     "key": "blank_taxon",
+     "label": "Leave one name blank",
+     "kind": "int",
+     "options": [],
+     "default": "0"
+    },
+    {
+     "key": "trait_marks",
+     "label": "Trait marks",
+     "kind": "choice",
+     "options": [
+      "Names",
+      "Blank lines",
+      "Ticks only",
+      "Off"
+     ],
+     "default": "Names"
+    },
+    {
      "key": "shape",
      "label": "Shape",
      "kind": "choice",
      "options": [
       "rectangular",
-      "slanted"
+      "slanted",
+      "diagonal"
      ],
      "default": "rectangular"
+    },
+    {
+     "key": "number_nodes",
+     "label": "Number branching points",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "chart_title",
+     "label": "Title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "answer_key",
+     "label": "Print answer key",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "style",
@@ -46192,8 +46257,5 @@
    "style": true,
    "label_size": true
   }
- },
- "merged_figure_sources": {
-  "probability-tree": "4504fa2c"
  }
 }
