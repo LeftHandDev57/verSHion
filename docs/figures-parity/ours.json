@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T06:18:33+00:00",
-  "src_mtime": 1795846322.9729054,
-  "git": "4a8daef2+dirty",
+  "built_at": "2026-11-28T06:42:32+00:00",
+  "src_mtime": 1795847903.9495971,
+  "git": "727e5a37+dirty",
   "figures": 213
  },
  "figures": {
@@ -36943,6 +36943,20 @@
      "default": ""
     },
     {
+     "key": "x_numbers",
+     "label": "Number labels",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
+    },
+    {
      "key": "y_from",
      "label": "From",
      "kind": "text",
@@ -36962,6 +36976,20 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "y_numbers",
+     "label": "Number labels",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "xmin",

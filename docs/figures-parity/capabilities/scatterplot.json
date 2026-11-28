@@ -147,7 +147,7 @@
    "id": "cap-06d",
    "text": "Choose which gridlines are numbered on each axis",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"x_numbers\":\"Every 2nd line\"} + changes:{\"y_numbers\":\"Every 5th line\"}",
    "note": "every gridline is numbered"
   },
   {

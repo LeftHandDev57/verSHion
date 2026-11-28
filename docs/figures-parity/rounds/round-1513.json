@@ -1,0 +1,40 @@
+{
+ "round": 1513,
+ "figure": "scatterplot",
+ "capability": "cap-06d",
+ "hypothesis": "Separate numbering controls pick the labelled gridlines on each axis while keeping the grid and data. Evidence changes:{\"x_numbers\":\"Every 2nd line\"} + changes:{\"y_numbers\":\"Every 5th line\"}. Expected scatterplot +3.9.",
+ "started_at": "2026-11-27T22:20:34",
+ "git": "727e5a37",
+ "before": {
+  "figure": 88.2,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T22:45:09",
+ "after": {
+  "figure": 92.1,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_numbers\":\"Every 2nd line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1513/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1513/probe/scatterplot/93fec4db6d0dd367.png"
+   },
+   {
+    "token": "changes:{\"y_numbers\":\"Every 5th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1513/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1513/probe/scatterplot/3fed374090aa7867.png"
+   }
+  ]
+ },
+ "checker": "pass: Each axis can number its own gridlines, and the teacher’s selections carry through to Student and Print.",
+ "result": "hit",
+ "evidence": "48 scatterplot tests passed, 1 ignored. Census unchanged. Strict probe passed. Task reference 4 actions, desktop unavailable with all tick marks to 7 actions. Dense counts and automatic layout checked.",
+ "next": "scatterplot cap-07b"
+}

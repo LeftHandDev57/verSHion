@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T06:18:34+00:00",
+ "generated_at": "2026-11-28T06:42:34+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -2330,9 +2330,11 @@
     "x_from",
     "x_to",
     "x_count_by",
+    "x_numbers",
     "y_from",
     "y_to",
     "y_count_by",
+    "y_numbers",
     "xmin",
     "xmax",
     "xstep",
@@ -2374,7 +2376,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 62,
+   "param_count": 64,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

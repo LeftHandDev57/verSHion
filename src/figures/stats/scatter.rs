@@ -14,6 +14,9 @@ const DEFAULT_DECIMAL_PLACES: i64 = 3;
 const MAX_TYPED_INTERVALS: usize = 50;
 const PRINT_INK: &str = "#181818";
 const PRINT_GRID: &str = "#e3e3e3";
+const NUMBERING_CHOICES: &[&str] = &[
+    "Automatic", "Every line", "Every 2nd line", "Every 5th line", "Every 10th line", "No numbers",
+];
 
 pub fn def() -> FigureDef {
     FigureDef {
@@ -96,9 +99,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("x_from", "From", ""),
         ParamDef::text("x_to", "To", ""),
         ParamDef::text("x_count_by", "Count by", ""),
+        ParamDef::choice("x_numbers", "Number labels", NUMBERING_CHOICES, "Automatic"),
         ParamDef::text("y_from", "From", ""),
         ParamDef::text("y_to", "To", ""),
         ParamDef::text("y_count_by", "Count by", ""),
+        ParamDef::choice("y_numbers", "Number labels", NUMBERING_CHOICES, "Automatic"),
         ParamDef::float("xmin", "x-axis from", -1e15, 1e15, 1.0, 0.0),
         ParamDef::float("xmax", "x-axis to", -1e15, 1e15, 1.0, 10.0),
         ParamDef::float("xstep", "Vertical grid spacing", 1e-9, 1e15, 1.0, 1.0),
@@ -465,14 +470,39 @@ fn grid_ticks(lo: f64, hi: f64, step: f64, origin: Option<f64>, include_end: boo
     ticks
 }
 
-/// A typed interval controls the tick positions even when the canvas cannot number every tick.
-fn thin_tick_labels(ticks: &mut [chart::Tick], plot_units_per_grid_step: f64, label_size: f64) {
-    let stride = (label_size / plot_units_per_grid_step).ceil().max(1.0) as usize;
+fn numbering_stride(choice: &str) -> Option<usize> {
+    match choice {
+        "Every line" => Some(1),
+        "Every 2nd line" => Some(2),
+        "Every 5th line" => Some(5),
+        "Every 10th line" => Some(10),
+        "No numbers" => Some(0),
+        _ => None,
+    }
+}
+
+/// Keep the tick locations even when the teacher asks to number fewer of them.
+fn number_tick_labels(ticks: &mut [chart::Tick], stride: usize) {
     for (i, (_, label)) in ticks.iter_mut().enumerate() {
-        if i % stride != 0 {
+        if stride == 0 || i % stride != 0 {
             label.clear();
         }
     }
+}
+
+fn label_spacing(ticks: &[chart::Tick], position: impl Fn(f64) -> f64) -> f64 {
+    let mut previous: Option<f64> = None;
+    let mut spacing = f64::INFINITY;
+    for (value, label) in ticks {
+        if !label.is_empty() {
+            let current = position(*value);
+            if let Some(previous) = previous {
+                spacing = spacing.min((current - previous).abs());
+            }
+            previous = Some(current);
+        }
+    }
+    spacing
 }
 
 /// Expand parenthesized point lists into the rows understood by the data reader.
@@ -637,21 +667,29 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         || grid_ticks(gy0, gy1, ys, edited_y_bounds.then_some(ay0), !explicit_grid),
         |axis| axis.ticks(gy0, gy1),
     );
-    let ticks = |key: &str, grid: &[chart::Tick], lo: f64, hi: f64, typed: bool| {
-        let values: Vec<_> = if p.s(key).trim().is_empty() {
+    let (x_every, y_every) = (numbering_stride(p.s("x_numbers")), numbering_stride(p.s("y_numbers")));
+    let ticks = |key: &str, grid: &[chart::Tick], lo: f64, hi: f64, every: Option<usize>| {
+        if every.is_some() || p.s(key).trim().is_empty() {
             grid.to_vec()
         } else {
             data::numbers(p.s(key)).into_iter().filter(|v| (lo..=hi).contains(v))
                 .take(400).map(|v| (v, chart::fmt(v))).collect()
-        };
-        let tolerance = if typed { 0.0 } else { 1e-12 };
-        values.into_iter().filter(|(v, _)| p.b("zero_labels") || v.abs() > tolerance).collect::<Vec<_>>()
+        }
     };
-    let mut xticks = ticks("x_ticks", &xgrid, ax0, ax1, edited_x_step);
-    let mut yticks = ticks("y_ticks", &ygrid, ay0, ay1, edited_y_step);
-    let label_chars = yticks.iter().map(|t| t.1.chars().count()).max().unwrap_or(1) as f64;
+    let mut xticks = ticks("x_ticks", &xgrid, ax0, ax1, x_every);
+    let mut yticks = ticks("y_ticks", &ygrid, ay0, ay1, y_every);
+    let show_tick = |v: f64, typed| p.b("zero_labels") || v.abs() > if typed { 0.0 } else { 1e-12 };
+    if x_every.is_none() {
+        xticks.retain(|(v, _)| show_tick(*v, edited_x_step));
+    }
+    if y_every.is_none() {
+        yticks.retain(|(v, _)| show_tick(*v, edited_y_step));
+    }
+    let label_chars = yticks.iter().filter(|(v, _)| show_tick(*v, edited_y_step))
+        .map(|t| t.1.chars().count()).max().unwrap_or(1) as f64;
     let x_label_width = if edited_x_bounds || edited_x_step {
-        xticks.iter().map(|(_, label)| super::bar::tw(label, fs)).fold(0.0, f64::max)
+        xticks.iter().filter(|(v, _)| show_tick(*v, edited_x_step))
+            .map(|(_, label)| super::bar::tw(label, fs)).fold(0.0, f64::max)
     } else {
         0.0
     };
@@ -670,11 +708,44 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         y1: ay1,
     };
     if p.b("square_plot"){frame.h=frame.w-frame.l-frame.r+frame.t+frame.b;}
-    if let Some(axis) = new_x && p.s("x_ticks").trim().is_empty() {
-        thin_tick_labels(&mut xticks, (frame.right() - frame.left()) / axis.intervals() as f64, x_label_width + fs * 0.3);
-    }
-    if let Some(axis) = new_y && p.s("y_ticks").trim().is_empty() {
-        thin_tick_labels(&mut yticks, (frame.bottom() - frame.top()) / axis.intervals() as f64, fs * 1.3);
+    let x_minimum = new_x.filter(|_| x_every.is_none() && p.s("x_ticks").trim().is_empty()).map_or(1, |axis| {
+        ((x_label_width + fs * 0.3) * axis.intervals() as f64 / (frame.right() - frame.left())).ceil().max(1.0) as usize
+    });
+    let y_minimum = new_y.filter(|_| y_every.is_none() && p.s("y_ticks").trim().is_empty()).map_or(1, |axis| {
+        (fs * 1.3 * axis.intervals() as f64 / (frame.bottom() - frame.top())).ceil().max(1.0) as usize
+    });
+    number_tick_labels(&mut xticks, x_every.unwrap_or(x_minimum));
+    number_tick_labels(&mut yticks, y_every.unwrap_or(y_minimum));
+    xticks.retain(|(v, _)| show_tick(*v, edited_x_step));
+    yticks.retain(|(v, _)| show_tick(*v, edited_y_step));
+    let (rotate_x_numbers, x_tick_size, rotated_width) = if x_every.is_some_and(|n| n > 0) {
+        let spacing = label_spacing(&xticks, |v| new_x.map_or_else(
+            || frame.px(v),
+            |axis| axis.fraction(v) * (frame.right() - frame.left()),
+        ));
+        let widest = xticks.iter().map(|(_, label)| super::bar::tw(label, fs)).fold(0.0, f64::max);
+        if spacing < widest + fs * 0.3 {
+            let size = fs.min(spacing / 1.15);
+            (true, size, widest * size / fs)
+        } else {
+            (false, fs, 0.0)
+        }
+    } else {
+        (false, fs, 0.0)
+    };
+    let y_tick_size = if y_every.is_some_and(|n| n > 0) {
+        let spacing = label_spacing(&yticks, |v| new_y.map_or_else(
+            || frame.py(v),
+            |axis| axis.fraction(v) * (frame.bottom() - frame.top()),
+        ));
+        fs.min(spacing / 1.3)
+    } else {
+        fs
+    };
+    if rotate_x_numbers {
+        let extra = (rotated_width - fs).max(0.0) + 5.0;
+        frame.b += extra;
+        frame.h += extra;
     }
     let (xext,yext)=if p.s("axis_style")!="None" {
         (p.f("axis_x_extension").clamp(0.0,4.0)*xs/(ax1-ax0)*(frame.right()-frame.left()),p.f("axis_y_extension").clamp(0.0,4.0)*ys/(ay1-ay0)*(frame.bottom()-frame.top()))
@@ -746,7 +817,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     } else if !title.is_empty() {
         chart::text(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
-    let custom=manual||edited_x_step||edited_y_step||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
+    let custom=manual||edited_x_step||edited_y_step||rotate_x_numbers||y_tick_size!=fs||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
     if !custom {
         let from = d.len();
         chart::axes(&mut d, &frame, &AxesOpts { xticks: &xticks, yticks: &yticks, grid: p.b("grid"), x_title: xt, y_title: yt, fs });
@@ -774,8 +845,28 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             c.axes(d.fragment(from), roles);
             if arrows { c.arrows(); }
         }
-        for(v,t)in &xticks{let x=px(*v);if p.b("tick_marks"){d.line(x,frame.bottom(),x,frame.bottom()+6.0,INK,1.6);}if !t.is_empty(){chart::text(&mut d,x,frame.bottom()+8.0+fs*1.05,fs,"middle",t);}}
-        for(v,t)in &yticks{let y=py(*v);if p.b("tick_marks"){d.line(frame.left()-6.0,y,frame.left(),y,INK,1.6);}if !t.is_empty(){chart::text(&mut d,frame.left()-10.0,y+fs*0.35,fs,"end",t);}}
+        for (v, label) in &xticks {
+            let x = px(*v);
+            if p.b("tick_marks") {
+                d.line(x, frame.bottom(), x, frame.bottom() + 6.0, INK, 1.6);
+            }
+            if !label.is_empty() {
+                if rotate_x_numbers {
+                    chart::vtext(&mut d, x + x_tick_size * 0.35, frame.bottom() + 10.0 + rotated_width / 2.0, x_tick_size, label);
+                } else {
+                    chart::text(&mut d, x, frame.bottom() + 8.0 + fs * 1.05, fs, "middle", label);
+                }
+            }
+        }
+        for (v, label) in &yticks {
+            let y = py(*v);
+            if p.b("tick_marks") {
+                d.line(frame.left() - 6.0, y, frame.left(), y, INK, 1.6);
+            }
+            if !label.is_empty() {
+                chart::text(&mut d, frame.left() - 10.0, y + y_tick_size * 0.35, y_tick_size, "end", label);
+            }
+        }
         if !x_end.is_empty(){chart::text(&mut d,frame.right()+xext+5.0,frame.bottom()+fs*0.35,fs*1.1,"start",&x_end);}
         if !y_end.is_empty(){chart::text(&mut d,frame.left(),frame.top()-yext-6.0,fs*1.1,"middle",&y_end);}
         if !xt.is_empty(){chart::text(&mut d,(frame.left()+frame.right())/2.0,frame.h-10.0,fs*1.1,"middle",xt);}if !yt.is_empty(){if y_above{chart::text(&mut d,frame.left()+if y_end.is_empty(){0.0}else{fs*1.2},frame.top()-yext-6.0,fs*1.1,"start",yt);}else{chart::vtext(&mut d,18.0+fs*0.2,(frame.top()+frame.bottom())/2.0,fs*1.1,yt);}}
@@ -1220,6 +1311,74 @@ mod tests {
             assert!(svg.contains(&format!(">{label}</text>")));
         }
         assert!(!svg.contains("e−17"), "round-off at zero must not become a tick label");
+    }
+
+    #[test]
+    fn numbering_each_axis_keeps_grid_and_data_positions() {
+        let mut p = defaults();
+        p.set_s("x_from", "0");
+        p.set_s("x_to", "10");
+        p.set_s("x_count_by", "1");
+        p.set_s("y_from", "50");
+        p.set_s("y_to", "100");
+        p.set_s("y_count_by", "5");
+        p.set_s("grid_directions", "Both");
+        let geometry = |svg: &str| {
+            svg.split('<').filter(|tag| tag.starts_with("line ") || tag.starts_with("circle "))
+                .map(str::to_string).collect::<Vec<_>>()
+        };
+        let baseline = geometry(&render(&p));
+        p.set_s("x_numbers", "Every 2nd line");
+        p.set_s("y_numbers", "Every 5th line");
+        let svg = render(&p);
+        for label in ["0", "2", "4", "6", "8", "10", "50", "75", "100"] {
+            assert!(svg.contains(&format!(">{label}</text>")));
+        }
+        for label in ["1", "3", "5", "7", "9", "55", "60", "70", "80", "90"] {
+            assert!(!svg.contains(&format!(">{label}</text>")));
+        }
+        assert_eq!(geometry(&svg), baseline);
+
+        p.set_s("x_numbers", "Every 10th line");
+        p.set_s("y_numbers", "No numbers");
+        let svg = render(&p);
+        let doc = roxmltree::Document::parse(&svg).unwrap();
+        let labels: Vec<_> = doc.descendants().filter(|n| n.has_tag_name("text")).filter_map(|n| n.text()).collect();
+        assert_eq!(labels, ["0", "10", "Hours studied", "Score"]);
+        assert_eq!(geometry(&svg), baseline);
+
+        p.set_s("x_numbers", "Automatic");
+        p.set_s("x_ticks", "1, 9");
+        let svg = render(&p);
+        assert!(svg.contains(">1</text>") && svg.contains(">9</text>") && !svg.contains(">10</text>"));
+    }
+
+    #[test]
+    fn dense_axes_keep_the_selected_numbering_interval() {
+        let mut p = defaults();
+        p.set_s("pts", "");
+        p.set_s("x_from", "100000");
+        p.set_s("x_to", "100050");
+        p.set_s("x_count_by", "1");
+        p.set_s("x_numbers", "Every 2nd line");
+        let svg = render(&p);
+        for value in 100000..=100050 {
+            assert_eq!(svg.contains(&format!(">{value}</text>")), value % 2 == 0);
+        }
+        p.set_s("x_numbers", "Every line");
+        let svg = render(&p);
+        for value in 100000..=100050 {
+            assert!(svg.contains(&format!(">{value}</text>")));
+        }
+
+        p.set_s("x_from", "0");
+        p.set_s("x_to", "10");
+        p.set_s("x_count_by", "0.2");
+        p.set_s("x_numbers", "Automatic");
+        p.set_b("zero_labels", false);
+        let svg = render(&p);
+        assert!(svg.contains(">0.2</text>") && svg.contains(">0.8</text>"));
+        assert!(!svg.contains(">0.6</text>"));
     }
 
     #[test]
