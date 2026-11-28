@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T08:47:31+00:00",
+ "generated_at": "2026-11-28T09:09:51+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6495,6 +6495,7 @@
     "normal_boil",
     "isobar",
     "p_line",
+    "isobar_labels",
     "isotherm",
     "t_line",
     "n_points",
@@ -6519,7 +6520,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 36,
+   "param_count": 37,
    "handles": 3,
    "label_drag": false,
    "show_answers": true,

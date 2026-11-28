@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T08:47:31+00:00",
- "probe_checked_at": "2026-11-28T00:47:31",
+ "generated_at": "2026-11-28T09:09:51+00:00",
+ "probe_checked_at": "2026-11-28T01:09:51",
  "comparable": true,
  "drift": [],
  "pooled": 93.2,
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 61.4,
-   "got": 43.0,
+   "score": 65.7,
+   "got": 46.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line",
-     "why": "no evidence"
-    },
     {
      "id": "cap-07a",
      "class": "control",

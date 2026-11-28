@@ -2269,3 +2269,56 @@ fn close_landmark_axis_labels_keep_all_four_readings() {
         assert_eq!(blanks.iter().filter(|label| label.anchor == "middle").count(), 2);
     }
 }
+
+#[test]
+fn normal_crossing_labels_use_the_selected_mode_on_each_substance() {
+    let axis = |svg: &str| texts(svg).into_iter().filter(|text| text.kind == "axis").map(|text| text.text).collect::<Vec<_>>();
+    let base = [s("unit", CELSIUS), s("paxis", SCHEMATIC), b("landmark_guides", true)];
+    let mut params = with(&base);
+    let (automatic, original) = build(&params);
+    assert!(crate::figures::param_relevant(ID, "isobar_labels", &params));
+    let marks = geo(&automatic).marks;
+
+    for (mode, expected) in [
+        ("Temperatures", ["0 °C", "100 °C"]),
+        ("Names", ["Melting point", "Boiling point"]),
+        ("Letters", ["A", "B"]),
+        ("Blank lines", [BLANK, BLANK]),
+    ] {
+        params.set_s("isobar_labels", mode);
+        params.set_b(SHOW_ANSWERS, false);
+        let (student, report) = build(&params);
+        let readings = axis(&student);
+        for label in expected { assert!(readings.iter().any(|reading| reading == label), "{mode}: {readings:?}"); }
+        assert_eq!(geo(&student).marks, marks);
+        assert_eq!((report.tp, report.cp), (original.tp, original.cp));
+        assert!(geo(&student).paths.iter().any(|path| path.1 == "dv"));
+        if mode == "Blank lines" {
+            assert_eq!(readings.iter().filter(|text| *text == BLANK).count(), 2);
+            assert!(!notes_text(&student).contains("100 °C"));
+            assert!(!def().svg(&params).contains("data-f=\"xv\""));
+        }
+    }
+
+    params.set_s("isobar_labels", "Letters");
+    params.set_s("lab_regions", "Letters");
+    params.set_s("lab_curves", "Letters");
+    params.set_s("lab_special", "Letters");
+    params.set_i("n_points", 1);
+    params.set_b(SHOW_ANSWERS, true);
+    let key = build(&params).0;
+    assert!(notes_text(&key).contains("N = Melting point, O = Boiling point"));
+
+    let carbon_dioxide = svg_of(&[s("substance", CO2), s("isobar_labels", "Names"), b(SHOW_ANSWERS, false)]);
+    assert!(axis(&carbon_dioxide).contains(&"Sublimation point".to_string()));
+    assert!(!axis(&carbon_dioxide).contains(&"Boiling point".to_string()));
+    assert!(geo(&carbon_dioxide).marks.iter().any(|mark| mark.0 == "xs"));
+    let blank = svg_of(&[s("substance", CO2), s("isobar_labels", "Blank lines"), b(SHOW_ANSWERS, false)]);
+    assert_eq!(axis(&blank).iter().filter(|text| *text == BLANK).count(), 1);
+
+    params.set_f("p_line", 2.0);
+    assert!(!crate::figures::param_relevant(ID, "isobar_labels", &params));
+    let non_normal = build(&params).0;
+    params.set_s("isobar_labels", "Automatic");
+    assert_eq!(build(&params).0, non_normal);
+}

@@ -50,6 +50,7 @@ pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negat
 pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
 const LETTER_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
 const LANDMARK_AXIS_LABELS: [&str; 4] = ["Automatic", "Values", "Blank lines", "Hidden"];
+const ISOBAR_LABELS: [&str; 5] = ["Automatic", "Temperatures", "Names", "Letters", "Blank lines"];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
@@ -57,7 +58,7 @@ const T_LINE_MAX: f64 = 10000.0;
 const K0: f64 = 273.15;
 const BLANK: &str = "______";
 const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
-const FEATURE_LETTERS: [&str; 13] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+const FEATURE_LETTERS: [&str; 15] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"];
 const BOUNDARY_NAMES: [(&str, &str); 3] = [("melt", "Melting"), ("vap", "Vaporisation"), ("sub", "Sublimation")];
 const PT_KEYS: [(&str, &str); 4] = [("a_t", "a_p"), ("b_t", "b_p"), ("c_t", "c_p"), ("d_t", "d_p")];
 const PT_DEFAULTS: [(f64, f64); 4] = [(250.0, 100.0), (300.0, 20.0), (500.0, 0.1), (700.0, 400.0)];
@@ -93,6 +94,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Optional temperature at 1 atm, in the chosen unit. Leave blank to estimate it from the triple and critical points."),
         ParamDef::bool("isobar", "Isobar (line of constant pressure)", true).hint("The key shows where it crosses the curves and the changes on heating"),
         pr("p_line", "Isobar pressure (atm)", 1.0).hint("1 atm or 101.325 kPa gives the normal melting, boiling and sublimation points"),
+        ParamDef::choice("isobar_labels", "Labels at the 1 atm crossings", &ISOBAR_LABELS, ISOBAR_LABELS[0])
+            .hint("Choose what students see at the temperature axis below each crossing."),
         ParamDef::bool("isotherm", "Isotherm (line of constant temperature)", false),
         t("t_line", "Isotherm temperature", 300.0).hint("In the unit chosen above"),
         ParamDef::int("n_points", "Points A to D shown", 0, 4, 0).hint("Mark points by their temperature and pressure; the key names the phase at each"),
@@ -657,6 +660,30 @@ impl AxisLabels {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IsobarLabels { Automatic, Temperatures, Names, Letters, Blank }
+
+impl IsobarLabels {
+    fn read(p: &Params) -> Self {
+        match choice_or(p, "isobar_labels", &ISOBAR_LABELS, ISOBAR_LABELS[0]) {
+            "Temperatures" => Self::Temperatures,
+            "Names" => Self::Names,
+            "Letters" => Self::Letters,
+            "Blank lines" => Self::Blank,
+            _ => Self::Automatic,
+        }
+    }
+}
+
+fn has_normal_crossings(isobar: Option<f64>, triple_pressure: f64) -> bool {
+    isobar.is_some_and(|pressure| eq(pressure, 1.0) && !eq(pressure, triple_pressure))
+}
+
+pub fn normal_crossing_labels_relevant(p: &Params) -> bool {
+    let st = setup(p);
+    has_normal_crossings(st.isobar, st.sub.pt)
+}
+
 /// The triple and critical points as printed, in the unit chosen.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Giv { pub tt: f64, pub pt: f64, pub tc: f64, pub pc: f64 }
@@ -676,6 +703,7 @@ pub struct Setup {
     pressure: PressureUnit,
     pub giv: Giv,
     pub isobar: Option<f64>,
+    isobar_labels: IsobarLabels,
     /// (the temperature in the unit chosen, in kelvin)
     pub isotherm: Option<(f64, f64)>,
     pub pts: Vec<PointIn>,
@@ -875,7 +903,8 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let dec = match p.0.get("dec") { Some(Value::I(i)) => (*i).clamp(0, 2) as usize, Some(Value::F(v)) if v.is_finite() => v.round().clamp(0.0, 2.0) as usize, _ => 0 };
     let axes = choice_or(p, "paxis", &PAXES, PAXES[0]);
     let st = Setup {
-        sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar, isotherm, pts,
+        sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar,
+        isobar_labels: IsobarLabels::read(p), isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
         values: bo(p, "values", true), landmark_guides: bo(p, "landmark_guides", false),
         axis_labels: AxisLabels::read(p),
@@ -1074,18 +1103,15 @@ struct Mark { x: f64, y: f64, r: f64, fill: &'static str, stroke: &'static str, 
 struct Job { own: String, text: String, variants: Vec<Vec<String>>, anchor: Pt, cands: Box<dyn Fn(usize) -> Vec<Cand>>, color: &'static str, ans: bool, ess: bool, lead: Option<(Vec<Pt>, f64)> }
 
 /// A value written at an axis: ('x' or 'y', position in px along it, text, the feature it names).
-struct Ann { axis: char, pos: f64, label_pos: f64, text: String, feat: String }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AnnKind { Reading, Landmark, NormalPoint }
 
-impl Ann {
-    fn is_landmark(&self) -> bool {
-        matches!(self.feat.as_str(), "project-tp" | "project-cp")
-    }
-}
+struct Ann { axis: char, pos: f64, label_pos: f64, text: String, kind: AnnKind }
 
-/// Separate close landmark labels along their axis, keeping the original positions for the ticks.
-fn stagger_landmark_annotations(anns: &mut [Ann], fs: f64, w: f64, top: f64, bottom: f64) {
+/// Separate close labels in the same row or column, keeping the original positions for the ticks.
+fn stagger_annotations(anns: &mut [Ann], kind: AnnKind, fs: f64, w: f64, top: f64, bottom: f64) {
     for axis in ['x', 'y'] {
-        let mut matching = anns.iter_mut().filter(|a| a.axis == axis && a.is_landmark());
+        let mut matching = anns.iter_mut().filter(|a| a.axis == axis && a.kind == kind);
         let (Some(a), Some(b)) = (matching.next(), matching.next()) else { continue; };
         let (first, second) = if a.pos <= b.pos { (a, b) } else { (b, a) };
         let (lo, hi, gap) = if axis == 'x' {
@@ -1125,6 +1151,15 @@ fn curve_feat(c: Curve, isobar: bool) -> &'static str {
     }
 }
 
+fn normal_point_name(curve: Curve) -> &'static str {
+    match curve {
+        Curve::Melt => "Melting point",
+        Curve::Vap => "Boiling point",
+        Curve::Sub => "Sublimation point",
+        Curve::Triple | Curve::Critical => "Phase change",
+    }
+}
+
 fn lab_text(l: Lab, ans: bool, name: &str, tag: Option<usize>) -> Option<String> {
     match l {
         Lab::Show | Lab::Letters => Some(name.to_string()),
@@ -1141,10 +1176,19 @@ fn first_boundary_letter(st: &Setup) -> usize {
     first_region_letter(st) + if st.lab_reg == Lab::Letters { 4 } else { 0 }
 }
 
+fn first_landmark_letter(st: &Setup) -> usize {
+    first_boundary_letter(st) + if st.lab_cur == Lab::Letters { BOUNDARY_NAMES.len() } else { 0 }
+}
+
 fn landmark_labels(st: &Setup) -> [&'static str; 2] {
     if st.lab_spec != Lab::Letters { return ["Triple point", "Critical point"]; }
-    let start = first_boundary_letter(st) + if st.lab_cur == Lab::Letters { BOUNDARY_NAMES.len() } else { 0 };
+    let start = first_landmark_letter(st);
     [FEATURE_LETTERS[start], FEATURE_LETTERS[start + 1]]
+}
+
+fn normal_point_letter(st: &Setup, index: usize) -> &'static str {
+    let start = first_landmark_letter(st) + if st.lab_spec == Lab::Letters { 2 } else { 0 };
+    FEATURE_LETTERS[start + index]
 }
 
 /// The labels that are blank on the student copy, numbered in a fixed order (regions, curves, special points) so
@@ -1407,10 +1451,12 @@ struct Analysis {
 
 /// For student copies with lettered or blank labels, export opaque feature ids.
 pub fn render(p: &Params) -> String {
-    let svg = build(p).0;
+    let (svg, report) = build(p);
     let student_labels = !bo(p, SHOW_ANSWERS, true)
-        && ["lab_regions", "lab_curves", "lab_special"].iter()
-            .any(|key| matches!(lab_of(p, key), Lab::Blank | Lab::Letters));
+        && (["lab_regions", "lab_curves", "lab_special"].iter()
+            .any(|key| matches!(lab_of(p, key), Lab::Blank | Lab::Letters))
+            || (has_normal_crossings(report.isobar.map(|(p, _)| p), report.sub.pt)
+                && matches!(IsobarLabels::read(p), IsobarLabels::Letters | IsobarLabels::Blank)));
     if student_labels { opaque_ids(&svg) } else { svg }
 }
 
@@ -1463,7 +1509,9 @@ pub fn build(p: &Params) -> (String, Report) {
     let fs_ro = 13.0 * lab;
     let lh = 1.2 * fs_lab;
     let w = (640.0 * (1.0 + 0.45 * (lab - 1.0))).round();
-    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round();
+    let explicit_normal_labels = st.isobar_labels != IsobarLabels::Automatic && has_normal_crossings(st.isobar, sub.pt);
+    let normal_label_height = if explicit_normal_labels { (2.0 * fs_ax).round() } else { 0.0 };
+    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round() + normal_label_height;
 
     // ---- the axes
     let heat = st.isobar.map(|pl| sub.heating(pl));
@@ -1590,7 +1638,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let last_xt = ta.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
     let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
     let t = (14.0 * lab).round();
-    let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round();
+    let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round() + normal_label_height;
     let (x0, x1, y0, y1) = if st.schematic { (0.0, 1.0, 0.0, 1.0) } else { (ta.x0, ta.x1, y0, y1) };
     let fr = Frame { w, h: ph, l, r, t, b: bm, x0, x1, y0, y1 };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
@@ -1637,12 +1685,11 @@ pub fn build(p: &Params) -> (String, Report) {
     let (tp, cp) = ((px(sub.tt), py(sub.pt)), (px(sub.tc), py(sub.pc)));
     if !st.schematic {
         if let Some([tx, py]) = landmark_axis_text {
-            for (((x, y), feat), (temperature, pressure)) in [(tp, "project-tp"), (cp, "project-cp")]
-                .into_iter().zip(tx.into_iter().zip(py))
+            for ((x, y), (temperature, pressure)) in [tp, cp].into_iter().zip(tx.into_iter().zip(py))
             {
                 if (left..=right).contains(&x) && (top..=bottom).contains(&y) {
-                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: temperature, feat: feat.into() });
-                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure, feat: feat.into() });
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: temperature, kind: AnnKind::Landmark });
+                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure, kind: AnnKind::Landmark });
                 }
             }
         }
@@ -1703,17 +1750,27 @@ pub fn build(p: &Params) -> (String, Report) {
         strokes.push(Stroke { pts: vec![(left, y), (right, y)], sty: s_ib, kind: "line", feat: "isobar".into() });
         if let Some((_, cs)) = &heat {
             let mut xs_c: Vec<f64> = Vec::new();
-            for c in cs {
+            for (index, c) in cs.iter().enumerate() {
                 let x = px(c.t);
                 xs_c.push(x);
                 if c.curve == Curve::Triple { continue; }
                 let feat = curve_feat(c.curve, true);
                 marks.push(Mark { x, y, r: 3.6, fill: "#ffffff", stroke: ink_c, feat: feat.into() });
                 phantom.push(vec![(x, y), (x, bottom)]);
-                if ans {
+                if explicit_normal_labels {
+                    let text = match st.isobar_labels {
+                        IsobarLabels::Temperatures => format!("{} {u}", tfmt(c.t - off, dec)),
+                        IsobarLabels::Names => normal_point_name(c.curve).to_string(),
+                        IsobarLabels::Letters => normal_point_letter(&st, index).to_string(),
+                        IsobarLabels::Blank => BLANK.to_string(),
+                        IsobarLabels::Automatic => unreachable!("only explicit modes reach this branch"),
+                    };
+                    strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: format!("d{}", &feat[1..]) });
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text, kind: AnnKind::NormalPoint });
+                } else if ans {
                     let g = format!("d{}", &feat[1..]);
-                    strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: tfmt(c.t - off, dec), feat: g });
+                    strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: g });
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: tfmt(c.t - off, dec), kind: AnnKind::Reading });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -1744,8 +1801,8 @@ pub fn build(p: &Params) -> (String, Report) {
                 phantom.push(vec![(left, y), (x, y)]);
                 if ans {
                     let g = format!("h{}", &feat[1..]);
-                    strokes.push(Stroke { pts: vec![(left, y), (x, y)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure.rounded(c.p), feat: g });
+                    strokes.push(Stroke { pts: vec![(left, y), (x, y)], sty: s_g, kind: "guide", feat: g });
+                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure.rounded(c.p), kind: AnnKind::Reading });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -2126,9 +2183,14 @@ pub fn build(p: &Params) -> (String, Report) {
     // the values written at the axes, and the tick numbers they would print on, which are left out
     let base_x = bottom + 7.0 + 0.76 * fs_ax;
     let base_a = base_x + 2.0;
-    let ann_baseline = |a: &Ann| if a.is_landmark() { base_a + landmark_height } else { base_a };
-    let ann_right_edge = |a: &Ann| if a.is_landmark() { left - 8.0 - ytw - 12.0 } else { left - 8.0 };
-    stagger_landmark_annotations(&mut anns, fs_ax, w, top, bottom);
+    let ann_baseline = |a: &Ann| base_a + match a.kind {
+        AnnKind::Reading => 0.0,
+        AnnKind::Landmark => landmark_height,
+        AnnKind::NormalPoint => landmark_height + normal_label_height,
+    };
+    let ann_right_edge = |a: &Ann| if a.kind == AnnKind::Landmark { left - 8.0 - ytw - 12.0 } else { left - 8.0 };
+    stagger_annotations(&mut anns, AnnKind::Landmark, fs_ax, w, top, bottom);
+    stagger_annotations(&mut anns, AnnKind::NormalPoint, fs_ax, w, top, bottom);
     let ann_box = |a: &Ann| -> (Bx, f64) {
         let wa = text_w(&a.text, fs_ax);
         if a.axis == 'x' {
@@ -2190,7 +2252,8 @@ pub fn build(p: &Params) -> (String, Report) {
         }
         if (a.label_pos - a.pos).abs() > 0.01 {
             let (start, end) = if a.axis == 'x' {
-                ((a.pos, base_a + 0.5 * fs_ax), (x, y - 0.91 * fs_ax))
+                let row_height = if a.kind == AnnKind::NormalPoint { normal_label_height } else { landmark_height };
+                ((a.pos, y - row_height + 0.5 * fs_ax), (x, y - 0.91 * fs_ax))
             } else {
                 ((x + 10.0, a.pos), (x + 2.0, a.label_pos))
             };
@@ -2200,7 +2263,7 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     let x_title = format!("Temperature ({u})");
     let y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height, fs_t, "middle", ink_c, &x_title, "axis"));
+    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height + normal_label_height, fs_t, "middle", ink_c, &x_title, "axis"));
     {
         let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
         d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
@@ -2377,6 +2440,13 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
         let labels: Vec<_> = BOUNDARY_NAMES.iter().enumerate().filter(|(_, (feat, _))| placed.contains(feat))
             .map(|(index, (_, name))| format!("{} = {name}", FEATURE_LETTERS[start + index])).collect();
         if !labels.is_empty() { v.push(format!("Phase boundaries: {}.", labels.join(", "))); }
+    }
+    if ans && st.isobar_labels == IsobarLabels::Letters && has_normal_crossings(st.isobar, sub.pt) {
+        if let Some((_, crossings)) = &an.heat {
+            let labels: Vec<_> = crossings.iter().enumerate()
+                .map(|(index, cross)| format!("{} = {}", normal_point_letter(st, index), normal_point_name(cross.curve))).collect();
+            v.push(format!("Crossings at {}: {}.", pressure.given(1.0), labels.join(", ")));
+        }
     }
     if !tags.is_empty() {
         if ans {

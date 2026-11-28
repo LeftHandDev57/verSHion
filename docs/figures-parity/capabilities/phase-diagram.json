@@ -91,7 +91,7 @@
    "id": "cap-06b",
    "text": "Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:isobar_labels=Temperatures + changes:isobar_labels=Names + changes:isobar_labels=Letters + changes:isobar_labels=Blank lines",
    "note": "ours marks them with the words melts/boils and their temperatures at the axis, with no choice"
   },
   {

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:47:27+00:00",
-  "src_mtime": 1795855547.8586385,
-  "git": "3fbb8b96+dirty",
+  "built_at": "2026-11-28T09:09:47+00:00",
+  "src_mtime": 1795856867.6751826,
+  "git": "7918f1fb+dirty",
   "figures": 213
  },
  "figures": {
@@ -18504,6 +18504,19 @@
      "kind": "float",
      "options": [],
      "default": "1.0"
+    },
+    {
+     "key": "isobar_labels",
+     "label": "Labels at the 1 atm crossings",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Temperatures",
+      "Names",
+      "Letters",
+      "Blank lines"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "isotherm",
