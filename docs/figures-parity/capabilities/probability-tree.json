@@ -56,7 +56,7 @@
    "id": "cap-02d",
    "text": "Write a probability as a letter such as x",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:first=Rain x, Dry 0.7",
    "note": "a letter is rejected as not a probability"
   },
   {
