@@ -7,7 +7,7 @@
    "id": "cap-01",
    "text": "Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:formula=SO4 2-",
    "note": "ours picks from nine molecules; no ions"
   },
   {

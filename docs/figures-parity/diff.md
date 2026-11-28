@@ -1,6 +1,6 @@
 # Figures parity diff
 
-Reference scraped 2026-11-27T21:30:07+00:00 · local `docs/figures-parity/ours.json`
+Reference scraped 2026-11-27T21:30:07+00:00 · local `/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/docs/figures-parity/ours.json`
 
 The click/drag column is a keyword hint. The ledger and the round's task run are the authority.
 
@@ -100,7 +100,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
 | volume-by-displacement | `volume-by-displacement` | 19 | 4 | 7 | — | 100 |
 | volume-reading | `volume-reading` | 13 | 1 | 7 | — | 100 |
-| vsepr-shapes | `vsepr-shapes` | 9 | 0 | 6 | reference mentions click/drag; ours has no handles | 37 |
+| vsepr-shapes | `vsepr-shapes` | 10 | 0 | 6 | reference mentions click/drag; ours has no handles | 47 |
 
 ## biology
 
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-27T22:22:23+00:00 · probe: 2026-11-27T14:22:23
+Generated: 2026-11-28T05:26:17+00:00 · probe: 2026-11-27T21:26:17
 
-**Pooled 92.7** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -158,13 +158,6 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-- `vsepr-shapes`: 37 (18/49)
-  - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
-  - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
-  - cap-04a [control 3] Draw the central atom's lone pairs as lobes, as dots, or hide them — no evidence
-  - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
-  - cap-05a [control 3] Write the shape's name — no evidence
-  - cap-05b [control 3] Write the electron geometry — no evidence
 - `scatterplot`: 37 (28/76)
   - cap-01b [control 3] Type the points into a two-column x / y table — no evidence
   - cap-01d [control 3] Write the points as (3, 72), (5, 80) — no evidence
@@ -193,6 +186,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
+- `vsepr-shapes`: 47 (23/49)
+  - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
+  - cap-04a [control 3] Draw the central atom's lone pairs as lobes, as dots, or hide them — no evidence
+  - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
+  - cap-05a [control 3] Write the shape's name — no evidence
+  - cap-05b [control 3] Write the electron geometry — no evidence
+  - cap-05c [control 3] Write the AXE notation — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

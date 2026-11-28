@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-27T22:17:23+00:00",
-  "src_mtime": 1795817726.4119065,
-  "git": "6490ce99+dirty",
+  "built_at": "2026-11-28T05:26:16+00:00",
+  "src_mtime": 1795842976.2464454,
+  "git": "30d2d996+dirty",
   "figures": 213
  },
  "figures": {
@@ -19987,8 +19987,15 @@
    "blurb": "A rotatable ball-and-stick model of a simple molecule; the key can show lone pairs, atom labels and bond angles.",
    "params": [
     {
+     "key": "formula",
+     "label": "Formula",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
      "key": "molecule",
-     "label": "Molecule",
+     "label": "Preset molecule",
      "kind": "choice",
      "options": [
       "BeCl2",

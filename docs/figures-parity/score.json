@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-27T22:22:23+00:00",
- "probe_checked_at": "2026-11-27T14:22:23",
+ "generated_at": "2026-11-28T05:26:17+00:00",
+ "probe_checked_at": "2026-11-27T21:26:17",
  "comparable": true,
  "drift": [],
- "pooled": 92.7,
- "mean": 91.9,
+ "pooled": 92.8,
+ "mean": 92.0,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1711,18 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 36.7,
-   "got": 18.0,
+   "score": 46.9,
+   "got": 23.0,
    "total": 49.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-01",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02a",
      "class": "control",

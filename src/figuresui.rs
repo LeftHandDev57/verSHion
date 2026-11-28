@@ -4665,7 +4665,11 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                                 if fig == figures::chemistry::nuclide::ID && pd.key == "isotope" && !figures::chemistry::nuclide::isotope_offered(o, p) {
                                     continue;
                                 }
-                                ui.selectable_value(&mut cur, o.to_string(), shown(o));
+                                if ui.selectable_value(&mut cur, o.to_string(), shown(o)).clicked()
+                                    && fig == figures::chemistry::vsepr::ID && pd.key == "molecule"
+                                {
+                                    p.set_s("formula", "");
+                                }
                             }
                         });
                 });

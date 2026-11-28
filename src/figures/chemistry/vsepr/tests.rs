@@ -189,7 +189,7 @@ fn it_is_registered_with_a_faq_examples_and_its_controls() {
     let faq = crate::figures::faq::faq_for(ID);
     assert!((4..=6).contains(&faq.len()), "{} entries", faq.len());
     let keys: Vec<&str> = (d.params)().iter().map(|p| p.key).collect();
-    for k in ["molecule", "lone", "angles", "labels", "turn", "tilt", SHOW_ANSWERS, "style", "label_size"] {
+    for k in ["formula", "molecule", "lone", "angles", "labels", "turn", "tilt", SHOW_ANSWERS, "style", "label_size"] {
         assert!(keys.contains(&k), "no {k} param");
     }
     assert!(crate::figures::chemistry::skin_intro(ID).is_some());
@@ -211,6 +211,116 @@ fn it_is_registered_with_a_faq_examples_and_its_controls() {
             let svg = def().svg(&q);
             assert!(svg.contains("<svg") && svg.len() > 1500, "{}", e.name);
         }
+    }
+}
+
+#[test]
+fn typed_formula_places_molecules_and_ions_in_their_inferred_geometry() {
+    for (formula, centre, ax, shape) in [
+        ("H2", "H", "AX", "Linear"),
+        ("BeF", "Be", "AXE", "Linear"),
+        ("CO2", "C", "AX2", "Linear"),
+        ("BF2+", "B", "AX2", "Linear"),
+        ("BF2", "B", "AX2E", "Bent"),
+        ("BF3+", "B", "AX3", "Trigonal planar"),
+        ("BH3-", "B", "AX3E", "Trigonal planar"),
+        ("CH3", "C", "AX3E", "Trigonal planar"),
+        ("NH3+", "N", "AX3E", "Trigonal planar"),
+        ("NO3", "N", "AX3", "Trigonal planar"),
+        ("SiH3", "Si", "AX3E", "Trigonal pyramidal"),
+        ("AlF2", "Al", "AX2E", "Bent"),
+        ("SO2", "S", "AX2E", "Bent"),
+        ("NO2", "N", "AX2E", "Bent"),
+        ("Cl2O", "O", "AX2E2", "Bent"),
+        ("OClF", "Cl", "AX2E2", "Bent"),
+        ("ClO2-", "Cl", "AX2E2", "Bent"),
+        ("I3-", "I", "AX2E3", "Linear"),
+        ("NO3-", "N", "AX3", "Trigonal planar"),
+        ("SbCl3", "Sb", "AX3E", "Trigonal pyramidal"),
+        ("BrF3", "Br", "AX3E2", "T-shaped"),
+        ("SO4 2-", "S", "AX4", "Tetrahedral"),
+        ("SO₄²⁻", "S", "AX4", "Tetrahedral"),
+        ("TeCl4", "Te", "AX4E", "See-saw"),
+        ("ICl4-", "I", "AX4E2", "Square planar"),
+        ("AsF5", "As", "AX5", "Trigonal bipyramidal"),
+        ("IF5", "I", "AX5E", "Square pyramidal"),
+        ("PF6-", "P", "AX6", "Octahedral"),
+    ] {
+        let (svg, report) = build_of(&[s("formula", formula)]);
+        assert!(report.notes.is_empty(), "{formula}: {:?}", report.notes);
+        let molecule = report.mol();
+        assert_eq!((molecule.central().sym, molecule.ax, molecule.shape), (centre, ax, shape), "{formula}");
+        assert_eq!(report.atoms.len(), molecule.atoms.len());
+        assert!(svg.contains(shape));
+        for pair in molecule.pairs {
+            assert!((vang(molecule.atoms[pair.a].pos, molecule.atoms[pair.b].pos) - pair.angle).abs() < 0.05);
+        }
+        let student = student(&[s("formula", formula)]);
+        assert!(has(&student.panel, "Molecular shape: ______"));
+        assert!(student.angles.is_empty());
+    }
+    assert_eq!(svg_of(&[s("formula", "NH₃")]), svg_of(&[s("molecule", "NH3")]));
+}
+
+#[test]
+fn mixed_ligands_use_equivalent_sites_in_either_formula_order() {
+    for formula in ["PCl3F2", "PF2Cl3"] {
+        let report = key(&[s("formula", formula)]);
+        let axial: Vec<_> = report.mol().atoms.iter()
+            .filter(|a| a.pos[2].abs() > 0.9)
+            .map(|a| a.sym)
+            .collect();
+        assert_eq!(axial, ["F", "F"], "{formula}");
+    }
+    for formula in ["XeOF4", "XeF4O"] {
+        let report = key(&[s("formula", formula)]);
+        let molecule = report.mol();
+        let apex = molecule.atoms.iter().find(|a| a.pos[2] > 0.9).unwrap();
+        assert_eq!(apex.sym, "O", "{formula}");
+        assert_eq!(molecule.lone, [[0.0, 0.0, -1.0]], "{formula}");
+    }
+}
+
+#[test]
+fn formula_draws_a_single_radical_dot_and_the_net_ion_charge() {
+    for formula in ["BF2", "NH3+"] {
+        let svg = svg_of(&[s("formula", formula)]);
+        assert_eq!(svg.matches(r#"data-o="radical""#).count(), 1, "{formula}");
+        assert!(!svg.contains(r#"data-o="lone""#), "{formula}");
+        let hidden = svg_of(&[s("formula", formula), b("lone", false)]);
+        assert!(!hidden.contains(r#"data-o="radical""#), "{formula}");
+    }
+    assert!(svg_of(&[s("formula", "NH3+")]).contains(r#"data-o="charge" data-f="ion">+</text>"#));
+    let sulfate = svg_of(&[s("formula", "SO4 2-"), b(SHOW_ANSWERS, false), s("style", "Print")]);
+    assert!(sulfate.contains(r#"data-o="charge" data-f="ion">2−</text>"#));
+    assert!(!svg_of(&[s("formula", "BF2")]).contains(r#"data-o="charge""#));
+}
+
+#[test]
+fn unsupported_formula_shows_an_error_instead_of_the_preset() {
+    for (formula, message) in [
+        ("IF7", "AX7"),
+        ("XeF6", "AX6E"),
+        ("C2H2", "more than one centre"),
+        ("H2O2", "more than one centre"),
+        ("H2S2", "more than one centre"),
+        ("H2N2", "more than one centre"),
+        ("HNO2", "more than one centre"),
+        ("HOCl", "does not cover"),
+        ("NaCl", "ionic compounds"),
+        ("He", "single atom"),
+        ("FeCl3", "main-group"),
+        ("CF2", "No single-centre bonding skeleton"),
+        ("CH4+", "No single-centre bonding skeleton"),
+        ("BF3 2+", "No single-centre bonding skeleton"),
+        ("Qq2", "Unknown element"),
+        ("C9999999999999999999999", "count"),
+    ] {
+        let (svg, report) = build_of(&[s("formula", formula)]);
+        assert!(has(&report.notes, message), "{formula}: {:?}", report.notes);
+        assert!(report.atoms.is_empty(), "{formula}");
+        assert!(svg.contains("No VSEPR model"), "{formula}");
+        assert!(!svg.contains("Tetrahedral"), "{formula}");
     }
 }
 

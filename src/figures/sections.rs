@@ -1311,10 +1311,19 @@ static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
     s("Appearance", &["grid", "style", "label_size"], ""),
 ];
 
+static VSEPR_SHAPES: [RefSection; 5] = [
+    s("Molecule", &["formula", "molecule"], ""),
+    s("View", &["turn", "tilt"], ""),
+    s("Appearance", &["lone", "style"], ""),
+    s("Labels", &["angles", "labels", "label_size"], ""),
+    s("Question", &["show_answers"], ""),
+];
+
 pub fn reference(id: &str) -> Option<&'static [RefSection]> {
     Some(match id {
         "chromatography" => &CHROMATOGRAPHY,
         "electrochemical-cells" => &ELECTROCHEMICAL_CELLS,
+        "vsepr-shapes" => &VSEPR_SHAPES,
         "lever" => LEVER,
         "pendulum" => PENDULUM,
         "roller-coaster" => COASTER,

@@ -75,6 +75,8 @@ use crate::figures::chemistry::ratesgraph::{text_w, wrap, FONT};
 use crate::figures::svg::{self, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
+mod formula;
+
 pub const ID: &str = "vsepr-shapes";
 pub const BLANK: &str = "______";
 pub const TURN_LO: f64 = 0.0;
@@ -113,30 +115,30 @@ pub struct AnglePair {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Mol {
+pub struct Mol<'a> {
     /// Plain formula, for matching and tests.
-    pub name: &'static str,
+    pub name: &'a str,
     /// Formula as printed (ASCII).
-    pub display: &'static str,
+    pub display: &'a str,
     /// The AX_nE_m count, e.g. "AX3E".
-    pub ax: &'static str,
+    pub ax: &'a str,
     pub domains: usize,
     pub domain_geo: &'static str,
     pub shape: &'static str,
     /// The absolute (turn, tilt) at which this molecule opens. The Turn and Tilt controls are
     /// relative to this view, so 0/0 is the opening view for every molecule.
     pub open: (f64, f64),
-    pub atoms: &'static [Atom],
+    pub atoms: &'a [Atom],
     /// Unit directions of the lone pairs, all on the central atom.
-    pub lone: &'static [[f64; 3]],
-    pub pairs: &'static [AnglePair],
+    pub lone: &'a [[f64; 3]],
+    pub pairs: &'a [AnglePair],
     /// Key-only explanation; it names the shape and the angle, so the student copy omits it.
     pub why: &'static str,
     /// The same explanation with no angle, used on the key while Show bond angles is off.
     pub why_plain: &'static str,
 }
 
-impl Mol {
+impl Mol<'_> {
     pub fn lone_count(&self) -> usize { self.lone.len() }
     pub fn central(&self) -> &Atom { &self.atoms[0] }
     /// The distinct angle texts, e.g. "120° and 90°".
@@ -259,7 +261,7 @@ static SF4_PAIRS: [AnglePair; 2] = [
     AnglePair { a: 1, b: 3, angle: 90.0, text: "90°" },
 ];
 
-pub static MOLECULES: [Mol; 9] = [
+pub static MOLECULES: [Mol<'static>; 9] = [
     Mol {
         name: "BeCl2", display: "BeCl2", ax: "AX2", domains: 2,
         domain_geo: "Linear", shape: "Linear", open: (0.0, 0.0),
@@ -325,7 +327,7 @@ pub static MOLECULES: [Mol; 9] = [
     },
 ];
 
-pub fn molecules() -> &'static [Mol] { &MOLECULES }
+pub fn molecules() -> &'static [Mol<'static>] { &MOLECULES }
 
 // ---------------------------------------------------------------------------------------------
 // The projection: one matrix, one orthographic projection
@@ -528,7 +530,9 @@ pub fn defs() -> Vec<FigureDef> {
 
 fn params() -> Vec<ParamDef> {
     vec![
-        ParamDef::choice("molecule", "Molecule", &NAMES, "CH4")
+        ParamDef::text("formula", "Formula", "")
+            .hint("Enter a formula with one central atom, such as CO2. Separate a numbered ion charge with a space (SO4 2-) or a caret (SO4^2-). An empty field uses the preset."),
+        ParamDef::choice("molecule", "Preset molecule", &NAMES, "CH4")
             .hint("BeCl2, BF3, CH4, NH3, H2O, PCl5, SF6, XeF4 or SF4. The angle is the one drawn in this simplified model"),
         ParamDef::bool("lone", "Show lone pairs", true)
             .hint("A pair of dots on a short dashed stick pointing where the pair truly projects; a pair that projects on a bond or at the viewer, sits behind a nearer atom, or would overlap another pair is left off with a panel note"),
@@ -703,6 +707,26 @@ pub struct LoneReport {
     pub depth: f64,
 }
 
+fn radical_marker(dir: [f64; 3], view: &View, atoms: &[AtomReport], lone: &[LoneReport]) -> Option<Pt> {
+    let [x, y, _] = view.rotate(dir);
+    // A projected orbital can point straight at the viewer. In that view the
+    // dot remains a notation mark next to the centre, with no direction guide.
+    let base = if x.hypot(y) >= 0.1 { (-y).atan2(x) } else { -PI / 4.0 };
+    let centre = &atoms[0];
+    let r = centre.r;
+    [0.0_f64, 30.0, -30.0, 60.0, -60.0, 90.0, -90.0, 120.0, -120.0, 150.0, -150.0, 180.0]
+        .into_iter()
+        .map(|offset| {
+            let angle = base + offset.to_radians();
+            (centre.p.0 + 1.75 * r * angle.cos(), centre.p.1 + 1.75 * r * angle.sin())
+        })
+        .find(|&p| {
+            atoms[1..].iter().filter(|a| !a.hidden).all(|a| {
+                dist(p, a.p) > a.r + 0.25 * r && point_seg(p, centre.p, a.p) > 0.22 * r
+            }) && lone.iter().all(|l| l.dots.iter().all(|&dot| dist(p, dot) > 0.35 * r))
+        })
+}
+
 #[derive(Clone, Debug)]
 pub struct AngleReport {
     pub pair: usize,
@@ -728,10 +752,13 @@ pub struct Report {
     pub view_notes: Vec<String>,
     pub footer: Vec<String>,
     pub notes: Vec<String>,
+    formula: Option<formula::Model>,
 }
 
 impl Report {
-    pub fn mol(&self) -> &'static Mol { &MOLECULES[self.mol_index] }
+    pub fn mol(&self) -> Mol<'_> {
+        self.formula.as_ref().map_or(MOLECULES[self.mol_index], formula::Model::molecule)
+    }
 }
 
 /// The atom pair used for an angle label: among all pairs whose 3-D angle matches the stated one,
@@ -775,8 +802,7 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
 }
 
 pub fn build(p: &Params) -> (String, Report) {
-    let (st, notes) = read(p);
-    let mol = &MOLECULES[st.mol];
+    let (st, mut notes) = read(p);
     let lab = svg::label_factor(p.s("label_size"));
     let fills = Fills::new(p);
     let print = fills.is_print();
@@ -787,6 +813,37 @@ pub fn build(p: &Params) -> (String, Report) {
     let rule = if print { "#b0b0b0" } else { "#c9ced6" };
 
     let w = 760.0;
+    let formula = p.s("formula").trim();
+    let mut custom = None;
+    let mol_index = if formula.is_empty() {
+        st.mol
+    } else if let Some(i) = NAMES.iter().position(|name| *name == norm_name(formula)) {
+        i
+    } else {
+        match formula::model(formula) {
+            Ok(model) => custom = Some(model),
+            Err(error) => {
+                let fs = 17.0 * lab;
+                let lines = wrap(&error, fs, w - 48.0);
+                let mut d = Doc::new(w, 112.0 + lines.len() as f64 * 1.5 * fs);
+                d.describe("VSEPR Shapes", &error);
+                text_el(&mut d, 24.0, 44.0, 21.0 * lab, "start", ink, "No VSEPR model", "error", "heading");
+                for (i, line) in lines.iter().enumerate() {
+                    text_el(&mut d, 24.0, 44.0 + (i as f64 + 1.5) * 1.5 * fs, fs, "start", ink, line, "error", "detail");
+                }
+                notes.push(error);
+                let view = (st.turn, st.tilt);
+                return (d.finish(), Report {
+                    mol_index: st.mol, setup: st, view, atoms: vec![], bonds: vec![],
+                    lone: vec![], angles: vec![], panel: lines, view_notes: vec![],
+                    footer: vec![], notes, formula: None,
+                });
+            }
+        }
+        st.mol
+    };
+    let molecule = custom.as_ref().map_or(MOLECULES[mol_index], formula::Model::molecule);
+    let mol = &molecule;
     // the model and the facts start this far down the sheet: a 64 px top margin left a wide blank
     // band between the preview's toolbar and the molecule
     const TOP_Y: f64 = 30.0;
@@ -812,7 +869,6 @@ pub fn build(p: &Params) -> (String, Report) {
     let fs_note = 16.5 * lab;
     let panel_x = 456.0;
     let panel_w = 282.0;
-    let mol_index = st.mol;
 
     // ---- rotated atoms and their screen positions
     let mut atom_report: Vec<AtomReport> = mol.atoms.iter().enumerate().map(|(i, a)| {
@@ -901,6 +957,10 @@ pub fn build(p: &Params) -> (String, Report) {
             lone.push(LoneReport { pair: k, p, dots, depth });
         }
     }
+    let radical = custom.as_ref()
+        .filter(|_| st.lone)
+        .and_then(|m| m.radical)
+        .and_then(|dir| radical_marker(dir, &view, &atom_report, &lone));
 
     // ---- which atom labels are visible: a nearer ball wins
     let atom_order: Vec<usize> = {
@@ -1150,18 +1210,23 @@ pub fn build(p: &Params) -> (String, Report) {
     // value's line: a mid-phrase wrap under a value reads as a broken row.)
     let singular = mol.pairs.len() == 1;
     let angle_key = if st.angles { mol.angle_text() } else { "not shown".into() };
-    let angle_student = if singular { BLANK.to_string() } else { format!("{BLANK} and {BLANK}") };
+    let angle_student = if mol.pairs.is_empty() { "—".into() } else if singular { BLANK.to_string() } else { format!("{BLANK} and {BLANK}") };
+    let lone_count = if custom.as_ref().is_some_and(|model| model.radical.is_some()) {
+        format!("{} (+ 1 unpaired electron)", mol.lone_count())
+    } else {
+        mol.lone_count().to_string()
+    };
     let facts: Vec<(&str, String)> = vec![
         ("Molecule", format!("{} ({})", mol.display, mol.ax)),
         ("Electron domains", mol.domains.to_string()),
         ("Domain geometry", if key { mol.domain_geo } else { BLANK }.to_string()),
         ("Molecular shape", if key { mol.shape } else { BLANK }.to_string()),
-        ("Lone pairs", mol.lone_count().to_string()),
+        ("Lone pairs", lone_count),
         (if singular { "Bond angle" } else { "Bond angles" }, if key { angle_key.clone() } else { angle_student.clone() }),
     ];
     let panel_notes: Vec<String> = view_notes.iter().flat_map(|n| wrap(n, fs_panel, panel_w)).collect();
     let why_key = wrap(if st.angles { mol.why } else { mol.why_plain }, fs_panel, panel_w);
-    let why_student = wrap("Explain the shape and the angle:", fs_panel, panel_w);
+    let why_student = wrap(if mol.pairs.is_empty() { "Explain the shape:" } else { "Explain the shape and the angle:" }, fs_panel, panel_w);
     let why_reserved = why_key.len().max(why_student.len()).max(2);
     let why_drawn: Vec<String> = if key { why_key } else { why_student };
     let panel: Vec<String> = facts.iter().map(|(l, v)| format!("{l}: {v}")).chain(panel_notes.iter().cloned()).collect();
@@ -1169,6 +1234,9 @@ pub fn build(p: &Params) -> (String, Report) {
     let footer_text = "A simplified ball-and-stick model: atoms are circles joined by single sticks. Each lone pair is a pair of dots on a short dashed stick pointing where the pair truly projects on the central atom; a pair that projects on a bond, at the viewer, behind a nearer atom or onto another pair is left off and the panel says so. Bond lengths are not to scale, and no double bonds, resonance or bond order is shown.";
     // The caption is set at a reading measure of about 72 characters in the sheet's ink (at 82 a
     // phone-width preview read it as ~100-character lines across the whole card).
+    let footer_text = if custom.is_some() {
+        "A single-centre VSEPR model inferred from the formula and charge. The angles describe the idealized model. Single sticks represent bonding domains, independent of bond order. Bond lengths are schematic."
+    } else { footer_text };
     let footer = wrap(footer_text, fs_note, (w - 40.0).min(72.0 * 0.5 * fs_note));
 
     // ---- the facts' column layout. The label column is as wide as the widest label at this size;
@@ -1221,6 +1289,12 @@ pub fn build(p: &Params) -> (String, Report) {
     let angles_drawn = key && !angles.is_empty();
     d.describe("VSEPR Shapes", &describe(!lone.is_empty(), labels_drawn, angles_drawn));
     d.defs(&fills.defs());
+
+    if let Some(charge) = custom.as_ref().map(|m| m.charge).filter(|&q| q != 0) {
+        let sign = if charge < 0 { '−' } else { '+' };
+        let text = if charge.abs() == 1 { sign.to_string() } else { format!("{}{sign}", charge.abs()) };
+        text_el_weighted(&mut d, 413.0, TOP_Y + 3.0, 18.0 * lab, "end", ink, "600", &text, "charge", "ion");
+    }
 
     // the panel rule
     d.raw(&format!(r##"<line x1="434.00" y1="{:.2}" x2="434.00" y2="{:.2}" stroke="{rule}" stroke-width="1.0" data-o="rule"/>"##, panel_top - 6.0, body_bottom));
@@ -1302,6 +1376,10 @@ pub fn build(p: &Params) -> (String, Report) {
             }
         }
     }
+    if let Some((x, y)) = radical {
+        let r = 2.6 * lab;
+        d.raw(&format!(r#"<circle cx="{x:.2}" cy="{y:.2}" r="{r:.2}" fill="{ink}" data-o="radical" data-f="central"/>"#));
+    }
     // Labels after every ball and dot: a nearer ball may cover a farther label (the label was
     // then left off), while the centre's label stays on top as the reference.
     if st.labels {
@@ -1368,6 +1446,7 @@ pub fn build(p: &Params) -> (String, Report) {
         view_notes,
         footer,
         notes,
+        formula: custom,
     };
     (d.finish(), rep)
 }
