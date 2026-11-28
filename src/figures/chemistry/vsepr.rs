@@ -501,7 +501,7 @@ pub fn read(p: &Params) -> (Setup, Vec<String>) {
 pub fn warnings(p: &Params) -> Vec<String> { build(p).1.notes }
 
 /// The accessible description, saying only what this copy actually draws (and no answer).
-fn describe(wedge: bool, lone: bool, labels: bool, angles: bool) -> String {
+fn describe(wedge: bool, lone: bool, outer: bool, labels: bool, angles: bool) -> String {
     let mut s = String::from(if wedge {
         "A rotatable wedge-and-dash diagram of one molecule"
     } else {
@@ -509,6 +509,7 @@ fn describe(wedge: bool, lone: bool, labels: bool, angles: bool) -> String {
     });
     let mut feats: Vec<&str> = Vec::new();
     if lone { feats.push("lone pairs"); }
+    if outer { feats.push("nonbonding electrons on outer atoms"); }
     if labels { feats.push("atom labels"); }
     if angles { feats.push("bond angles"); }
     if !feats.is_empty() {
@@ -546,6 +547,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Show the two electrons as dots alone or enclose them in a lobe."),
         ParamDef::bool("lone", "Show lone pairs", true)
             .hint("Show the central electron marks. The panel identifies any pairs hidden in the current view."),
+        ParamDef::bool("outer_lone", "Show outer lone pairs", false)
+            .hint("Show dots for nonbonding electrons on the atoms bonded to the centre."),
         ParamDef::bool("angles", "Show bond angles", true)
             .hint("An arc and the angle at the central atom, drawn only when the page shows the true 3-D angle; the number is an answer"),
         ParamDef::bool("labels", "Show atom labels", true),
@@ -810,12 +813,67 @@ fn draw_lone_dots(d: &mut Doc, lone: &LoneReport, lab: f64, ink: &str) {
 }
 
 const ELECTRON_HALO_RADIUS: f64 = 3.55;
+const OUTER_DOT_RADIUS: f64 = 2.25;
 
 fn electron_halo(d: &mut Doc, (x, y): Pt, lab: f64) {
     d.raw(&format!(
         r##"<circle cx="{x:.2}" cy="{y:.2}" r="{:.2}" fill="#fff" data-o="lonehalo"/>"##,
         ELECTRON_HALO_RADIUS * lab,
     ));
+}
+
+fn outer_electron_marks(
+    atoms: &[AtomReport],
+    order: &[usize],
+    electron_counts: &[u8],
+    lab: f64,
+    clear: impl Fn(Pt, &AtomReport) -> bool,
+) -> (Vec<(usize, Pt)>, bool) {
+    let central = atoms[0].p;
+    let mut marks: Vec<(usize, Pt)> = Vec::new();
+    let mut obscured = false;
+    for i in order.iter().rev().copied().filter(|&i| i != 0) {
+        let count = electron_counts[i - 1];
+        if count == 0 { continue; }
+        let atom = &atoms[i];
+        if atom.hidden {
+            obscured = true;
+            continue;
+        }
+        let away = (atom.p.1 - central.1).atan2(atom.p.0 - central.0);
+        let directions: &[f64] = match count.div_ceil(2) {
+            1 => &[0.0],
+            2 => &[70.0, -70.0],
+            _ => &[90.0, 0.0, -90.0],
+        };
+        for (j, &direction) in directions.iter().enumerate() {
+            let sides: &[f64] = if j < usize::from(count / 2) {
+                &[-3.8, 3.8]
+            } else {
+                &[0.0]
+            };
+            let mut placed = false;
+            'positions: for gap in [8.0, 12.0, 16.0] {
+                let r = atom.r + gap * lab;
+                for offset in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0] {
+                    let (sin, cos) = (away + (direction + offset).to_radians()).sin_cos();
+                    let pair = sides.iter().map(|side| (
+                        atom.p.0 + r * cos - side * lab * sin,
+                        atom.p.1 + r * sin + side * lab * cos,
+                    ));
+                    if pair.clone().all(|p| {
+                        clear(p, atom) && marks.iter().all(|&(_, q)| dist(p, q) > 6.4 * lab)
+                    }) {
+                        marks.extend(pair.map(|p| (i, p)));
+                        placed = true;
+                        break 'positions;
+                    }
+                }
+            }
+            obscured |= !placed;
+        }
+    }
+    (marks, obscured)
 }
 
 fn radical_marker(dir: [f64; 3], view: &View, atoms: &[AtomReport], lone: &[LoneReport]) -> Option<Pt> {
@@ -1292,6 +1350,33 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     }
 
+    let dot_r = OUTER_DOT_RADIUS * lab;
+    let (outer_marks, hidden_outer) = if p.b("outer_lone") {
+        let preset_electrons;
+        let counts = if let Some(model) = &custom {
+            &model.outer_electrons
+        } else {
+            preset_electrons = mol.atoms[1..].iter().map(|a| formula::single_bond_electrons(a.sym)).collect();
+            &preset_electrons
+        };
+        let clear = |p: Pt, atom: &AtomReport| {
+            p.0 >= 12.0 && p.0 <= 430.0 - dot_r && p.1 >= 12.0
+                && atom_report.iter().filter(|a| !a.hidden && a.index != atom.index).all(|a| {
+                    let gap = dist(p, a.p);
+                    gap >= a.r + dot_r + 1.5 * lab && gap + 3.0 * lab >= dist(p, atom.p)
+                })
+                && bonds.iter().all(|b| point_seg(p, b.a, b.b) >= dot_r + if wedge { 9.5 * lab } else { 3.0 * lab })
+                && lone.iter().flat_map(|l| &l.dots).chain(radical.iter()).all(|&q| dist(p, q) > 6.4 * lab)
+                && angles.iter().all(|a| {
+                    !box_hits_disc(est_box(a.at.0, a.at.1, fs_angle, "middle", &a.text), p, dot_r + 2.0)
+                        && a.arc.windows(2).all(|s| point_seg(p, s[0], s[1]) > dot_r + 1.6 * lab)
+                })
+        };
+        outer_electron_marks(&atom_report, &atom_order, counts, lab, clear)
+    } else {
+        (Vec::new(), false)
+    };
+
     // ---- view notes: what an edge-on view hides
     let centre_depth = atom_report[0].depth;
     let hidden: Vec<&AtomReport> = atom_report.iter().skip(1).filter(|a| a.hidden).collect();
@@ -1364,6 +1449,9 @@ pub fn build(p: &Params) -> (String, Report) {
     } else if lone_on_atom > 1 {
         view_notes.push(format!("{lone_on_atom} lone pairs cross ligand atoms in this view, so they are not drawn."));
     }
+    if hidden_outer {
+        view_notes.push("Some electrons on outer atoms are hidden in this view.".into());
+    }
 
     // ---- the panel. The key and the student copy have the same facts, so the two exported copies
     // have the same height whatever the label size. Each fact is a label and a value set side by
@@ -1405,7 +1493,11 @@ pub fn build(p: &Params) -> (String, Report) {
     } else if lobes {
         "The drawing uses one stick per bonding domain. Bond lengths are schematic."
     } else { footer_text };
-    let footer = wrap(footer_text, fs_note, (w - 40.0).min(72.0 * 0.5 * fs_note));
+    let measure = (w - 40.0).min(72.0 * 0.5 * fs_note);
+    let mut footer = wrap(footer_text, fs_note, measure);
+    if !outer_marks.is_empty() {
+        footer.extend(wrap("Dots at the outer atoms show nonbonding electrons. The panel counts lone pairs on the central atom.", fs_note, measure));
+    }
 
     // ---- the facts' column layout. The label column is as wide as the widest label at this size;
     // a value that does not fit beside it goes on its own line under its label rather than being
@@ -1452,6 +1544,7 @@ pub fn build(p: &Params) -> (String, Report) {
     } else {
         mol_bottom
     };
+    let mol_bottom = outer_marks.iter().map(|&(_, p)| p.1 + dot_r + 4.0).fold(mol_bottom, f64::max);
     let body_bottom = panel_bottom.max(mol_bottom);
     let footer_top = body_bottom + 16.0;
     let h = (footer_top + footer.len() as f64 * 1.5 * fs_note + 14.0).ceil();
@@ -1460,7 +1553,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut d = Doc::new(w, h);
     let labels_drawn = st.labels && atom_report.iter().any(|a| a.labelled);
     let angles_drawn = key && !angles.is_empty();
-    d.describe("VSEPR Shapes", &describe(wedge, !lone.is_empty(), labels_drawn, angles_drawn));
+    d.describe("VSEPR Shapes", &describe(wedge, !lone.is_empty(), !outer_marks.is_empty(), labels_drawn, angles_drawn));
     d.defs(&fills.defs());
     for l in lone.iter().filter(|_| lobes) {
         // Only atoms in front of this lobe occlude its shading.
@@ -1588,6 +1681,9 @@ pub fn build(p: &Params) -> (String, Report) {
     if let Some((x, y)) = radical {
         let r = 2.6 * lab;
         d.raw(&format!(r#"<circle cx="{x:.2}" cy="{y:.2}" r="{r:.2}" fill="{ink}" data-o="radical" data-f="central"/>"#));
+    }
+    for (atom, (x, y)) in outer_marks {
+        d.raw(&format!(r#"<circle cx="{x:.2}" cy="{y:.2}" r="{dot_r:.2}" fill="{ink}" data-o="outer-electron" data-f="a{atom}"/>"#));
     }
     // Labels after every ball and dot: a nearer ball may cover a farther label (the label was
     // then left off), while the centre's label stays on top as the reference.

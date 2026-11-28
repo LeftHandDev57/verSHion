@@ -56,7 +56,7 @@
    "id": "cap-04b",
    "text": "Show the lone pairs on the outer atoms",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"molecule\":\"BeCl2\",\"outer_lone\":true}",
    "note": ""
   },
   {

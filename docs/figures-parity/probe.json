@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T00:06:27",
- "ours_built_at": "2026-11-28T08:06:26+00:00",
- "git": "c20d43e0+dirty",
+ "checked_at": "2026-11-28T00:24:12",
+ "ours_built_at": "2026-11-28T08:24:11+00:00",
+ "git": "4ffa5f01+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -7866,7 +7866,7 @@
       {
        "token": "changes:formula=SO4 2-",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/b3eec19e6c95d0eb.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/5a03b558955581ac.png"
       }
      ]
     },
@@ -7878,7 +7878,7 @@
       {
        "token": "changes:bond_drawing=Wedge-and-dash",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/4eb2727629a6cead.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/5020005d44d0ccd8.png"
       }
      ]
     },
@@ -7890,7 +7890,7 @@
       {
        "token": "changes:style=Print",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/f14a88aa048b5c3b.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/dc79286ba18c3f5a.png"
       }
      ]
     },
@@ -7902,7 +7902,7 @@
       {
        "token": "changes:labels=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/7b278a6dd9a3fcd8.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/1425a7fce14c87fe.png"
       }
      ]
     },
@@ -7914,12 +7914,12 @@
       {
        "token": "changes:turn=40",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/75c80755424586aa.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/2e289e4fd476a68c.png"
       },
       {
        "token": "changes:tilt=20",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/c3135b45b010d4fe.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/3ddf87c92a477c3a.png"
       }
      ]
     },
@@ -7937,20 +7937,26 @@
       {
        "token": "changes:{\"molecule\":\"NH3\",\"lone_form\":\"Lobes\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/4f4a67359a5b6163.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/9bfc147562b4fdc7.png"
       },
       {
        "token": "changes:{\"molecule\":\"NH3\",\"lone\":false}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/0e311aaac3576ca7.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/2887c1c2e6b0fe08.png"
       }
      ]
     },
     "cap-04b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"molecule\":\"BeCl2\",\"outer_lone\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/0c1a3ee490811a13.png"
+      }
+     ]
     },
     "cap-05a": {
      "pass": false,
@@ -7978,7 +7984,7 @@
       {
        "token": "changes:angles=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/577950e26d44b70d.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/0b60813b516a1337.png"
       }
      ]
     },
@@ -7996,7 +8002,7 @@
       {
        "token": "changes:show_answers=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/da3e95de4d2fdfb1.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/fdddab89e4bc4945.png"
       }
      ]
     },
@@ -8014,7 +8020,7 @@
       {
        "token": "changes:show_answers=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/da3e95de4d2fdfb1.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/fdddab89e4bc4945.png"
       }
      ]
     }

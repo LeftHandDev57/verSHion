@@ -4460,7 +4460,7 @@ const VSEPR_SHAPES: &[Faq] = &[
     },
     Faq {
         q: "What does a lone pair do to a bond angle?",
-        a: "A lone pair is held by only one nucleus, so its electron cloud spreads out more than a bonding pair, which is pulled between two nuclei. The repulsion order is lone pair–lone pair > lone pair–bonding pair > bonding pair–bonding pair. Adding a lone pair therefore squeezes the angle between the remaining bonds: NH3 has about 107° instead of 109.5°, and H2O about 104.5°. Two lone pairs squeeze harder than one. A double or triple bond also repels more than a single bond, but this ball-and-stick model draws single sticks only, so it does not show that effect. The lone pairs are always on the central atom in this figure; the terminal atoms have no lone pairs drawn, and the default view shows each pair as two dots on a short dashed stick.",
+        a: "A lone pair is held by only one nucleus, so its electron cloud spreads out more than a bonding pair, which is pulled between two nuclei. The repulsion order is lone pair–lone pair > lone pair–bonding pair > bonding pair–bonding pair. Adding a central lone pair therefore squeezes the angle between the remaining bonds: NH3 has about 107° instead of 109.5°, and H2O about 104.5°. Two lone pairs squeeze harder than one. A double or triple bond also repels more than a single bond. Each mark in the model represents one bonding domain. Show outer lone pairs in Appearance adds dots for terminal nonbonding electrons. The panel's geometry and lone-pair count refer to the centre.",
     },
     Faq {
         q: "Why is sulfur hexafluoride octahedral?",

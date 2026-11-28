@@ -303,6 +303,48 @@ fn lone_pair_switches_between_dots_lobes_and_hidden() {
 }
 
 #[test]
+fn outer_electrons_follow_the_ligands_and_ignore_the_central_switch() {
+    let outer = b("outer_lone", true);
+    let off = b("outer_lone", false);
+    let central = b("lone", false);
+    let becl2 = s("molecule", "BeCl2");
+    let group_count = |svg: &str, atom| {
+        svg.matches(&format!(r#"data-o="outer-electron" data-f="a{atom}""#)).count()
+    };
+
+    assert_eq!(svg_of(&[becl2.clone()]), svg_of(&[becl2.clone(), off]));
+    let enabled = svg_of(&[becl2.clone(), outer.clone(), central.clone()]);
+    assert_eq!(group_count(&enabled, 0), 0);
+    assert_eq!(group_count(&enabled, 1), 6);
+    assert_eq!(group_count(&enabled, 2), 6);
+    assert!(enabled.contains("180°"));
+    assert_eq!(
+        enabled.matches(r#"data-o="outer-electron""#).count(),
+        svg_of(&[becl2.clone(), outer.clone()]).matches(r#"data-o="outer-electron""#).count(),
+    );
+    let water = s("molecule", "H2O");
+    assert_eq!(svg_of(&[water.clone()]), svg_of(&[water, outer.clone()]));
+
+    for (formula, expected) in [
+        ("CO2", 8), ("SO2", 10), ("NO3-", 16), ("NO3", 15), ("N2", 2),
+        ("SO4 2-", 24), ("ClO2-", 12), ("XeOF4", 30), ("PF6-", 36),
+    ] {
+        let model = formula::model(formula).unwrap();
+        assert_eq!(model.outer_electrons.iter().map(|&e| usize::from(e)).sum::<usize>(), expected, "{formula}");
+    }
+    for (formula, expected) in [("CO2", 8), ("NO3", 15), ("BF3", 18)] {
+        let svg = svg_of(&[
+            s("formula", formula), outer.clone(), central.clone(),
+            s("bond_drawing", "Wedge-and-dash"),
+        ]);
+        assert_eq!(svg.matches(r#"data-o="outer-electron""#).count(), expected, "{formula}");
+    }
+    let worksheet = student(&[becl2, outer]);
+    assert!(has(&worksheet.panel, "Molecular shape: ______"));
+    assert!(worksheet.angles.is_empty());
+}
+
+#[test]
 fn typed_formula_places_molecules_and_ions_in_their_inferred_geometry() {
     for (formula, centre, ax, shape) in [
         ("H2", "H", "AX", "Linear"),

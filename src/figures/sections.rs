@@ -1313,7 +1313,7 @@ static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
 
 static VSEPR_SHAPES: [RefSection; 5] = [
     s("Molecule", &["formula", "molecule"], ""),
-    s("Appearance", &["bond_drawing", "lone_form", "lone", "style"], ""),
+    s("Appearance", &["bond_drawing", "lone_form", "lone", "outer_lone", "style"], ""),
     s("View", &["turn", "tilt"], ""),
     s("Labels", &["angles", "labels", "label_size"], ""),
     s("Question", &["show_answers"], ""),

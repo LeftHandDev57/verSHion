@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T08:06:27+00:00 · probe: 2026-11-28T00:06:27
+Generated: 2026-11-28T08:24:12+00:00 · probe: 2026-11-28T00:24:12
 
-**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -69,13 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `vsepr-shapes`: 59 (29/49)
-  - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
+- `vsepr-shapes`: 65 (32/49)
   - cap-05a [control 3] Write the shape's name — no evidence
   - cap-05b [control 3] Write the electron geometry — no evidence
   - cap-05c [control 3] Write the AXE notation — no evidence
   - cap-05e [control 3] Write your own text on the angle labels — no evidence
   - cap-06b [control 3] Write a chart title — no evidence
+  - cap-03b [interaction 2] Turn the model by dragging it — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

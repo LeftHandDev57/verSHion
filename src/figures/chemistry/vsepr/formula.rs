@@ -136,10 +136,21 @@ fn shell(element: Element) -> i32 {
     if element.period == 1 { 2 } else { 8 }
 }
 
+#[derive(Clone, Copy)]
+struct Ligand {
+    element: Element,
+    nonbonding: u8,
+}
+
+struct Bonding {
+    cost: (i32, i32),
+    outer: Vec<Ligand>,
+}
+
 /// Try single, double and triple bonds for a plausible skeleton. For a
 /// ligand-centred radical, remove one electron from an outer atom that has
 /// nonbonding electrons to spare.
-fn charge_cost(centre: Element, outer: &[Element], nonbonding: i32, outer_vacancy: bool) -> Option<(i32, i32)> {
+fn bonding(centre: Element, outer: &[Element], nonbonding: i32, outer_vacancy: bool) -> Option<Bonding> {
     let shell_size = shell(centre);
     // These centres can be electron-deficient even when they carry a charge
     // or an unpaired electron (for example BF2+ or BF2).
@@ -149,11 +160,13 @@ fn charge_cost(centre: Element, outer: &[Element], nonbonding: i32, outer_vacanc
     };
     let max_shell = if centre.period >= 3 { 18 } else { shell_size };
     let mut best = None;
-    for mut assignment in 0..3usize.pow(outer.len() as u32) {
+    let mut preferred = None;
+    for encoded in 0..3usize.pow(outer.len() as u32) {
+        let mut assignment = encoded;
         let mut order_sum = 0;
         let mut charge_sum = 0;
-        let mut vacancy_cost = None;
-        for &atom in outer {
+        let mut vacancy = None;
+        for (i, &atom) in outer.iter().enumerate() {
             let order = 1 + (assignment % 3) as i32;
             assignment /= 3;
             let outer_shell = shell(atom);
@@ -168,27 +181,43 @@ fn charge_cost(centre: Element, outer: &[Element], nonbonding: i32, outer_vacanc
             charge_sum += formal_charge.abs();
             if outer_vacancy && 2 * order < outer_shell {
                 let cost = (formal_charge + 1).abs() - formal_charge.abs();
-                vacancy_cost = Some(vacancy_cost.map_or(cost, |previous: i32| cost.min(previous)));
+                if vacancy.is_none_or(|(previous, _)| cost < previous) {
+                    vacancy = Some((cost, i));
+                }
             }
         }
         let electrons = nonbonding + 2 * order_sum;
         if order_sum > 0 && (min_shell..=max_shell).contains(&electrons) {
-            let ligand_cost = match vacancy_cost {
-                Some(cost) => cost,
+            let ligand_cost = match vacancy {
+                Some((cost, _)) => cost,
                 None if outer_vacancy => continue,
                 None => 0,
             };
             let charge = centre.valence - nonbonding - order_sum;
             let cost = (charge_sum + charge.abs() + ligand_cost, (electrons - shell_size).max(0));
             best = Some(best.map_or(cost, |other| cost.min(other)));
+            // The displayed Lewis contributor fills the centre's shell with
+            // the least expansion first, then minimizes formal charges.
+            let preference = (cost.1, cost.0);
+            if preferred.is_none_or(|(previous, _, _)| preference < previous) {
+                preferred = Some((preference, encoded, vacancy.map(|(_, i)| i)));
+            }
         }
     }
-    best
+    let cost = best?;
+    let (_, mut assignment, vacancy) = preferred?;
+    let outer = outer.iter().copied().enumerate().map(|(i, element)| {
+        let order = 1 + (assignment % 3) as i32;
+        assignment /= 3;
+        let nonbonding = shell(element) - 2 * order - i32::from(vacancy == Some(i));
+        Ligand { element, nonbonding: nonbonding as u8 }
+    }).collect();
+    Some(Bonding { cost, outer })
 }
 
 struct Skeleton {
     centre: Element,
-    outer: Vec<Element>,
+    outer: Vec<Ligand>,
     nonbonding: usize,
 }
 
@@ -258,7 +287,7 @@ fn skeleton(atoms: Vec<Element>, charge: i32, display: &str) -> Result<Skeleton,
             .filter(|&(j, _)| j != i)
             .map(|(_, &a)| a)
             .collect();
-        let Some((formal, expansion)) = charge_cost(centre, &outer, nonbonding, remaining == -1) else {
+        let Some(Bonding { cost: (formal, expansion), outer }) = bonding(centre, &outer, nonbonding, remaining == -1) else {
             continue;
         };
         let score = (formal, repeated, centre.electronegativity.to_bits(), expansion);
@@ -315,17 +344,18 @@ fn layout(bonds: usize, nonbonding: usize) -> Option<Layout> {
     })
 }
 
-fn order_ligands(layout: &Layout, outer: &mut [Element]) {
+fn order_ligands(layout: &Layout, outer: &mut [Ligand]) {
     match (layout.order.len(), outer.len()) {
         // The axial bonds follow the equatorial ones in these templates.
         (5, 3..=5) => outer.sort_by(|a, b| {
+            let (a, b) = (a.element, b.element);
             a.electronegativity.total_cmp(&b.electronegativity).then(a.symbol.cmp(b.symbol))
         }),
         // The least common ligand goes at the apex, opposite the lone pair.
         (6, 5) => {
             let apex = (0..outer.len()).min_by_key(|&i| {
-                let symbol = outer[i].symbol;
-                (outer.iter().filter(|a| a.symbol == symbol).count(), symbol)
+                let symbol = outer[i].element.symbol;
+                (outer.iter().filter(|a| a.element.symbol == symbol).count(), symbol)
             }).expect("five ligands");
             outer.swap(apex, 4);
         }
@@ -368,6 +398,7 @@ pub(super) struct Model {
     pairs: Vec<AnglePair>,
     pub radical: Option<[f64; 3]>,
     pub charge: i32,
+    pub outer_electrons: Vec<u8>,
 }
 
 impl Model {
@@ -429,7 +460,7 @@ pub(super) fn model(raw: &str) -> Result<Model, String> {
         central: true,
     }];
     atoms.extend(outer.iter().zip(dirs.clone()).map(|(a, pos)| Atom {
-        sym: a.symbol,
+        sym: a.element.symbol,
         pos,
         central: false,
     }));
@@ -452,5 +483,10 @@ pub(super) fn model(raw: &str) -> Result<Model, String> {
         pairs,
         radical,
         charge,
+        outer_electrons: outer.iter().map(|a| a.nonbonding).collect(),
     })
+}
+
+pub(super) fn single_bond_electrons(symbol: &str) -> u8 {
+    element(symbol).map_or(0, |atom| (shell(atom) - 2) as u8)
 }
