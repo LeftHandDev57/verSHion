@@ -240,9 +240,26 @@ fn unlabelled_source_bell_curve_keeps_seven_upward_ticks_without_answers() {
 }
 
 fn render(p: &Params) -> String {
+    let fills = Fills::new(p);
+    let ink = if fills.is_print() { "#181818" } else { INK };
+    let label = |d: &mut Doc, x: f64, y: f64, size: f64, anchor: &str, text: &str| {
+        if fills.is_print() {
+            d.raw(&format!(
+                r##"<text x="{x:.2}" y="{y:.2}" font-size="{size}" text-anchor="{anchor}" font-family="Noto Sans, Liberation Sans, DejaVu Sans, Arial, sans-serif" fill="{ink}">{}</text>"##,
+                svg::esc(text)
+            ));
+        } else {
+            chart::text(d, x, y, size, anchor, text);
+        }
+    };
+    let message = |text: &str| {
+        let mut d = Doc::new(420.0, 120.0);
+        label(&mut d, 210.0, 64.0, 15.0, "middle", text);
+        d.finish()
+    };
     let (mean, sd) = (p.f("mean"), p.f("sd"));
     if !(mean.is_finite() && sd.is_finite() && sd > 0.0) {
-        return chart::message("The standard deviation must be above 0");
+        return message("The standard deviation must be above 0");
     }
     let region = p.s("region");
     let by_z = p.s("by") == "z-scores";
@@ -255,13 +272,12 @@ fn render(p: &Params) -> String {
         bounds_for_area(region, area)
     } else {
         if !(ra.is_finite() && rb.is_finite()) {
-            return chart::message("Enter the bounds as numbers");
+            return message("Enter the bounds as numbers");
         }
         let (za, zb) = (to_z(ra), to_z(rb));
         if za <= zb { (za, zb) } else { (zb, za) }
     };
     let show_answers = p.b(SHOW_ANSWERS);
-    let fills = Fills::new(p);
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
@@ -276,9 +292,10 @@ fn render(p: &Params) -> String {
     let mut d = Doc::new(w, h);
     d.defs(&fills.defs());
     if !title.is_empty() {
-        chart::text(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
+        label(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
 
+    let region_fill = fills.series(usize::from(fills.is_print()));
     // shaded regions under the curve (z on the x axis internally: -4 .. 4)
     let shade = if invalid_area { "None" } else { region };
     for (lo, hi) in intervals(shade, za, zb, -RANGE_SD, RANGE_SD) {
@@ -289,15 +306,15 @@ fn render(p: &Params) -> String {
             pts.push((f.px(z), f.py(pdf(z))));
         }
         pts.push((f.px(hi), f.bottom()));
-        d.poly(&pts, &fills.series(0), "none", 0.0);
+        d.poly(&pts, &region_fill, "none", 0.0);
     }
     // the curve itself, and the baseline
     let curve: Vec<(f64, f64)> = (0..=160).map(|i| {
         let z = -RANGE_SD + 2.0 * RANGE_SD * i as f64 / 160.0;
         (f.px(z), f.py(pdf(z)))
     }).collect();
-    d.polyline(&curve, INK, 2.6);
-    d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), INK, 2.2);
+    d.polyline(&curve, ink, 2.6);
+    d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
 
     // Bound markers give the cutoff. In area mode that cutoff is the answer.
     if shade != "None" && (!area_mode || show_answers) {
@@ -311,15 +328,15 @@ fn render(p: &Params) -> String {
                 continue;
             }
             let (x, y) = (f.px(z), f.py(pdf(z)));
-            d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{INK}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
+            d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
             let value = if by_z { z } else { mean + z * sd };
             let text = if by_z { format!("z = {}", chart::fmt((value * 1000.0).round() / 1000.0)) } else { chart::fmt((value * 1000.0).round() / 1000.0) };
             // up and outward from the curve point: the curve falls away on both sides of the
             // mean, so the corner above and away from the middle is clear of it
             if z < 0.0 {
-                chart::text(&mut d, x - 7.0, y - 7.0, fs * 0.95, "end", &text);
+                label(&mut d, x - 7.0, y - 7.0, fs * 0.95, "end", &text);
             } else {
-                chart::text(&mut d, x + 7.0, y - 7.0, fs * 0.95, "start", &text);
+                label(&mut d, x + 7.0, y - 7.0, fs * 0.95, "start", &text);
             }
         }
     }
@@ -327,7 +344,7 @@ fn render(p: &Params) -> String {
     // axis ticks at the mean and each standard deviation
     for kk in -3..=3 {
         let x = f.px(kk as f64);
-        d.line(x, f.bottom(), x, f.bottom() + if p.s("tick_direction")=="Above"{-7.0}else{7.0}, INK, 1.8);
+        d.line(x, f.bottom(), x, f.bottom() + if p.s("tick_direction")=="Above"{-7.0}else{7.0}, ink, 1.8);
         if p.s("ticks")=="None" {continue;}
         let value = chart::fmt(mean + kk as f64 * sd);
         let zed = chart::fmt(kk as f64);
@@ -336,17 +353,17 @@ fn render(p: &Params) -> String {
             "Values and z-scores" => (value, Some(format!("z = {zed}"))),
             _ => (value, None),
         };
-        chart::text(&mut d, x, f.bottom() + 10.0 + fs, fs, "middle", &line1);
+        label(&mut d, x, f.bottom() + 10.0 + fs, fs, "middle", &line1);
         if let Some(l2) = line2 {
-            chart::text(&mut d, x, f.bottom() + 10.0 + fs * 2.2, fs * 0.9, "middle", &l2);
+            label(&mut d, x, f.bottom() + 10.0 + fs * 2.2, fs * 0.9, "middle", &l2);
         }
     }
     if !x_title.is_empty() {
-        chart::text(&mut d, w / 2.0, h - 10.0, fs * 1.1, "middle", x_title);
+        label(&mut d, w / 2.0, h - 10.0, fs * 1.1, "middle", x_title);
     }
 
     if invalid_area {
-        chart::text(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", "Enter an area greater than 0 and less than 1");
+        label(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", "Enter an area greater than 0 and less than 1");
     } else if readout && show_answers {
         let prob = prob_text(area.unwrap_or_else(|| probability(region, za, zb)));
         let (va, vb) = if area.is_some() {
@@ -364,10 +381,10 @@ fn render(p: &Params) -> String {
             "Between" => format!("{} < {var} < {}", num(va), num(vb)),
             _ => format!("{var} < {} or {var} > {}", num(va), num(vb)),
         };
-        chart::text(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &format!("P({event}) = {prob}"));
+        label(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &format!("P({event}) = {prob}"));
     } else if area_mode && readout {
-        let label = format!("Shaded area = {}", p.s("area").trim());
-        chart::text(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &label);
+        let area_label = format!("Shaded area = {}", p.s("area").trim());
+        label(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &area_label);
     }
     d.finish()
 }
@@ -507,12 +524,17 @@ mod tests {
     fn print_style_is_hatched_and_grey() {
         let mut p = defaults();
         p.set_s("style", "Print");
-        let svg = render(&p);
-        assert!(svg.contains("url(#vs-hatch0)") && !svg.contains("#4f7cd4"));
-        let png = crate::figures::to_png(&svg, 1.0).unwrap();
-        let img = image::load_from_memory(&png).unwrap().to_rgba8();
-        let hue = |px: &image::Rgba<u8>| px[0].max(px[1]).max(px[2]) - px[0].min(px[1]).min(px[2]);
-        assert!(img.pixels().all(|px| hue(px) <= 24));
+        p.set_s("title", "Exam scores");
+        p.set_s("x_title", "Score");
+        p.set_s("area", "0.1");
+        for by in ["x values", "Area"] {
+            p.set_s("by", by);
+            let svg = render(&p);
+            assert!(svg.contains(r##"fill="url(#vs-hatch1)""##) && !svg.contains(INK));
+            let png = crate::figures::to_png(&svg, 1.0).unwrap();
+            let img = image::load_from_memory(&png).unwrap().to_rgba8();
+            assert!(img.pixels().all(|px| px[0] == px[1] && px[1] == px[2]));
+        }
     }
 
     #[test]

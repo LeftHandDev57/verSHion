@@ -126,7 +126,7 @@
    "id": "cap-04f",
    "text": "Find a region's bound from its area, as invNorm does",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:{\"by\":\"Area\",\"region\":\"Above\",\"area\":\"0.1\"} + changes:{\"by\":\"Area\",\"region\":\"Below\",\"area\":\"10%\"} + changes:{\"by\":\"Area\",\"region\":\"Between\",\"area\":\"1/10\"} + changes:{\"by\":\"Area\",\"region\":\"Outside\",\"area\":\"0.1\"}",
    "note": ""
   },
   {
