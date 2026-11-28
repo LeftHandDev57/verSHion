@@ -230,7 +230,10 @@ def parsed_source_map(case,page,questions,previous=None):
         # A label the importer prefixed with a part or question number ("q1i" for roman item i under
         # "Part 1", holdout v21 WOU) keys by what follows the prefix when the whole label is not mapped.
         bare=lambda l:re.sub(r'^(?:Q|PART)?\d+','',lab(l))
-        numbers=[table.get(lab(i.get('label')),table.get(bare(i.get('label')))) for i in items]
+        # Section letters the importer kept as headings ("A)" over items 1-6; holdout v25 Tutoring
+        # Hour, printed A1-A6 and B1-B4) join the label: heading letter + label.
+        sect=lambda i:next((m.group(1) for h in (i.get('headings') or []) if (m:=re.fullmatch(r'\s*(?:Section\s*)?([A-Za-z])[).:]?\s*',str(h),re.I))),None)
+        numbers=[table.get(lab(i.get('label')),table.get(bare(i.get('label')),table.get(lab((sect(i) or '')+str(i.get('label') or ''))))) for i in items]
     elif case.get('dotted_full'):
         numbers=[int(m.group(1))*100+int(m.group(2)) if (m:=re.fullmatch(r'\s*(?:Q(?:uestion)?\s*)?(\d+)\.(\d+)\s*(?:\(?[a-z]\)?)?\s*',str(i.get('label') or ''),re.I)) else None for i in items]
     elif case.get('dotted_labels'):

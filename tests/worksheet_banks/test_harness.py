@@ -69,6 +69,12 @@ class SourceMapTests(unittest.TestCase):
         page={'items':[{'number':None,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
         case={'source_id':'s','question_numbers':[12,13,4,5],'dotted_labels':True}
         self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[12,13,4,4,5])
+    def test_a_label_map_joins_a_section_letter_heading_to_the_printed_label(self):
+        # Holdout v25, Tutoring Hour: A1-A6, B1-B4 saved as labels 1-6 and 1-4 under headings "A)" and "B)".
+        items=[{'number':n,'label':str(n),'headings':[h],'question_index':k,'status':'saved'} for k,(h,n) in enumerate([('A)',1),('A)',2),('B)',1),('B)',2)])]
+        qs=[{'stem':str(k)} for k in range(4)]
+        case={'source_id':'s','question_numbers':[101,102,201,202],'label_numbers':{'A1':101,'A2':102,'B1':201,'B2':202}}
+        self.assertEqual(h.parsed_source_map(case,{'items':items},qs)['numbers'],[101,102,201,202])
     def test_roman_item_labels_map_even_with_an_importer_part_prefix(self):
         # Holdout v21, WOU: items (i)-(vi) under "Part 1", saved as q1i ... q1vi.
         labels=['q1i','q1ii','(iii)','1iv'];qs=[{'stem':l} for l in labels]

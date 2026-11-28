@@ -1318,12 +1318,29 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             }
         }
     }
+    // One printed picture several questions use gives each the same crop: draw it once and reuse
+    // the result (holdout v25, Kent State: one graph for 29 questions was redrawn 29 times and
+    // the last nine ran out of page time).
+    let owner = shared_crop_owners(&jobs);
+    let unique: Vec<usize> = (0..jobs.len()).filter(|&j| owner[j] == j).collect();
+    let unique_jobs: Vec<RedrawJob> = unique.iter().map(|&j| jobs[j].clone()).collect();
     #[cfg(not(target_arch = "wasm32"))]
     let started = std::time::Instant::now();
-    let mut first = run_redraws(&jobs, cfg).await;
+    let mut first = run_redraws(&unique_jobs, cfg).await;
     #[cfg(not(target_arch = "wasm32"))]
-    retry_failed_redraws(&jobs, &mut first, started.elapsed().as_secs_f64(), cfg).await;
-    let mut results: Vec<Option<_>> = first.into_iter().map(|(out, _secs)| Some(out)).collect();
+    retry_failed_redraws(&unique_jobs, &mut first, started.elapsed().as_secs_f64(), cfg).await;
+    let mut ran: Vec<Option<RedrawOutcome>> = first.into_iter().map(|(out, _secs)| Some(out)).collect();
+    let mut results: Vec<Option<RedrawOutcome>> = (0..jobs.len()).map(|_| None).collect();
+    for j in 0..jobs.len() {
+        if owner[j] != j {
+            let at = unique.iter().position(|&u| u == owner[j]).expect("owner ran");
+            let label = &jobs[owner[j]].label;
+            results[j] = ran[at].as_ref().map(|orig| reused_redraw(orig, &jobs[j], label));
+        }
+    }
+    for (at, &j) in unique.iter().enumerate() {
+        results[j] = ran[at].take();
+    }
     for slot in slots {
         let trace = match slot {
             Slot::Done(trace) => trace,
@@ -1522,6 +1539,30 @@ async fn run_redraws(jobs: &[RedrawJob], cfg: &AiCfg) -> Vec<(RedrawOutcome, f64
 /// a redraw started here still has time to finish).
 #[cfg(not(target_arch = "wasm32"))]
 const REDRAW_START_DEADLINE_SECS: f64 = 800.0;
+
+/// For each job, the first job whose question picture has the very same crop (itself when none
+/// earlier does). Answer pictures and empty crops are never shared.
+fn shared_crop_owners(jobs: &[RedrawJob]) -> Vec<usize> {
+    (0..jobs.len()).map(|j| {
+        let job = &jobs[j];
+        if job.choice.is_some() || job.crop.is_empty() { return j; }
+        (0..j).find(|&k| jobs[k].choice.is_none() && jobs[k].crop == job.crop).unwrap_or(j)
+    }).collect()
+}
+
+/// A question's result taken from the redraw of the same printed picture for question `from`.
+fn reused_redraw(orig: &RedrawOutcome, job: &RedrawJob, from: &str) -> RedrawOutcome {
+    match &orig.0 {
+        Some((img, spec)) => (Some((img.clone(), spec.clone())), FigureImportTrace { executions: Vec::new(), question_index: job.question, choice: None, sees: None, steps: Vec::new(),
+            spec: Some(spec.clone()), review: orig.1.review.clone(), accepted: true, note: format!("Same printed picture as question {from}; its accepted redraw is reused."), error: None, failure: None }),
+        None => {
+            let kind = orig.1.failure.as_ref().map(|f| f.kind).unwrap_or("generation_error");
+            let detail = format!("Same printed picture as question {from}, whose redraw did not succeed; the source crop was kept.");
+            (None, FigureImportTrace { executions: Vec::new(), question_index: job.question, choice: None, sees: None, steps: Vec::new(), spec: None, review: None, accepted: false,
+                note: String::new(), error: Some(detail.clone()), failure: Some(figure_failure::FigureFailure::new(kind, detail, None)) })
+        }
+    }
+}
 
 /// The trace of a redraw not started because the page reached its redraw deadline: the crop stays.
 fn out_of_time_redraw(job: &RedrawJob) -> FigureImportTrace {
@@ -2197,6 +2238,24 @@ pub(crate) mod tests {
             assert!(redraw.is_none() && *secs == 0.0);
             assert_eq!(trace.failure.as_ref().map(|f| f.kind), Some("page_time_limit"));
         }
+    }
+
+    #[test]
+    fn one_printed_picture_shared_by_several_questions_is_redrawn_once_and_reused() {
+        // Holdout v25, Kent State: one graph serves 29 questions.
+        let job = |question: usize, crop: &[u8], choice: Option<ChoiceRef>| RedrawJob { question, choice, crop: crop.to_vec(), context: String::new(), printed_label: Some((question + 1).to_string()), label: (question + 1).to_string() };
+        let jobs = [job(0, b"graph", None), job(1, b"graph", None), job(2, b"other", None), job(3, b"graph", None), job(4, b"", None), job(5, b"", None),
+            job(6, b"graph", Some(ChoiceRef { part: None, choice: 0 }))];
+        assert_eq!(shared_crop_owners(&jobs), [0, 0, 2, 0, 4, 5, 6], "empty crops and answer pictures are never shared");
+        let spec = crate::model::FigureSpec { id: "coordinate-grid".into(), params: Default::default() };
+        let mut ok = figure_run(0);
+        ok.spec = Some(spec.clone());
+        let reused = reused_redraw(&(Some((crate::model::ImageRef::default(), spec.clone())), ok), &jobs[3], "1");
+        assert!(reused.0.is_some() && reused.1.accepted && reused.1.question_index == 3 && reused.1.note.contains("question 1"));
+        let failed = (None, out_of_time_redraw(&jobs[0]));
+        let reused = reused_redraw(&failed, &jobs[1], "1");
+        assert!(reused.0.is_none() && !reused.1.accepted);
+        assert_eq!(reused.1.failure.as_ref().map(|f| f.kind), Some("page_time_limit"));
     }
 
     #[test]
