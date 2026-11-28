@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T21:19:58+00:00 · probe: 2026-11-28T13:19:58
+Generated: 2026-11-28T21:29:14+00:00 · probe: 2026-11-28T13:29:14
 
-**Pooled 93.6** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.7** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -74,16 +74,15 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `circular-motion`: 87 (80/92)
-  - cap-08d [control 3] Letter the positions A, B, C… — no evidence
-  - cap-09a [control 3] Draw a block instead of a ball — no evidence
-  - cap-09b [version 3] Label the object with your own text, a blank line, or nothing — no evidence
-  - cap-09c [control 3] Write vectors with an arrow over each label, or in bold — no evidence
 - `roller-coaster`: 88 (61/69)
   - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
 - `electrochemical-cells`: 88 (23/26)
   - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
+- `circular-motion`: 90 (83/92)
+  - cap-09a [control 3] Draw a block instead of a ball — no evidence
+  - cap-09b [version 3] Label the object with your own text, a blank line, or nothing — no evidence
+  - cap-09c [control 3] Write vectors with an arrow over each label, or in bold — no evidence
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence

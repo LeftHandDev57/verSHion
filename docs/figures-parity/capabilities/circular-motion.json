@@ -168,7 +168,7 @@
    "id": "cap-08d",
    "text": "Letter the positions A, B, C…",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"positions\":8,\"position_letters\":true} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"position_letters\":true} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"direction\":\"Clockwise\",\"position_letters\":true} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"position_letters\":true}",
    "note": ""
   },
   {

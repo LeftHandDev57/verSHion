@@ -133,6 +133,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("first_angle_lab_mode", "First-position angle label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("first_angle_lab", "First-position angle label text", "")
             .hint("Leave the text empty for θ."),
+        ParamDef::bool("position_letters", "Letter positions", false),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -182,6 +183,7 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "first_angle_mark" => p.s("setup") == TOP_VIEW,
         "first_angle_lab_mode" => p.s("setup") == TOP_VIEW && p.b("first_angle_mark"),
         "first_angle_lab" => p.s("setup") == TOP_VIEW && p.b("first_angle_mark") && p.s("first_angle_lab_mode") == LABEL_TEXT,
+        "position_letters" => matches!(p.s("setup"), TOP_VIEW | VERTICAL),
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -302,6 +304,11 @@ fn text_markup(x: f64, y: f64, size: f64, anchor: &str, fill: &str, markup: &str
     )
 }
 
+fn letter_position(d: &mut Doc, (x, y): (f64, f64), index: usize, font: f64, ink: &str) {
+    let letter = char::from(b'A' + index as u8);
+    d.raw(&text_el(x, y + 0.34 * font, font, "middle", ink, &letter.to_string()));
+}
+
 fn circulation(d: &mut Doc, center: (f64, f64), radius: f64, mid: f64, sweep: f64, direction: f64, ink: &str) {
     let end = mid - direction * sweep / 2.0;
     d.arc(center.0, center.1, radius, mid + direction * sweep / 2.0, end, ink, 1.3);
@@ -349,6 +356,8 @@ pub fn build(p: &Params) -> (String, Report) {
 
     let surroundings = p.s("surroundings");
     let positions = p.i("positions").clamp(1, MAX_POSITIONS);
+    let lettered = p.b("position_letters");
+    let letter_clearance = if lettered { 25.0 * lab } else { 0.0 };
     let second_body = surroundings == TURNTABLE && p.b("second_body");
     let long_mark_label = p.s("radius_mark_lab_mode") == LABEL_TEXT && p.s("radius_mark_lab").trim().chars().count() > 7;
     let mark = radius_mark(p);
@@ -381,7 +390,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let readout_clearance = if surroundings == TURNTABLE { 16.0 } else { 0.0 };
     let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
-    let mut d = Doc::new(w, rows_y0 + mark_key_height + omega_key_height + angle_key_height + 3.0 * ROW_H * lab + 8.0);
+    let mut d = Doc::new(w, rows_y0 + letter_clearance + mark_key_height + omega_key_height + angle_key_height + 3.0 * ROW_H * lab + 8.0);
     let description = if positions == 1 {
         "A body on a circle with its tangential velocity and its centripetal acceleration"
     } else {
@@ -598,8 +607,13 @@ pub fn build(p: &Params) -> (String, Report) {
             }
             d.circle(point.0, point.1, 5.0, ink, ink, 0.0);
         }
+        if lettered {
+            let r = R + 36.0;
+            letter_position(&mut d, (CX + r * ux, CY + r * uy), index as usize, 13.0 * lab, ink);
+        }
     }
 
+    let rows_y0 = rows_y0 + letter_clearance;
     if let Some((markup, fs)) = mark_label.as_ref().filter(|_| label_below) {
         // Reserve room for the label when it would compete with the motion vectors.
         let y = rows_y0 - 16.0 * lab;
@@ -665,6 +679,7 @@ fn render_vertical(p: &Params) -> String {
     let velocity_text = velocity_label(p);
     let acceleration = acceleration_label(p, RADIAL_ACCELERATION);
     let clockwise = p.s("direction") == CW;
+    let lettered = p.b("position_letters");
     let print = p.s("style") == "Print";
     let answers = p.b(SHOW_ANSWERS);
     let dec = p.i("dec").clamp(1, 4);
@@ -833,6 +848,15 @@ fn render_vertical(p: &Params) -> String {
             }
         }
         d.circle(x, y, 11.0, "#fff", INK, 2.0);
+        if lettered {
+            let index = if at_top { 0 } else { usize::from(draw_top) + usize::from(draw_side && clockwise) };
+            let point = match (at_top, hill) {
+                (true, true) => (x - 24.0, y - 16.0),
+                (true, false) => (x, y - 23.0),
+                _ => (x + 24.0, y + 24.0),
+            };
+            letter_position(&mut d, point, index, fs, INK);
+        }
         d.raw("</g>");
     }
     if draw_side {
@@ -883,6 +907,10 @@ fn render_vertical(p: &Params) -> String {
             }
         }
         d.circle(x, y, 11.0, "#fff", INK, 2.0);
+        if lettered {
+            let index = usize::from(draw_top) + usize::from(draw_bottom && !clockwise);
+            letter_position(&mut d, (x + 24.0, y), index, fs, INK);
+        }
         d.raw("</g>");
     }
     for (i, row) in rows.iter().enumerate() {

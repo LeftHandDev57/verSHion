@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T21:19:55+00:00",
-  "src_mtime": 1795900507.8165147,
-  "git": "348bd802+dirty",
+  "built_at": "2026-11-28T21:29:12+00:00",
+  "src_mtime": 1795901069.645779,
+  "git": "2ce4d0ad+dirty",
   "figures": 213
  },
  "figures": {
@@ -35708,6 +35708,13 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "position_letters",
+     "label": "Letter positions",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "dec",
