@@ -56,7 +56,7 @@
    "id": "cap-02f",
    "text": "Add more ticks at values you type",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"extra_ticks\":\"62.5, 137.5, 330/2, 1/3\"}",
    "note": ""
   },
   {

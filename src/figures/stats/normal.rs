@@ -355,20 +355,20 @@ fn render(p: &Params) -> String {
     for value in p.s("extra_ticks").split([',', ';', '\n']).filter_map(parse_number) {
         let z = (value - mean) / sd;
         if z.is_finite() && z.abs() <= 1e15 && !extra_ticks.iter().any(|(old, _)| (z - old).abs() < 1e-9) {
-            let text = chart::fmt(value);
+            let rendered = format!("{value:.10}");
+            let compact = rendered.trim_end_matches('0').trim_end_matches('.');
+            let text = if compact == "-0" { "0".into() } else { compact.replace('-', "−") };
             tick_width = tick_width.max(label_width(&text, fs));
             extra_ticks.push((z, text));
         }
     }
-    let mut plot_lo = -range_sd;
-    let mut plot_hi = range_sd;
+    let mut plot_extent = range_sd;
     for &(z, _) in &extra_ticks {
-        if z < -range_sd {
-            plot_lo = plot_lo.min(z - 0.35);
-        } else if z > range_sd {
-            plot_hi = plot_hi.max(z + 0.35);
+        if z.abs() > range_sd {
+            plot_extent = plot_extent.max(z.abs() + 0.35);
         }
     }
+    let (plot_lo, plot_hi) = (-plot_extent, plot_extent);
     let margin = (tick_width / 2.0 + 8.0).max(28.0);
     let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
     let x_px = |z| margin + (z - plot_lo) / (plot_hi - plot_lo) * (w - 2.0 * margin);
@@ -702,6 +702,14 @@ mod tests {
         for number in ["62.5", "55", "165"] {
             assert_eq!(xml.descendants().filter(|n| n.has_tag_name("text") && n.text() == Some(number)).count(), 1);
         }
+        let width: f64 = xml.root_element().attribute("width").unwrap().parse().unwrap();
+        let mean = xml.descendants().find(|n| n.has_tag_name("text") && n.text() == Some("100")).unwrap();
+        let x: f64 = mean.attribute("x").unwrap().parse().unwrap();
+        assert!((x - width / 2.0).abs() <= 0.01);
+
+        p.set_s("extra_ticks", "1/3");
+        let svg = render(&p);
+        assert!(svg.contains(">0.3333333333</text>"));
     }
 
     #[test]
