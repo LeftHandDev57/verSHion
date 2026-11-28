@@ -2153,3 +2153,31 @@ fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     assert!(!student.contains("data-f=\"tp\""));
     assert!(!student.contains("data-f=\"cp\""));
 }
+
+#[test]
+fn boundary_letters_follow_the_regions_and_precede_the_landmarks() {
+    let named = svg_of(&[b("isobar", false)]);
+    let lettered = svg_of(&[s("lab_curves", "Letters"), b("isobar", false)]);
+    let combined = svg_of(&[
+        s("lab_regions", "Letters"), s("lab_curves", "Letters"), s("lab_special", "Letters"),
+        i("n_points", 1), b("isobar", false),
+    ]);
+    let student = def().svg(&with(&[s("lab_curves", "Letters"), b(SHOW_ANSWERS, false), b("isobar", false)]));
+    let key_text = notes_text(&lettered);
+    let student_text = all_text(&student);
+    for (feature, name, letter, combined_letter) in [
+        ("melt", "Melting", "A", "I"),
+        ("vap", "Vaporisation", "B", "J"),
+        ("sub", "Sublimation", "C", "K"),
+    ] {
+        assert_eq!(labels_of(&lettered, feature), [letter]);
+        assert_eq!(labels_of(&combined, feature), [combined_letter]);
+        assert!(key_text.contains(&format!("{letter} = {name}")));
+        assert!(!student_text.contains(name));
+        assert!(!student.contains(&format!("data-f=\"{feature}\"")));
+    }
+    assert_eq!(labels_of(&combined, "tp"), ["L"]);
+    assert_eq!(labels_of(&combined, "cp"), ["M"]);
+    assert!(desc_of(&student).contains("lettered phase boundaries"));
+    assert_eq!(geo(&lettered).paths, geo(&named).paths);
+}

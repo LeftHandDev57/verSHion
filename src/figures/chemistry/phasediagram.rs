@@ -56,6 +56,8 @@ const T_LINE_MAX: f64 = 10000.0;
 const K0: f64 = 273.15;
 const BLANK: &str = "______";
 const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
+const FEATURE_LETTERS: [&str; 13] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M"];
+const BOUNDARY_NAMES: [(&str, &str); 3] = [("melt", "Melting"), ("vap", "Vaporisation"), ("sub", "Sublimation")];
 const PT_KEYS: [(&str, &str); 4] = [("a_t", "a_p"), ("b_t", "b_p"), ("c_t", "c_p"), ("d_t", "d_p")];
 const PT_DEFAULTS: [(f64, f64); 4] = [(250.0, 100.0), (300.0, 20.0), (500.0, 0.1), (700.0, 400.0)];
 
@@ -103,7 +105,7 @@ fn params() -> Vec<ParamDef> {
         pr("d_p", "D: pressure (atm)", PT_DEFAULTS[3].1),
         ParamDef::bool("path", "Heating path (key)", true).hint("Arrows along the isobar on the key, with the temperature of each change written at the axis"),
         ParamDef::choice("lab_regions", "Region labels", &LETTER_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
-        ParamDef::choice("lab_curves", "Curve labels", &LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
+        ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
         ParamDef::bool("grid", "Grid lines", true),
@@ -629,8 +631,7 @@ fn got(p: &Params, k: &str) -> Got {
 pub enum Lab { Show, Letters, Blank, Off }
 
 fn lab_of(p: &Params, key: &str) -> Lab {
-    let options: &[&str] = if matches!(key, "lab_regions" | "lab_special") { &LETTER_LABS } else { &LABS };
-    match choice_or(p, key, options, LABS[0]) {
+    match choice_or(p, key, &LETTER_LABS, LABS[0]) {
         "Letters" => Lab::Letters,
         "Blank for students" => Lab::Blank,
         "Off" => Lab::Off,
@@ -1085,14 +1086,18 @@ fn lab_text(l: Lab, ans: bool, name: &str, tag: Option<usize>) -> Option<String>
     }
 }
 
+fn first_region_letter(st: &Setup) -> usize {
+    if st.pts.is_empty() { 0 } else { LETTERS.len() }
+}
+
+fn first_boundary_letter(st: &Setup) -> usize {
+    first_region_letter(st) + if st.lab_reg == Lab::Letters { 4 } else { 0 }
+}
+
 fn landmark_labels(st: &Setup) -> [&'static str; 2] {
     if st.lab_spec != Lab::Letters { return ["Triple point", "Critical point"]; }
-    // The four plotted points and the four regions each reserve a separate block of letters.
-    match (st.pts.is_empty(), st.lab_reg == Lab::Letters) {
-        (true, false) => ["A", "B"],
-        (false, true) => ["I", "J"],
-        _ => ["E", "F"],
-    }
+    let start = first_boundary_letter(st) + if st.lab_cur == Lab::Letters { BOUNDARY_NAMES.len() } else { 0 };
+    [FEATURE_LETTERS[start], FEATURE_LETTERS[start + 1]]
 }
 
 /// The labels that are blank on the student copy, numbered in a fixed order (regions, curves, special points) so
@@ -1681,8 +1686,11 @@ pub fn build(p: &Params) -> (String, Report) {
     let [triple_label, critical_label] = landmark_labels(&st);
     push_point("tp", st.lab_spec, triple_label, tp, true);
     push_point("cp", st.lab_spec, critical_label, cp, true);
-    for (feat, name) in [("vap", "Vaporisation"), ("melt", "Melting"), ("sub", "Sublimation")] {
-        let Some(text) = lab_text(st.lab_cur, ans, name, tag_of(feat)) else { continue };
+    // Keep the existing placement priority while assigning letters in fusion, vaporisation, sublimation order.
+    for index in [1, 0, 2] {
+        let (feat, name) = BOUNDARY_NAMES[index];
+        let label = if st.lab_cur == Lab::Letters { FEATURE_LETTERS[first_boundary_letter(&st) + index] } else { name };
+        let Some(text) = lab_text(st.lab_cur, ans, label, tag_of(feat)) else { continue };
         let all: Vec<Pt> = curve_pieces.iter().find(|c| c.0 == feat).map(|c| c.1.iter().flatten().copied().collect()).unwrap_or_default();
         if all.len() < 2 { continue; }
         let anchor = all[all.len() / 2];
@@ -1740,10 +1748,9 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut reg_labels: Vec<(String, usize, Vec<String>, Cand, bool)> = Vec::new();
     let mut reg_leads: Vec<(String, (Pt, Pt))> = Vec::new();
     // Points already use A to D. Keep their names distinct from the regions.
-    let region_letters = if st.pts.is_empty() { ["A", "B", "C", "D"] } else { ["E", "F", "G", "H"] };
     let put_region = |ri: usize, boxes: &mut Vec<Bx>, labels: &mut Vec<(String, usize, Vec<String>, Cand, bool)>, notes: &mut Vec<String>, hard: &[Chunk], soft: &[Chunk], rl: &mut Vec<(String, (Pt, Pt))>| {
         let (feat, poly, _, name, variants) = &regions[ri];
-        let label = if st.lab_reg == Lab::Letters { region_letters[ri] } else { *name };
+        let label = if st.lab_reg == Lab::Letters { FEATURE_LETTERS[first_region_letter(&st) + ri] } else { *name };
         let Some(text) = lab_text(st.lab_reg, ans, label, tag_of(feat)) else { return };
         let vars: Vec<Vec<String>> = if text == *name { variants.clone() } else { vec![vec![text.clone()]] };
         match place_region(poly, &vars, hard, soft, boxes, bounds, fs_lab, lh, lab) {
@@ -2137,13 +2144,21 @@ pub fn build(p: &Params) -> (String, Report) {
 fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     // a student copy with a blank label must not name what the blank hides
     let blanked = !ans && [st.lab_reg, st.lab_cur, st.lab_spec].contains(&Lab::Blank);
-    let mut s = String::from(match (blanked, st.lab_reg == Lab::Letters, st.lab_spec == Lab::Letters) {
-        (true, _, _) => "Pressure against temperature diagram for one substance with numbered blanks to fill in",
-        (false, true, true) => "Pressure against temperature diagram for one substance with lettered regions and landmarks",
-        (false, true, false) => "Pressure against temperature diagram for one substance with lettered regions",
-        (false, false, true) => "Pressure against temperature diagram for one substance with lettered landmarks",
-        (false, false, false) => "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point",
-    });
+    let groups = [(st.lab_reg, "regions"), (st.lab_cur, "phase boundaries"), (st.lab_spec, "landmarks")];
+    let lettered: Vec<_> = groups.into_iter().filter_map(|(mode, group)| (mode == Lab::Letters).then_some(group)).collect();
+    let mut s = if blanked {
+        "Pressure against temperature diagram for one substance with numbered blanks to fill in".to_string()
+    } else if let Some((last, rest)) = lettered.split_last() {
+        let mut description = "Pressure against temperature diagram for one substance with lettered ".to_string();
+        if !rest.is_empty() {
+            description.push_str(&rest.join(", "));
+            description.push_str(" and ");
+        }
+        description.push_str(last);
+        description
+    } else {
+        "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point".to_string()
+    };
     if st.isobar.is_some() { s.push_str(", an isobar"); }
     if st.isotherm.is_some() { s.push_str(", an isotherm"); }
     if !an.points.is_empty() { s.push_str(", labelled points"); }
@@ -2254,6 +2269,12 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     for (q, wh) in &an.points {
         let head = format!("Phase at {} (T = {} {u}, P = {}) = ", LETTERS[q.i], gfmt(q.t_u), pressure.given(q.p));
         v.push(if ans { format!("{head}{}", wh.text()) } else { format!("{head}{BLANK}") });
+    }
+    if ans && st.lab_cur == Lab::Letters {
+        let start = first_boundary_letter(st);
+        let labels: Vec<_> = BOUNDARY_NAMES.iter().enumerate().filter(|(_, (feat, _))| placed.contains(feat))
+            .map(|(index, (_, name))| format!("{} = {name}", FEATURE_LETTERS[start + index])).collect();
+        if !labels.is_empty() { v.push(format!("Phase boundaries: {}.", labels.join(", "))); }
     }
     if !tags.is_empty() {
         if ans {

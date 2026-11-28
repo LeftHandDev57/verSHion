@@ -63,7 +63,7 @@
    "id": "cap-04c",
    "text": "Name the phase boundaries, letter them, leave blank lines, or leave them bare",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:lab_curves=Labelled + changes:lab_curves=Letters + changes:{\"lab_curves\":\"Blank for students\",\"show_answers\":false} + changes:lab_curves=Off",
    "note": "ours: names, blank lines or none (lab_curves); no letters"
   },
   {
