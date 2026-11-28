@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T05:22:55+00:00",
-  "src_mtime": 1795843034.9065301,
-  "git": "9c3eb99a+dirty",
+  "built_at": "2026-11-28T06:24:38+00:00",
+  "src_mtime": 1795846594.8141668,
+  "git": "0188162a+dirty",
   "figures": 213
  },
  "figures": {
@@ -35319,6 +35319,18 @@
      "default": "1"
     },
     {
+     "key": "vertical_surface",
+     "label": "Surface",
+     "kind": "choice",
+     "options": [
+      "String",
+      "Loop",
+      "Hill",
+      "Dip"
+     ],
+     "default": "String"
+    },
+    {
      "key": "position",
      "label": "Drawn at",
      "kind": "choice",
@@ -35369,6 +35381,13 @@
      "kind": "float",
      "options": [],
      "default": "6.0"
+    },
+    {
+     "key": "hill_speed",
+     "label": "Crest speed (m/s)",
+     "kind": "float",
+     "options": [],
+     "default": "3.0"
     },
     {
      "key": "angle",

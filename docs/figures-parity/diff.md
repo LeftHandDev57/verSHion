@@ -50,7 +50,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
-| circular-motion | `circular-motion` | 16 | 0 | 9 | — | 41 |
+| circular-motion | `circular-motion` | 18 | 0 | 9 | — | 45 |
 | electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T05:22:56+00:00 · probe: 2026-11-27T21:22:56
+Generated: 2026-11-28T06:24:41+00:00 · probe: 2026-11-27T22:24:41
 
-**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.1** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -165,13 +165,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
-- `circular-motion`: 41 (38/92)
-  - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
-  - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
-  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
-  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
-  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
-  - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
@@ -186,6 +179,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
+- `circular-motion`: 45 (41/92)
+  - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
+  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
+  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
+  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
+  - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
+  - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
 - `equilibrium-graphs`: 45 (34/75)
   - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
   - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence

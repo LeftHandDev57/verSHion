@@ -63,7 +63,7 @@
    "id": "cap-04a",
    "text": "Vertical circle: a string, a loop, a hill or a dip",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\"}",
    "note": "on a string only"
   },
   {

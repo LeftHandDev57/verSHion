@@ -26,6 +26,12 @@ const STRING: &str = "String";
 const TURNTABLE: &str = "Turntable";
 const ROAD: &str = "Road";
 const MAX_POSITIONS: i64 = 8;
+const LOOP: &str = "Loop";
+const HILL: &str = "Hill";
+const DIP: &str = "Dip";
+const HILL_SPEED: f64 = 3.0;
+const HILL_CONTACT: &str = "At the crest the body loses contact with the hill.";
+const LOOP_CONTACT: &str = "At the top the body loses contact with the loop.";
 const VERTICAL: &str = "Vertical circle";
 const CONICAL: &str = "Conical pendulum";
 const PENDULUM_ANGLE_MIN: i64 = 15;
@@ -58,6 +64,7 @@ fn params() -> Vec<ParamDef> {
             .hint("At half the orbital radius and the same angular speed, the second object moves half as fast."),
         ParamDef::int("positions", "Positions on the orbit", 1, MAX_POSITIONS, 1)
             .hint("With five or more positions, the vectors at the first position carry the labels."),
+        ParamDef::choice("vertical_surface", "Surface", &[STRING, LOOP, HILL, DIP], STRING),
         ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
         ParamDef::choice("direction", "Going round", &[CCW, CW], CCW),
         ParamDef::choice("top_direction", "Orbit direction", &[CCW, CW], CW),
@@ -65,6 +72,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("radius", "Radius (m)", 0.2, 5.0, 0.1, 1.5),
         ParamDef::float("speed", "Speed (m/s)", 0.2, 30.0, 0.1, 6.0)
             .hint("In a vertical circle, use the instantaneous speed at each position shown."),
+        ParamDef::float("hill_speed", "Crest speed (m/s)", 0.2, 30.0, 0.1, HILL_SPEED),
         ParamDef::float("angle", "Where the body is (degrees)", 0.0, 360.0, 5.0, 40.0),
         ParamDef::int("pendulum_angle", "String tilt from vertical (°)", PENDULUM_ANGLE_MIN, PENDULUM_ANGLE_MAX, PENDULUM_ANGLE_DEFAULT),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
@@ -86,19 +94,28 @@ fn vertical(p: &Params) -> bool { p.s("setup") == VERTICAL }
 
 pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
-        "position" | "direction" => vertical(p),
+        "vertical_surface" | "direction" => vertical(p),
+        "position" => vertical(p) && !matches!(p.s("vertical_surface"), HILL | DIP),
         "angle" | "surroundings" | "positions" | "top_direction" => p.s("setup") == TOP_VIEW,
         "second_body" => p.s("setup") == TOP_VIEW && p.s("surroundings") == TURNTABLE,
         "pendulum_angle" => p.s("setup") == CONICAL,
-        "speed" => p.s("setup") != CONICAL,
+        "speed" => p.s("setup") != CONICAL && !on_hill(p),
+        "hill_speed" => on_hill(p),
         _ => true,
     }
 }
 
+fn on_hill(p: &Params) -> bool { vertical(p) && p.s("vertical_surface") == HILL }
+
 /// (mass, radius, speed).
 pub fn given(p: &Params) -> (f64, f64, f64) {
     let fin = |v: f64, lo: f64, hi: f64, d: f64| if v.is_finite() { v.clamp(lo, hi) } else { d };
-    (fin(p.f("mass"), 0.1, 20.0, 1.0), fin(p.f("radius"), 0.2, 5.0, 1.0), fin(p.f("speed"), 0.2, 30.0, 1.0))
+    let speed = if on_hill(p) {
+        fin(p.0.get("hill_speed").map_or(HILL_SPEED, |_| p.f("hill_speed")), 0.2, 30.0, HILL_SPEED)
+    } else {
+        fin(p.f("speed"), 0.2, 30.0, 1.0)
+    };
+    (fin(p.f("mass"), 0.1, 20.0, 1.0), fin(p.f("radius"), 0.2, 5.0, 1.0), speed)
 }
 
 /// (centripetal acceleration, centripetal force, angular speed, period).
@@ -125,17 +142,33 @@ struct VerticalForces {
 fn vertical_forces(p: &Params) -> VerticalForces {
     let (m, r, v) = given(p);
     let acceleration = v * v / r;
-    // Inward is down at the top and up at the bottom. A string can only pull.
-    let top = acceleration - G;
+    // At a crest the normal force points outward. Inside a loop it points inward.
+    let top = if on_hill(p) { G - acceleration } else { acceleration - G };
     // Round-off at v = sqrt(gr) should give a straight string with zero tension.
     let tol = 8.0 * f64::EPSILON * G;
     let top_tension = if top < -tol { None } else if top.abs() <= tol { Some(0.0) } else { Some(m * top) };
     VerticalForces { weight: m * G, top_tension, bottom_tension: m * (acceleration + G), acceleration }
 }
 
+fn vertical_positions(p: &Params) -> (bool, bool) {
+    match p.s("vertical_surface") {
+        HILL => (true, false),
+        DIP => (false, true),
+        _ => (p.s("position") != BOTTOM, p.s("position") != TOP),
+    }
+}
+
+fn contact_message(p: &Params) -> &'static str {
+    match p.s("vertical_surface") {
+        HILL => HILL_CONTACT,
+        LOOP => LOOP_CONTACT,
+        _ => SLACK,
+    }
+}
+
 pub fn warnings(p: &Params) -> Vec<String> {
-    if vertical(p) && p.s("position") != BOTTOM && vertical_forces(p).top_tension.is_none() {
-        vec![SLACK.into()]
+    if vertical(p) && vertical_positions(p).0 && vertical_forces(p).top_tension.is_none() {
+        vec![contact_message(p).into()]
     } else {
         Vec::new()
     }
@@ -290,8 +323,10 @@ pub fn build(p: &Params) -> (String, Report) {
 fn render_vertical(p: &Params) -> String {
     let (m, r, v) = given(p);
     let f = vertical_forces(p);
-    let draw_top = p.s("position") != BOTTOM;
-    let draw_bottom = p.s("position") != TOP;
+    let (draw_top, draw_bottom) = vertical_positions(p);
+    let surface = p.s("vertical_surface");
+    let on_track = matches!(surface, LOOP | HILL | DIP);
+    let hill = surface == HILL;
     let clockwise = p.s("direction") == CW;
     let print = p.s("style") == "Print";
     let answers = p.b(SHOW_ANSWERS);
@@ -320,22 +355,46 @@ fn render_vertical(p: &Params) -> String {
         readout("Required centripetal acceleration", f.acceleration, "m/s²"),
     ];
     if draw_top {
-        rows.push(readout("Tension at the top", f.top_tension.unwrap_or(0.0), "N"));
+        let label = match surface { HILL => "Normal force at the crest", LOOP => "Normal force at the top", _ => "Tension at the top" };
+        rows.push(readout(label, f.top_tension.unwrap_or(0.0), "N"));
     }
     if draw_bottom {
-        rows.push(readout("Tension at the bottom", f.bottom_tension, "N"));
+        let label = if on_track { "Normal force at the bottom" } else { "Tension at the bottom" };
+        rows.push(readout(label, f.bottom_tension, "N"));
     }
     if answers && draw_top && f.top_tension.is_none() {
-        rows.push(SLACK.into());
+        rows.push(contact_message(p).into());
     }
 
     let rows_y0 = 355.0 + 12.0 * (lab - 1.0);
     let half_width = W / 2.0 + 230.0 * (lab - 1.0).max(0.0);
     let mut d = Doc::new(2.0 * half_width, rows_y0 + (rows.len() - 1) as f64 * ROW_H * lab + 14.0);
-    d.describe("Vertical circular motion on a string",
-        "A ball shown at the top or bottom of a vertical circle. Gravity points down and tension, when present, points toward the pivot.");
-    d.raw(&format!(r#"<circle cx="{half_width}" cy="{CY}" r="{R}" fill="none" stroke="{path}" stroke-width="1.6" stroke-dasharray="5 4"/>"#));
-    d.circle(half_width, CY, 2.5, INK, INK, 0.0);
+    let center_y = if hill { CY + 65.0 } else { CY };
+    let track_radius = if hill { R - 11.0 } else { R + 11.0 };
+    match surface {
+        LOOP => {
+            d.describe("Vertical loop", "The track pushes toward the center when the body is in contact.");
+            d.circle(half_width, CY, track_radius, "none", path, 2.4);
+            d.circle(half_width, CY, 2.5, INK, INK, 0.0);
+        }
+        HILL | DIP => {
+            d.describe(if hill { "Motion over a crest" } else { "Motion through a dip" },
+                "A circular section of track with the body at its crest or trough.");
+            let dx = track_radius * 0.82;
+            let dy = (track_radius * track_radius - dx * dx).sqrt();
+            let y = if hill { center_y - dy } else { center_y + dy };
+            let x1 = half_width - dx;
+            let x2 = half_width + dx;
+            let sweep = u8::from(hill);
+            d.raw(&format!(r#"<path d="M {x1:.2} {y:.2} A {track_radius} {track_radius} 0 0 {sweep} {x2:.2} {y:.2}" fill="none" stroke="{path}" stroke-width="2.4" stroke-linecap="round"/>"#));
+        }
+        _ => {
+            d.describe("Vertical circular motion on a string",
+                "A ball shown at the top or bottom of a vertical circle. Gravity points down and tension, when present, points toward the pivot.");
+            d.raw(&format!(r#"<circle cx="{half_width}" cy="{CY}" r="{R}" fill="none" stroke="{path}" stroke-width="1.6" stroke-dasharray="5 4"/>"#));
+            d.circle(half_width, CY, 2.5, INK, INK, 0.0);
+        }
+    }
 
     // Use the same force-length scale at both positions, with a visible minimum for small forces.
     let max_force = if draw_bottom { f.bottom_tension } else { f.weight.max(f.top_tension.unwrap_or(0.0)) };
@@ -347,12 +406,12 @@ fn render_vertical(p: &Params) -> String {
         }
         let x = half_width;
         let inward = if at_top { 1.0 } else { -1.0 };
-        let y = CY - inward * R;
+        let y = center_y - inward * R;
         let tangent = if clockwise { inward } else { -inward };
         d.raw(&format!("<g><title>{position}</title>"));
         // The slack case depicts the instant the string loses tension, with the bob still
         // one string length from the pivot. Its subsequent free motion is outside this diagram.
-        d.line(x, y, x, CY, path, 1.6);
+        if !on_track { d.line(x, y, x, CY, path, 1.6); }
         d.arrow_with(x + tangent * 11.0, y, x + tangent * 65.0, y, vel, 2.2, "6 3", false);
         d.raw(&text_el(x + tangent * (69.0 + 6.0 * lab), y + fs * 0.32, fs, "middle", vel, "v"));
 
@@ -364,12 +423,19 @@ fn render_vertical(p: &Params) -> String {
         if let Some(pull) = pull {
             // Offset the force arrows to keep both shafts visible when both forces point down.
             if pull > 0.0 {
-                let ty = y + inward * 8.0;
+                let force_direction = if hill { -inward } else { inward };
+                let ty = y + force_direction * 8.0;
                 let tl = force_length(pull);
-                d.arrow(x + 8.0, ty, x + 8.0, ty + inward * tl, tension, 2.2);
-                d.raw(&text_el(x + 16.0, ty + inward * tl / 2.0 + fs * 0.32, fs, "start", tension, "T"));
+                d.arrow(x + 8.0, ty, x + 8.0, ty + force_direction * tl, tension, 2.2);
+                let label_y = ty + force_direction * tl / 2.0 + fs * 0.32;
+                if on_track {
+                    d.raw(&text_markup(x + 16.0, label_y, fs, "start", tension,
+                        r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"#));
+                } else {
+                    d.raw(&text_el(x + 16.0, label_y, fs, "start", tension, "T"));
+                }
             }
-            let ax = x + inward * 58.0;
+            let ax = x + inward * if hill { 106.0 } else { 58.0 };
             let ay = y + inward * 30.0;
             d.arrow_with(ax, ay, ax, ay + inward * 42.0, acc, 2.2, "6 3", false);
             let anchor = if at_top { "start" } else { "end" };
@@ -617,6 +683,25 @@ mod tests {
             let paints = super::super::census::non_grey_paints_within(&svg, 0);
             assert!(paints.is_empty(), "Print draws a hue for {surroundings}: {paints:?}");
         }
+    }
+
+    #[test]
+    fn hill_speed_and_contact_use_the_selected_givens() {
+        let mut p = with(&[s("setup", VERTICAL), s("vertical_surface", HILL), f("speed", 12.0)]);
+        assert_eq!(given(&p).2, 3.0);
+        assert!(relevant("hill_speed", &p) && !relevant("speed", &p));
+        assert!(render_vertical(&p).contains("Normal force at the crest  7.62 N"));
+        assert!(warnings(&p).is_empty());
+        p.set_f("radius", 0.5);
+        assert_eq!(warnings(&p), vec![HILL_CONTACT.to_string()]);
+        p.set_f("hill_speed", 2.0);
+        assert!(warnings(&p).is_empty());
+        p.set_f("radius", 1.5);
+        p.set_f("hill_speed", (G * 1.5).sqrt());
+        assert_eq!(vertical_forces(&p).top_tension, Some(0.0));
+        p.set_s("vertical_surface", LOOP);
+        assert_eq!(given(&p).2, 12.0);
+        assert!(relevant("speed", &p) && !relevant("hill_speed", &p));
     }
 
     #[test]

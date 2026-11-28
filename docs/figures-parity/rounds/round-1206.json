@@ -1,0 +1,45 @@
+{
+ "round": 1206,
+ "figure": "circular-motion",
+ "capability": "cap-04a",
+ "hypothesis": "Surface options in the vertical setup let a teacher draw motion on a string, in a loop, over a hill, or through a dip. Evidence: renders of each new surface. Expected circular-motion +3.3.",
+ "started_at": "2026-11-27T21:26:48",
+ "git": "0188162a",
+ "before": {
+  "figure": 41.3,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T22:26:47",
+ "after": {
+  "figure": 44.6,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1206-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1206-framework/probe/circular-motion/6d69f4be36bc4bcf.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1206-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1206-framework/probe/circular-motion/f07ae85659847484.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1206-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1206-framework/probe/circular-motion/99a9ac7312c72aa2.png"
+   }
+  ]
+ },
+ "checker": "pass: All four vertical surfaces work, and Hill uses its own 3 m/s default with contact calculated from the selected givens.",
+ "result": "hit",
+ "evidence": "Framework figtest: 25 focused tests passed. All 426 census hashes match. Strict probe passed. Task: reference 5 actions, verSHion 2 (stopped) to 5 (finished). Initial review found an arrow crossing. Revised layout passed independent recheck at normal and Large text sizes.",
+ "next": "circular-motion cap-04b"
+}
