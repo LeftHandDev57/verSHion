@@ -53,6 +53,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("fourth", "Fourth stage (after every third-stage outcome)", "").hint("Optional"),
         ParamDef::bool("products", "Work out each path", true),
         ParamDef::bool("blank_probs", "Leave the branch probabilities blank in the student copy", false),
+        ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
         svg::style_param(),
         svg::label_size_param(),
@@ -249,6 +250,7 @@ fn render(p: &Params) -> String {
         x += label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 };
     }
     let prod_on = p.b("products");
+    let separator = if p.b("compact_paths") { "" } else { ", " };
     let path_text = |leaf: usize| -> (String, Option<f64>) {
         let mut names = Vec::new();
         let mut prod = Some(1.0);
@@ -264,7 +266,7 @@ fn render(p: &Params) -> String {
             }
         }
         names.reverse();
-        (names.join(", "), prod)
+        (names.join(separator), prod)
     };
     let prod_w = if prod_on {
         leaves.iter().map(|l| {
@@ -355,6 +357,20 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn compact_names_keep_the_outcomes_and_path_probabilities() {
+        let mut p = defaults();
+        p.set_s("first", "H 0.5, T 0.5");
+        p.set_s("second", "H 0.5, T 0.5");
+        p.set_b("compact_paths", true);
+        let svg = render(&p);
+        for name in ["HH", "HT", "TH", "TT"] {
+            assert!(svg.contains(&format!(">{name}<")));
+        }
+        assert!(svg.contains(">H<") && svg.contains(">T<") && !svg.contains(">H, T<"));
+        assert_eq!(svg.matches(">= 0.25<").count(), 4);
     }
 
     #[test]

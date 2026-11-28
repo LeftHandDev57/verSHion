@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:24:39+00:00",
-  "src_mtime": 1795882733.4373512,
-  "git": "4504fa2c+dirty",
+  "built_at": "2026-11-28T16:34:48+00:00",
+  "src_mtime": 1795883255.602604,
+  "git": "6d934c9f+dirty",
   "figures": 213
  },
  "figures": {
@@ -37202,6 +37202,13 @@
     {
      "key": "blank_probs",
      "label": "Leave the branch probabilities blank in the student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "compact_paths",
+     "label": "Join path names without commas",
      "kind": "bool",
      "options": [],
      "default": "false"

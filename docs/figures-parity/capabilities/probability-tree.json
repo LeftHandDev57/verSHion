@@ -77,7 +77,7 @@
    "id": "cap-03b",
    "text": "Write path names run together (HT)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:compact_paths=true",
    "note": ""
   },
   {
