@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:07:57+00:00",
-  "src_mtime": 1795835094.8226135,
-  "git": "83306d97+dirty",
+  "built_at": "2026-11-28T03:15:35+00:00",
+  "src_mtime": 1795835522.749226,
+  "git": "2708187a+dirty",
   "figures": 213
  },
  "figures": {
@@ -36814,6 +36814,16 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "point_mark",
+     "label": "Point mark",
+     "kind": "choice",
+     "options": [
+      "Dots",
+      "Crosses"
+     ],
+     "default": "Dots"
     },
     {
      "key": "point_size",

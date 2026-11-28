@@ -42,7 +42,7 @@
    "id": "cap-02",
    "text": "Draw the points as crosses instead of dots",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:point_mark=Crosses",
    "note": "dots only (point_size changes their size)"
   },
   {

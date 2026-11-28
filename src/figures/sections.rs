@@ -544,7 +544,7 @@ static SCATTERPLOT: [RefSection; 4] = [
     s("Data", &["pts"], "Enter coordinates in the table, paste pairs into the list, open a CSV, or generate sample data."),
     s("Line of best fit", &["fit", "eq", "rval", "show_answers"], "Turn off Show answers for a student copy: the line, equation and r are hidden and the points stay."),
     s("Labels and text", &["title", "x_title", "y_title"], ""),
-    s("Appearance", &["point_size", "style", "label_size", "grid"], ""),
+    s("Appearance", &["point_mark", "point_size", "style", "label_size", "grid"], ""),
 ];
 
 static NORMAL_CURVE: [RefSection; 4] = [

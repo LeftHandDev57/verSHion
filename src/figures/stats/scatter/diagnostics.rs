@@ -173,6 +173,11 @@ impl Capture {
         if self.skipped_ids.len() < ID_REPORT_LIMIT { self.skipped_ids.push(id); }
     }
 
+    pub(super) fn cross_marker(&mut self) {
+        self.emitted += 1;
+        self.issue("circle_envelope_unavailable_for_cross");
+    }
+
     pub(super) fn marker(&mut self, id: usize, fragment: &str) {
         self.emitted += 1;
         if self.markers.len() >= ANALYSIS_LIMIT { return; }

@@ -1,0 +1,35 @@
+{
+ "round": 1503,
+ "figure": "scatterplot",
+ "capability": "cap-02",
+ "hypothesis": "A point-mark choice keeps dots as the default and draws diagonal crosses when selected. Evidence changes:point_mark=Crosses, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:09:56",
+ "git": "2708187a",
+ "before": {
+  "figure": 48.7,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:17:18",
+ "after": {
+  "figure": 52.6,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:point_mark=Crosses",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1503/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1503/probe/scatterplot/f300ebfcb83ac4ea.png"
+   }
+  ]
+ },
+ "checker": "pass: The Crosses control changes only the point marks, preserves their positions and student answer hiding, and meets the Print grey criterion.",
+ "result": "hit",
+ "evidence": "34 scatterplot tests and FAQ test passed. Census hashes match. Strict probe passed. Reference 2 actions, desktop unavailable to 3 actions.",
+ "next": "scatterplot cap-03b"
+}

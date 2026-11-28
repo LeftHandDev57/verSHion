@@ -60,6 +60,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("fit", "Line of best fit", true),
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::bool("rval", "Write the correlation r", false),
+        ParamDef::choice("point_mark", "Point mark", &["Dots", "Crosses"], "Dots"),
         ParamDef::choice("point_size", "Point size", &["Small", "Medium", "Large"], "Medium"),
         ParamDef::float("point_radius", "Custom point radius", 0.0, 64.0, 0.1, 0.0)
             .hint("Zero uses the Point size preset. A positive radius is in drawing units, preserving source marker size relative to grid spacing, touching and overlaps without moving the supplied data. Use Square plot area when the source grid is square."),
@@ -220,6 +221,15 @@ pub fn clip(m: f64, b: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> Option<((f64,
     Some(((x0 + t0 * (x1 - x0), ya + t0 * dy), (x0 + t1 * (x1 - x0), ya + t1 * dy)))
 }
 
+fn draw_cross(d: &mut Doc, x: f64, y: f64, radius: f64, color: &str, outline: bool) {
+    let arm = radius * std::f64::consts::FRAC_1_SQRT_2;
+    let width = (radius * 0.45).min(4.0);
+    for (stroke, width) in outline.then_some((INK, width + 1.5)).into_iter().chain([(color, width)]) {
+        d.line(x - arm, y - arm, x + arm, y + arm, stroke, width);
+        d.line(x - arm, y + arm, x + arm, y - arm, stroke, width);
+    }
+}
+
 fn render(p: &Params) -> String {
     render_impl(p, false).0
 }
@@ -359,15 +369,32 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         "Large" => 6.4,
         _ => 4.6,
     }};
+    let crosses = p.s("point_mark") == "Crosses";
+    let outline = p.b("point_outline");
+    let color = if p.s("point_color") == "Automatic" || fills.is_print() {
+        fills.series(0)
+    } else {
+        p.s("point_color").to_string()
+    };
     for (index, (x, y)) in pts.iter().enumerate() {
         if manual && (*x<ax0||*x>ax1||*y<ay0||*y>ay1){
             if let Some(c) = &mut captured { c.skipped(index + 1); }
             continue;
         }
-        let color=if p.s("point_color")=="Automatic"||fills.is_print(){fills.series(0)}else{p.s("point_color").to_string()};
-        let from = d.len();
-        d.circle(frame.px(*x), frame.py(*y), radius, &color, if p.b("point_outline"){INK}else{"none"}, if p.b("point_outline"){1.5}else{0.0});
-        if let Some(c) = &mut captured { c.marker(index + 1, d.fragment(from)); }
+        let (px, py) = (frame.px(*x), frame.py(*y));
+        if crosses {
+            let stroke = if fills.is_print() { fills.line(0) } else { &color };
+            draw_cross(&mut d, px, py, radius, stroke, outline);
+            if let Some(c) = &mut captured {
+                c.cross_marker();
+            }
+        } else {
+            let from = d.len();
+            d.circle(px, py, radius, &color, if outline { INK } else { "none" }, if outline { 1.5 } else { 0.0 });
+            if let Some(c) = &mut captured {
+                c.marker(index + 1, d.fragment(from));
+            }
+        }
     }
     if answers {
         let mut notes: Vec<String> = Vec::new();
@@ -606,6 +633,37 @@ mod tests {
         let svg = render(&p);
         assert_eq!(svg.matches("<circle").count(), data::pairs(p.s("pts")).len());
         assert!(svg.contains("stroke-width=\"2.6\""), "the line of best fit");
+    }
+
+    #[test]
+    fn crosses_keep_the_same_observation_centers_in_a_student_copy() {
+        let mut p = defaults();
+        p.set_b("point_outline", false);
+        p.set_b(SHOW_ANSWERS, false);
+        let dots = render(&p);
+        p.set_s("point_mark", "Crosses");
+        let (crosses, report) = render_with_diagnostics(&p);
+        let dots = roxmltree::Document::parse(&dots).unwrap();
+        let crosses = roxmltree::Document::parse(&crosses).unwrap();
+        let number = |n: roxmltree::Node, key| n.attribute(key).unwrap().parse::<f64>().unwrap();
+        let centers = dots.descendants().filter(|n| n.has_tag_name("circle"))
+            .map(|n| (number(n, "cx"), number(n, "cy"))).collect::<Vec<_>>();
+        let diagonals = crosses.descendants().filter(|n| {
+            n.has_tag_name("line") && n.attribute("x1") != n.attribute("x2")
+                && n.attribute("y1") != n.attribute("y2")
+        }).collect::<Vec<_>>();
+        assert!(!crosses.descendants().any(|n| n.has_tag_name("circle")));
+        assert_eq!(diagonals.len(), centers.len() * 2);
+        for ((x, y), lines) in centers.iter().zip(diagonals.chunks_exact(2)) {
+            assert!(number(lines[0], "y2") > number(lines[0], "y1"));
+            assert!(number(lines[1], "y2") < number(lines[1], "y1"));
+            for &line in lines {
+                assert!(((number(line, "x1") + number(line, "x2")) / 2.0 - x).abs() <= 0.011);
+                assert!(((number(line, "y1") + number(line, "y2")) / 2.0 - y).abs() <= 0.011);
+            }
+        }
+        assert_eq!(report["counts"]["emitted"], centers.len());
+        assert_eq!(report["status"], "partial", "circle envelope diagnostics only analyze dots");
     }
 
     #[test]

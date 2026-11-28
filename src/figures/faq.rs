@@ -2107,6 +2107,10 @@ const SCATTERPLOT: &[Faq] = &[
         a: "Choose Edit as table to enter x and y in separate cells. In Pairs list, type one x, y pair per line, enter a list like (-2, 4), (6, 9), or paste two spreadsheet columns. Open CSV reads a file, and Generate makes pairs around a line you choose, from a seed.",
     },
     Faq {
+        q: "How do I draw crosses?",
+        a: "Open Appearance and choose Crosses under Point mark. Use Point size to adjust the marks.",
+    },
+    Faq {
         q: "What does the line of best fit mean?",
         a: "It is the least-squares line: the straight line that makes the squared vertical gaps from the points as small as possible. Its slope says how much y changes for each 1 in x.",
     },
