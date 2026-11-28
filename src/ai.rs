@@ -1184,6 +1184,9 @@ fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&st
     // options apart; a scatter grid drew 10 small squares per unit where the page prints 5.
     // Holdout v24, UW Math 124: a smooth printed graph redrawn as a coarse broken line gained corners
     // at x = -4, 5 and 8, which read as places where f' is undefined.
+    // Holdout v28: dashed force arrows lost their heads, a dashed line at x = 7 became a grid line, and a
+    // parabola lost the arrowheads at its ends.
+    request.push_str(" Keep every arrowhead the picture prints, on dashed lines and at curve ends as well as on solid lines, since a head gives a direction or says the curve goes on. A dashed line drawn on a graph (an asymptote, a boundary, x = 7) is its own line in its own dash style, never folded into the grid.");
     // Holdouts v24 and v27: answer-option graphs lost the italic "x" printed at the end of the x-axis.
     request.push_str(" An axis letter printed at the end of an axis (an italic x or y) is a label of this picture: draw it in every graph that prints it, answer-option graphs included.");
     request.push_str(" Draw a smooth printed curve smooth: use enough points (or a curve path) that it shows no corner, and put a corner or cusp only where the printed curve has one, since a corner changes where the function is differentiable.");
