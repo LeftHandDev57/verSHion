@@ -145,8 +145,11 @@ pub(super) fn draw_data_points(doc: &mut Doc, frame: Frame, data: &[Pt], transfo
     for &(time, concentration) in data {
         let value = transform.map_or(concentration, |transform| transform.value(concentration));
         let (x, y) = (frame.px(time), frame.py(value));
+        // Diamonds distinguish sampled measurements from the circular guide markers in Print too.
+        let radius = 4.5;
+        let (left, right, top, bottom) = (x - radius, x + radius, y - radius, y + radius);
         doc.raw(&format!(
-            r##"<circle cx="{x:.3}" cy="{y:.3}" r="4" fill="{ink}" stroke="#ffffff" stroke-width="1" data-o="mark" data-f="sample"/>"##,
+            r##"<polygon points="{x:.3},{top:.3} {right:.3},{y:.3} {x:.3},{bottom:.3} {left:.3},{y:.3}" fill="{ink}" stroke="#ffffff" stroke-width="1" data-o="mark" data-f="sample"/>"##,
         ));
     }
 }

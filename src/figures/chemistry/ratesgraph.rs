@@ -155,6 +155,7 @@ pub fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "time_series" => p.s("mode") != MODES[2],
         "point_count" => p.s("mode") != MODES[2] && time_series(p).data(),
+        "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
 }
@@ -967,9 +968,7 @@ pub fn build(p: &Params) -> (String, Report) {
                     let (xc, yc) = (px(t), py(c));
                     strokes.push(Stroke { pts: vec![(left, yc), (xc, yc)], sty: s_g, kind: "guide", feat: format!("hl{n}h") });
                     if ans { strokes.push(Stroke { pts: vec![(xc, yc), (xc, bottom)], sty: s_g, kind: "guide", feat: format!("hl{n}v") }); }
-                    if !st.series.data() {
-                        marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
-                    }
+                    marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
                     anns.push(('y', yc, format!("[A]₀/{}", 1u32 << n), format!("hl{n}h")));
                     if ans { anns.push(('x', xc, xs(t), format!("hl{n}v"))); }
                     rep_halves.push((t, c));
@@ -1017,7 +1016,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 if ans && !end_fits { notes.push("The end of the reaction is too close to the first half-life on this time axis for its time to be written at the axis; it is in the working.".into()); }
                 drawn.end_shown = true;
             }
-            if st.series.curve() && st.mode == Mode::Conc {
+            if st.mode == Mode::Conc {
                 // ---- the tangent at t
                 if st.tangent {
                     let tt = st.t_tan;

@@ -107,6 +107,10 @@ fn geo(svg: &str) -> Geo {
             g.paths.push((kind, feat, pts, style));
         } else if tag.starts_with("circle ") {
             g.marks.push((feat, (attr_f(tag, "cx").unwrap(), attr_f(tag, "cy").unwrap(), attr_f(tag, "r").unwrap())));
+        } else if tag.starts_with("polygon ") && feat == "sample" {
+            let vertices = path_pts(&attr(tag, "points").unwrap());
+            let (x, y) = (vertices[0].0, vertices[1].1);
+            g.marks.push((feat, (x, y, y - vertices[0].1)));
         }
     }
     g
@@ -261,7 +265,6 @@ fn data_markers_follow_the_reaction_and_survive_print_and_student_copy() {
         ]);
         let (svg, report) = build(&p);
         let plot = geo(&svg);
-        assert!(plot.marks.iter().all(|(name, _)| !name.starts_with("hl")));
         let data: Vec<Pt> = plot.marks.into_iter()
             .filter_map(|(name, (x, y, _))| (name == "sample").then_some((x, y)))
             .collect();
@@ -270,7 +273,7 @@ fn data_markers_follow_the_reaction_and_survive_print_and_student_copy() {
         assert!((time - 15.0).abs() < 1e-4);
         assert!((value - expected).abs() < 1e-4);
         assert!(!notes_text(&svg).contains("first order"));
-        assert_eq!(svg.matches(r##"r="4" fill="#000000" stroke="#ffffff""##).count(), 5);
+        assert_eq!(svg.matches(r##"fill="#000000" stroke="#ffffff" stroke-width="1" data-o="mark" data-f="sample""##).count(), 5);
     }
 
     let p = with(&[
@@ -287,6 +290,25 @@ fn data_markers_follow_the_reaction_and_survive_print_and_student_copy() {
     let samples = setup.data_points();
     assert_eq!(samples.len(), 10);
     assert!(samples.iter().all(|&(time, concentration)| time < setup.kin.t_end().unwrap() && concentration > 0.0));
+}
+
+#[test]
+fn time_data_preserves_enabled_half_life_and_tangent_annotations() {
+    let baseline = svg_of(&[b("tangent", true)]);
+    let baseline_geo = geo(&baseline);
+    let guides: Vec<_> = baseline_geo.marks.iter().filter(|(name, _)| name.starts_with("hl")).collect();
+    assert_eq!(guides.len(), 3);
+    let tangent: Vec<_> = baseline_geo.strokes.iter().filter(|(kind, _, _)| kind == "tangent").collect();
+    assert!(!tangent.is_empty());
+    for series in [TIME_SERIES[1], TIME_SERIES[2]] {
+        let params = with(&[b("tangent", true), s("time_series", series)]);
+        let (svg, report) = build(&params);
+        let plot = geo(&svg);
+        assert_eq!(plot.marks.iter().filter(|(name, _)| name.starts_with("hl")).collect::<Vec<_>>(), guides);
+        assert_eq!(plot.strokes.iter().filter(|(kind, _, _)| kind == "tangent").collect::<Vec<_>>(), tangent);
+        assert!(report.readout.iter().any(|line| line.starts_with("Rate at t = 10 s")));
+        assert_eq!(crate::figures::param_relevant(ID, "product", &params), series == TIME_SERIES[2]);
+    }
 }
 
 /// The pixel points of a path as data values through the report's frame.
