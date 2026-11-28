@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:11:22+00:00",
-  "src_mtime": 1795882197.475541,
-  "git": "2f5898e7+dirty",
+  "built_at": "2026-11-28T16:27:52+00:00",
+  "src_mtime": 1795883201.7965896,
+  "git": "d5117ed5+dirty",
   "figures": 213
  },
  "figures": {
@@ -18654,6 +18654,42 @@
     {
      "key": "chart_title",
      "label": "Chart title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_axis_title_mode",
+     "label": "Temperature axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "x_axis_title_text",
+     "label": "Temperature axis text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_axis_title_mode",
+     "label": "Pressure axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "y_axis_title_text",
+     "label": "Pressure axis text",
      "kind": "text",
      "options": [],
      "default": ""

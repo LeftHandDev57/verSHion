@@ -2253,6 +2253,42 @@ fn full_width_chart_title_stays_inside_the_export() {
 }
 
 #[test]
+fn axis_titles_follow_independent_modes_and_the_selected_units() {
+    let axis = |svg: &str| texts(svg).into_iter().filter(|text| text.kind == "axis").map(|text| text.text).collect::<Vec<_>>();
+    let automatic = svg_of(&[s("unit", CELSIUS), s("pressure_unit", "kPa")]);
+    assert!(axis(&automatic).contains(&"Temperature (°C)".into()));
+    assert!(axis(&automatic).contains(&"Pressure (kPa, log scale)".into()));
+
+    let mut p = with(&[s("x_axis_title_text", "Temperature reading"), s("y_axis_title_text", "Pressure reading")]);
+    let (named, frame) = build(&p);
+    assert!(axis(&named).contains(&"Temperature reading".into()));
+    assert!(axis(&named).contains(&"Pressure reading".into()));
+    p.set_s("x_axis_title_mode", "None");
+    p.set_s("y_axis_title_mode", "Blank line");
+    let mixed = build(&p).0;
+    assert!(!all_text(&mixed).contains("reading"));
+    assert!(geo(&mixed).strokes.iter().any(|(kind, _, (a, b))| kind.is_empty() && a.0 == b.0 && a.0 < frame.frame.left() && b.1 - a.1 > 100.0));
+
+    p.set_s("x_axis_title_mode", "Blank line");
+    p.set_s("y_axis_title_mode", "None");
+    let other = build(&p).0;
+    assert!(geo(&other).strokes.iter().any(|(kind, _, (a, b))| kind.is_empty() && a.1 == b.1 && a.1 > frame.frame.bottom() && b.0 - a.0 > 100.0));
+    assert_eq!(geo(&other).marks, geo(&named).marks);
+
+    p.set_s("x_axis_title_mode", "Text");
+    p.set_s("y_axis_title_mode", "Text");
+    let wide = "溫度壓力".repeat(16);
+    p.set_s("x_axis_title_text", &wide);
+    p.set_s("y_axis_title_text", &wide);
+    let (wrapped, padded) = build(&p);
+    assert!(padded.frame.w > frame.frame.w && padded.frame.h > frame.frame.h);
+    assert!((padded.frame.bottom() - padded.frame.top() - (frame.frame.bottom() - frame.frame.top())).abs() < 1e-9);
+    let labels = axis(&wrapped);
+    let recovered: String = labels.iter().filter(|text| text.starts_with(['溫', '度', '壓', '力'])).cloned().collect();
+    assert_eq!(recovered, wide.repeat(2));
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

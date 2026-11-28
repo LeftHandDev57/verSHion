@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T16:11:27+00:00",
+ "generated_at": "2026-11-28T16:27:59+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6513,6 +6513,10 @@
     "curve_color",
     "chart_title_mode",
     "chart_title",
+    "x_axis_title_mode",
+    "x_axis_title_text",
+    "y_axis_title_mode",
+    "y_axis_title_text",
     "lab_curves",
     "lab_special",
     "letter_seed",
@@ -6525,7 +6529,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 42,
+   "param_count": 46,
    "handles": 3,
    "label_drag": false,
    "show_answers": true,

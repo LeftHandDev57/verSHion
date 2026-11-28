@@ -1310,7 +1310,7 @@ const PHASE_DIAGRAM: &[RefSection] = &[
     ], ""),
     s("Axes and range", &["paxis", "landmark_guides", "landmark_axis_labels"], ""),
     s("Appearance", &["unit", "pressure_unit", "dec", "supercritical", "curve_color", "style", "label_size"], ""),
-    s("Titles", &["chart_title_mode", "chart_title"], ""),
+    s("Titles", &["chart_title_mode", "chart_title", "x_axis_title_mode", "x_axis_title_text", "y_axis_title_mode", "y_axis_title_text"], ""),
     s("Show and hide", &["isobar", "isotherm", "path", "values", "grid", "show_answers"], ""),
 ];
 

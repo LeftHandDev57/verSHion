@@ -120,6 +120,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("curve_color", "Curve color", &CURVE_COLOR_NAMES, CURVE_COLOR_NAMES[0]),
         ParamDef::choice("chart_title_mode", "Chart title", &super::TITLE3, "None"),
         ParamDef::text("chart_title", "Chart title text", ""),
+        ParamDef::choice("x_axis_title_mode", "Temperature axis title", &super::TITLE3, "Text"),
+        ParamDef::text("x_axis_title_text", "Temperature axis text", "").hint("Leave empty to use the selected temperature unit."),
+        ParamDef::choice("y_axis_title_mode", "Pressure axis title", &super::TITLE3, "Text"),
+        ParamDef::text("y_axis_title_text", "Pressure axis text", "").hint("Leave empty to use the selected pressure unit and scale."),
         ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::int("letter_seed", "Shuffle letters", 0, LETTER_SEED_COUNT - 1, 0),
@@ -1728,6 +1732,24 @@ pub fn build(p: &Params) -> (String, Report) {
     let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
     let t = (14.0 * lab).round() + heading_band;
     let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round() + normal_label_height;
+    let default_x_title = format!("Temperature ({u})");
+    let default_y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
+    let custom_x_title = p.s("x_axis_title_text").trim();
+    let custom_y_title = p.s("y_axis_title_text").trim();
+    let x_title = super::axis_title(p, "x_axis_title_mode", if custom_x_title.is_empty() { &default_x_title } else { custom_x_title });
+    let y_title = super::axis_title(p, "y_axis_title_mode", if custom_y_title.is_empty() { &default_y_title } else { custom_y_title });
+    let axis_title_lines = |title: Option<Option<&str>>, custom: bool, span: f64| {
+        title.flatten().map_or_else(Vec::new, |text| {
+            if custom { wrap_measured(text, 0.90 * span, |line| title_width(line, fs_t)) } else { vec![text.to_owned()] }
+        })
+    };
+    let x_title_lines = axis_title_lines(x_title, !custom_x_title.is_empty(), w - l - r);
+    let y_title_lines = axis_title_lines(y_title, !custom_y_title.is_empty(), ph - t - bm);
+    let title_pitch = (1.3 * fs_t).ceil();
+    // Grow the page margins for wrapped titles, keeping the scale and the plot area the same size.
+    let x_extra = title_pitch * x_title_lines.len().saturating_sub(1) as f64;
+    let y_extra = title_pitch * y_title_lines.len().saturating_sub(1) as f64;
+    let (w, ph, l, bm) = (w + y_extra, ph + x_extra, l + y_extra, bm + x_extra);
     let (x0, x1, y0, y1) = if st.schematic { (0.0, 1.0, 0.0, 1.0) } else { (ta.x0, ta.x1, y0, y1) };
     let fr = Frame { w, h: ph, l, r, t, b: bm, x0, x1, y0, y1 };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
@@ -2361,12 +2383,23 @@ pub fn build(p: &Params) -> (String, Report) {
         }
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="axis">{}</text>"##, esc(&a.text)));
     }
-    let x_title = format!("Temperature ({u})");
-    let y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height + normal_label_height, fs_t, "middle", ink_c, &x_title, "axis"));
-    {
-        let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
-        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
+    let xm = (left + right) / 2.0;
+    let xb = bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height + normal_label_height;
+    if x_title == Some(None) {
+        let half = 0.26 * (right - left);
+        d.line(xm - half, xb, xm + half, xb, ink_c, 1.2);
+    }
+    for (index, line) in x_title_lines.iter().enumerate() {
+        d.raw(&text_el(xm, xb + title_pitch * index as f64, fs_t, "middle", ink_c, line, "axis"));
+    }
+    let (yx, ym) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
+    if y_title == Some(None) {
+        let half = 0.26 * (bottom - top);
+        d.line(yx, ym - half, yx, ym + half, ink_c, 1.2);
+    }
+    for (index, line) in y_title_lines.iter().enumerate() {
+        let tx = yx + title_pitch * index as f64;
+        d.raw(&format!(r##"<text x="{tx:.2}" y="{ym:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ym:.2})" data-o="axis">{}</text>"##, esc(line)));
     }
     for (feat, sg) in leader_lines.iter().chain(reg_leads.iter()) {
         d.raw(&format!(r##"<path d="{}" fill="none" stroke="{ink_c}" stroke-width="1" stroke-linecap="round" data-o="leader" data-f="{feat}"/>"##, path_d(&[sg.0, sg.1])));

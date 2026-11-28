@@ -126,7 +126,7 @@
    "id": "cap-07e",
    "text": "Give each axis title as text, a blank line, or none",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:x_axis_title_text=Temperature reading + changes:y_axis_title_text=Pressure reading + changes:x_axis_title_mode=Blank line + changes:y_axis_title_mode=Blank line + changes:x_axis_title_mode=None + changes:y_axis_title_mode=None",
    "note": ""
   },
   {
