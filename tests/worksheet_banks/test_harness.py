@@ -81,6 +81,18 @@ class SourceMapTests(unittest.TestCase):
         page={'items':[{'number':None,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
         case={'source_id':'s','question_numbers':[1,2,3],'label_numbers':{'1':1,'2':2,'Challenge':3}}
         self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[1,2,3])
+    def test_unnumbered_items_saved_as_parts_of_one_question_each_map_to_it(self):
+        # Holdout v26, DadsWorksheets: ten unnumbered rows saved as one question of ten parts.
+        q={'stem':'Compare.','kind':{'Multipart':{'parts':[{'stem':str(k)} for k in range(10)]}}}
+        page={'items':[{'number':None,'label':None,'id':'q1','question_index':0,'status':'saved'}]}
+        case={'source_id':'s','question_numbers':list(range(1,11)),'ordinal_items':True}
+        got=h.parsed_source_map(case,page,[q])
+        self.assertEqual(sorted(got['by_number']),list(range(1,11)))
+        self.assertTrue(all(v is q for v in got['by_number'].values()))
+        self.assertEqual(len(got['numbers']),1)
+        # A part count that differs maps nothing.
+        q2={'stem':'x','kind':{'Multipart':{'parts':[{'stem':'a'}]}}}
+        self.assertEqual(h.parsed_source_map(case,page,[q2])['by_number'],{})
     def test_roman_item_labels_map_even_with_an_importer_part_prefix(self):
         # Holdout v21, WOU: items (i)-(vi) under "Part 1", saved as q1i ... q1vi.
         labels=['q1i','q1ii','(iii)','1iv'];qs=[{'stem':l} for l in labels]

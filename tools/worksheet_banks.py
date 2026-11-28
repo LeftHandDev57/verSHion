@@ -258,6 +258,16 @@ def parsed_source_map(case,page,questions,previous=None):
         if len(groups_in_order)==len(case['question_numbers']):
             numbers=list(numbers)
             for k in free:numbers[k]=case['question_numbers'][groups_in_order.index(str(items[k].get('id') or k).split('.')[0])]
+        # The importer may save every unnumbered printed item as one part of a single multipart question
+        # (holdout v26 DadsWorksheets: ten rows, one question of ten parts). Each number then maps to it.
+        elif len(items)==1 and items[0].get('question_index') is not None and len(case['question_numbers'])>1:
+            q=questions[items[0]['question_index']] if 0<=items[0]['question_index']<len(questions) else {}
+            parts=((q.get('kind') or {}).get('Multipart') or {}).get('parts') or []
+            if len(parts)==len(case['question_numbers']):
+                shared={n:q for n in case['question_numbers']}
+                return {'numbers':[case['question_numbers'][0]],'by_number':shared,'index':{n:items[0]['question_index'] for n in case['question_numbers']},
+                        'all_saved':True,'unresolved':[],'status':{n:items[0].get('status') for n in case['question_numbers']},
+                        'groups':{n:[items[0]['question_index']] for n in case['question_numbers']},'merged':{},'provenance':'parts_of_one_question'}
     by_number={};index={};status={};unresolved=[];groups={};merged={}
     for number,item in zip(numbers,items):
         if number is None:continue
