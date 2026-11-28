@@ -137,6 +137,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Leave the text empty for θ."),
         ParamDef::bool("position_letters", "Letter positions", false),
         ParamDef::choice("object_shape", "Shape", &[BALL, BLOCK], BALL),
+        ParamDef::choice("object_lab_mode", "Object label", LABEL_MODES, LABEL_NONE),
+        ParamDef::text("object_lab", "Object label text", "m"),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -187,6 +189,7 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "first_angle_lab_mode" => p.s("setup") == TOP_VIEW && p.b("first_angle_mark"),
         "first_angle_lab" => p.s("setup") == TOP_VIEW && p.b("first_angle_mark") && p.s("first_angle_lab_mode") == LABEL_TEXT,
         "position_letters" => matches!(p.s("setup"), TOP_VIEW | VERTICAL),
+        "object_lab" => p.s("object_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -330,6 +333,39 @@ fn draw_object(
     }
 }
 
+fn object_label(p: &Params) -> Option<String> {
+    let name = p.s("object_lab").trim();
+    match p.s("object_lab_mode") {
+        LABEL_BLANK => Some(BLANK.into()),
+        LABEL_TEXT => Some(if name.is_empty() { "m".into() } else { name.into() }),
+        _ => None,
+    }
+}
+
+fn indexed_object_label(name: &str, index: usize) -> String {
+    let name = svg::esc(name);
+    format!(r#"{name}<tspan font-size="75%" baseline-shift="sub">{index}</tspan>"#)
+}
+
+fn object_key_lines(name: &str, role: &str, index: Option<usize>, width: f64, size: f64) -> Vec<String> {
+    let caption = format!("{role}  {name}");
+    let mut lines = super::stats::bar::wrap(&caption, 0.85 * (width - 48.0), size, true).unwrap_or_default();
+    let last = lines.len().saturating_sub(1);
+    for (i, line) in lines.iter_mut().enumerate() {
+        *line = match index {
+            Some(n) if i == last => indexed_object_label(line, n),
+            _ => svg::esc(line),
+        };
+    }
+    lines
+}
+
+fn draw_object_key(d: &mut Doc, lines: &[String], y: f64, step: f64, font: f64, ink: &str) {
+    for (i, line) in lines.iter().enumerate() {
+        d.raw(&text_markup(24.0, y + i as f64 * step, font, "start", ink, line));
+    }
+}
+
 fn circulation(d: &mut Doc, center: (f64, f64), radius: f64, mid: f64, sweep: f64, direction: f64, ink: &str) {
     let end = mid - direction * sweep / 2.0;
     d.arc(center.0, center.1, radius, mid + direction * sweep / 2.0, end, ink, 1.3);
@@ -379,11 +415,18 @@ pub fn build(p: &Params) -> (String, Report) {
     let positions = p.i("positions").clamp(1, MAX_POSITIONS);
     let lettered = p.b("position_letters");
     let letter_clearance = if lettered { 25.0 * lab } else { 0.0 };
+    let body_label = object_label(p);
+    let show_velocity = velocity_visible(p);
+    let velocity_text = velocity_label(p);
+    let wide_velocity_label = show_velocity && velocity_text.as_deref().is_some_and(|text| text != "v");
+    let inline_label = body_label.as_deref().filter(|name| name.chars().count() <= 14 && !wide_velocity_label);
+    let body_font = 13.0 * lab;
     let second_body = surroundings == TURNTABLE && p.b("second_body");
     let long_mark_label = p.s("radius_mark_lab_mode") == LABEL_TEXT && p.s("radius_mark_lab").trim().chars().count() > 7;
     let mark = radius_mark(p);
     let show_omega = p.b("angular_mark");
     let first_degrees = p.f("angle").clamp(0.0, 360.0);
+    let first_angle = first_degrees.to_radians();
     let show_angle = p.b("first_angle_mark") && first_degrees > 0.0;
     let acceleration_blank = acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_BLANK;
     let angle_mode = p.s("first_angle_lab_mode");
@@ -411,7 +454,46 @@ pub fn build(p: &Params) -> (String, Report) {
     let readout_clearance = if surroundings == TURNTABLE { 16.0 } else { 0.0 };
     let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
-    let mut d = Doc::new(w, rows_y0 + letter_clearance + mark_key_height + omega_key_height + angle_key_height + 3.0 * ROW_H * lab + 8.0);
+    let (sin, cos) = first_angle.sin_cos();
+    let anchor = if cos > 0.42 { "start" } else if cos < -0.42 { "end" } else { "middle" };
+    let label_width = inline_label.map_or(0.0, |name| {
+        body_font * (1.02 * name.chars().count() as f64 + if second_body { 1.2 } else { 0.3 })
+    });
+    // The velocity label can sit outside the rim. Keep the full object label beyond it.
+    let edge = R + if lettered { 49.0 } else { 45.0 };
+    let inward_x = if anchor == "middle" { label_width * cos.abs() / 2.0 } else { 0.0 };
+    let inward_y = body_font * 0.65 * sin.abs();
+    let label_radius = (R + if lettered { 63.0 } else { 36.0 }).max(edge + inward_x + inward_y + 6.0);
+    let label_x = CX + label_radius * cos;
+    let label_y = CY - label_radius * sin + body_font * 0.34;
+    let (left, right, top, label_clearance) = if inline_label.is_some() {
+        let extent_left = match anchor { "end" => label_width, "middle" => label_width / 2.0, _ => 0.0 };
+        let extent_right = label_width - extent_left;
+        (
+            (extent_left - label_x + 10.0).max(0.0),
+            (label_x + extent_right + 10.0 - w).max(0.0),
+            (body_font + 8.0 - label_y).max(0.0),
+            (label_y + body_font + 12.0 - (rows_y0 + letter_clearance - 16.0 * lab)).max(0.0),
+        )
+    } else { (0.0, 0.0, 0.0, 0.0) };
+    let shifted = left > 0.0 || top > 0.0;
+    let mut object_key = Vec::new();
+    if let Some(name) = &body_label {
+        if inline_label.is_none() {
+            let role = if second_body { "Outer object" } else { "Object" };
+            object_key.extend(object_key_lines(name, role, second_body.then_some(1), w, body_font));
+        }
+        if second_body {
+            object_key.extend(object_key_lines(name, "Inner object", Some(2), w, body_font));
+        }
+    }
+    let object_key_height = object_key.len() as f64 * 22.0 * lab;
+    let keys = mark_key_height + omega_key_height + angle_key_height + object_key_height;
+    let height = rows_y0 + letter_clearance + label_clearance + keys + 3.0 * ROW_H * lab + 8.0;
+    let mut d = Doc::new(w + left + right, height + top);
+    if shifted {
+        d.raw(&format!(r#"<g transform="translate({left:.2},{top:.2})">"#));
+    }
     let description = if positions == 1 {
         "A body on a circle with its tangential velocity and its centripetal acceleration"
     } else {
@@ -440,15 +522,12 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     d.circle(CX, CY, 2.5, ink, ink, 0.0);
 
-    let show_velocity = velocity_visible(p);
-    let velocity_text = velocity_label(p);
     let acceleration = acceleration_label(p, "a");
     let show_force = p.b("show_inward_force");
     let force_label = vector_label(p.s("inward_force_lab_mode"), p.s("inward_force_lab"), RADIAL_FORCE);
     let force_color = if print { "#111111" } else { "#13776b" };
     // The original top view pointed clockwise, including figures saved before this control.
     let direction = if p.s("top_direction") == CCW { -1.0 } else { 1.0 };
-    let first_angle = first_degrees.to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
     if show_angle {
         let radius = if second_body { 18.0 } else if acceleration_blank { 14.0 }
@@ -634,7 +713,11 @@ pub fn build(p: &Params) -> (String, Report) {
         }
     }
 
-    let rows_y0 = rows_y0 + letter_clearance;
+    if let Some(name) = inline_label {
+        let markup = if second_body { indexed_object_label(name, 1) } else { svg::esc(name) };
+        d.raw(&text_markup(label_x, label_y, body_font, anchor, ink, &markup));
+    }
+    let rows_y0 = rows_y0 + letter_clearance + label_clearance;
     if let Some((markup, fs)) = mark_label.as_ref().filter(|_| label_below) {
         // Reserve room for the label when it would compete with the motion vectors.
         let y = rows_y0 - 16.0 * lab;
@@ -654,7 +737,9 @@ pub fn build(p: &Params) -> (String, Report) {
         d.arc(vertex.0, vertex.1, 11.0, 0.0, 33.7, ink, 1.3);
         d.raw(&text_markup(59.0, y, 13.0 * lab, "start", ink, markup));
     }
-    let rows_y0 = rows_y0 + mark_key_height + omega_key_height + angle_key_height;
+    let object_key_y = rows_y0 - 16.0 * lab + mark_key_height + omega_key_height + angle_key_height;
+    draw_object_key(&mut d, &object_key, object_key_y, 22.0 * lab, body_font, ink);
+    let rows_y0 = rows_y0 + keys;
     // the givens, always printed
     let givens = format!("m = {} kg,  r = {} m,  v = {} m/s", num(m, 2), num(r, 2), num(v, 2));
     let givens = if second_body { format!("Outer object ({givens})") } else { givens };
@@ -676,7 +761,10 @@ pub fn build(p: &Params) -> (String, Report) {
         ));
     }
 
-    (d.finish(), Report { accel: a, force: fcent, period, body: first_body })
+    if shifted {
+        d.raw("</g>");
+    }
+    (d.finish(), Report { accel: a, force: fcent, period, body: (first_body.0 + left, first_body.1 + top) })
 }
 
 fn render_vertical(p: &Params) -> String {
@@ -701,6 +789,8 @@ fn render_vertical(p: &Params) -> String {
     let acceleration = acceleration_label(p, RADIAL_ACCELERATION);
     let clockwise = p.s("direction") == CW;
     let lettered = p.b("position_letters");
+    let body_label = object_label(p);
+    let inline_label = body_label.as_deref().filter(|name| name.chars().count() <= 14);
     let print = p.s("style") == "Print";
     let answers = p.b(SHOW_ANSWERS);
     let dec = p.i("dec").clamp(1, 4);
@@ -743,9 +833,20 @@ fn render_vertical(p: &Params) -> String {
         rows.push(contact_message(p).into());
     }
 
-    let rows_y0 = 355.0 + 12.0 * (lab - 1.0);
+    let object_key_y = 355.0 + 12.0 * (lab - 1.0);
     let half_width = W / 2.0 + 230.0 * (lab - 1.0).max(0.0);
-    let mut d = Doc::new(2.0 * half_width, rows_y0 + (rows.len() - 1) as f64 * ROW_H * lab + 14.0);
+    let side_label_offset = if lettered { 43.0 } else { 20.0 };
+    let fs = 13.0 * lab;
+    let width = if let Some(name) = inline_label.filter(|_| draw_side && !draw_top && !draw_bottom) {
+        let label_end = half_width + R + side_label_offset + fs * (1.02 * name.chars().count() as f64 + 0.3);
+        (2.0 * half_width).max(label_end + 8.0)
+    } else {
+        2.0 * half_width
+    };
+    let object_key = body_label.as_deref().filter(|_| inline_label.is_none())
+        .map(|name| object_key_lines(name, "Object", None, width, fs)).unwrap_or_default();
+    let rows_y0 = object_key_y + object_key.len() as f64 * 22.0 * lab;
+    let mut d = Doc::new(width, rows_y0 + (rows.len() - 1) as f64 * ROW_H * lab + 14.0);
     let center_y = if hill { CY + 65.0 } else { CY };
     let track_radius = if hill { R - 11.0 } else { R + 11.0 };
     match surface {
@@ -783,7 +884,6 @@ fn render_vertical(p: &Params) -> String {
     let max_force = if draw_bottom { f.bottom_tension } else { f.weight.max(f.top_tension.unwrap_or(0.0)) };
     let max_force = if draw_side { max_force.max(side_force) } else { max_force };
     let force_length = |n: f64| 17.0 + 62.0 * n / max_force;
-    let fs = 13.0 * lab;
     let mark = radius_mark(p);
     if mark != LABEL_NONE {
         let x = half_width;
@@ -880,6 +980,18 @@ fn render_vertical(p: &Params) -> String {
             };
             letter_position(&mut d, point, index, fs, INK);
         }
+        if let Some(name) = inline_label.filter(|_| at_top || (!draw_top && !draw_side)) {
+            let (lx, ly, anchor) = if hill {
+                (x - 33.0, y - 26.0, "end")
+            } else if at_top && lettered {
+                (x + 20.0, y - 17.0, "start")
+            } else if at_top {
+                (x, y - 18.0, "middle")
+            } else {
+                (x + 42.0, y + 29.0, "start")
+            };
+            d.raw(&text_el(lx, ly, fs, anchor, INK, name));
+        }
         d.raw("</g>");
     }
     if draw_side {
@@ -934,8 +1046,12 @@ fn render_vertical(p: &Params) -> String {
             let index = usize::from(draw_top) + usize::from(draw_bottom && !clockwise);
             letter_position(&mut d, (x + 24.0, y), index, fs, INK);
         }
+        if let Some(name) = inline_label.filter(|_| !draw_top && !draw_bottom) {
+            d.raw(&text_el(x + side_label_offset, y + 0.34 * fs, fs, "start", INK, name));
+        }
         d.raw("</g>");
     }
+    draw_object_key(&mut d, &object_key, object_key_y, 22.0 * lab, fs, INK);
     for (i, row) in rows.iter().enumerate() {
         d.raw(&text_el(24.0, rows_y0 + i as f64 * ROW_H * lab, fs, "start", INK, row));
     }
@@ -1070,7 +1186,18 @@ fn render_conical(p: &Params) -> String {
     let orbit_depth = orbit * 0.22;
     let bob_radius = 9.0;
     let bob = (pivot.0 + orbit, pivot.1 + string * cos);
-    let rows_y = bob.1 + 102.0;
+    let body_label = object_label(p);
+    let fs = 13.0 * lab;
+    let gravity_takes_space = forces_visible(p) && (p.s("gravity_lab_mode") == LABEL_BLANK
+        || (p.s("gravity_lab_mode") == LABEL_TEXT && !p.s("gravity_lab").trim().is_empty()));
+    let components = forces_visible(p) && p.b("tension_components");
+    let show_radius = radius_mark(p) == RADIUS;
+    let inline_label = body_label.as_deref()
+        .filter(|name| name.chars().count() <= 14 && !components && !show_radius && !gravity_takes_space);
+    let object_key = body_label.as_deref().filter(|_| inline_label.is_none())
+        .map(|name| object_key_lines(name, "Object", None, width, fs)).unwrap_or_default();
+    let object_key_y = bob.1 + 102.0;
+    let rows_y = object_key_y + object_key.len() as f64 * 22.0 * lab;
     let velocity_text = velocity_label(p);
     let width = if let Some(text) = velocity_text.as_deref().filter(|text| velocity_visible(p) && custom_velocity_text(text)) {
         width.max(bob.0 + 55.0 + text.chars().count() as f64 * 13.0 * lab)
@@ -1088,9 +1215,6 @@ fn render_conical(p: &Params) -> String {
     d.circle(pivot.0, bob.1, 2.5, path, path, 0.0);
     d.line(pivot.0, pivot.1, bob.0, bob.1, INK, 1.5);
 
-    let fs = 13.0 * lab;
-    let components = forces_visible(p) && p.b("tension_components");
-    let show_radius = radius_mark(p) == RADIUS;
     let radius_label_x = bob.0 - 12.0;
     let radius_label = show_radius.then(|| measure_label(p, RADIUS, fs, radius_label_x - 8.0)).flatten();
     if show_radius {
@@ -1195,6 +1319,10 @@ fn render_conical(p: &Params) -> String {
         }
     }
     draw_object(&mut d, p, bob, bob_radius, 0.0, ("#fff", INK, 2.0));
+    if let Some(name) = inline_label {
+        d.raw(&text_el(bob.0 - 42.0, bob.1 + orbit_depth + fs + 5.0, fs, "end", INK, name));
+    }
+    draw_object_key(&mut d, &object_key, object_key_y, 22.0 * lab, fs, INK);
 
     let answer = |value| if p.b(SHOW_ANSWERS) { q(value, dec) } else { BLANK.into() };
     let speed = (radius * G * sin / cos).sqrt();
@@ -1277,6 +1405,15 @@ mod tests {
             b("first_angle_mark", true),
         ]);
         assert!(svg.contains(r#"<circle cx="235.00" cy="150.00" r="18.00" fill="none""#));
+    }
+
+    #[test]
+    fn custom_object_labels_preserve_the_complete_text() {
+        let name = "Accelerometer cart";
+        for setup in [TOP_VIEW, VERTICAL, CONICAL] {
+            let svg = render_of(&[s("setup", setup), s("object_lab_mode", LABEL_TEXT), s("object_lab", name)]);
+            assert!(texts(&svg).contains(name), "{setup}");
+        }
     }
 
     #[test]

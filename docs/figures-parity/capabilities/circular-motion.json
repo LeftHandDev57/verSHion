@@ -182,7 +182,7 @@
    "id": "cap-09b",
    "text": "Label the object with your own text, a blank line, or nothing",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"} + changes:{\"object_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"} + changes:{\"setup\":\"Conical pendulum\",\"object_lab_mode\":\"Text\",\"object_lab\":\"Bob\"} + changes:{\"surroundings\":\"Turntable\",\"positions\":3,\"second_body\":true,\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"} + changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Accelerometer cart\"} + changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Gyroscope\",\"surroundings\":\"Turntable\",\"angle\":70} + changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"WWWWWWWWWWWWpg\",\"angle\":106}",
    "note": ""
   },
   {

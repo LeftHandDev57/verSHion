@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T21:38:13+00:00",
- "probe_checked_at": "2026-11-28T13:38:13",
+ "generated_at": "2026-11-28T22:05:40+00:00",
+ "probe_checked_at": "2026-11-28T14:05:40",
  "comparable": true,
  "drift": [],
- "pooled": 93.7,
- "mean": 92.7,
+ "pooled": 93.8,
+ "mean": 92.8,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 93.5,
-   "got": 86.0,
+   "score": 96.7,
+   "got": 89.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-09b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Label the object with your own text, a blank line, or nothing",
-     "why": "no evidence"
-    },
     {
      "id": "cap-09c",
      "class": "control",
