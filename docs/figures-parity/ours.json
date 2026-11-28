@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T20:35:56+00:00",
-  "src_mtime": 1795897917.6750011,
-  "git": "f5232e3a+dirty",
+  "built_at": "2026-11-28T21:19:55+00:00",
+  "src_mtime": 1795900507.8165147,
+  "git": "348bd802+dirty",
   "figures": 213
  },
  "figures": {
@@ -35680,6 +35680,31 @@
     {
      "key": "angular_mark_lab",
      "label": "Angular speed label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "first_angle_mark",
+     "label": "First-position angle",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "first_angle_lab_mode",
+     "label": "First-position angle label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "first_angle_lab",
+     "label": "First-position angle label text",
      "kind": "text",
      "options": [],
      "default": ""

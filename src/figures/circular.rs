@@ -129,6 +129,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("angular_mark_lab_mode", "Angular speed label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("angular_mark_lab", "Angular speed label text", "")
             .hint("Leave the text empty for ω."),
+        ParamDef::bool("first_angle_mark", "First-position angle", false),
+        ParamDef::choice("first_angle_lab_mode", "First-position angle label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("first_angle_lab", "First-position angle label text", "")
+            .hint("Leave the text empty for θ."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -175,6 +179,9 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "angular_mark" => p.s("setup") == TOP_VIEW,
         "angular_mark_lab_mode" => p.s("setup") == TOP_VIEW && p.b("angular_mark"),
         "angular_mark_lab" => p.s("setup") == TOP_VIEW && p.b("angular_mark") && p.s("angular_mark_lab_mode") == LABEL_TEXT,
+        "first_angle_mark" => p.s("setup") == TOP_VIEW,
+        "first_angle_lab_mode" => p.s("setup") == TOP_VIEW && p.b("first_angle_mark"),
+        "first_angle_lab" => p.s("setup") == TOP_VIEW && p.b("first_angle_mark") && p.s("first_angle_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -306,13 +313,14 @@ fn circulation(d: &mut Doc, center: (f64, f64), radius: f64, mid: f64, sweep: f6
     d.poly(&[tip, (base.0 - cos * half, base.1 + sin * half), (base.0 + cos * half, base.1 - sin * half)], ink, ink, 0.5);
 }
 
-fn circulation_between_spokes(positions: i64, mark: &str) -> (f64, f64) {
+fn circulation_between_rays(positions: i64, mark: &str, datum: Option<f64>) -> (f64, f64) {
     let step = 360.0 / positions as f64;
     let mut rays: Vec<f64> = (0..=positions).map(|i| i as f64 * step).collect();
     if mark == DIAMETER {
         rays.extend([90.0, 270.0]);
-        rays.sort_by(f64::total_cmp);
     }
+    rays.extend(datum);
+    rays.sort_by(f64::total_cmp);
     let gap = rays.windows(2).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0]))).unwrap();
     ((gap[0] + gap[1]) / 2.0, 0.8 * (gap[1] - gap[0]))
 }
@@ -345,14 +353,27 @@ pub fn build(p: &Params) -> (String, Report) {
     let long_mark_label = p.s("radius_mark_lab_mode") == LABEL_TEXT && p.s("radius_mark_lab").trim().chars().count() > 7;
     let mark = radius_mark(p);
     let show_omega = p.b("angular_mark");
+    let first_degrees = p.f("angle").clamp(0.0, 360.0);
+    let show_angle = p.b("first_angle_mark") && first_degrees > 0.0;
+    let acceleration_blank = acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_BLANK;
+    let angle_mode = p.s("first_angle_lab_mode");
+    let angle_text = p.s("first_angle_lab");
+    let angle_chars = angle_text.trim().chars().count();
+    let angle_label = show_angle.then(|| vector_label(angle_mode, angle_text, "θ")).flatten();
+    let custom_acceleration = acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT
+        && !p.s("acceleration_lab").trim().is_empty();
+    let angle_below = positions > 1 || second_body || show_omega || mark != LABEL_NONE
+        || p.b("show_inward_force") || acceleration_blank || custom_acceleration
+        || (angle_mode == LABEL_TEXT && angle_chars > 2);
+    let angle_key_height = if angle_below && angle_label.is_some() { 22.0 * lab } else { 0.0 };
     let omega_mode = p.s("angular_mark_lab_mode");
     let omega_text = p.s("angular_mark_lab");
     let omega_chars = omega_text.trim().chars().count();
     let omega_label = show_omega.then(|| vector_label(omega_mode, omega_text, "ω")).flatten();
-    let omega_below = positions > 1 || second_body || mark != LABEL_NONE
+    let omega_below = positions > 1 || second_body || mark != LABEL_NONE || show_angle
         || (omega_mode == LABEL_TEXT && omega_chars > 2);
     let omega_key_height = if omega_below && omega_label.is_some() { 22.0 * lab } else { 0.0 };
-    let label_below = positions > 1 || second_body || long_mark_label || show_omega;
+    let label_below = positions > 1 || second_body || long_mark_label || show_omega || show_angle;
     let mark_label = (mark != LABEL_NONE)
         .then(|| measure_label(p, mark, 13.0 * lab, if label_below { 225.0 } else { 95.0 }))
         .flatten();
@@ -360,7 +381,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let readout_clearance = if surroundings == TURNTABLE { 16.0 } else { 0.0 };
     let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
-    let mut d = Doc::new(w, rows_y0 + mark_key_height + omega_key_height + 3.0 * ROW_H * lab + 8.0);
+    let mut d = Doc::new(w, rows_y0 + mark_key_height + omega_key_height + angle_key_height + 3.0 * ROW_H * lab + 8.0);
     let description = if positions == 1 {
         "A body on a circle with its tangential velocity and its centripetal acceleration"
     } else {
@@ -397,16 +418,40 @@ pub fn build(p: &Params) -> (String, Report) {
     let force_color = if print { "#111111" } else { "#13776b" };
     // The original top view pointed clockwise, including figures saved before this control.
     let direction = if p.s("top_direction") == CCW { -1.0 } else { 1.0 };
-    let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
+    let first_angle = first_degrees.to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
+    if show_angle {
+        let radius = if second_body { 18.0 } else if acceleration_blank { 14.0 }
+            else if surroundings == STRING && positions > 1 && show_omega { 34.0 } else { 28.0 };
+        // The reference ray only needs to extend beyond the arc, clear of the motion labels.
+        d.raw(&format!(r#"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{CY:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="3 2"/>"#, CX + radius + 5.0));
+        if surroundings != STRING && mark != RADIUS && first_degrees < 360.0 {
+            d.line(CX, CY, first_body.0, first_body.1, path, 1.3);
+        }
+        if first_degrees == 360.0 {
+            d.circle(CX, CY, radius, "none", ink, 1.3);
+        } else {
+            d.arc(CX, CY, radius, 0.0, first_degrees, ink, 1.3);
+        }
+        if let Some(markup) = angle_label.as_deref().filter(|_| !angle_below) {
+            let label_angle = if first_degrees < 35.0 { -24.0_f64.to_radians() } else { first_angle / 2.0 };
+            let (sin, cos) = label_angle.sin_cos();
+            let distance = if markup == BLANK { 74.0 } else { 60.0 + 8.0 * angle_chars.saturating_sub(1) as f64 };
+            let font = 13.0 * lab;
+            d.raw(&text_markup(CX + distance * cos, CY - distance * sin + 0.34 * font, font, "middle", ink, markup));
+        }
+    }
     if show_omega {
-        let (offset, sweep, radius) = if surroundings == STRING && positions > 1 {
-            let (offset, sweep) = circulation_between_spokes(positions, mark);
-            (offset, sweep, 24.0)
+        let spokes = if surroundings == STRING { positions } else { 1 };
+        let radius = if second_body { 11.0 } else if spokes > 1 { 24.0 }
+            else if show_angle && acceleration_blank { 8.0 } else { 16.0 };
+        let (offset, sweep) = if spokes > 1 || show_angle {
+            let datum = show_angle.then(|| (-first_degrees).rem_euclid(360.0));
+            circulation_between_rays(spokes, mark, datum)
         } else {
             // Leave gaps where a measurement crosses the center.
             let sweep = match mark { DIAMETER => 140.0, RADIUS => 200.0, _ => 240.0 };
-            (180.0, sweep, if second_body { 11.0 } else { 16.0 })
+            (180.0, sweep)
         };
         let mid = first_angle.to_degrees() + offset;
         circulation(&mut d, (CX, CY), radius, mid, sweep, direction, ink);
@@ -447,7 +492,7 @@ pub fn build(p: &Params) -> (String, Report) {
         match surroundings {
             STRING => { d.line(CX, CY, body.0, body.1, ink, 1.5); }
             TURNTABLE | ROAD => {}
-            _ if positions == 1 && mark != RADIUS => {
+            _ if positions == 1 && mark != RADIUS && !show_angle => {
                 // Stop the dashed radius at the arrowhead so it reads separately from acceleration.
                 let rad_end = (body.0 - ux * outer_acceleration_length, body.1 - uy * outer_acceleration_length);
                 d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
@@ -525,16 +570,23 @@ pub fn build(p: &Params) -> (String, Report) {
                 d.arrow(acc_x, acc_y, acc_x - ux * alen, acc_y - uy * alen, acc, 2.2);
                 if let Some(markup) = acceleration.as_deref().filter(|_| show_labels) {
                     let markup = if markup == BLANK { markup.into() } else { label(markup) };
-                    let inner_with_omega = second_body && object == 1 && show_omega;
-                    if inner_with_omega || (!p.s("acceleration_lab").trim().is_empty() && markup != BLANK) {
+                    let inner_with_mark = second_body && object == 1 && (show_omega || show_angle);
+                    if inner_with_mark && show_angle && !show_omega && markup == BLANK {
+                        // Leave room for the angle arc and keep the answer line horizontal.
+                        let half_width = 12.0 * lab;
+                        let offset = 9.0 + half_width * tx.abs();
+                        let x = acc_x - ux * alen * 0.45 - tx * offset;
+                        let y = acc_y - uy * alen * 0.45 - ty * offset;
+                        d.line(x - half_width, y, x + half_width, y, acc, 1.15);
+                    } else if inner_with_mark || (!p.s("acceleration_lab").trim().is_empty() && markup != BLANK) {
                         let fraction = if show_force { 0.68 } else { 0.45 };
-                        let clearance = if inner_with_omega && !show_force { 8.0 } else { 0.0 };
+                        let clearance = if inner_with_mark && !show_force { 8.0 } else { 0.0 };
                         let x = acc_x - ux * alen * fraction - tx * clearance;
                         let y = acc_y - uy * alen * fraction - ty * clearance;
                         let chars = p.s("acceleration_lab").trim().chars().count().min(14) as f64;
                         let available = if show_force { alen * 0.9 } else { alen + 18.0 };
                         let fs = if markup == BLANK { 11.0 * lab } else { (12.0 * lab).min(available / (chars * 0.65 + 1.0)) };
-                        // The inner label stays beside its shaft and clear of the angular-speed mark.
+                        // Keep labels beside their shafts when the center carries angle marks.
                         shaft_label(&mut d, (x, y), th, (tx, ty), fs, acc, &markup);
                     } else {
                         let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
@@ -559,7 +611,15 @@ pub fn build(p: &Params) -> (String, Report) {
         circulation(&mut d, (36.5, y - 5.0), 6.0, 180.0, 240.0, direction, ink);
         d.raw(&text_markup(59.0, y, 13.0 * lab, "start", ink, markup));
     }
-    let rows_y0 = rows_y0 + mark_key_height + omega_key_height;
+    if let Some(markup) = angle_label.as_deref().filter(|_| angle_below) {
+        let y = rows_y0 - 16.0 * lab + mark_key_height + omega_key_height;
+        let vertex = (27.0, y - 2.0);
+        d.line(vertex.0, vertex.1, 46.0, vertex.1, path, 1.2);
+        d.line(vertex.0, vertex.1, 42.0, vertex.1 - 10.0, path, 1.2);
+        d.arc(vertex.0, vertex.1, 11.0, 0.0, 33.7, ink, 1.3);
+        d.raw(&text_markup(59.0, y, 13.0 * lab, "start", ink, markup));
+    }
+    let rows_y0 = rows_y0 + mark_key_height + omega_key_height + angle_key_height;
     // the givens, always printed
     let givens = format!("m = {} kg,  r = {} m,  v = {} m/s", num(m, 2), num(r, 2), num(v, 2));
     let givens = if second_body { format!("Outer object ({givens})") } else { givens };
@@ -1155,6 +1215,17 @@ mod tests {
         let label = doc.descendants().find(|n| n.has_tag_name("text") && n.text() == Some("Orbit radius")).unwrap();
         let font: f64 = label.attribute("font-size").unwrap().parse().unwrap();
         assert_eq!(font, 13.0 * svg::label_factor("Large"));
+    }
+
+    #[test]
+    fn a_full_turn_marks_a_circle_inside_the_two_body_turntable() {
+        let svg = render_of(&[
+            s("surroundings", TURNTABLE),
+            b("second_body", true),
+            f("angle", 360.0),
+            b("first_angle_mark", true),
+        ]);
+        assert!(svg.contains(r#"<circle cx="235.00" cy="150.00" r="18.00" fill="none""#));
     }
 
     #[test]

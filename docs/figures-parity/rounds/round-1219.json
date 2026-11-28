@@ -1,0 +1,65 @@
+{
+ "round": 1219,
+ "figure": "circular-motion",
+ "capability": "cap-08c",
+ "hypothesis": "An optional mark labels the angle from a horizontal reference ray to the first body. Evidence: angle mark render and custom label override. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T12:38:43",
+ "git": "348bd802",
+ "before": {
+  "figure": 83.7,
+  "pooled": 93.6
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T13:22:14",
+ "after": {
+  "figure": 87.0,
+  "pooled": 93.6
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"first_angle_mark\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/eacc17137751cdca.png"
+   },
+   {
+    "token": "changes:{\"first_angle_mark\":true,\"angle\":270,\"first_angle_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/5de85b5f22c0ae8c.png"
+   },
+   {
+    "token": "changes:{\"first_angle_mark\":true,\"angle\":360,\"first_angle_lab\":\"Initial angle\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/216ba6f2442dfb10.png"
+   },
+   {
+    "token": "changes:{\"first_angle_mark\":true,\"angle\":135,\"angular_mark\":true,\"radius_mark\":\"Diameter\",\"surroundings\":\"String\",\"positions\":6}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/cb201e49828f89b8.png"
+   },
+   {
+    "token": "changes:{\"first_angle_mark\":true,\"angle\":360,\"surroundings\":\"Turntable\",\"second_body\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/a4baa4d39aebbffe.png"
+   },
+   {
+    "token": "changes:{\"first_angle_mark\":true,\"angle\":70,\"surroundings\":\"Turntable\",\"second_body\":true,\"angular_mark\":true,\"radius_mark\":\"Radius\",\"acceleration_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"label_size\":\"Large\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/acc542825a99f3c5.png"
+   },
+   {
+    "token": "changes:{\"first_angle_mark\":true,\"angle\":25,\"label_size\":\"Large\",\"first_angle_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"inward_force_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1219-framework/probe/circular-motion/cc12906a1afe0b8d.png"
+   }
+  ]
+ },
+ "checker": "pass: The first-position angle draws the correct counterclockwise arc and adds a separate answer blank while preserving the inward-force blank.",
+ "result": "hit",
+ "evidence": "Framework: 28 focused figtests and all 426 census hashes passed. Strict probe passed. Task: reference 3 actions, desktop 1 (stopped) to 5 (finished, two scrolls). Checked 0°, 270°, and 360°, 148 Large-label comparisons, and combined inward-force blanks. The 70° turntable crossing noted by the checker was present in both toggle states.",
+ "next": "circular-motion cap-08d"
+}

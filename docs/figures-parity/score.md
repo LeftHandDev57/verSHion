@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T20:35:58+00:00 · probe: 2026-11-28T12:35:58
+Generated: 2026-11-28T21:19:58+00:00 · probe: 2026-11-28T13:19:58
 
-**Pooled 93.6** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.6** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -74,8 +74,7 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `circular-motion`: 84 (77/92)
-  - cap-08c [control 3] Mark the angle of the first position — no evidence
+- `circular-motion`: 87 (80/92)
   - cap-08d [control 3] Letter the positions A, B, C… — no evidence
   - cap-09a [control 3] Draw a block instead of a ball — no evidence
   - cap-09b [version 3] Label the object with your own text, a blank line, or nothing — no evidence

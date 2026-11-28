@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T20:35:58+00:00",
+ "generated_at": "2026-11-28T21:19:58+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -3421,12 +3421,15 @@
     "angular_mark",
     "angular_mark_lab_mode",
     "angular_mark_lab",
+    "first_angle_mark",
+    "first_angle_lab_mode",
+    "first_angle_lab",
     "dec",
     "show_answers",
     "style",
     "label_size"
    ],
-   "param_count": 50,
+   "param_count": 53,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

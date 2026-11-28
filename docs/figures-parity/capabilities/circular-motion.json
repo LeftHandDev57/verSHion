@@ -161,7 +161,7 @@
    "id": "cap-08c",
    "text": "Mark the angle of the first position",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"first_angle_mark\":true} + changes:{\"first_angle_mark\":true,\"angle\":270,\"first_angle_lab_mode\":\"Blank line\"} + changes:{\"first_angle_mark\":true,\"angle\":360,\"first_angle_lab\":\"Initial angle\"} + changes:{\"first_angle_mark\":true,\"angle\":135,\"angular_mark\":true,\"radius_mark\":\"Diameter\",\"surroundings\":\"String\",\"positions\":6} + changes:{\"first_angle_mark\":true,\"angle\":360,\"surroundings\":\"Turntable\",\"second_body\":true} + changes:{\"first_angle_mark\":true,\"angle\":70,\"surroundings\":\"Turntable\",\"second_body\":true,\"angular_mark\":true,\"radius_mark\":\"Radius\",\"acceleration_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"label_size\":\"Large\"} + changes:{\"first_angle_mark\":true,\"angle\":25,\"label_size\":\"Large\",\"first_angle_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"inward_force_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {
