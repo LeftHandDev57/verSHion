@@ -147,7 +147,7 @@
    "id": "cap-04i",
    "text": "Write a region's area as a percent",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:area_display=Percent",
    "note": ""
   },
   {

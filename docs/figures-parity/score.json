@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T15:53:19+00:00",
- "probe_checked_at": "2026-11-28T07:53:19",
+ "generated_at": "2026-11-28T16:11:17+00:00",
+ "probe_checked_at": "2026-11-28T08:11:17",
  "comparable": true,
  "drift": [],
- "pooled": 93.3,
+ "pooled": 93.4,
  "mean": 92.3,
  "figures_scored": 91,
  "figures_built": 92,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 77.6,
-   "got": 83.0,
+   "score": 80.4,
+   "got": 86.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04i",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a region's area as a percent",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04j",
      "class": "version",

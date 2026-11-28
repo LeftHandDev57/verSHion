@@ -24,13 +24,14 @@ struct RegionKeys {
     lower: &'static str,
     upper: &'static str,
     show_prob: &'static str,
+    area_display: &'static str,
 }
 
 const REGION_KEYS: [RegionKeys; 4] = [
-    RegionKeys { shape: "region", by: "by", area: "area", lower: "a", upper: "b", show_prob: "show_prob" },
-    RegionKeys { shape: "region_2", by: "by_2", area: "area_2", lower: "a_2", upper: "b_2", show_prob: "show_prob_2" },
-    RegionKeys { shape: "region_3", by: "by_3", area: "area_3", lower: "a_3", upper: "b_3", show_prob: "show_prob_3" },
-    RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4" },
+    RegionKeys { shape: "region", by: "by", area: "area", lower: "a", upper: "b", show_prob: "show_prob", area_display: "area_display" },
+    RegionKeys { shape: "region_2", by: "by_2", area: "area_2", lower: "a_2", upper: "b_2", show_prob: "show_prob_2", area_display: "area_display_2" },
+    RegionKeys { shape: "region_3", by: "by_3", area: "area_3", lower: "a_3", upper: "b_3", show_prob: "show_prob_3", area_display: "area_display_3" },
+    RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4", area_display: "area_display_4" },
 ];
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
@@ -55,6 +56,9 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         }
         if key == keys.by || key == keys.show_prob {
             return active;
+        }
+        if key == keys.area_display {
+            return active && p.b(keys.show_prob);
         }
     }
     true
@@ -96,7 +100,8 @@ fn params() -> Vec<ParamDef> {
                 .hint("Enter a decimal, fraction or percent. Two-bound regions use equal distances from the mean."),
             ParamDef::float(keys.lower, "Lower bound", -10000.0, 10000.0, 0.5, 85.0 + 15.0 * slot as f64),
             ParamDef::float(keys.upper, "Upper bound", -10000.0, 10000.0, 0.5, if slot == 0 { 115.0 } else { 100.0 + 15.0 * slot as f64 }),
-            ParamDef::bool(keys.show_prob, "Write the area as a probability", true),
+            ParamDef::bool(keys.show_prob, "Write the shaded area", true),
+            ParamDef::choice(keys.area_display, "Area display", &["Probability", "Percent"], "Probability"),
         ]);
     }
     defs.extend([
@@ -295,6 +300,20 @@ pub fn prob_text(p: f64) -> String {
     }
 }
 
+fn percent_text(area: f64) -> String {
+    if !area.is_finite() {
+        return "?".into();
+    }
+    let percent = 100.0 * area.clamp(0.0, 1.0);
+    if percent > 0.0 && percent < 0.005 {
+        "< 0.01%".into()
+    } else if percent > 99.995 && percent < 100.0 {
+        "> 99.99%".into()
+    } else {
+        format!("{percent:.2}%")
+    }
+}
+
 // ───────────────────────── drawing ─────────────────────────
 
 const RANGE_SD: f64 = 4.0;
@@ -339,6 +358,7 @@ struct ShadedRegion<'a> {
     z: (f64, f64),
     values: (f64, f64),
     show_prob: bool,
+    area_as_percent: bool,
     error: Option<&'static str>,
 }
 
@@ -367,7 +387,8 @@ impl<'a> ShadedRegion<'a> {
             ((values.0 - mean) / sd, (values.1 - mean) / sd)
         };
         let values = if area.is_some() { (mean + z.0 * sd, mean + z.1 * sd) } else { values };
-        Some(Self { shape, slot, by_z, target, area, z, values, show_prob: p.b(keys.show_prob), error })
+        let area_as_percent = p.s(keys.area_display) == "Percent";
+        Some(Self { shape, slot, by_z, target, area, z, values, show_prob: p.b(keys.show_prob), area_as_percent, error })
     }
 
     fn readout(&self, show_answers: bool) -> Option<String> {
@@ -389,8 +410,9 @@ impl<'a> ShadedRegion<'a> {
             "Between" => format!("{a} < {var} < {b}"),
             _ => format!("{var} < {a} or {var} > {b}"),
         };
-        let prob = prob_text(self.area.unwrap_or_else(|| probability(self.shape, self.z.0, self.z.1)));
-        Some(format!("P({event}) = {prob}"))
+        let area = self.area.unwrap_or_else(|| probability(self.shape, self.z.0, self.z.1));
+        let text = if self.area_as_percent { percent_text(area) } else { prob_text(area) };
+        Some(format!("P({event}) = {text}"))
     }
 }
 
@@ -906,6 +928,45 @@ mod tests {
         assert_eq!(prob_text(0.999999), "> 0.9999");
         assert_eq!(prob_text(0.3), "0.3000");
         assert_eq!(prob_text(f64::NAN), "?", "an unusable probability is not printed as NaN");
+    }
+
+    #[test]
+    fn area_can_be_written_as_a_percent_for_each_region() {
+        let mut p = defaults();
+        p.set_s("region", "Above");
+        p.set_s("area_display", "Percent");
+        p.set_s("region_2", "Below");
+        p.set_s("by_2", "z-scores");
+        p.set_f("b_2", -1.0);
+        p.set_s("region_3", "Between");
+        p.set_s("by_3", "Area");
+        p.set_s("area_3", "1/10");
+        p.set_s("area_display_3", "Percent");
+        p.set_s("region_4", "Outside");
+        p.set_f("a_4", 70.0);
+        p.set_f("b_4", 130.0);
+        p.set_s("area_display_4", "Percent");
+
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert!(key.contains("P(X &gt; 85) = 84.13%"));
+        assert!(key.contains("P(Z &lt; −1) = 0.1587"));
+        assert!(key.contains("= 10.00%"));
+        assert!(key.contains("P(X &lt; 70 or X &gt; 130) = 4.55%"));
+        assert!(!student.contains("84.13%"));
+        assert!(!student.contains("4.55%"));
+        assert!(student.contains("Shaded area = 1/10"));
+        assert_eq!(student.matches("<polygon").count(), 5);
+        p.set_b("show_prob", false);
+        assert!(!render(&p).contains("84.13%"));
+        assert!(!relevant("normal-curve", "area_display", &p));
+    }
+
+    #[test]
+    fn percentages_distinguish_tiny_areas_from_empty_or_full_shading() {
+        assert_eq!(percent_text(0.0), "0.00%");
+        assert_eq!(percent_text(0.00001), "< 0.01%");
+        assert_eq!(percent_text(0.99999), "> 99.99%");
+        assert_eq!(percent_text(1.0), "100.00%");
     }
 
     #[test]

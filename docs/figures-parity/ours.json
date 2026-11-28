@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:53:16+00:00",
-  "src_mtime": 1795881102.0058892,
-  "git": "c7dded48+dirty",
+  "built_at": "2026-11-28T16:11:16+00:00",
+  "src_mtime": 1795881859.5095875,
+  "git": "0e21f5e8+dirty",
   "figures": 213
  },
  "figures": {
@@ -37308,10 +37308,20 @@
     },
     {
      "key": "show_prob",
-     "label": "Write the area as a probability",
+     "label": "Write the shaded area",
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "area_display",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
     },
     {
      "key": "region_2",
@@ -37360,10 +37370,20 @@
     },
     {
      "key": "show_prob_2",
-     "label": "Write the area as a probability",
+     "label": "Write the shaded area",
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "area_display_2",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
     },
     {
      "key": "region_3",
@@ -37412,10 +37432,20 @@
     },
     {
      "key": "show_prob_3",
-     "label": "Write the area as a probability",
+     "label": "Write the shaded area",
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "area_display_3",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
     },
     {
      "key": "region_4",
@@ -37464,10 +37494,20 @@
     },
     {
      "key": "show_prob_4",
-     "label": "Write the area as a probability",
+     "label": "Write the shaded area",
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "area_display_4",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
     },
     {
      "key": "sd_guides",
