@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T16:07:17+00:00",
- "probe_checked_at": "2026-11-28T08:07:17",
+ "generated_at": "2026-11-28T16:53:11+00:00",
+ "probe_checked_at": "2026-11-28T08:53:11",
  "comparable": true,
  "drift": [],
  "pooled": 93.2,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 54.3,
-   "got": 50.0,
+   "score": 57.6,
+   "got": 53.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Velocity arrow on or off, with its own label",
-     "why": "no evidence"
-    },
     {
      "id": "cap-06b",
      "class": "control",

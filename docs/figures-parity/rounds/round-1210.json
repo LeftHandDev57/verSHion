@@ -1,0 +1,55 @@
+{
+ "round": 1210,
+ "figure": "circular-motion",
+ "capability": "cap-06a",
+ "hypothesis": "Visibility and independent label controls allow teachers to present the velocity vector with custom text, a blank, or no label in all setups. Evidence: hidden vector and custom label renders. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T08:10:11",
+ "git": "6989fcc4",
+ "before": {
+  "figure": 54.3,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:55:09",
+ "after": {
+  "figure": 57.6,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"show_velocity\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/780dbe0d4456fe31.png"
+   },
+   {
+    "token": "changes:{\"velocity_lab\":\"v tangent\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/67838a77bb3bf8e7.png"
+   },
+   {
+    "token": "changes:{\"velocity_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/91241bf8e7ca7898.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"show_velocity\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/be68efee0c6b6a6a.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"show_velocity\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1210-framework/probe/circular-motion/5e2575c4fa9fbb82.png"
+   }
+  ]
+ },
+ "checker": "pass: Velocity visibility and independent labels work in all three setups, and the reviewed custom labels clear the arrows and each other.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, and strict probe passed. Three desktop actions on both sides. Fixed custom-label collisions found in the opening, eight-position, two-body turntable, and clockwise Side cases. Independent recheck passed.",
+ "next": "circular-motion cap-06b"
+}

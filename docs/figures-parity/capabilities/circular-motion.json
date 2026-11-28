@@ -98,7 +98,7 @@
    "id": "cap-06a",
    "text": "Velocity arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"show_velocity\":false} + changes:{\"velocity_lab\":\"v tangent\"} + changes:{\"velocity_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"show_velocity\":false} + changes:{\"setup\":\"Conical pendulum\",\"show_velocity\":false}",
    "note": "always drawn, labelled v"
   },
   {

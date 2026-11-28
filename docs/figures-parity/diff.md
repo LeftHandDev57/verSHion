@@ -50,7 +50,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
-| circular-motion | `circular-motion` | 23 | 0 | 9 | — | 54 |
+| circular-motion | `circular-motion` | 26 | 0 | 9 | — | 58 |
 | electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T16:07:17+00:00 · probe: 2026-11-28T08:07:17
+Generated: 2026-11-28T16:53:11+00:00 · probe: 2026-11-28T08:53:11
 
 **Pooled 93.2** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -193,13 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `circular-motion`: 54 (50/92)
-  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
+- `circular-motion`: 58 (53/92)
   - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
   - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
   - cap-06d [control 3] Gravity arrow on or off, with its own label — no evidence
   - cap-06e [control 3] Tension arrow on or off, with its own label — no evidence
   - cap-06f [control 3] Normal force arrow on or off, with its own label — no evidence
+  - cap-07 [control 3] Conical pendulum: show the tension's horizontal and vertical components — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

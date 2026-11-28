@@ -87,6 +87,9 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("pend_angle_lab", "Angle label text", "θ"),
         ParamDef::choice("pend_length_lab_mode", "String length label", LABEL_MODES, LABEL_NONE),
         ParamDef::text("pend_length_lab", "String length label text", "L"),
+        ParamDef::bool("show_velocity", "Velocity", true),
+        ParamDef::choice("velocity_lab_mode", "Velocity label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("velocity_lab", "Velocity label text", "v"),
         ParamDef::choice("pend_velocity_direction", "Velocity direction", &[OUT_OF_PAGE, INTO_PAGE], OUT_OF_PAGE),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
@@ -111,7 +114,10 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "position" => vertical(p) && !matches!(p.s("vertical_surface"), HILL | DIP),
         "angle" | "surroundings" | "positions" | "top_direction" => p.s("setup") == TOP_VIEW,
         "second_body" => p.s("setup") == TOP_VIEW && p.s("surroundings") == TURNTABLE,
-        "pendulum_angle" | "pend_angle_lab_mode" | "pend_length_lab_mode" | "pend_velocity_direction" => p.s("setup") == CONICAL,
+        "pendulum_angle" | "pend_angle_lab_mode" | "pend_length_lab_mode" => p.s("setup") == CONICAL,
+        "pend_velocity_direction" => p.s("setup") == CONICAL && velocity_visible(p),
+        "velocity_lab_mode" => velocity_visible(p),
+        "velocity_lab" => velocity_visible(p) && p.s("velocity_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
         "pend_length_lab" => p.s("setup") == CONICAL && p.s("pend_length_lab_mode") == LABEL_TEXT,
         "speed" => p.s("setup") != CONICAL && !on_hill(p),
@@ -264,6 +270,8 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     d.circle(CX, CY, 2.5, ink, ink, 0.0);
 
+    let show_velocity = velocity_visible(p);
+    let velocity_text = velocity_label(p);
     let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
     let step = std::f64::consts::TAU / positions as f64;
@@ -304,10 +312,36 @@ pub fn build(p: &Params) -> (String, Report) {
             };
 
             let tip = (point.0 + tx * vlen, point.1 + ty * vlen);
-            d.arrow(point.0, point.1, tip.0, tip.1, vel, 2.2);
-            if show_labels {
-                let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
-                d.raw(&text_markup(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, &label("v")));
+            if show_velocity {
+                d.arrow(point.0, point.1, tip.0, tip.1, vel, 2.2);
+                if let Some(text) = velocity_text.as_deref().filter(|_| show_labels) {
+                    let markup = if p.s("velocity_lab_mode") == LABEL_BLANK { text.into() } else { label(&svg::esc(text)) };
+                    if custom_velocity_text(text) {
+                        // Keep the text outside the ring of bodies when other snapshots share the diagram.
+                        let sign = if tip.0 < CX { -1.0 } else { 1.0 };
+                        let edge_x = if positions > 1 || second_body {
+                            let extent = R.hypot(62.0);
+                            if sign < 0.0 { tip.0.min(CX - extent) } else { tip.0.max(CX + extent) }
+                        } else if sign < 0.0 {
+                            tip.0.min(point.0)
+                        } else {
+                            tip.0.max(point.0)
+                        };
+                        let font = 12.0 * lab;
+                        let mut y = tip.1;
+                        if object == 1 {
+                            let outer_tip_y = CY + 2.0 * (tip.1 - CY);
+                            let clearance = 1.4 * font;
+                            if (tip.1 - outer_tip_y).abs() < clearance {
+                                y = outer_tip_y + if tip.1 < CY { clearance } else { -clearance };
+                            }
+                        }
+                        d.raw(&custom_velocity_label(edge_x, y.min(rows_y0 - 34.0 * lab), sign, w, font, vel, text, &markup));
+                    } else {
+                        let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
+                        d.raw(&text_markup(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, &markup));
+                    }
+                }
             }
 
             d.arrow(point.0, point.1, point.0 - ux * alen, point.1 - uy * alen, acc, 2.2);
@@ -353,6 +387,8 @@ fn render_vertical(p: &Params) -> String {
     let surface = p.s("vertical_surface");
     let on_track = matches!(surface, LOOP | HILL | DIP);
     let hill = surface == HILL;
+    let show_velocity = velocity_visible(p);
+    let velocity_text = velocity_label(p);
     let clockwise = p.s("direction") == CW;
     let print = p.s("style") == "Print";
     let answers = p.b(SHOW_ANSWERS);
@@ -447,8 +483,16 @@ fn render_vertical(p: &Params) -> String {
         // The slack case depicts the instant the string loses tension, with the bob still
         // one string length from the pivot. Its subsequent free motion is outside this diagram.
         if !on_track { d.line(x, y, x, CY, path, 1.6); }
-        d.arrow_with(x + tangent * 11.0, y, x + tangent * 65.0, y, vel, 2.2, "6 3", false);
-        d.raw(&text_el(x + tangent * (69.0 + 6.0 * lab), y + fs * 0.32, fs, "middle", vel, "v"));
+        if show_velocity {
+            d.arrow_with(x + tangent * 11.0, y, x + tangent * 65.0, y, vel, 2.2, "6 3", false);
+            if let Some(text) = &velocity_text {
+                if custom_velocity_text(text) {
+                    d.raw(&custom_velocity_label(x + tangent * 65.0, y, tangent, 2.0 * half_width, fs, vel, text, &svg::esc(text)));
+                } else {
+                    d.raw(&text_el(x + tangent * (69.0 + 6.0 * lab), y + fs * 0.32, fs, "middle", vel, text));
+                }
+            }
+        }
 
         let gy = y + 8.0;
         let gl = force_length(f.weight);
@@ -487,8 +531,17 @@ fn render_vertical(p: &Params) -> String {
         d.raw("<g><title>Side</title>");
         if !on_track { d.line(half_width, y, x, y, path, 1.6); }
         let vx = if on_track { x + 24.0 } else { x };
-        d.arrow_with(vx, y + tangent * 12.0, vx, y + tangent * 65.0, vel, 2.2, "6 3", false);
-        d.raw(&text_el(vx, y + tangent * (70.0 + fs * 0.65) + fs * 0.32, fs, "middle", vel, "v"));
+        if show_velocity {
+            d.arrow_with(vx, y + tangent * 12.0, vx, y + tangent * 65.0, vel, 2.2, "6 3", false);
+            if let Some(text) = &velocity_text {
+                if custom_velocity_text(text) {
+                    let label_y = if clockwise { y + 72.0_f64.max(24.0 + force_length(f.weight)) } else { y - 72.0 };
+                    d.raw(&custom_velocity_label(vx, label_y, 1.0, 2.0 * half_width, fs, vel, text, &svg::esc(text)));
+                } else {
+                    d.raw(&text_el(vx, y + tangent * (70.0 + fs * 0.65) + fs * 0.32, fs, "middle", vel, text));
+                }
+            }
+        }
 
         let gx = x + 39.0;
         let gy = y + 14.0;
@@ -530,6 +583,29 @@ fn diagram_label(mode: &str, text: &str) -> Option<String> {
     }
 }
 
+fn velocity_visible(p: &Params) -> bool {
+    !matches!(p.0.get("show_velocity"), Some(Value::B(false)))
+}
+
+fn velocity_label(p: &Params) -> Option<String> {
+    let mode = p.s("velocity_lab_mode");
+    let text = p.0.get("velocity_lab").map_or("v", |_| p.s("velocity_lab"));
+    diagram_label(if mode.is_empty() { LABEL_TEXT } else { mode }, text)
+}
+
+fn custom_velocity_text(text: &str) -> bool {
+    text != "v" && text != BLANK
+}
+
+fn custom_velocity_label(
+    tip_x: f64, tip_y: f64, sign: f64, width: f64, font: f64, ink: &str, text: &str, markup: &str,
+) -> String {
+    let x = tip_x + sign * 11.0;
+    let (anchor, edge) = if sign > 0.0 { ("start", width - x) } else { ("end", x) };
+    let size = font.min((edge - 8.0) / (text.chars().count() as f64 + 2.0));
+    text_markup(x, tip_y + 0.32 * size, size, anchor, ink, markup)
+}
+
 fn render_conical(p: &Params) -> String {
     let (mass, radius, _) = given(p);
     let angle = if p.0.contains_key("pendulum_angle") {
@@ -553,6 +629,12 @@ fn render_conical(p: &Params) -> String {
     let orbit = string * sin;
     let bob = (pivot.0 + orbit, pivot.1 + string * cos);
     let rows_y = bob.1 + 102.0;
+    let velocity_text = velocity_label(p);
+    let width = if let Some(text) = velocity_text.as_deref().filter(|text| velocity_visible(p) && custom_velocity_text(text)) {
+        width.max(bob.0 + 55.0 + text.chars().count() as f64 * 13.0 * lab)
+    } else {
+        width
+    };
     let mut d = Doc::new(width, rows_y + 2.0 * ROW_H * lab + 16.0);
     d.describe("Conical pendulum", "A suspended bob traces a horizontal circle around the vertical line through its pivot.");
 
@@ -585,16 +667,20 @@ fn render_conical(p: &Params) -> String {
     d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity,
         r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#));
 
-    let velocity_x = bob.0 + 34.0;
-    d.circle(velocity_x, bob.1, 8.0, "#fff", vel, 1.8);
-    if p.s("pend_velocity_direction") == INTO_PAGE {
-        for sign in [-1.0, 1.0] {
-            d.line(velocity_x - 3.4, bob.1 - sign * 3.4, velocity_x + 3.4, bob.1 + sign * 3.4, vel, 1.6);
+    if velocity_visible(p) {
+        let velocity_x = bob.0 + 34.0;
+        d.circle(velocity_x, bob.1, 8.0, "#fff", vel, 1.8);
+        if p.s("pend_velocity_direction") == INTO_PAGE {
+            for sign in [-1.0, 1.0] {
+                d.line(velocity_x - 3.4, bob.1 - sign * 3.4, velocity_x + 3.4, bob.1 + sign * 3.4, vel, 1.6);
+            }
+        } else {
+            d.circle(velocity_x, bob.1, 2.4, vel, vel, 0.0);
         }
-    } else {
-        d.circle(velocity_x, bob.1, 2.4, vel, vel, 0.0);
+        if let Some(text) = velocity_text {
+            d.raw(&text_el(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, &text));
+        }
     }
-    d.raw(&text_el(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, "v"));
     d.arrow_with(bob.0 + 68.0, bob.1 + 31.0, bob.0 + 16.0, bob.1 + 31.0, acc, 2.2, "6 3", false);
     d.raw(&text_markup(bob.0 + 42.0, bob.1 + 37.0 + fs, fs, "middle", acc,
         r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));

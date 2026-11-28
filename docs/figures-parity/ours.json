@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:07:15+00:00",
-  "src_mtime": 1795881661.7006412,
-  "git": "1087daec+dirty",
+  "built_at": "2026-11-28T16:53:09+00:00",
+  "src_mtime": 1795884418.6927934,
+  "git": "6989fcc4+dirty",
   "figures": 213
  },
  "figures": {
@@ -35440,6 +35440,31 @@
      "kind": "text",
      "options": [],
      "default": "L"
+    },
+    {
+     "key": "show_velocity",
+     "label": "Velocity",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "velocity_lab_mode",
+     "label": "Velocity label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "velocity_lab",
+     "label": "Velocity label text",
+     "kind": "text",
+     "options": [],
+     "default": "v"
     },
     {
      "key": "pend_velocity_direction",
