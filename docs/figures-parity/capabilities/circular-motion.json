@@ -49,7 +49,7 @@
    "id": "cap-02d",
    "text": "From above: going clockwise or counterclockwise",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:top_direction=Counterclockwise + param-choice:top_direction=Clockwise",
    "note": "direction turns only the vertical circle; the top view renders the same either way"
   },
   {

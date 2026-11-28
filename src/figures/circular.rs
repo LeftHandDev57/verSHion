@@ -58,6 +58,7 @@ fn params() -> Vec<ParamDef> {
             .hint("With five or more positions, the vectors at the first position carry the labels."),
         ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
         ParamDef::choice("direction", "Going round", &[CCW, CW], CCW),
+        ParamDef::choice("top_direction", "Orbit direction", &[CCW, CW], CW),
         ParamDef::float("mass", "Mass (kg)", 0.1, 20.0, 0.1, 2.0),
         ParamDef::float("radius", "Radius (m)", 0.2, 5.0, 0.1, 1.5),
         ParamDef::float("speed", "Speed (m/s)", 0.2, 30.0, 0.1, 6.0)
@@ -84,7 +85,7 @@ fn vertical(p: &Params) -> bool { p.s("setup") == VERTICAL }
 pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "position" | "direction" => vertical(p),
-        "angle" | "surroundings" | "positions" => p.s("setup") == TOP_VIEW,
+        "angle" | "surroundings" | "positions" | "top_direction" => p.s("setup") == TOP_VIEW,
         "pendulum_angle" => p.s("setup") == CONICAL,
         "speed" => p.s("setup") != CONICAL,
         _ => true,
@@ -206,12 +207,14 @@ pub fn build(p: &Params) -> (String, Report) {
     let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
     let step = std::f64::consts::TAU / positions as f64;
+    // The original top view pointed clockwise, including figures saved before this control.
+    let direction = if p.s("top_direction") == CCW { -1.0 } else { 1.0 };
     let (vlen, alen) = (62.0, 54.0);
     for index in 0..positions {
-        let th = first_angle - step * index as f64;
+        let th = first_angle - direction * step * index as f64;
         let (ux, uy) = (th.cos(), -th.sin());
         let body = (CX + R * ux, CY + R * uy);
-        let (tx, ty) = (-uy, ux);
+        let (tx, ty) = (-uy * direction, ux * direction);
 
         match surroundings {
             STRING => { d.line(CX, CY, body.0, body.1, ink, 1.5); }
@@ -521,6 +524,17 @@ mod tests {
             assert_eq!(svg.matches(">v</text>").count(), labels);
             assert_eq!(svg.matches(">a</text>").count(), labels);
         }
+    }
+
+    #[test]
+    fn top_view_direction_reverses_only_the_tangent_vector() {
+        let key = "top_direction";
+        let clockwise = render_of(&[f("angle", 0.0), s(key, CW)]);
+        let counterclockwise = render_of(&[f("angle", 0.0), s(key, CCW)]);
+        assert!(clockwise.contains(r#"x1="340.00" y1="150.00" x2="340.00" y2="203.00""#));
+        assert!(counterclockwise.contains(r#"x1="340.00" y1="150.00" x2="340.00" y2="97.00""#));
+        let inward = r#"x1="340.00" y1="150.00" x2="295.00" y2="150.00""#;
+        assert!(clockwise.contains(inward) && counterclockwise.contains(inward));
     }
 
     #[test]

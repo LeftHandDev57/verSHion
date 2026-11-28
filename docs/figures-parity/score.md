@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T04:53:33+00:00 · probe: 2026-11-27T20:53:33
+Generated: 2026-11-28T05:12:32+00:00 · probe: 2026-11-27T21:12:32
 
-**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -27,13 +27,6 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-- `circular-motion`: 35 (32/92)
-  - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
-  - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
-  - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
-  - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
-  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
-  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
@@ -48,6 +41,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
+- `circular-motion`: 38 (35/92)
+  - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
+  - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
+  - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
+  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
+  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
+  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence

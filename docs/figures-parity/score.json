@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T04:53:33+00:00",
- "probe_checked_at": "2026-11-27T20:53:33",
+ "generated_at": "2026-11-28T05:12:32+00:00",
+ "probe_checked_at": "2026-11-27T21:12:32",
  "comparable": true,
  "drift": [],
- "pooled": 92.9,
+ "pooled": 93.0,
  "mean": 92.1,
  "figures_scored": 91,
  "figures_built": 92,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 34.8,
-   "got": 32.0,
+   "score": 38.0,
+   "got": 35.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "From above: going clockwise or counterclockwise",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03",
      "class": "control",

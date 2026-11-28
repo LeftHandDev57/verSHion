@@ -1,0 +1,35 @@
+{
+ "round": 1204,
+ "figure": "circular-motion",
+ "capability": "cap-02d",
+ "hypothesis": "Letting a teacher reverse the top-view direction flips the tangent velocities at the selected positions while keeping the first position and the inward accelerations. Evidence: Counterclockwise override and both choices. Expected circular-motion +3.2.",
+ "started_at": "2026-11-27T21:00:04",
+ "git": "b57f6a23",
+ "before": {
+  "figure": 34.8,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:14:52",
+ "after": {
+  "figure": 38.0,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:top_direction=Counterclockwise",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1204-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1204-framework/probe/circular-motion/d705c1aa71fa538e.png"
+   }
+  ]
+ },
+ "checker": "pass: The top-view Orbit direction control reverses the tangential velocity in two actions while keeping the body on the same point of the orbit and the acceleration inward.",
+ "result": "hit",
+ "evidence": "Framework figtest: 23 focused tests passed. All 426 census hashes match. Strict probe passed. Task: reference 2 actions, verSHion 1 (stopped) to 2 (finished). Legacy top views use their original clockwise arrows.",
+ "next": "circular-motion cap-03"
+}
