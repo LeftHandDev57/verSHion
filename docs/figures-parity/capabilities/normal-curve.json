@@ -28,7 +28,7 @@
    "id": "cap-02b",
    "text": "Number the ticks as mu, mu ± sigma, mu ± 2 sigma …",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:ticks=Mean and SD",
    "note": ""
   },
   {

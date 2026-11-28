@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T07:35:51+00:00",
-  "src_mtime": 1795850920.5845985,
-  "git": "2cb75cfc+dirty",
+  "built_at": "2026-11-28T07:43:50+00:00",
+  "src_mtime": 1795851502.1483226,
+  "git": "e67051a2+dirty",
   "figures": 213
  },
  "figures": {
@@ -37330,6 +37330,7 @@
      "options": [
       "Values",
       "z-scores",
+      "Mean and SD",
       "Values and z-scores",
       "None"
      ],

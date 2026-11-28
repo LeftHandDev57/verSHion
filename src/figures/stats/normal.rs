@@ -60,7 +60,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
         ParamDef::bool("show_prob", "Write the area as a probability", true),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
-        ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Values and z-scores", "None"], "Values"),
+        ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "None"], "Values"),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
         ParamDef::text("x_title", "Horizontal axis title", ""),
@@ -234,6 +234,17 @@ pub fn prob_text(p: f64) -> String {
 
 const RANGE_SD: f64 = 4.0;
 
+fn symbolic_tick(tick: i32) -> String {
+    if tick == 0 {
+        return "μ".into();
+    }
+    let sign = if tick < 0 { "−" } else { "+" };
+    match tick.abs() {
+        1 => format!("μ {sign} σ"),
+        magnitude => format!("μ {sign} {magnitude}σ"),
+    }
+}
+
 #[cfg(test)]
 #[test]
 fn unlabelled_source_bell_curve_keeps_seven_upward_ticks_without_answers() {
@@ -282,7 +293,13 @@ fn render(p: &Params) -> String {
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
-    let two_line = p.s("ticks") == "Values and z-scores";
+    let tick_mode = p.s("ticks");
+    let two_line = tick_mode == "Values and z-scores";
+    let first_label = |tick: i32| match tick_mode {
+        "z-scores" => chart::fmt(f64::from(tick)),
+        "Mean and SD" => symbolic_tick(tick),
+        _ => chart::fmt(mean + f64::from(tick) * sd),
+    };
     let readout = region != "None" && (p.b("show_prob") || invalid_area);
     let tick_extent = if p.s("tick_extent") == "4 SD" { 4 } else { 3 };
     let range_sd = if tick_extent == 4 { RANGE_SD + 0.25 } else { RANGE_SD };
@@ -290,13 +307,12 @@ fn render(p: &Params) -> String {
     // Use a conservative width for digits, signs and punctuation in numeric labels.
     let label_width = |text: &str, size: f64| text.chars().count() as f64 * size * 0.67;
     let mut tick_width = 0.0_f64;
-    if tick_extent == 4 && p.s("ticks") != "None" {
+    if (tick_extent == 4 || tick_mode == "Mean and SD") && tick_mode != "None" {
         for tick in -tick_extent..=tick_extent {
-            let z = f64::from(tick);
-            let value = if p.s("ticks") == "z-scores" { z } else { mean + z * sd };
-            tick_width = tick_width.max(label_width(&chart::fmt(value), fs));
+            tick_width = tick_width.max(label_width(&first_label(tick), fs));
             if two_line {
-                tick_width = tick_width.max(label_width(&format!("z = {}", chart::fmt(z)), fs * 0.9));
+                let second = format!("z = {}", chart::fmt(f64::from(tick)));
+                tick_width = tick_width.max(label_width(&second, fs * 0.9));
             }
         }
     }
@@ -380,17 +396,13 @@ fn render(p: &Params) -> String {
     for kk in -tick_extent..=tick_extent {
         let x = f.px(kk as f64);
         d.line(x, f.bottom(), x, f.bottom() + if p.s("tick_direction")=="Above"{-7.0}else{7.0}, ink, 1.8);
-        if p.s("ticks")=="None" {continue;}
-        let value = chart::fmt(mean + kk as f64 * sd);
-        let zed = chart::fmt(kk as f64);
-        let (line1, line2) = match p.s("ticks") {
-            "z-scores" => (zed, None),
-            "Values and z-scores" => (value, Some(format!("z = {zed}"))),
-            _ => (value, None),
-        };
-        label(&mut d, x, f.bottom() + 10.0 + fs, fs, "middle", &line1);
-        if let Some(l2) = line2 {
-            label(&mut d, x, f.bottom() + 10.0 + fs * 2.2, fs * 0.9, "middle", &l2);
+        if tick_mode == "None" {
+            continue;
+        }
+        label(&mut d, x, f.bottom() + 10.0 + fs, fs, "middle", &first_label(kk));
+        if two_line {
+            let second = format!("z = {}", chart::fmt(f64::from(kk)));
+            label(&mut d, x, f.bottom() + 10.0 + fs * 2.2, fs * 0.9, "middle", &second);
         }
     }
     if !x_title.is_empty() {
@@ -553,6 +565,18 @@ mod tests {
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
         assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn symbolic_axis_ticks_use_signed_standard_deviation_offsets() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_s("ticks", "Mean and SD");
+        p.set_s("tick_extent", "4 SD");
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let ticks: Vec<_> = xml.descendants().filter(|n| n.has_tag_name("text")).filter_map(|n| n.text()).collect();
+        assert_eq!(ticks, ["μ − 4σ", "μ − 3σ", "μ − 2σ", "μ − σ", "μ", "μ + σ", "μ + 2σ", "μ + 3σ", "μ + 4σ"]);
     }
 
     #[test]

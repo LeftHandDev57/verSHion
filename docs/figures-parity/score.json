@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T07:35:52+00:00",
- "probe_checked_at": "2026-11-27T23:35:52",
+ "generated_at": "2026-11-28T07:43:51+00:00",
+ "probe_checked_at": "2026-11-27T23:43:51",
  "comparable": true,
  "drift": [],
  "pooled": 92.9,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 49.5,
-   "got": 53.0,
+   "score": 52.3,
+   "got": 56.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Number the ticks as mu, mu ± sigma, mu ± 2 sigma …",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02c",
      "class": "version",
