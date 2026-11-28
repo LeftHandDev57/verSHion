@@ -1,0 +1,35 @@
+{
+ "round": 1000,
+ "figure": "cladogram",
+ "capability": "cap-02a",
+ "hypothesis": "Drawing named clade traits as branch ticks lets a teacher mark the trait on the branch entering its clade; evidence changes:clade_traits=true with a named clade; expected cladogram +13.5.",
+ "started_at": "2026-11-27T16:29:18",
+ "git": "30d2d996",
+ "before": {
+  "figure": 13.5,
+  "pooled": 92.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:55:47",
+ "after": {
+  "figure": 27.0,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/9685454547aab9fa.png"
+   }
+  ]
+ },
+ "checker": "pass: Named clade traits mark their incoming branches, with straight strokes and readable labels in the supplied teacher previews.",
+ "result": "hit",
+ "evidence": "31 cladogram tests passed on final revision; census passed with no changed IDs; strict cladogram probe passed; task ref 2 actions, ours 2 to 4; native Slanted previews covered 1, 4 and 9 marks. Full figure suite on restored revision: 3756 passed, 56 ignored.",
+ "next": "cladogram cap-02b"
+}

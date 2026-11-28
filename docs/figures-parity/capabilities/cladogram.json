@@ -14,7 +14,7 @@
    "id": "cap-02a",
    "text": "Mark a trait as a tick on the branch leading into each clade",
    "class": "core",
-   "evidence": "",
+   "evidence": "param:clade_traits + changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
    "note": "ours writes a name at an ancestor node (a name after a bracket), not a tick on the branch"
   },
   {

@@ -891,7 +891,7 @@ const CLADOGRAM: &[Faq] = &[
     },
     Faq {
         q: "Can I label an ancestor?",
-        a: "Yes: write the name straight after the closing bracket of its group, as in ((Human, Chimp)Great apes, Gorilla). It is drawn just above that group's branching point. Names may contain spaces, so Homo sapiens and Great apes work as typed.",
+        a: "Write the name straight after the closing bracket of its group, as in ((Human, Chimp)Great apes, Gorilla). To show your text as a trait, turn on Mark clade traits on branches. For a trait unique to one taxon, use a one-member group, as in ((Mouse)Fur, Lizard).",
     },
     Faq {
         q: "What is the difference between the rectangular and slanted shapes?",

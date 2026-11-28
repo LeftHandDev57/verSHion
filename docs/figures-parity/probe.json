@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T14:22:23",
- "ours_built_at": "2026-11-27T22:17:23+00:00",
- "git": "6490ce99+dirty",
+ "checked_at": "2026-11-27T23:52:43",
+ "ours_built_at": "2026-11-28T07:52:43+00:00",
+ "git": "30d2d996+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -12447,16 +12447,22 @@
      "renders": [
       {
        "token": "changes:tree=((((Lamprey, Shark), Perch), Frog), Lizard)",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/cladogram/75fd76180d0904cf.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/37cad20ab6540b38.png"
       }
      ]
     },
     "cap-02a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "core",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/9685454547aab9fa.png"
+      }
+     ]
     },
     "cap-02b": {
      "pass": false,

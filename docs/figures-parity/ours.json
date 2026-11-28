@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-27T22:17:23+00:00",
-  "src_mtime": 1795817726.4119065,
-  "git": "6490ce99+dirty",
+  "built_at": "2026-11-28T07:52:43+00:00",
+  "src_mtime": 1795851974.526595,
+  "git": "30d2d996+dirty",
   "figures": 213
  },
  "figures": {
@@ -9390,6 +9390,13 @@
      "kind": "text",
      "options": [],
      "default": "(((Human, Chimp), Gorilla), Orangutan)"
+    },
+    {
+     "key": "clade_traits",
+     "label": "Mark clade traits on branches",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "shape",
