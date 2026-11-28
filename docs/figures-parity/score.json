@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T18:01:41+00:00",
- "probe_checked_at": "2026-11-28T10:01:41",
+ "generated_at": "2026-11-28T18:13:22+00:00",
+ "probe_checked_at": "2026-11-28T10:13:22",
  "comparable": true,
  "drift": [],
- "pooled": 93.1,
+ "pooled": 93.2,
  "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 69.0,
-   "got": 49.0,
+   "score": 73.2,
+   "got": 52.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Label the half-life guides with their times, as half-lives, with blank lines, or not at all",
-     "why": "no evidence"
-    },
     {
      "id": "cap-06a",
      "class": "control",

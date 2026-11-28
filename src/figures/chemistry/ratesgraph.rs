@@ -1041,6 +1041,8 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut legend: Vec<(Sty, String, bool)> = Vec::new();
     // (axis 'x' or 'y', position in px along it, text, the feature it names)
     let mut anns: Vec<(char, f64, String, String)> = Vec::new();
+    // Explicit guide captions have their own rows below the numbered time axis.
+    let mut guide_captions = Vec::new();
     let mut drawn = Drawn::default();
     let mut rep_halves: Vec<(f64, f64)> = Vec::new();
     let (mut start, mut half_pt, mut tan_pt, mut rate_pt) = (None, None, None, None);
@@ -1104,10 +1106,7 @@ pub fn build(p: &Params) -> (String, Report) {
                     }
                 }
                 let guide_style = if automatic { s_g } else { Sty { dash: "5 3", ..s_g } };
-                let end_label_left = te_in.filter(|_| ans && end_fits)
-                    .map_or(f64::INFINITY, |time| cx(time) - wof(time) / 2.0);
-                let mut caption_right = f64::NEG_INFINITY;
-                let mut caption_omitted = false;
+                let mut caption_rows: Vec<f64> = Vec::new();
                 for &(n, t, c) in &halves {
                     let (xc, yc) = (px(t), py(c));
                     strokes.push(Stroke { pts: vec![(left, yc), (xc, yc)], sty: guide_style, kind: "guide", feat: format!("hl{n}h") });
@@ -1121,20 +1120,17 @@ pub fn build(p: &Params) -> (String, Report) {
                     } else if let Some(caption) = st.guide_labels.caption(n, || xs(t), ans) {
                         let half_width = text_w(&caption, fs_ax) / 2.0;
                         let center = xc.clamp(half_width + 3.0, w - half_width - 3.0);
-                        let gap = 8.0 * lab;
-                        if center - half_width >= caption_right + gap
-                            && center + half_width + gap <= end_label_left
-                        {
-                            caption_right = center + half_width;
-                            anns.push(('x', xc, caption, format!("hl{n}v")));
+                        let row = caption_rows.iter()
+                            .position(|right| center - half_width >= right + 8.0 * lab)
+                            .unwrap_or(caption_rows.len());
+                        if row == caption_rows.len() {
+                            caption_rows.push(center + half_width);
                         } else {
-                            caption_omitted = true;
+                            caption_rows[row] = center + half_width;
                         }
+                        guide_captions.push((n, center, row, caption));
                     }
                     rep_halves.push((t, c));
-                }
-                if caption_omitted {
-                    notes.push("Some guide labels need more room. A single concentration plot or smaller text can fit more labels.".into());
                 }
                 if let Some(&(_, t, c)) = halves.first() { half_pt = Some((px(t), py(c))); }
                 drawn.halves = halves.len();
@@ -1371,8 +1367,10 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut wrapped: Vec<String> = Vec::new();
     for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, canvas_width - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
+    let caption_spacing = 1.4 * fs_ax;
+    let caption_h = guide_captions.iter().map(|&(_, _, row, _)| row + 1).max().unwrap_or(0) as f64 * caption_spacing;
     let table_h = st.table.height(measurements.len(), fs_ro);
-    let h = (ph + table_h + legend_h + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
+    let h = (ph + caption_h + table_h + legend_h + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
 
     let mut d = Doc::new(canvas_width, h);
     if compare {
@@ -1439,7 +1437,12 @@ pub fn build(p: &Params) -> (String, Report) {
         }
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="label" data-f="{}" data-g="{}">{}</text>"##, a.3, ng + i, esc(&a.2)));
     }
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t, fs_t, "middle", ink_c, &x_title, "axis"));
+    for (index, (n, x, row, caption)) in guide_captions.iter().enumerate() {
+        let caption_y = base_x + (*row as f64 + 1.0) * caption_spacing;
+        let group = ng + anns.len() + index;
+        d.raw(&format!(r##"<text x="{x:.2}" y="{caption_y:.2}" font-size="{fs_ax:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" data-o="label" data-f="hl{n}v" data-g="{group}">{}</text>"##, esc(caption)));
+    }
+    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + caption_h, fs_t, "middle", ink_c, &x_title, "axis"));
     {
         let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
         d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
@@ -1458,8 +1461,8 @@ pub fn build(p: &Params) -> (String, Report) {
             d.raw("</g>");
         }
     }
-    st.table.draw(&mut d, &measurements, canvas_width, ph, fs_ro);
-    let mut y = ph + table_h;
+    st.table.draw(&mut d, &measurements, canvas_width, ph + caption_h, fs_ro);
+    let mut y = ph + caption_h + table_h;
     if !rows.is_empty() {
         y += 6.0;
         for row in &rows {

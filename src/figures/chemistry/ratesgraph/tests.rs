@@ -529,8 +529,6 @@ fn selected_half_life_counts_draw_every_in_range_guide() {
 
 #[test]
 fn guide_label_styles_keep_geometry_and_hide_student_times() {
-    let mut params = with(&[s("guide_count", "3")]);
-    let (standard, report) = build(&params);
     let guide_paths = |svg: &str| {
         svg.split('<').filter(|el| el.starts_with("path ") && el.contains(r#"data-o="guide""#))
             .map(str::to_string).collect::<Vec<_>>()
@@ -539,25 +537,33 @@ fn guide_label_styles_keep_geometry_and_hide_student_times() {
         texts(svg).into_iter().filter(|text| text.kind == "label" && text.feat.starts_with("hl"))
             .map(|text| text.text).collect::<Vec<_>>()
     };
-    for style in GUIDE_LABELS.into_iter().skip(1) {
-        params.set_s("guide_labels", style);
-        let (key, _) = build(&params);
-        assert_eq!(guide_paths(&key), guide_paths(&standard));
-        let expected = match style {
-            "Times" => report.halves.iter().map(|&(time, _)| at_axis(time, 2, report.x_exp)).collect(),
-            "Half-life count" => ["1 half-life", "2 half-lives", "3 half-lives"].map(str::to_string).to_vec(),
-            "Blank lines" => vec![BLANK.to_string(); 3],
-            _ => Vec::new(),
-        };
-        assert_eq!(guide_labels(&key), expected);
+    for (mode, max_time) in [(CONC, 0.0), (COMPARE, 0.0), (CONC, 120.0)] {
+        let mut params = with(&[s("mode", mode), s("guide_count", "3"), f("tmax", max_time)]);
+        let (standard, report) = build(&params);
+        for style in GUIDE_LABELS.into_iter().skip(1) {
+            params.set_s("guide_labels", style);
+            let (key, _) = build(&params);
+            assert_eq!(guide_paths(&key), guide_paths(&standard));
+            let expected = match style {
+                "Times" => report.halves.iter().map(|&(time, _)| at_axis(time, 2, report.x_exp)).collect(),
+                "Half-life count" => ["1 half-life", "2 half-lives", "3 half-lives"].map(str::to_string).to_vec(),
+                "Blank lines" => vec![BLANK.to_string(); 3],
+                _ => Vec::new(),
+            };
+            assert_eq!(guide_labels(&key), expected);
+            assert!(texts(&key).iter().any(|text| {
+                text.kind == "axis" && text.text == "0" && text.anchor == "middle"
+                    && (text.x - report.frame.left()).abs() < 0.1 && text.y > report.frame.bottom()
+            }));
 
-        params.set_b(SHOW_ANSWERS, false);
-        let (student, _) = build(&params);
-        assert_eq!(guide_labels(&student), if style == "Times" { Vec::new() } else { expected });
-        params.set_b(SHOW_ANSWERS, true);
+            params.set_b(SHOW_ANSWERS, false);
+            let (student, _) = build(&params);
+            assert_eq!(guide_labels(&student), if style == "Times" { Vec::new() } else { expected });
+            params.set_b(SHOW_ANSWERS, true);
+        }
+        params.0.remove("guide_labels");
+        assert_eq!(build(&params).0, standard);
     }
-    params.0.remove("guide_labels");
-    assert_eq!(build(&params).0, standard);
 }
 
 /// The pixel points of a path as data values through the report's frame.
