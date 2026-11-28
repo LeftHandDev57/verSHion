@@ -349,6 +349,38 @@ fn zero_order_samples_keep_tangents_on_the_correct_side_of_depletion() {
     }
 }
 
+#[test]
+fn fixed_first_half_life_follows_order_changes_and_dragging() {
+    for (order, k, a0) in [
+        ("First", 0.1, 1.0),
+        ("Second", 0.03, 2.0),
+        ("Zero", 1e6, 1e-6),
+        ("Second", 1e-9, 1e-6),
+    ] {
+        let mut p = with(&[s("order", order), f("k", k), f("a0", a0)]);
+        let initial = setup(&p).kin.half_life();
+        p.set_s(RATE_INPUT, RATE_INPUTS[1]);
+        capture_first_half_life(&mut p);
+        assert!((p.f(HALF_LIFE_KEY) / initial - 1.0).abs() < 5e-4);
+        let field = crate::figures::float_text(ID, HALF_LIFE_KEY, &p).unwrap();
+        assert_eq!(field.parse::<f64>().unwrap(), p.f(HALF_LIFE_KEY));
+        for order in ORDERS {
+            p.set_s("order", order);
+            let kin = setup(&p).kin;
+            assert!((kin.half_life() / initial - 1.0).abs() < 1e-3);
+            assert!((kin.conc(kin.half_life()) / kin.a0 - 0.5).abs() < 1e-12);
+        }
+    }
+
+    let mut p = with(&[s(RATE_INPUT, RATE_INPUTS[1]), f(HALF_LIFE_KEY, 5.0)]);
+    let (_, report) = build(&p);
+    let handle = handles(ID, &p, (report.frame.w, report.frame.h)).unwrap().into_iter()
+        .find(|handle| handle.tip.contains("fixed first half-life")).unwrap();
+    handle.drag.unwrap()(&mut p, (report.frame.px(6.0), handle.pos.1));
+    assert_eq!(p.f(HALF_LIFE_KEY), 6.0);
+    assert_eq!(p.f("k"), K_DEFAULT);
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

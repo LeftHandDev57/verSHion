@@ -64,6 +64,10 @@ const K_HI: f64 = 1e6;
 const A_LO: f64 = 1e-6;
 const A_HI: f64 = 1000.0;
 const T_HI: f64 = 1e15;
+const HALF_LIFE_LO: f64 = 5e-13;
+pub(crate) const RATE_INPUT: &str = "rate_input";
+const RATE_INPUTS: [&str; 2] = ["Rate constant", "First half-life"];
+pub(crate) const HALF_LIFE_KEY: &str = "first_half_life";
 const K_DEFAULT: f64 = 0.1;
 const A_DEFAULT: f64 = 1.0;
 const T_TAN_DEFAULT: f64 = 10.0;
@@ -84,7 +88,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
         ParamDef::choice("order", "Order of the reaction", &ORDERS, ORDERS[1]),
         ParamDef::choice("given", "The student copy gives", &GIVENS, GIVENS[0]).hint("Order and k given: students find the half-life and the rates. Curve given: the order and k are printed on the key only, and students find them from the graph"),
+        ParamDef::choice(RATE_INPUT, "Set the rate by", &RATE_INPUTS, RATE_INPUTS[0])
+            .hint("First half-life captures the graph's current first half-life and recalculates k when the reaction order changes"),
         ParamDef::float("k", "Rate constant k", 0.0, K_HI, 0.001, K_DEFAULT).hint("In M/s for zero order, 1/s for first order, 1/(M s) for second order; kept to 4 significant figures"),
+        ParamDef::float(HALF_LIFE_KEY, "First half-life (s)", HALF_LIFE_LO, T_HI, 0.0, 6.931),
         ParamDef::float("a0", "Initial concentration [A]₀ (M)", 0.0, A_HI, 0.01, A_DEFAULT),
         ParamDef::choice("time_series", "Plot marks", &TIME_SERIES, TIME_SERIES[0]),
         ParamDef::int("point_count", "Data point count", 5, 10, POINT_COUNT),
@@ -112,6 +119,14 @@ fn params() -> Vec<ParamDef> {
 pub enum Order { Zero, First, Second }
 
 impl Order {
+    fn k_for_half_life(self, a0: f64, time: f64) -> f64 {
+        match self {
+            Self::Zero => a0 / (2.0 * time),
+            Self::First => std::f64::consts::LN_2 / time,
+            Self::Second => 1.0 / (a0 * time),
+        }
+    }
+
     /// The units of k that make rate = k[A]ⁿ come out in M/s.
     pub fn k_units(self) -> &'static str { match self { Order::Zero => "M/s", Order::First => "1/s", Order::Second => "1/(M s)" } }
     fn word(self) -> &'static str { match self { Order::Zero => "zero", Order::First => "first", Order::Second => "second" } }
@@ -153,11 +168,24 @@ fn time_series(p: &Params) -> TimeSeries {
 
 pub fn relevant(key: &str, p: &Params) -> bool {
     match key {
+        "k" => !holds_first_half_life(p),
+        HALF_LIFE_KEY => holds_first_half_life(p),
         "time_series" => p.s("mode") != MODES[2],
         "point_count" => p.s("mode") != MODES[2] && time_series(p).data(),
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
+}
+
+pub(crate) fn holds_first_half_life(p: &Params) -> bool {
+    p.s(RATE_INPUT) == RATE_INPUTS[1]
+}
+
+/// Seed the lock when a teacher changes the input mode in the editor.
+pub(crate) fn capture_first_half_life(p: &mut Params) {
+    let mut manual = p.clone();
+    manual.set_s(RATE_INPUT, RATE_INPUTS[0]);
+    p.set_f(HALF_LIFE_KEY, sig4(setup(&manual).kin.half_life()));
 }
 
 /// A → products with rate = k[A]ⁿ.
@@ -418,9 +446,14 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     };
     let order = match choice_or(p, "order", &ORDERS, ORDERS[1]) { "Zero" => Order::Zero, "Second" => Order::Second, _ => Order::First };
     let curve_given = choice_or(p, "given", &GIVENS, GIVENS[0]) == GIVENS[1];
-    let u = order.k_units();
-    let k = positive(p, "k", "k", u, K_DEFAULT, K_LO, K_HI, "would mean A is never used up", &mut n);
+    let manual_k = (!holds_first_half_life(p)).then(|| {
+        positive(p, "k", "k", order.k_units(), K_DEFAULT, K_LO, K_HI, "would mean A is never used up", &mut n)
+    });
     let a0 = positive(p, "a0", "[A]₀", "M", A_DEFAULT, A_LO, A_HI, "means there is no A to react", &mut n);
+    let k = manual_k.unwrap_or_else(|| {
+        let time = positive(p, HALF_LIFE_KEY, "First half-life", "s", 6.931, HALF_LIFE_LO, T_HI, "is outside the time range", &mut n);
+        sig4(order.k_for_half_life(a0, time))
+    });
     let kin = Kin { order, k, a0 };
     let t1 = kin.half_life();
     let timed = mode != Mode::Rate;
@@ -1555,11 +1588,17 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
                 hs.push(Handle::knob(pos, "Drag [A]₀, the starting concentration, up or down", move |q, pt| { let v = vy(pt.1); if v > 0.0 { set(q, "a0", v, kin.a0, A_LO, A_HI); } }));
             }
             if let Some(pos) = rep.half {
-                hs.push(Handle::knob(pos, "Drag the first half-life left or right to change k", move |q, pt| {
+                let held = holds_first_half_life(p);
+                let tip = if held { "Drag the fixed first half-life left or right" } else { "Drag the first half-life left or right to change k" };
+                hs.push(Handle::knob(pos, tip, move |q, pt| {
                     let t = vx(pt.0);
                     if !(t > 0.0) { return; }
-                    let k = match kin.order { Order::Zero => kin.a0 / (2.0 * t), Order::First => std::f64::consts::LN_2 / t, Order::Second => 1.0 / (kin.a0 * t) };
-                    set(q, "k", k, kin.k, K_LO, K_HI);
+                    if held {
+                        let current = q.f(HALF_LIFE_KEY);
+                        set(q, HALF_LIFE_KEY, t, current, HALF_LIFE_LO, T_HI);
+                    } else {
+                        set(q, "k", kin.order.k_for_half_life(kin.a0, t), kin.k, K_LO, K_HI);
+                    }
                 }));
             }
             if let Some(pos) = rep.tan_pt {

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:28:22+00:00",
-  "src_mtime": 1795882834.8123708,
-  "git": "c88cffb9+dirty",
+  "built_at": "2026-11-28T16:46:05+00:00",
+  "src_mtime": 1795884091.0954108,
+  "git": "e7153ade+dirty",
   "figures": 213
  },
  "figures": {
@@ -18254,11 +18254,28 @@
      "default": "Order and k given"
     },
     {
+     "key": "rate_input",
+     "label": "Set the rate by",
+     "kind": "choice",
+     "options": [
+      "Rate constant",
+      "First half-life"
+     ],
+     "default": "Rate constant"
+    },
+    {
      "key": "k",
      "label": "Rate constant k",
      "kind": "float",
      "options": [],
      "default": "0.1"
+    },
+    {
+     "key": "first_half_life",
+     "label": "First half-life (s)",
+     "kind": "float",
+     "options": [],
+     "default": "6.931"
     },
     {
      "key": "a0",

@@ -4235,8 +4235,15 @@ impl Workspace {
 const PUNNETT_SPACE_EXTRA: f32 = 3.3;
 
 fn param_control(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    use figures::chemistry::ratesgraph;
+
     let row_top = ui.cursor().top();
+    let entering_hold = fig == ratesgraph::ID && pd.key == ratesgraph::RATE_INPUT
+        && !ratesgraph::holds_first_half_life(p);
     param_control_inner(ui, fig, pd, p);
+    if entering_hold && ratesgraph::holds_first_half_life(p) {
+        ratesgraph::capture_first_half_life(p);
+    }
     // the reference's grey note under a control (ranges, what the answer key prints, typing tips)
     if !matches!(pd.kind, Kind::Bool) && theme::chem_skin() {
         if let Some(note) = figures::sections::note_after(fig, pd.key, p) {

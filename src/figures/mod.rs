@@ -769,6 +769,7 @@ pub fn typed_float(fig: &str, key: &str, text: &str, p: &mut Params) -> Option<f
 pub fn float_text(fig: &str, key: &str, p: &Params) -> Option<String> {
     match fig {
         chemistry::bond_energy::ID => chemistry::bond_energy::float_text(key, p),
+        chemistry::ratesgraph::ID if key == chemistry::ratesgraph::HALF_LIFE_KEY => Some(p.f(key).to_string()),
         "coordinate-grid" => math::grid_float_text(key, p),
         _ => None,
     }
