@@ -35,7 +35,7 @@
    "id": "cap-02b",
    "text": "From above: show the object at 1 to 8 positions",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:positions=2 + changes:positions=8",
    "note": "one position only"
   },
   {

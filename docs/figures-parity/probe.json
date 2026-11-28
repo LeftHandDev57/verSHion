@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T20:34:44",
- "ours_built_at": "2026-11-28T04:34:41+00:00",
- "git": "c6161dad+dirty",
+ "checked_at": "2026-11-27T20:53:33",
+ "ours_built_at": "2026-11-28T04:53:31+00:00",
+ "git": "0607f677+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -12127,8 +12127,8 @@
      "renders": [
       {
        "token": "changes:angle=120",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/95a38bedd0cbc78b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/10c51c77fb2c5ca1.png"
       }
      ]
     },
@@ -12139,8 +12139,8 @@
      "renders": [
       {
        "token": "changes:setup=Vertical circle",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/6364e2b12f73eda4.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/310f2c6ed07156a4.png"
       }
      ]
     },
@@ -12151,8 +12151,8 @@
      "renders": [
       {
        "token": "changes:setup=Conical pendulum",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/3e2f471ea9d7acb4.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/82daccffb94a9935.png"
       }
      ]
     },
@@ -12163,26 +12163,37 @@
      "renders": [
       {
        "token": "changes:surroundings=String",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/67425925ddef96a8.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/5c984d26ff695390.png"
       },
       {
        "token": "changes:surroundings=Turntable",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/ea62698f51196f6a.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/6887bcadf9998e26.png"
       },
       {
        "token": "changes:surroundings=Road",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/1d79f099b310b3aa.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/1d1e316161d52332.png"
       }
      ]
     },
     "cap-02b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:positions=2",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/a8d42331b9869ea0.png"
+      },
+      {
+       "token": "changes:positions=8",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/82735fd4dd5021b6.png"
+      }
+     ]
     },
     "cap-02c": {
      "pass": true,
@@ -12191,8 +12202,8 @@
      "renders": [
       {
        "token": "changes:angle=120",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/95a38bedd0cbc78b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/10c51c77fb2c5ca1.png"
       }
      ]
     },
@@ -12227,13 +12238,13 @@
      "renders": [
       {
        "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":15}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/edd839ddcb5feffd.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/a07a4244b05b621e.png"
       },
       {
        "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/1679616522f8f2e5.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/52892c66f7eb4f16.png"
       }
      ]
     },
@@ -12340,8 +12351,8 @@
      "renders": [
       {
        "token": "changes:style=Print",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/d751cf379ac720dc.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/0b83fc8a0212cdea.png"
       }
      ]
     }

@@ -25,6 +25,7 @@ const OPEN_ORBIT: &str = "Open orbit";
 const STRING: &str = "String";
 const TURNTABLE: &str = "Turntable";
 const ROAD: &str = "Road";
+const MAX_POSITIONS: i64 = 8;
 const VERTICAL: &str = "Vertical circle";
 const CONICAL: &str = "Conical pendulum";
 const PENDULUM_ANGLE_MIN: i64 = 15;
@@ -53,6 +54,8 @@ fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("setup", "Setup", &[TOP_VIEW, VERTICAL, CONICAL], TOP_VIEW),
         ParamDef::choice("surroundings", "Surroundings", &[OPEN_ORBIT, STRING, TURNTABLE, ROAD], OPEN_ORBIT),
+        ParamDef::int("positions", "Positions on the orbit", 1, MAX_POSITIONS, 1)
+            .hint("With five or more positions, the vectors at the first position carry the labels."),
         ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
         ParamDef::choice("direction", "Going round", &[CCW, CW], CCW),
         ParamDef::float("mass", "Mass (kg)", 0.1, 20.0, 0.1, 2.0),
@@ -81,7 +84,7 @@ fn vertical(p: &Params) -> bool { p.s("setup") == VERTICAL }
 pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "position" | "direction" => vertical(p),
-        "angle" | "surroundings" => p.s("setup") == TOP_VIEW,
+        "angle" | "surroundings" | "positions" => p.s("setup") == TOP_VIEW,
         "pendulum_angle" => p.s("setup") == CONICAL,
         "speed" => p.s("setup") != CONICAL,
         _ => true,
@@ -171,7 +174,13 @@ pub fn build(p: &Params) -> (String, Report) {
     let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
     let mut d = Doc::new(w, rows_y0 + 3.0 * ROW_H * lab + 8.0);
-    d.describe("Circular motion", "A body on a circle with its tangential velocity and its centripetal acceleration");
+    let positions = p.i("positions").clamp(1, MAX_POSITIONS);
+    let description = if positions == 1 {
+        "A body on a circle with its tangential velocity and its centripetal acceleration"
+    } else {
+        "Equally spaced positions on a circular path with tangent velocity and inward acceleration"
+    };
+    d.describe("Circular motion", description);
 
     // Draw the surface behind the orbit and the motion vectors.
     let surface = if print { "#e9e9e9" } else { "#e7edf4" };
@@ -194,35 +203,42 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     d.circle(CX, CY, 2.5, ink, ink, 0.0);
 
-    // where the body is
-    let th = p.f("angle").clamp(0.0, 360.0).to_radians();
-    let body = (CX + R * th.cos(), CY - R * th.sin());
-    // the outward radius, the tangent, and the arrow lengths
-    let (ux, uy) = (th.cos(), -th.sin());
-    let (tx, ty) = (-uy, ux);
+    let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
+    let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
+    let step = std::f64::consts::TAU / positions as f64;
     let (vlen, alen) = (62.0, 54.0);
+    for index in 0..positions {
+        let th = first_angle - step * index as f64;
+        let (ux, uy) = (th.cos(), -th.sin());
+        let body = (CX + R * ux, CY + R * uy);
+        let (tx, ty) = (-uy, ux);
 
-    match surroundings {
-        STRING => { d.line(CX, CY, body.0, body.1, ink, 1.5); }
-        TURNTABLE | ROAD => {}
-        _ => {
-            // Stop the dashed radius at the arrowhead so it reads separately from acceleration.
-            let rad_end = (body.0 - ux * alen, body.1 - uy * alen);
-            d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
+        match surroundings {
+            STRING => { d.line(CX, CY, body.0, body.1, ink, 1.5); }
+            TURNTABLE | ROAD => {}
+            _ if positions == 1 => {
+                // Stop the dashed radius at the arrowhead so it reads separately from acceleration.
+                let rad_end = (body.0 - ux * alen, body.1 - uy * alen);
+                d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
+            }
+            _ => {}
         }
+
+        let show_labels = index == 0 || positions <= 4;
+        let tip = (body.0 + tx * vlen, body.1 + ty * vlen);
+        d.arrow(body.0, body.1, tip.0, tip.1, vel, 2.2);
+        if show_labels {
+            let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
+            d.raw(&text_el(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, "v"));
+        }
+
+        d.arrow(body.0, body.1, body.0 - ux * alen, body.1 - uy * alen, acc, 2.2);
+        if show_labels {
+            let mid = (body.0 - ux * (alen + 12.0), body.1 - uy * (alen + 12.0));
+            d.raw(&text_el(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, "a"));
+        }
+        d.circle(body.0, body.1, 5.0, ink, ink, 0.0);
     }
-
-    // the velocity is tangent; its label sits past the tip and off to the side, so it never rides on the head
-    let tip = (body.0 + tx * vlen, body.1 + ty * vlen);
-    d.arrow(body.0, body.1, tip.0, tip.1, vel, 2.2);
-    let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
-    d.raw(&text_el(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, "v"));
-
-    // the acceleration points at the centre; its label sits beside the arrow, not on the radius line
-    d.arrow(body.0, body.1, body.0 - ux * alen, body.1 - uy * alen, acc, 2.2);
-    let mid = (body.0 - ux * (alen + 12.0), body.1 - uy * (alen + 12.0));
-    d.raw(&text_el(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, "a"));
-    d.circle(body.0, body.1, 5.0, ink, ink, 0.0);
 
     // the givens, always printed
     let givens = format!("m = {} kg,  r = {} m,  v = {} m/s", num(m, 2), num(r, 2), num(v, 2));
@@ -244,7 +260,7 @@ pub fn build(p: &Params) -> (String, Report) {
         ));
     }
 
-    (d.finish(), Report { accel: a, force: fcent, period, body })
+    (d.finish(), Report { accel: a, force: fcent, period, body: first_body })
 }
 
 fn render_vertical(p: &Params) -> String {
@@ -492,6 +508,18 @@ mod tests {
             // atan2 reports -90 rather than 270, so compare the angles as a turn
             let turn = (dy.atan2(dx).to_degrees() - deg).rem_euclid(360.0);
             assert!(turn < 1e-6 || turn > 360.0 - 1e-6, "{deg}: wrong angle ({turn} off)");
+        }
+    }
+
+    #[test]
+    fn top_view_draws_each_requested_position() {
+        for positions in 1..=MAX_POSITIONS {
+            let p = with(&[("positions", Value::I(positions))]);
+            let svg = build(&p).0;
+            assert_eq!(svg.matches("r=\"5.00\"").count(), positions as usize);
+            let labels = if positions <= 4 { positions as usize } else { 1 };
+            assert_eq!(svg.matches(">v</text>").count(), labels);
+            assert_eq!(svg.matches(">a</text>").count(), labels);
         }
     }
 

@@ -1297,7 +1297,7 @@ static TORQUE: &[RefSection] = &[
 ];
 
 const CIRCULAR_MOTION: &[RefSection] = &[
-    s("Setup", &["setup", "surroundings", "position", "direction", "angle", "pendulum_angle"], ""),
+    s("Setup", &["setup", "surroundings", "positions", "position", "direction", "angle", "pendulum_angle"], ""),
     s("Measurements", &["mass", "radius", "speed"], ""),
     s("Figure", &["dec", "show_answers", "style", "label_size"], ""),
 ];

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T04:34:41+00:00",
-  "src_mtime": 1795839764.8196352,
-  "git": "c6161dad+dirty",
+  "built_at": "2026-11-28T04:53:31+00:00",
+  "src_mtime": 1795840780.722936,
+  "git": "0607f677+dirty",
   "figures": 213
  },
  "figures": {
@@ -35303,6 +35303,13 @@
       "Road"
      ],
      "default": "Open orbit"
+    },
+    {
+     "key": "positions",
+     "label": "Positions on the orbit",
+     "kind": "int",
+     "options": [],
+     "default": "1"
     },
     {
      "key": "position",

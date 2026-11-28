@@ -4459,7 +4459,8 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         }
         Kind::Int { min, max } => {
             let mut v = p.i(pd.key);
-            if max - min <= 12 && theme::chem_skin() {
+            let stepper = max - min <= 12 && !(fig == figures::circular::ID && pd.key == "positions");
+            if stepper && theme::chem_skin() {
                 // the shell's label (with its note) sits above the stepper, as above every other box,
                 // so a long note cannot run under the buttons
                 param_label(ui, label, pd.hint);
@@ -4490,7 +4491,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 if v != p.i(pd.key) {
                     p.0.insert(pd.key.to_string(), Value::I(v.clamp(*min, *max)));
                 }
-            } else if max - min <= 12 {
+            } else if stepper {
                 ui.horizontal(|ui| {
                     param_label(ui, label, pd.hint);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

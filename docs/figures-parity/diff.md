@@ -50,7 +50,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
-| circular-motion | `circular-motion` | 13 | 0 | 9 | — | 32 |
+| circular-motion | `circular-motion` | 14 | 0 | 9 | — | 35 |
 | electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T04:34:44+00:00 · probe: 2026-11-27T20:34:44
+Generated: 2026-11-28T04:53:33+00:00 · probe: 2026-11-27T20:53:33
 
-**Pooled 92.9** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -151,13 +151,13 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-- `circular-motion`: 32 (29/92)
-  - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
+- `circular-motion`: 35 (32/92)
   - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
   - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
   - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
   - cap-04b [control 3] Vertical circle: the object at the top, the bottom, the side, or several of these — no evidence
   - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
+  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
