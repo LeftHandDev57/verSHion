@@ -1315,7 +1315,7 @@ static VSEPR_SHAPES: [RefSection; 5] = [
     s("Molecule", &["formula", "molecule"], ""),
     s("Appearance", &["bond_drawing", "lone_form", "lone", "outer_lone", "style"], ""),
     s("View", &["turn", "tilt"], ""),
-    s("Labels", &["shape_name", "electron_geometry", "angles", "labels", "label_size"], ""),
+    s("Labels", &["shape_name", "electron_geometry", "axe_notation", "angles", "labels", "label_size"], ""),
     s("Question", &["show_answers"], ""),
 ];
 

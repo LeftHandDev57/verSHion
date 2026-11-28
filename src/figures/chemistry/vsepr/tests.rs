@@ -1050,6 +1050,29 @@ fn electron_geometry_has_its_own_key_row_and_student_blank() {
 }
 
 #[test]
+fn axe_notation_can_be_a_worksheet_row_or_be_hidden() {
+    let ammonia = s("molecule", "NH3");
+    let row = s("axe_notation", "Separate row");
+    let hidden = s("axe_notation", "Hidden");
+    let mut old = with(&[ammonia.clone()]);
+    old.0.remove("axe_notation");
+    assert_eq!(def().svg(&old), svg_of(&[ammonia.clone(), s("axe_notation", "With formula")]));
+
+    let visible = key(&[ammonia.clone(), row.clone()]);
+    assert_eq!(&visible.panel[..2], ["Molecule: NH3", "AXE notation: AX3E"]);
+    assert!(has(&visible.panel, "Molecular shape: Trigonal pyramidal"));
+    assert!(has(&visible.panel, "Domain geometry: Tetrahedral"));
+    let worksheet = student(&[ammonia.clone(), row]);
+    assert_eq!(&worksheet.panel[..2], ["Molecule: NH3", "AXE notation: ______"]);
+    assert!(!worksheet.panel.join(" ").contains("AX3E"));
+    for copy in [key(&[ammonia.clone(), hidden.clone()]), student(&[ammonia, hidden])] {
+        assert_eq!(copy.panel[0], "Molecule: NH3");
+        assert!(!has(&copy.panel, "AXE notation"));
+        assert!(!has(&copy.panel, "AX3E"));
+    }
+}
+
+#[test]
 fn the_student_copy_blanks_the_geometry_and_the_angle_without_leaking() {
     let angle_words = ["180°", "120°", "109.5°", "107°", "104.5°", "90°", "102°", "~102°"];
     let shape_words = ["linear", "trigonal", "planar", "tetrahedral", "pyramidal", "bent", "bipyramidal", "octahedral", "square", "see-saw"];

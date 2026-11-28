@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T09:23:53+00:00",
+ "generated_at": "2026-11-28T09:33:37+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -7186,6 +7186,7 @@
     "outer_lone",
     "shape_name",
     "electron_geometry",
+    "axe_notation",
     "angles",
     "labels",
     "turn",
@@ -7194,7 +7195,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 15,
+   "param_count": 16,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

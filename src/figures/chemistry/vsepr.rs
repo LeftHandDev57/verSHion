@@ -89,6 +89,7 @@ pub const NAMES: [&str; 9] = ["BeCl2", "BF3", "CH4", "NH3", "H2O", "PCl5", "SF6"
 pub const DEFAULT_MOL: usize = 2;
 const BOND_DRAWINGS: [&str; 2] = ["Ball-and-stick", "Wedge-and-dash"];
 const LONE_DRAWINGS: [&str; 2] = ["Dots", "Lobes"];
+const AXE_DISPLAYS: [&str; 3] = ["With formula", "Separate row", "Hidden"];
 
 pub type Pt = (f64, f64);
 /// A box in canvas pixels: left, right, top, bottom.
@@ -576,6 +577,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Include the molecular-shape row on the figure."),
         ParamDef::bool("electron_geometry", "Show electron geometry", true)
             .hint("Include the electron-domain geometry row."),
+        ParamDef::choice("axe_notation", "AXE display", &AXE_DISPLAYS, AXE_DISPLAYS[0])
+            .hint("A separate row gives students a blank for the notation."),
         ParamDef::bool("angles", "Show bond angles", true)
             .hint("An arc and the angle at the central atom, drawn only when the page shows the true 3-D angle; the number is an answer"),
         ParamDef::bool("labels", "Show atom labels", true),
@@ -1001,6 +1004,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
     let shape_name = flag(p, "shape_name", "Show shape name", true, &mut notes);
     let electron_geometry = flag(p, "electron_geometry", "Show electron geometry", true, &mut notes);
+    let axe_display = p.s("axe_notation");
     let wedge = p.s("bond_drawing") == BOND_DRAWINGS[1];
     let lobes = p.s("lone_form") == LONE_DRAWINGS[1];
     let electron_overlay = wedge || lobes;
@@ -1495,14 +1499,23 @@ pub fn build(p: &Params) -> (String, Report) {
     } else {
         mol.lone_count().to_string()
     };
+    let separate_axe = axe_display == AXE_DISPLAYS[1];
+    let formula_text = if separate_axe || axe_display == AXE_DISPLAYS[2] {
+        mol.display.to_string()
+    } else {
+        format!("{} ({})", mol.display, mol.ax)
+    };
     let mut facts: Vec<(&str, String)> = vec![
-        ("Molecule", format!("{} ({})", mol.display, mol.ax)),
+        ("Molecule", formula_text),
         ("Electron domains", mol.domains.to_string()),
         ("Domain geometry", if key { mol.domain_geo } else { BLANK }.to_string()),
         ("Molecular shape", if key { mol.shape } else { BLANK }.to_string()),
         ("Lone pairs", lone_count),
         (if singular { "Bond angle" } else { "Bond angles" }, if key { angle_key.clone() } else { angle_student.clone() }),
     ];
+    if separate_axe {
+        facts.insert(1, ("AXE notation", if key { mol.ax } else { BLANK }.into()));
+    }
     facts.retain(|(label, _)| match *label {
         "Molecular shape" => shape_name,
         "Domain geometry" => electron_geometry,
@@ -1568,6 +1581,7 @@ pub fn build(p: &Params) -> (String, Report) {
         .map(|i| {
             let mine = if value_beside(i) { 1 } else { 1 + values_below[i].len().max(1) };
             let alt = match facts[i].0 {
+                "AXE notation" => fact_lines_of(if key { BLANK } else { mol.ax }),
                 "Domain geometry" => fact_lines_of(&other[0]),
                 "Molecular shape" => fact_lines_of(&other[1]),
                 "Bond angle" | "Bond angles" => fact_lines_of(&other[2]),

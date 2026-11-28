@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T09:23:53+00:00",
- "probe_checked_at": "2026-11-28T01:23:53",
+ "generated_at": "2026-11-28T09:33:37+00:00",
+ "probe_checked_at": "2026-11-28T01:33:37",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
- "mean": 92.3,
+ "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1711,18 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 77.6,
-   "got": 38.0,
+   "score": 83.7,
+   "got": 41.0,
    "total": 49.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the AXE notation",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05e",
      "class": "control",

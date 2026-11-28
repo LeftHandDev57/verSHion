@@ -77,7 +77,7 @@
    "id": "cap-05c",
    "text": "Write the AXE notation",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:axe_notation=Separate row + changes:axe_notation=Hidden",
    "note": "always written beside the molecule (AX4); no switch"
   },
   {
