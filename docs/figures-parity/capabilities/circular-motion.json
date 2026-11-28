@@ -154,7 +154,7 @@
    "id": "cap-08b",
    "text": "Mark the angular speed ω",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"angular_mark\":true} + changes:{\"angular_mark\":true,\"angular_mark_lab_mode\":\"Blank line\",\"top_direction\":\"Counterclockwise\"} + changes:{\"angular_mark\":true,\"angular_mark_lab\":\"Angular rate\",\"radius_mark\":\"Diameter\",\"positions\":4} + changes:{\"angular_mark\":true,\"surroundings\":\"String\",\"positions\":6,\"radius_mark\":\"Diameter\"} + changes:{\"angular_mark\":true,\"surroundings\":\"Turntable\",\"second_body\":true,\"positions\":2,\"angle\":15,\"label_size\":\"Large\",\"acceleration_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {

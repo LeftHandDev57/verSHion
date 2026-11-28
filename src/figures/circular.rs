@@ -125,6 +125,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("radius_mark_lab_mode", "Measure label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("radius_mark_lab", "Measure label text", "")
             .hint("Leave the text empty for the radius or diameter symbol."),
+        ParamDef::bool("angular_mark", "Angular speed", false),
+        ParamDef::choice("angular_mark_lab_mode", "Angular speed label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("angular_mark_lab", "Angular speed label text", "")
+            .hint("Leave the text empty for ω."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -168,6 +172,9 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "tension_y_lab" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components") && p.s("tension_y_lab_mode") == LABEL_TEXT,
         "radius_mark_lab_mode" => radius_mark(p) != LABEL_NONE,
         "radius_mark_lab" => radius_mark(p) != LABEL_NONE && p.s("radius_mark_lab_mode") == LABEL_TEXT,
+        "angular_mark" => p.s("setup") == TOP_VIEW,
+        "angular_mark_lab_mode" => p.s("setup") == TOP_VIEW && p.b("angular_mark"),
+        "angular_mark_lab" => p.s("setup") == TOP_VIEW && p.b("angular_mark") && p.s("angular_mark_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -288,6 +295,28 @@ fn text_markup(x: f64, y: f64, size: f64, anchor: &str, fill: &str, markup: &str
     )
 }
 
+fn circulation(d: &mut Doc, center: (f64, f64), radius: f64, mid: f64, sweep: f64, direction: f64, ink: &str) {
+    let end = mid - direction * sweep / 2.0;
+    d.arc(center.0, center.1, radius, mid + direction * sweep / 2.0, end, ink, 1.3);
+    let (sin, cos) = end.to_radians().sin_cos();
+    let tip = (center.0 + radius * cos, center.1 - radius * sin);
+    let length = (0.48 * radius).min(6.5);
+    let base = (tip.0 - direction * sin * length, tip.1 - direction * cos * length);
+    let half = 0.44 * length;
+    d.poly(&[tip, (base.0 - cos * half, base.1 + sin * half), (base.0 + cos * half, base.1 - sin * half)], ink, ink, 0.5);
+}
+
+fn circulation_between_spokes(positions: i64, mark: &str) -> (f64, f64) {
+    let step = 360.0 / positions as f64;
+    let mut rays: Vec<f64> = (0..=positions).map(|i| i as f64 * step).collect();
+    if mark == DIAMETER {
+        rays.extend([90.0, 270.0]);
+        rays.sort_by(f64::total_cmp);
+    }
+    let gap = rays.windows(2).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0]))).unwrap();
+    ((gap[0] + gap[1]) / 2.0, 0.8 * (gap[1] - gap[0]))
+}
+
 pub struct Report {
     pub accel: f64,
     pub force: f64,
@@ -314,8 +343,16 @@ pub fn build(p: &Params) -> (String, Report) {
     let positions = p.i("positions").clamp(1, MAX_POSITIONS);
     let second_body = surroundings == TURNTABLE && p.b("second_body");
     let long_mark_label = p.s("radius_mark_lab_mode") == LABEL_TEXT && p.s("radius_mark_lab").trim().chars().count() > 7;
-    let label_below = positions > 1 || second_body || long_mark_label;
     let mark = radius_mark(p);
+    let show_omega = p.b("angular_mark");
+    let omega_mode = p.s("angular_mark_lab_mode");
+    let omega_text = p.s("angular_mark_lab");
+    let omega_chars = omega_text.trim().chars().count();
+    let omega_label = show_omega.then(|| vector_label(omega_mode, omega_text, "ω")).flatten();
+    let omega_below = positions > 1 || second_body || mark != LABEL_NONE
+        || (omega_mode == LABEL_TEXT && omega_chars > 2);
+    let omega_key_height = if omega_below && omega_label.is_some() { 22.0 * lab } else { 0.0 };
+    let label_below = positions > 1 || second_body || long_mark_label || show_omega;
     let mark_label = (mark != LABEL_NONE)
         .then(|| measure_label(p, mark, 13.0 * lab, if label_below { 225.0 } else { 95.0 }))
         .flatten();
@@ -323,7 +360,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let readout_clearance = if surroundings == TURNTABLE { 16.0 } else { 0.0 };
     let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
-    let mut d = Doc::new(w, rows_y0 + mark_key_height + 3.0 * ROW_H * lab + 8.0);
+    let mut d = Doc::new(w, rows_y0 + mark_key_height + omega_key_height + 3.0 * ROW_H * lab + 8.0);
     let description = if positions == 1 {
         "A body on a circle with its tangential velocity and its centripetal acceleration"
     } else {
@@ -362,6 +399,24 @@ pub fn build(p: &Params) -> (String, Report) {
     let direction = if p.s("top_direction") == CCW { -1.0 } else { 1.0 };
     let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
+    if show_omega {
+        let (offset, sweep, radius) = if surroundings == STRING && positions > 1 {
+            let (offset, sweep) = circulation_between_spokes(positions, mark);
+            (offset, sweep, 24.0)
+        } else {
+            // Leave gaps where a measurement crosses the center.
+            let sweep = match mark { DIAMETER => 140.0, RADIUS => 200.0, _ => 240.0 };
+            (180.0, sweep, if second_body { 11.0 } else { 16.0 })
+        };
+        let mid = first_angle.to_degrees() + offset;
+        circulation(&mut d, (CX, CY), radius, mid, sweep, direction, ink);
+        if let Some(markup) = omega_label.as_deref().filter(|_| !omega_below) {
+            let (sin, cos) = mid.to_radians().sin_cos();
+            let distance = if markup == BLANK { 48.0 } else { 32.0 + 11.0 * omega_chars.saturating_sub(1) as f64 };
+            let font = 13.0 * lab;
+            d.raw(&text_markup(CX + distance * cos, CY - distance * sin + 0.34 * font, font, "middle", ink, markup));
+        }
+    }
     if mark != LABEL_NONE {
         let (angle, start, end) = if mark == RADIUS {
             (first_angle, (CX, CY), first_body)
@@ -470,13 +525,16 @@ pub fn build(p: &Params) -> (String, Report) {
                 d.arrow(acc_x, acc_y, acc_x - ux * alen, acc_y - uy * alen, acc, 2.2);
                 if let Some(markup) = acceleration.as_deref().filter(|_| show_labels) {
                     let markup = if markup == BLANK { markup.into() } else { label(markup) };
-                    if !p.s("acceleration_lab").trim().is_empty() && markup != BLANK {
+                    let inner_with_omega = second_body && object == 1 && show_omega;
+                    if inner_with_omega || (!p.s("acceleration_lab").trim().is_empty() && markup != BLANK) {
                         let fraction = if show_force { 0.68 } else { 0.45 };
-                        let x = acc_x - ux * alen * fraction;
-                        let y = acc_y - uy * alen * fraction;
+                        let clearance = if inner_with_omega && !show_force { 8.0 } else { 0.0 };
+                        let x = acc_x - ux * alen * fraction - tx * clearance;
+                        let y = acc_y - uy * alen * fraction - ty * clearance;
                         let chars = p.s("acceleration_lab").trim().chars().count().min(14) as f64;
                         let available = if show_force { alen * 0.9 } else { alen + 18.0 };
-                        let fs = (12.0 * lab).min(available / (chars * 0.65 + 1.0));
+                        let fs = if markup == BLANK { 11.0 * lab } else { (12.0 * lab).min(available / (chars * 0.65 + 1.0)) };
+                        // The inner label stays beside its shaft and clear of the angular-speed mark.
                         shaft_label(&mut d, (x, y), th, (tx, ty), fs, acc, &markup);
                     } else {
                         let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
@@ -496,7 +554,12 @@ pub fn build(p: &Params) -> (String, Report) {
         d.dim_line(24.0, y - 4.0, 49.0, y - 4.0, "", 0.0, path, 1.2);
         d.raw(&text_markup(59.0, y, *fs, "start", ink, markup));
     }
-    let rows_y0 = rows_y0 + mark_key_height;
+    if let Some(markup) = omega_label.as_deref().filter(|_| omega_below) {
+        let y = rows_y0 - 16.0 * lab + mark_key_height;
+        circulation(&mut d, (36.5, y - 5.0), 6.0, 180.0, 240.0, direction, ink);
+        d.raw(&text_markup(59.0, y, 13.0 * lab, "start", ink, markup));
+    }
+    let rows_y0 = rows_y0 + mark_key_height + omega_key_height;
     // the givens, always printed
     let givens = format!("m = {} kg,  r = {} m,  v = {} m/s", num(m, 2), num(r, 2), num(v, 2));
     let givens = if second_body { format!("Outer object ({givens})") } else { givens };

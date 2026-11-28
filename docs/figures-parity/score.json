@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T20:06:48+00:00",
- "probe_checked_at": "2026-11-28T12:06:48",
+ "generated_at": "2026-11-28T20:35:58+00:00",
+ "probe_checked_at": "2026-11-28T12:35:58",
  "comparable": true,
  "drift": [],
- "pooled": 93.5,
+ "pooled": 93.6,
  "mean": 92.6,
  "figures_scored": 91,
  "figures_built": 92,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 80.4,
-   "got": 74.0,
+   "score": 83.7,
+   "got": 77.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-08b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark the angular speed ω",
-     "why": "no evidence"
-    },
     {
      "id": "cap-08c",
      "class": "control",

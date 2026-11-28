@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T20:06:46+00:00",
-  "src_mtime": 1795896179.399165,
-  "git": "4c40a333+dirty",
+  "built_at": "2026-11-28T20:35:56+00:00",
+  "src_mtime": 1795897917.6750011,
+  "git": "f5232e3a+dirty",
   "figures": 213
  },
  "figures": {
@@ -35655,6 +35655,31 @@
     {
      "key": "radius_mark_lab",
      "label": "Measure label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "angular_mark",
+     "label": "Angular speed",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "angular_mark_lab_mode",
+     "label": "Angular speed label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "angular_mark_lab",
+     "label": "Angular speed label text",
      "kind": "text",
      "options": [],
      "default": ""

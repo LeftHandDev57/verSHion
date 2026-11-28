@@ -1300,7 +1300,7 @@ const CIRCULAR_MOTION: &[RefSection] = &[
     s("Setup", &["setup", "surroundings", "second_body", "vertical_surface", "positions", "position", "direction", "angle", "top_direction", "pendulum_angle", "pend_angle_lab_mode", "pend_angle_lab", "pend_length_lab_mode", "pend_length_lab"], ""),
     s("Measurements", &["mass", "radius", "speed", "hill_speed"], ""),
     s("Vectors", &["show_velocity", "velocity_lab_mode", "velocity_lab", "pend_velocity_direction", "show_acceleration", "acceleration_lab_mode", "acceleration_lab", "show_inward_force", "inward_force_lab_mode", "inward_force_lab", "show_forces", "gravity_lab_mode", "gravity_lab", "tension_lab_mode", "tension_lab", "normal_lab_mode", "normal_lab", "tension_components", "tension_x_lab_mode", "tension_x_lab", "tension_y_lab_mode", "tension_y_lab"], ""),
-    s("Marks", &["radius_mark", "radius_mark_lab_mode", "radius_mark_lab"], ""),
+    s("Marks", &["radius_mark", "radius_mark_lab_mode", "radius_mark_lab", "angular_mark", "angular_mark_lab_mode", "angular_mark_lab"], ""),
     s("Figure", &["dec", "show_answers", "style", "label_size"], ""),
 ];
 
