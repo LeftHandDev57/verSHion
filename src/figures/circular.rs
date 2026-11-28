@@ -5,6 +5,7 @@ use super::*;
 
 pub const ID: &str = "circular-motion";
 const RADIAL_ACCELERATION: &str = r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#;
+const RADIAL_FORCE: &str = r#"F<tspan font-size="75%" baseline-shift="sub">c</tspan>"#;
 const INK: &str = "#111111";
 const PATH: &str = "#8a8f99";
 const PATH_PRINT: &str = "#777777";
@@ -96,6 +97,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("acceleration_lab_mode", "Acceleration label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("acceleration_lab", "Acceleration label text", "")
             .hint("Leave the text empty for the standard acceleration symbol."),
+        ParamDef::bool("show_inward_force", "Inward force", false),
+        ParamDef::choice("inward_force_lab_mode", "Inward force label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("inward_force_lab", "Inward force label text", "")
+            .hint("Leave the text empty for the standard inward force symbol."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -123,6 +128,9 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "pend_velocity_direction" => p.s("setup") == CONICAL && velocity_visible(p),
         "velocity_lab_mode" => velocity_visible(p),
         "velocity_lab" => velocity_visible(p) && p.s("velocity_lab_mode") == LABEL_TEXT,
+        "show_inward_force" => p.s("setup") == TOP_VIEW,
+        "inward_force_lab_mode" => p.s("setup") == TOP_VIEW && p.b("show_inward_force"),
+        "inward_force_lab" => p.s("setup") == TOP_VIEW && p.b("show_inward_force") && p.s("inward_force_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -280,6 +288,9 @@ pub fn build(p: &Params) -> (String, Report) {
     let show_velocity = velocity_visible(p);
     let velocity_text = velocity_label(p);
     let acceleration = acceleration_label(p, "a");
+    let show_force = p.b("show_inward_force");
+    let force_label = vector_label(p.s("inward_force_lab_mode"), p.s("inward_force_lab"), RADIAL_FORCE);
+    let force_color = if print { "#111111" } else { "#13776b" };
     let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
     let step = std::f64::consts::TAU / positions as f64;
@@ -352,25 +363,43 @@ pub fn build(p: &Params) -> (String, Report) {
                 }
             }
 
+            if show_force {
+                let length = 0.78 * alen;
+                d.arrow(point.0, point.1, point.0 - ux * length, point.1 - uy * length, force_color, 2.2);
+                if let Some(markup) = force_label.as_deref().filter(|_| show_labels) {
+                    let x = point.0 - ux * length * 0.58;
+                    let y = point.1 - uy * length * 0.58;
+                    let text = if markup == BLANK { markup.into() } else { label(markup) };
+                    let chars = p.s("inward_force_lab").trim().chars().count().min(14) as f64;
+                    let available = if chars > 0.0 { length + 4.0 } else { length + 18.0 };
+                    let fs = (12.0 * lab).min(available / (0.67 * chars + 1.0));
+                    shaft_label(&mut d, (x, y), th, (-tx, -ty), fs, force_color, &text);
+                }
+            }
+
             if acceleration_visible(p) {
-                d.arrow(point.0, point.1, point.0 - ux * alen, point.1 - uy * alen, acc, 2.2);
+                let (acc_x, acc_y) = if show_force {
+                    (point.0 - scale * (19.0 * tx + 5.0 * ux), point.1 - scale * (19.0 * ty + 5.0 * uy))
+                } else {
+                    point
+                };
+                let alen = if show_force && positions >= 5 { 0.85 * alen } else { alen };
+                d.arrow(acc_x, acc_y, acc_x - ux * alen, acc_y - uy * alen, acc, 2.2);
                 if let Some(markup) = acceleration.as_deref().filter(|_| show_labels) {
                     let markup = if markup == BLANK { markup.into() } else { label(markup) };
                     if !p.s("acceleration_lab").trim().is_empty() && markup != BLANK {
-                        let x = point.0 - ux * alen * 0.45;
-                        let y = point.1 - uy * alen * 0.45;
-                        let degrees = (-th.to_degrees() + 90.0).rem_euclid(180.0) - 90.0;
-                        let fs = (12.0 * lab).min((alen + 18.0) / (p.s("acceleration_lab").chars().count().min(14) as f64 * 0.65 + 1.0));
-                        d.raw(&format!(r#"<g transform="translate({x:.2},{y:.2}) rotate({degrees:.2})">"#));
-                        let (label_sin, label_cos) = degrees.to_radians().sin_cos();
-                        let velocity_below = -label_sin * tx + label_cos * ty > 0.0;
-                        let baseline = if velocity_below { -6.0 } else { fs + 6.0 };
-                        d.raw(&text_markup(0.0, baseline, fs, "middle", acc, &markup));
-                        d.raw("</g>");
+                        let fraction = if show_force { 0.68 } else { 0.45 };
+                        let x = acc_x - ux * alen * fraction;
+                        let y = acc_y - uy * alen * fraction;
+                        let chars = p.s("acceleration_lab").trim().chars().count().min(14) as f64;
+                        let available = if show_force { alen * 0.9 } else { alen + 18.0 };
+                        let fs = (12.0 * lab).min(available / (chars * 0.65 + 1.0));
+                        shaft_label(&mut d, (x, y), th, (tx, ty), fs, acc, &markup);
                     } else {
                         let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
-                        let mid = (point.0 - ux * label_distance, point.1 - uy * label_distance);
-                        d.raw(&text_markup(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, &markup));
+                        let mid = (acc_x - ux * label_distance, acc_y - uy * label_distance);
+                        let offset = if show_force { -11.0 } else { 11.0 };
+                        d.raw(&text_markup(mid.0 + tx * offset, mid.1 + ty * offset + 4.0, 12.0 * lab, "middle", acc, &markup));
                     }
                 }
             }
@@ -642,12 +671,26 @@ fn acceleration_label_size(p: &Params, font: f64, room: f64) -> f64 {
 }
 
 fn acceleration_label(p: &Params, standard: &str) -> Option<String> {
-    match p.s("acceleration_lab_mode") {
+    vector_label(p.s("acceleration_lab_mode"), p.s("acceleration_lab"), standard)
+}
+
+fn vector_label(mode: &str, text: &str, standard: &str) -> Option<String> {
+    match mode {
         LABEL_NONE => None,
         LABEL_BLANK => Some(BLANK.into()),
-        _ if p.s("acceleration_lab").trim().is_empty() => Some(standard.into()),
-        _ => diagram_label(LABEL_TEXT, p.s("acceleration_lab")).map(|text| svg::esc(&text)),
+        _ if text.trim().is_empty() => Some(standard.into()),
+        _ => diagram_label(LABEL_TEXT, text).map(|text| svg::esc(&text)),
     }
+}
+
+fn shaft_label(d: &mut Doc, (x, y): (f64, f64), angle: f64, tangent: (f64, f64), fs: f64, ink: &str, markup: &str) {
+    let degrees = (-angle.to_degrees() + 90.0).rem_euclid(180.0) - 90.0;
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let tangent_below = -sin * tangent.0 + cos * tangent.1 > 0.0;
+    let baseline = if tangent_below { -6.0 } else { fs + 6.0 };
+    d.raw(&format!(r#"<g transform="translate({x:.2},{y:.2}) rotate({degrees:.2})">"#));
+    d.raw(&text_markup(0.0, baseline, fs, "middle", ink, markup));
+    d.raw("</g>");
 }
 
 fn custom_velocity_text(text: &str) -> bool {

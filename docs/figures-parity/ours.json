@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:22:23+00:00",
-  "src_mtime": 1795886147.3822925,
-  "git": "f84bc9aa+dirty",
+  "built_at": "2026-11-28T17:44:45+00:00",
+  "src_mtime": 1795887438.5418913,
+  "git": "bd5b7032+dirty",
   "figures": 213
  },
  "figures": {
@@ -35497,6 +35497,31 @@
     {
      "key": "acceleration_lab",
      "label": "Acceleration label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "show_inward_force",
+     "label": "Inward force",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "inward_force_lab_mode",
+     "label": "Inward force label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "inward_force_lab",
+     "label": "Inward force label text",
      "kind": "text",
      "options": [],
      "default": ""
