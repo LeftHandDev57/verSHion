@@ -6689,7 +6689,7 @@ mod tests {
     }
 
     #[test]
-    fn circular_motion_editor_round_trips_vertical_and_legacy_figures() {
+    fn circular_motion_editor_round_trips_each_setup_and_legacy_figures() {
         let id = "circular-motion";
         let (ctx, mut ws) = open_tall(id);
         let (_, def) = find_def(id).unwrap();
@@ -6718,6 +6718,19 @@ mod tests {
         for restored in [from_saved, from_paste, from_link] {
             assert_eq!(restored.params.0, ws.params.0);
             assert_eq!(restored.output().unwrap().svg.unwrap(), bottom);
+        }
+
+        click_nth(&ctx, &mut ws, "Conical pendulum", 0);
+        assert_eq!(ws.params.s("setup"), "Conical pendulum");
+        let pendulum = ws.output().unwrap();
+        let svg = pendulum.svg.unwrap();
+        assert!(svg.contains("<ellipse") && svg.contains("Orbital speed  2.91 m/s"));
+        assert!(svg.contains("String tension  22.66 N"));
+        let saved = Workspace::from_spec(&pendulum.spec.unwrap(), true).unwrap();
+        from_link = Workspace::new(false);
+        from_link.apply_link(&ws.share_link().unwrap()).unwrap();
+        for restored in [saved, from_link] {
+            assert_eq!(restored.output().unwrap().svg.unwrap(), svg);
         }
 
         let legacy = FigureSpec {

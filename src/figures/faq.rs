@@ -4712,6 +4712,10 @@ const CIRCULAR_MOTION: &[Faq] = &[
         a: "Gravity points down at both positions. At the top it helps supply the inward force, so the tension is m(v²/r − g) if the string is taut. At the bottom gravity points away from the centre, so the tension is m(v²/r + g). If v²/r is less than g at the top, the string goes slack.",
     },
     Faq {
+        q: "What holds up the conical pendulum?",
+        a: "The vertical component of tension balances the bob's weight. The horizontal component points toward the centre of the orbit and supplies its centripetal acceleration.",
+    },
+    Faq {
         q: "How do I make a worksheet?",
         a: "Turn Show answers off to replace the calculated values with blanks. The diagram and the given measurements stay visible.",
     },

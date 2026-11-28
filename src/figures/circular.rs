@@ -1,4 +1,4 @@
-//! Circular motion seen from above, or at the top and bottom of a vertical circle on a string.
+//! Circular motion in top, vertical, and conical pendulum views.
 use super::circle::num;
 use super::svg::{self, Doc};
 use super::*;
@@ -22,6 +22,7 @@ const ROW_H: f64 = 18.0;
 const ROW_FS: f64 = 15.0;
 const TOP_VIEW: &str = "Top view";
 const VERTICAL: &str = "Vertical circle";
+const CONICAL: &str = "Conical pendulum";
 const TOP: &str = "Top";
 const BOTTOM: &str = "Bottom";
 const BOTH: &str = "Top and bottom";
@@ -35,7 +36,7 @@ pub fn defs() -> Vec<FigureDef> {
         id: ID,
         subject: Subject::Physics,
         title: "Circular motion",
-        blurb: "Draw tangent velocity and centripetal acceleration from above, or show gravity and tension on a string in a vertical circle.",
+        blurb: "Draw circular motion from above, in a vertical circle, or as a conical pendulum.",
         params,
         render,
     }]
@@ -43,7 +44,7 @@ pub fn defs() -> Vec<FigureDef> {
 
 fn params() -> Vec<ParamDef> {
     vec![
-        ParamDef::choice("setup", "Setup", &[TOP_VIEW, VERTICAL], TOP_VIEW),
+        ParamDef::choice("setup", "Setup", &[TOP_VIEW, VERTICAL, CONICAL], TOP_VIEW),
         ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
         ParamDef::choice("direction", "Going round", &[CCW, CW], CCW),
         ParamDef::float("mass", "Mass (kg)", 0.1, 20.0, 0.1, 2.0),
@@ -59,7 +60,11 @@ fn params() -> Vec<ParamDef> {
 }
 
 fn render(p: &Params) -> String {
-    if vertical(p) { render_vertical(p) } else { build(p).0 }
+    match p.s("setup") {
+        VERTICAL => render_vertical(p),
+        CONICAL => render_conical(p),
+        _ => build(p).0,
+    }
 }
 
 fn vertical(p: &Params) -> bool { p.s("setup") == VERTICAL }
@@ -67,7 +72,8 @@ fn vertical(p: &Params) -> bool { p.s("setup") == VERTICAL }
 pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "position" | "direction" => vertical(p),
-        "angle" => !vertical(p),
+        "angle" => p.s("setup") == TOP_VIEW,
+        "speed" => p.s("setup") != CONICAL,
         _ => true,
     }
 }
@@ -300,6 +306,68 @@ fn render_vertical(p: &Params) -> String {
     }
     for (i, row) in rows.iter().enumerate() {
         d.raw(&text_el(24.0, rows_y0 + i as f64 * ROW_H * lab, fs, "start", INK, row));
+    }
+    d.finish()
+}
+
+fn render_conical(p: &Params) -> String {
+    let (mass, radius, _) = given(p);
+    let angle = 30.0_f64;
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let print = p.s("style") == "Print";
+    let lab = svg::label_factor(p.s("label_size"));
+    let dec = p.i("dec").clamp(1, 4);
+    let (path, vel, acc, gravity, tension) = if print {
+        (PATH_PRINT, VEL_PRINT, ACC_PRINT, "#444444", "#222222")
+    } else {
+        (PATH, VEL, ACC, "#80541c", "#13776b")
+    };
+
+    let width = W * lab.max(1.0);
+    let pivot = (width / 2.0 - 30.0, 36.0);
+    let string = 172.0;
+    let orbit = string * sin;
+    let bob = (pivot.0 + orbit, pivot.1 + string * cos);
+    let rows_y = bob.1 + 102.0;
+    let mut d = Doc::new(width, rows_y + 2.0 * ROW_H * lab + 16.0);
+    d.describe("Conical pendulum", "A suspended bob traces a horizontal circle around the vertical line through its pivot.");
+
+    d.raw(&format!(r#"<ellipse cx="{:.2}" cy="{:.2}" rx="{orbit:.2}" ry="{:.2}" fill="none" stroke="{path}" stroke-width="1.6" stroke-dasharray="5 4"/>"#,
+        pivot.0, bob.1, orbit * 0.22));
+    d.raw(&format!(r#"<line x1="{:.2}" x2="{:.2}" y1="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="5 4"/>"#,
+        pivot.0, pivot.0, pivot.1, bob.1));
+    d.line(pivot.0 - 42.0, pivot.1, pivot.0 + 42.0, pivot.1, INK, 3.0);
+    d.circle(pivot.0, bob.1, 2.5, path, path, 0.0);
+    d.line(pivot.0, pivot.1, bob.0, bob.1, INK, 1.5);
+
+    let fs = 13.0 * lab;
+    // The vertical component of the tension balances the weight on the same scale.
+    let weight_len = 52.0;
+    let tension_len = weight_len / cos;
+    d.arrow(bob.0, bob.1, bob.0 - sin * tension_len, bob.1 - cos * tension_len, tension, 2.2);
+    d.raw(&text_el(bob.0 - sin * 35.0 + 10.0, bob.1 - cos * 35.0, fs, "start", tension, "T"));
+    d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
+    d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity,
+        r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#));
+
+    let velocity_x = bob.0 + 34.0;
+    d.circle(velocity_x, bob.1, 8.0, "#fff", vel, 1.8);
+    d.circle(velocity_x, bob.1, 2.4, vel, vel, 0.0);
+    d.raw(&text_el(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, "v"));
+    d.arrow_with(bob.0 + 68.0, bob.1 + 31.0, bob.0 + 16.0, bob.1 + 31.0, acc, 2.2, "6 3", false);
+    d.raw(&text_markup(bob.0 + 42.0, bob.1 + 37.0 + fs, fs, "middle", acc,
+        r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));
+    d.circle(bob.0, bob.1, 9.0, "#fff", INK, 2.0);
+
+    let answer = |value| if p.b(SHOW_ANSWERS) { q(value, dec) } else { BLANK.into() };
+    let speed = (radius * G * sin / cos).sqrt();
+    let rows = [
+        format!("m = {} kg,  r = {} m,  g = {G} m/s²,  string angle {angle}°", num(mass, 2), num(radius, 2)),
+        format!("Orbital speed  {} m/s", answer(speed)),
+        format!("String tension  {} N", answer(mass * G / cos)),
+    ];
+    for (i, row) in rows.iter().enumerate() {
+        d.raw(&text_el(24.0, rows_y + i as f64 * ROW_H * lab, fs, "start", INK, row));
     }
     d.finish()
 }
@@ -549,6 +617,7 @@ mod tests {
         let mut cases: Vec<(String, Vec<(&'static str, Value)>)> = vec![
             ("default".into(), vec![]), ("large".into(), vec![s("label_size", "Large")]),
             ("vertical".into(), vec![s("setup", VERTICAL)]),
+            ("conical".into(), vec![s("setup", CONICAL)]),
             ("vertical-slack".into(), vec![s("setup", VERTICAL), s("label_size", "Large"), f("speed", 0.2)]),
         ];
         for (i, (_, l)) in examples(ID).unwrap().into_iter().map(|e| (e.name.to_string(), e.params)).enumerate() { cases.push((format!("ex{i}"), l)); }

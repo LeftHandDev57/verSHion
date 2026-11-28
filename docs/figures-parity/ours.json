@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-27T22:17:23+00:00",
-  "src_mtime": 1795817726.4119065,
-  "git": "6490ce99+dirty",
+  "built_at": "2026-11-28T03:36:16+00:00",
+  "src_mtime": 1795831819.3979673,
+  "git": "30d2d996+dirty",
   "figures": 213
  },
  "figures": {
@@ -35279,7 +35279,7 @@
   "circular-motion": {
    "id": "circular-motion",
    "title": "Circular motion",
-   "blurb": "Draw tangent velocity and centripetal acceleration from above, or show gravity and tension on a string in a vertical circle.",
+   "blurb": "Draw circular motion from above, in a vertical circle, or as a conical pendulum.",
    "params": [
     {
      "key": "setup",
@@ -35287,7 +35287,8 @@
      "kind": "choice",
      "options": [
       "Top view",
-      "Vertical circle"
+      "Vertical circle",
+      "Conical pendulum"
      ],
      "default": "Top view"
     },

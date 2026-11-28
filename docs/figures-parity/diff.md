@@ -50,7 +50,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
-| circular-motion | `circular-motion` | 11 | 0 | 9 | — | 17 |
+| circular-motion | `circular-motion` | 11 | 0 | 9 | — | 23 |
 | electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-27T22:22:23+00:00 · probe: 2026-11-27T14:22:23
+Generated: 2026-11-28T03:36:18+00:00 · probe: 2026-11-27T19:36:18
 
-**Pooled 92.7** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -144,13 +144,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03b [control 3] Write pressures in atm or kPa — no evidence
   - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
   - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
-- `circular-motion`: 17 (16/92)
-  - cap-01c [core 5] Draw a conical pendulum — no evidence
+- `circular-motion`: 23 (21/92)
   - cap-05a [core 5] Conical pendulum: the string's angle from the vertical, 15° to 60° — no evidence
   - cap-02a [control 3] From above: put a string, a turntable or a road around the object — no evidence
   - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
   - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
   - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
+  - cap-04a [control 3] Vertical circle: a string, a loop, a hill or a dip — no evidence
 - `reaction-rate-graph`: 27 (19/71)
   - cap-02a [core 5] Draw [A], ln[A] and 1/[A] against time side by side — no evidence
   - cap-02b [core 5] Draw any one of [A], ln[A] or 1/[A] against time on its own — no evidence

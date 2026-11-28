@@ -21,7 +21,7 @@
    "id": "cap-01c",
    "text": "Draw a conical pendulum",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:setup=Conical pendulum",
    "note": ""
   },
   {
