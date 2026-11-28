@@ -157,6 +157,67 @@ fn zero_order_comparison_stops_transformed_curves_before_depletion() {
     }
 }
 
+#[test]
+fn standalone_time_plots_transform_the_selected_reaction() {
+    for (order, t, concentration) in [
+        ("Zero", 4.0, 1.0f64),
+        ("First", 2.0, 2.0 * (-0.5f64).exp()),
+        ("Second", 1.0, 4.0 / 3.0),
+    ] {
+        for (mode, axis_label, expected_y) in [
+            (CONC, "[A]", concentration),
+            (LOG_PLOT, "ln [A]", concentration.ln()),
+            (RECIPROCAL_PLOT, "1/[A]", concentration.recip()),
+        ] {
+            let params = with(&[
+                s("mode", mode),
+                s("order", order),
+                f("a0", 2.0),
+                f("k", 0.25),
+                f("tmax", 8.0),
+                b("half_lives", false),
+            ]);
+            let (svg, report) = build(&params);
+            let curve = if mode == CONC { "curveA" } else { "transform" };
+            let paths = geo(&svg);
+            assert_eq!(paths.paths.iter().filter(|path| path.0 == "curve").count(), 1);
+            assert!(texts(&svg).iter().any(|text| text.rot.is_some() && text.text.starts_with(axis_label)));
+            assert!(!desc_of(&svg).chars().any(|c| c.is_ascii_digit()));
+            let points = to_data(&path_of(&svg, curve), &report.frame);
+            // Interpolate the sampled polyline at the known time.
+            let segment = points.windows(2).find(|p| p[0].0 <= t && t <= p[1].0).unwrap();
+            let (a, b) = (segment[0], segment[1]);
+            let y = a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0);
+            assert!((y - expected_y).abs() < 1e-4, "{order} {mode}: {y}");
+            if order == "Zero" && mode != CONC {
+                assert!(points.last().unwrap().0 < 8.0);
+                assert!(points.iter().all(|&(x, y)| x.is_finite() && y.is_finite()));
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_time_plot_student_copy_and_print() {
+    let params = with(&[
+        s("mode", LOG_PLOT),
+        s("order", "Second"),
+        s("style", "Print"),
+        s("given", CURVE_GIVEN),
+        b(SHOW_ANSWERS, false),
+    ]);
+    let (svg, report) = build(&params);
+    assert!(notes_text(&svg).contains("Is this plot a straight line? ______"));
+    assert!(!notes_text(&svg).contains("second"));
+    assert!(!desc_of(&svg).contains("second"));
+    assert_eq!(geo(&svg).paths.into_iter().find(|path| path.1 == "transform").unwrap().3, "#000000|2.6|");
+    let handle = handles(ID, &params, (report.frame.w, report.frame.h)).unwrap().remove(0);
+    let mut edited = params.clone();
+    handle.drag.unwrap()(&mut edited, (report.frame.left(), report.frame.py(0.5f64.ln())));
+    assert_eq!(edited.f("a0"), 0.5);
+    assert_eq!(edited.s("order"), "Second");
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

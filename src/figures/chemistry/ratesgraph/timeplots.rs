@@ -1,26 +1,76 @@
 //! The transformed time plots used to compare integrated rate laws.
-use super::{ax_title, axis, path_d, samples, text_el, text_w, Frame, Setup, FONT};
+use super::{ax_title, axis, path_d, samples, text_el, text_w, Axis, Frame, Order, Pt, Setup, FONT};
 use crate::figures::svg::Doc;
 
-#[derive(Clone, Copy)]
-pub(super) enum Transform {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transform {
     Log,
     Reciprocal,
 }
 
 impl Transform {
-    fn value(self, concentration: f64) -> f64 {
+    pub(super) fn value(self, concentration: f64) -> f64 {
         match self {
             Self::Log => concentration.ln(),
             Self::Reciprocal => concentration.recip(),
         }
     }
 
-    fn title(self) -> (&'static str, &'static str) {
+    pub(super) fn concentration(self, value: f64) -> f64 {
+        match self {
+            Self::Log => value.exp(),
+            Self::Reciprocal if value > 0.0 => value.recip(),
+            Self::Reciprocal => f64::NAN,
+        }
+    }
+
+    pub(super) fn title(self) -> (&'static str, &'static str) {
         match self {
             Self::Log => ("ln [A]", ""),
             Self::Reciprocal => ("1/[A]", "1/M"),
         }
+    }
+
+    pub(super) fn is_linear(self, order: Order) -> bool {
+        matches!((self, order), (Self::Log, Order::First) | (Self::Reciprocal, Order::Second))
+    }
+
+    pub(super) fn axis(self, setup: &Setup) -> Axis {
+        let kin = setup.kin;
+        // For zero order, set a readable scale before the transform diverges at depletion.
+        let scale_end = if kin.t_end().is_some() {
+            setup.x1.min(kin.t_frac(4))
+        } else {
+            setup.x1
+        };
+        let start = self.value(kin.a0);
+        let end = self.value(kin.conc(scale_end));
+        match self {
+            Self::Log => {
+                let pad = 0.06 * (start - end);
+                axis(end - pad, start + pad, 5.0)
+            }
+            Self::Reciprocal => axis(0.0, end * 1.04, 5.0),
+        }
+    }
+
+    fn curve_end(self, setup: &Setup, axis: &Axis) -> f64 {
+        let kin = setup.kin;
+        if kin.t_end().is_none() {
+            return setup.x1;
+        }
+        let min_concentration = match self {
+            Self::Log => axis.lo.exp(),
+            Self::Reciprocal => axis.hi.recip(),
+        };
+        setup.x1.min((kin.a0 - min_concentration) / kin.k)
+    }
+
+    pub(super) fn points(self, setup: &Setup, frame: Frame, axis: &Axis) -> Vec<Pt> {
+        samples(0.0, self.curve_end(setup, axis), 320, &[])
+            .into_iter()
+            .map(|t| (frame.px(t), frame.py(self.value(setup.kin.conc(t)))))
+            .collect()
     }
 }
 
@@ -32,21 +82,8 @@ pub(super) fn draw_transform(
     print: bool,
     transform: Transform,
 ) {
-    let kin = setup.kin;
     let xa = &setup.xa;
-    // A zero-order reaction reaches zero in finite time. Choose a readable scale before
-    // depletion, then draw to the edge of that scale using the actual concentration.
-    let depletion = kin.t_end();
-    let scale_end = depletion.map_or(xa.hi, |_| xa.hi.min(kin.t_frac(4)));
-    let start = transform.value(kin.a0);
-    let end = transform.value(kin.conc(scale_end));
-    let ya = match transform {
-        Transform::Log => {
-            let pad = 0.06 * (start - end);
-            axis(end - pad, start + pad, 5.0)
-        }
-        Transform::Reciprocal => axis(0.0, end * 1.04, 5.0),
-    };
+    let ya = transform.axis(setup);
     let fs = 12.0 * lab;
     let title_size = 14.0 * lab;
     let tick_width = ya.ticks.iter().map(|(_, text)| text_w(text, fs)).fold(0.0, f64::max);
@@ -71,19 +108,7 @@ pub(super) fn draw_transform(
         }
     }
 
-    let curve_end = if depletion.is_some() {
-        let min_concentration = match transform {
-            Transform::Log => ya.lo.exp(),
-            Transform::Reciprocal => ya.hi.recip(),
-        };
-        xa.hi.min((kin.a0 - min_concentration) / kin.k)
-    } else {
-        xa.hi
-    };
-    let points: Vec<_> = samples(0.0, curve_end, 320, &[])
-        .into_iter()
-        .map(|t| (frame.px(t), frame.py(transform.value(kin.conc(t)))))
-        .collect();
+    let points = transform.points(setup, frame, &ya);
     let color = if print { "#000000" } else { "#1f5fbf" };
     doc.path(&path_d(&points), "none", color, 2.6);
 

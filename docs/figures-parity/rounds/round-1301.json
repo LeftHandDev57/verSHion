@@ -1,0 +1,40 @@
+{
+ "round": 1301,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-02b",
+ "hypothesis": "Independent ln [A] vs time and 1/[A] vs time choices let teachers select either transform for any order through Graph, alongside the existing concentration plot. Evidence param-choice:mode=Concentration vs time plus changes:mode=ln [A] vs time and changes:mode=1/[A] vs time. Expected reaction-rate-graph +7.0 points.",
+ "started_at": "2026-11-27T17:45:19",
+ "git": "407eb68a",
+ "before": {
+  "figure": 33.8,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:51:27",
+ "after": {
+  "figure": 40.8,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:mode=ln [A] vs time",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/2fb9f015ee5f351c.png"
+   },
+   {
+    "token": "changes:mode=1/[A] vs time",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/99ac86a1da1b2b72.png"
+   }
+  ]
+ },
+ "checker": "pass: The Graph menu shows each of the three time plots on its own while keeping the selected reaction order.",
+ "result": "hit",
+ "evidence": "All 25 reaction-rate-graph tests passed across the original run and a recheck of the corrected second-order expectation. The figtest run used one Cargo job and command-line optimization and codegen overrides for verSHion. Census passed with zero changed IDs. Strict probe of this figure passed. Task: reference 7 actions, verSHion 2 → 9. Student and Print checked. The remaining figures suite was running at closure.",
+ "next": "reaction-rate-graph cap-03a"
+}

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T01:31:07+00:00",
-  "src_mtime": 1795827547.0755534,
-  "git": "30d2d996+dirty",
+  "built_at": "2026-11-28T03:49:32+00:00",
+  "src_mtime": 1795837551.144377,
+  "git": "407eb68a+dirty",
   "figures": 213
  },
  "figures": {
@@ -18226,7 +18226,9 @@
       "Concentration vs time",
       "Linearised (integrated rate law)",
       "Rate vs concentration",
-      "Compare rate-law plots"
+      "Compare rate-law plots",
+      "ln [A] vs time",
+      "1/[A] vs time"
      ],
      "default": "Concentration vs time"
     },

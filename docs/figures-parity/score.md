@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T01:31:10+00:00 · probe: 2026-11-27T17:31:09
+Generated: 2026-11-28T03:49:37+00:00 · probe: 2026-11-27T19:49:37
 
 **Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -27,13 +27,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02b [control 3] From above: show the object at 1 to 8 positions — no evidence
   - cap-02d [control 3] From above: going clockwise or counterclockwise — no evidence
   - cap-03 [control 3] Add a second object halfway out on a turntable, with a velocity arrow half as long — no evidence
-- `reaction-rate-graph`: 34 (24/71)
-  - cap-02b [core 5] Draw any one of [A], ln[A] or 1/[A] against time on its own — no evidence
-  - cap-03a [core 5] Draw the curve, 5 to 10 data points, or both — no evidence
-  - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
-  - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
-  - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-  - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
@@ -48,6 +41,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
+- `reaction-rate-graph`: 41 (29/71)
+  - cap-03a [core 5] Draw the curve, 5 to 10 data points, or both — no evidence
+  - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
+  - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
+  - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
+  - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
+  - cap-05a [control 3] Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence

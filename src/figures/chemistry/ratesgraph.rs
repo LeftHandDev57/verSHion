@@ -1,8 +1,9 @@
 //! Reaction rate graphs: the concentration of a reactant A against time for a zero-, first- or second-order reaction
 //! (A → products, rate = k[A]ⁿ), with the half-lives marked, a tangent whose slope is −rate at a chosen time, the
 //! initial-rate tangent and the product curve [P] = [A]₀ − [A]; the straight-line plot of the integrated rate law that
-//! goes with the order ([A], ln [A] or 1/[A] against t) with its slope and intercept; and the rate against [A]. Drawn
-//! with `svg::Doc` only; original drawing. The terms are those of a high-school or AP chemistry course.
+//! goes with the order ([A], ln [A] or 1/[A] against t) with its slope and intercept; and the rate against [A].
+//! The time plots can also be selected by quantity for any order or compared side by side. Drawn with `svg::Doc`
+//! only; original drawing. The terms are those of a high-school or AP chemistry course.
 //!
 //! The curves are the exact integrated rate laws, sampled densely with the marked times (each half-life, the end of a
 //! zero-order reaction, the tangent's time) as exact vertices: [A] = [A]₀ − kt (held at 0 once it gets there),
@@ -32,7 +33,8 @@ use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
 mod timeplots;
-use timeplots::{draw_transform, Transform};
+use timeplots::draw_transform;
+pub use timeplots::Transform;
 
 pub const ID: &str = "reaction-rate-graph";
 pub type Pt = (f64, f64);
@@ -43,7 +45,16 @@ pub(super) type Cand = (f64, &'static str, f64);
 pub const FONT: &str = "Noto Sans, Liberation Sans, DejaVu Sans, Arial, sans-serif";
 const BLANK: &str = "______";
 const COMPARE: &str = "Compare rate-law plots";
-pub const MODES: [&str; 4] = ["Concentration vs time", "Linearised (integrated rate law)", "Rate vs concentration", COMPARE];
+const LOG_PLOT: &str = "ln [A] vs time";
+const RECIPROCAL_PLOT: &str = "1/[A] vs time";
+pub const MODES: [&str; 6] = [
+    "Concentration vs time",
+    "Linearised (integrated rate law)",
+    "Rate vs concentration",
+    COMPARE,
+    LOG_PLOT,
+    RECIPROCAL_PLOT,
+];
 pub const ORDERS: [&str; 3] = ["Zero", "First", "Second"];
 pub const GIVENS: [&str; 2] = ["Order and k given", "Curve given"];
 const K_LO: f64 = 1e-9;
@@ -103,7 +114,7 @@ impl Order {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode { Conc, Linear, Rate }
+pub enum Mode { Conc, Linear, Rate, Transformed(Transform) }
 
 /// A → products with rate = k[A]ⁿ.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -332,7 +343,13 @@ fn positive(p: &Params, key: &str, name: &str, unit: &str, d: f64, lo: f64, hi: 
 
 fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut n: Vec<String> = Vec::new();
-    let mode = match choice_or(p, "mode", &MODES, MODES[0]) { m if m == MODES[1] => Mode::Linear, m if m == MODES[2] => Mode::Rate, _ => Mode::Conc };
+    let mode = match choice_or(p, "mode", &MODES, MODES[0]) {
+        LOG_PLOT => Mode::Transformed(Transform::Log),
+        RECIPROCAL_PLOT => Mode::Transformed(Transform::Reciprocal),
+        m if m == MODES[1] => Mode::Linear,
+        m if m == MODES[2] => Mode::Rate,
+        _ => Mode::Conc,
+    };
     let order = match choice_or(p, "order", &ORDERS, ORDERS[1]) { "Zero" => Order::Zero, "Second" => Order::Second, _ => Order::First };
     let curve_given = choice_or(p, "given", &GIVENS, GIVENS[0]) == GIVENS[1];
     let u = order.k_units();
@@ -792,6 +809,12 @@ pub fn build(p: &Params) -> (String, Report) {
             let t = ax_title(name, unit, ya.exp);
             (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
         }
+        Mode::Transformed(transform) => {
+            let ya = transform.axis(&st);
+            let (name, unit) = transform.title();
+            let t = ax_title(name, unit, ya.exp);
+            (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
+        }
         Mode::Rate => {
             let xa = axis(0.0, a0, 5.0);
             let top = match order { Order::Zero => 1.3 * kin.k, Order::First => kin.k * xa.hi * 1.06, Order::Second => kin.k * xa.hi * xa.hi * 1.06 };
@@ -807,6 +830,7 @@ pub fn build(p: &Params) -> (String, Report) {
         Mode::Conc => (1..=3).map(|n| format!("[A]₀/{}", 1u32 << n)).collect(),
         Mode::Linear => vec![icpt_at_axis(&kin, dec, ya.exp)],
         Mode::Rate => vec![at_axis(kin.rate_of(st.a_rate), dec, ya.exp)],
+        Mode::Transformed(_) => Vec::new(),
     };
     let ytw = ya.ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_all.iter().map(|s| text_w(s, fs_ax))).fold(0.0, f64::max);
     let l = (18.0 + 1.12 * fs_t + ytw).round();
@@ -989,6 +1013,11 @@ pub fn build(p: &Params) -> (String, Report) {
                 jobs.push(Job { own: "tri".into(), variants: vec![vec![format!("slope = {sl} {ku}")], vec!["slope =".into(), format!("{sl} {ku}")]], anchor: corner, cands: Box::new(move |k| { let mut v = along_h(ca.0, cb.0, ca.1, fs_lab, lh, k, lab); v.extend(along_v(va.0, va.1.min(vb.1), va.1.max(vb.1), fs_lab, lh, k, lab)); v }), color: s_tri.c });
                 start = Some((xi, yi));
             }
+        }
+        Mode::Transformed(transform) => {
+            let points = transform.points(&st, fr, &ya);
+            strokes.push(Stroke { pts: points, sty: s_a, kind: "curve", feat: "transform".into() });
+            start = Some((left, py(transform.value(a0))));
         }
         Mode::Rate => {
             let ar = st.a_rate;
@@ -1205,6 +1234,8 @@ fn describe(st: &Setup, ans: bool, drawn: &Drawn, legend: &[(Sty, String, bool)]
         Mode::Conc => format!("Concentration of reactant A against time{}", if named { ord.as_str() } else { "" }),
         Mode::Linear => format!("Straight-line plot of the integrated rate law against time{}", if named { ord.as_str() } else { "" }),
         Mode::Rate => format!("Rate of reaction against the concentration of A{}", if named { ord.as_str() } else { "" }),
+        Mode::Transformed(Transform::Log) => format!("Natural log of concentration against time{}", if named { ord.as_str() } else { "" }),
+        Mode::Transformed(Transform::Reciprocal) => format!("Reciprocal concentration against time{}", if named { ord.as_str() } else { "" }),
     };
     let mut parts: Vec<&str> = Vec::new();
     if drawn.halves > 0 { parts.push("half-life markers"); }
@@ -1356,6 +1387,23 @@ fn readout(st: &Setup, ans: bool, drawn: &Drawn) -> Vec<String> {
                 end_line(&mut v);
             }
         }
+        Mode::Transformed(transform) => {
+            if ans {
+                let (name, _) = transform.title();
+                if transform.is_linear(order) {
+                    v.push(format!("{name} is linear in time for this reaction."));
+                } else {
+                    let straight = match order {
+                        Order::Zero => "[A] before depletion",
+                        Order::First => "ln [A]",
+                        Order::Second => "1/[A]",
+                    };
+                    v.push(format!("{name} is curved. The straight-line plot uses {straight}."));
+                }
+            } else {
+                v.push(format!("Is this plot a straight line? {BLANK}"));
+            }
+        }
         Mode::Rate => {
             let ar = st.a_rate;
             let ars = gw(ar);
@@ -1422,11 +1470,19 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
                 hs.push(Handle::knob(pos, "Drag the tangent's point along the time axis", move |q, pt| set(q, "t_tan", vx(pt.0).max(0.0), cur, 0.0, x1)));
             }
         }
-        Mode::Linear => {
+        Mode::Linear | Mode::Transformed(_) => {
             if let Some(pos) = rep.start {
+                let mode = rep.mode;
                 hs.push(Handle::knob(pos, "Drag the intercept up or down to change [A]₀", move |q, pt| {
                     let y = vy(pt.1);
-                    let a = match kin.order { Order::Zero => y, Order::First => y.exp(), Order::Second => if y > 0.0 { 1.0 / y } else { f64::NAN } };
+                    let a = match mode {
+                        Mode::Transformed(transform) => transform.concentration(y),
+                        _ => match kin.order {
+                            Order::Zero => y,
+                            Order::First => Transform::Log.concentration(y),
+                            Order::Second => Transform::Reciprocal.concentration(y),
+                        },
+                    };
                     if a > 0.0 { set(q, "a0", a, kin.a0, A_LO, A_HI); }
                 }));
             }

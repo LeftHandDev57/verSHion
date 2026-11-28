@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T01:31:10+00:00",
- "probe_checked_at": "2026-11-27T17:31:09",
+ "generated_at": "2026-11-28T03:49:37+00:00",
+ "probe_checked_at": "2026-11-27T19:49:37",
  "comparable": true,
  "drift": [],
  "pooled": 92.8,
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 33.8,
-   "got": 24.0,
+   "score": 40.8,
+   "got": 29.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02b",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Draw any one of [A], ln[A] or 1/[A] against time on its own",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03a",
      "class": "core",

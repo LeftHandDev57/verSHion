@@ -35,7 +35,7 @@
    "id": "cap-02b",
    "text": "Draw any one of [A], ln[A] or 1/[A] against time on its own",
    "class": "core",
-   "evidence": "",
+   "evidence": "param-choice:mode=Concentration vs time + changes:mode=ln [A] vs time + changes:mode=1/[A] vs time",
    "note": "ours draws [A], or the one straight-line plot for the chosen order (ln[A] for first, 1/[A] for second), not any of the three"
   },
   {
