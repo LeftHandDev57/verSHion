@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T18:08:49+00:00",
-  "src_mtime": 1795888842.6958618,
-  "git": "a4a2a668+dirty",
+  "built_at": "2026-11-28T18:29:05+00:00",
+  "src_mtime": 1795889594.4719527,
+  "git": "fac47ede+dirty",
   "figures": 213
  },
  "figures": {
@@ -35547,6 +35547,24 @@
     {
      "key": "gravity_lab",
      "label": "Gravity label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "tension_lab_mode",
+     "label": "Tension label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "tension_lab",
+     "label": "Tension label text",
      "kind": "text",
      "options": [],
      "default": ""

@@ -106,6 +106,9 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("gravity_lab_mode", "Gravity label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("gravity_lab", "Gravity label text", "")
             .hint("Leave the text empty for the standard gravity symbol."),
+        ParamDef::choice("tension_lab_mode", "Tension label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("tension_lab", "Tension label text", "")
+            .hint("Leave the text empty for the standard tension symbol."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -139,6 +142,8 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "show_forces" => matches!(p.s("setup"), VERTICAL | CONICAL),
         "gravity_lab_mode" => matches!(p.s("setup"), VERTICAL | CONICAL) && forces_visible(p),
         "gravity_lab" => matches!(p.s("setup"), VERTICAL | CONICAL) && forces_visible(p) && p.s("gravity_lab_mode") == LABEL_TEXT,
+        "tension_lab_mode" => has_tension(p) && forces_visible(p),
+        "tension_lab" => has_tension(p) && forces_visible(p) && p.s("tension_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -450,6 +455,7 @@ fn render_vertical(p: &Params) -> String {
     let hill = surface == HILL;
     let show_forces = forces_visible(p);
     let gravity_markup = gravity_label(p);
+    let tension_markup = tension_label(p);
     let show_velocity = velocity_visible(p);
     let velocity_text = velocity_label(p);
     let acceleration = acceleration_label(p, RADIAL_ACCELERATION);
@@ -577,8 +583,14 @@ fn render_vertical(p: &Params) -> String {
                 if on_track {
                     d.raw(&text_markup(x + 16.0, label_y, fs, "start", tension,
                         r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"#));
-                } else {
-                    d.raw(&text_el(x + 16.0, label_y, fs, "start", tension, "T"));
+                } else if let Some(markup) = &tension_markup {
+                    if markup == "T" {
+                        d.raw(&text_markup(x + 16.0, label_y, fs, "start", tension, markup));
+                    } else {
+                        let chars = p.s("tension_lab").trim().chars().count().min(14) as f64;
+                        let size = fs.min((tl + 8.0) / (0.65 * chars + 1.0));
+                        shaft_label(&mut d, (x + 8.0, ty + force_direction * tl / 2.0), std::f64::consts::FRAC_PI_2, (-1.0, 0.0), size, tension, markup);
+                    }
                 }
             }
             if acceleration_visible(p) {
@@ -629,8 +641,12 @@ fn render_vertical(p: &Params) -> String {
 
             let tip = x - 12.0 - force_length(side_force);
             d.arrow(x - 12.0, y, tip, y, tension, 2.2);
-            let label = if on_track { r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"# } else { "T" };
-            d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, fs, "middle", tension, label));
+            let label = if on_track { Some(r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"#) } else { tension_markup.as_deref() };
+            if let Some(markup) = label {
+                let chars = p.s("tension_lab").trim().chars().count().min(14) as f64;
+                let size = if on_track || markup == "T" { fs } else { fs.min(78.0 / (0.75 * chars + 1.0)) };
+                d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, size, "middle", tension, markup));
+            }
         }
 
         if acceleration_visible(p) {
@@ -741,6 +757,15 @@ fn fitted_gravity_label(p: &Params, font: f64, room: f64) -> f64 {
     }
 }
 
+fn has_tension(p: &Params) -> bool {
+    p.s("setup") == CONICAL
+        || (vertical(p) && !matches!(p.s("vertical_surface"), LOOP | HILL | DIP))
+}
+
+fn tension_label(p: &Params) -> Option<String> {
+    vector_label(p.s("tension_lab_mode"), p.s("tension_lab"), "T")
+}
+
 fn render_conical(p: &Params) -> String {
     let (mass, radius, _) = given(p);
     let angle = if p.0.contains_key("pendulum_angle") {
@@ -798,7 +823,12 @@ fn render_conical(p: &Params) -> String {
     if forces_visible(p) {
         let tension_len = weight_len / cos;
         d.arrow(bob.0, bob.1, bob.0 - sin * tension_len, bob.1 - cos * tension_len, tension, 2.2);
-        d.raw(&text_el(bob.0 - sin * 35.0 + 10.0, bob.1 - cos * 35.0, fs, "start", tension, "T"));
+        if let Some(markup) = tension_label(p) {
+            let x = bob.0 - sin * 35.0 + 10.0;
+            let chars = p.s("tension_lab").trim().chars().count().min(14) as f64;
+            let size = fs.min((width - x - 8.0) / (0.9 * chars + 1.0));
+            d.raw(&text_markup(x, bob.1 - cos * 35.0, size, "start", tension, &markup));
+        }
         d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
         if let Some(markup) = gravity_label(p) {
             d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity, &markup));

@@ -126,7 +126,7 @@
    "id": "cap-06e",
    "text": "Tension arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"show_forces\":false} + changes:{\"setup\":\"Vertical circle\",\"tension_lab\":\"Pull\"} + changes:{\"setup\":\"Vertical circle\",\"tension_lab_mode\":\"None\"} + changes:{\"setup\":\"Conical pendulum\",\"tension_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
    "note": "always drawn on the vertical circle, labelled T"
   },
   {
