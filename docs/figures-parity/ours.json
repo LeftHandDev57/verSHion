@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:22:41+00:00",
-  "src_mtime": 1795882473.405865,
-  "git": "c5f34f65+dirty",
+  "built_at": "2026-11-28T16:36:53+00:00",
+  "src_mtime": 1795883309.6438906,
+  "git": "36ef67c9+dirty",
   "figures": 213
  },
  "figures": {
@@ -37536,6 +37536,48 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "mark_1",
+     "label": "Value 1",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_2",
+     "label": "Value 2",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_3",
+     "label": "Value 3",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_4",
+     "label": "Value 4",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_5",
+     "label": "Value 5",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_6",
+     "label": "Value 6",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "sd_guides",

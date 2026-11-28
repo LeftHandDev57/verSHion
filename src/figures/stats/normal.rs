@@ -35,12 +35,24 @@ const REGION_KEYS: [RegionKeys; 4] = [
     RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4", area_display: "area_display_4", blank_area: "blank_area_4" },
 ];
 
+const MARK_VALUES: [(&str, &str); 6] = [
+    ("mark_1", "Value 1"),
+    ("mark_2", "Value 2"),
+    ("mark_3", "Value 3"),
+    ("mark_4", "Value 4"),
+    ("mark_5", "Value 5"),
+    ("mark_6", "Value 6"),
+];
+
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     if fig != "normal-curve" {
         return true;
     }
     if key == "sd_guide_style" {
         return p.b("sd_guides");
+    }
+    if let Some(slot) = MARK_VALUES.iter().position(|&(mark, _)| mark == key) {
+        return slot == 0 || !p.s(key).trim().is_empty() || !p.s(MARK_VALUES[slot - 1].0).trim().is_empty();
     }
     for keys in REGION_KEYS {
         let shape = p.s(keys.shape);
@@ -108,6 +120,9 @@ fn params() -> Vec<ParamDef> {
             ParamDef::choice(keys.area_display, "Area display", &["Probability", "Percent"], "Probability"),
             ParamDef::bool(keys.blank_area, "Blank area in student copy", false),
         ]);
+    }
+    for (key, label) in MARK_VALUES {
+        defs.push(ParamDef::text(key, label, ""));
     }
     defs.extend([
         ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
@@ -447,6 +462,18 @@ struct CutoffLabel {
     bounds: (f64, f64, f64, f64),
 }
 
+fn above_overlapping_labels(
+    mut y: f64, size: f64, left: f64, right: f64, labels: &[(f64, f64, f64, f64)],
+) -> f64 {
+    while let Some(top) = labels.iter()
+        .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && y - size - 2.0 < bottom && top < y + 3.0)
+        .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
+    {
+        y = top - 4.0;
+    }
+    y
+}
+
 fn render(p: &Params) -> String {
     let fills = Fills::new(p);
     let ink = if fills.is_print() { "#181818" } else { INK };
@@ -538,6 +565,17 @@ fn render(p: &Params) -> String {
             plot_extent = plot_extent.max(z.abs() + 0.35);
         }
     }
+    let mut marked_values = Vec::new();
+    for (key, _) in MARK_VALUES {
+        let Some(value) = parse_number(p.s(key)) else { continue };
+        let z = (value - mean) / sd;
+        if z.is_finite() && z.abs() <= 1e15 {
+            if z.abs() > range_sd {
+                plot_extent = plot_extent.max(z.abs() + 0.35);
+            }
+            marked_values.push((z, chart::fmt(value)));
+        }
+    }
     let (plot_lo, plot_hi) = (-plot_extent, plot_extent);
     let margin = (tick_width / 2.0 + 8.0).max(28.0);
     let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
@@ -552,7 +590,8 @@ fn render(p: &Params) -> String {
         let depth = axis_label_level(&mut primary_levels, x, label_width(text, fs));
         axis_labels.push((x, 0, depth, false, text.clone()));
     }
-    if !extra_ticks.is_empty() {
+    let arrange_axis_labels = !extra_ticks.is_empty() || plot_extent > range_sd;
+    if arrange_axis_labels {
         for tick in -tick_extent..=tick_extent {
             let z = f64::from(tick);
             let x = x_px(z);
@@ -629,12 +668,7 @@ fn render(p: &Params) -> String {
                 }
             }
             if multiple {
-                while let Some(top) = occupied_labels.iter()
-                    .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && ly - size - 2.0 < bottom && top < ly + 3.0)
-                    .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
-                {
-                    ly = top - 4.0;
-                }
+                ly = above_overlapping_labels(ly, size, left, right, &occupied_labels);
             }
             previous_label = Some((left, right, ly));
             let bounds = (left - 2.0, right + 2.0, ly - size - 2.0, ly + 3.0);
@@ -643,7 +677,21 @@ fn render(p: &Params) -> String {
         }
     }
 
-    let cutoff_padding = if multiple {
+    let mark_size = fs * 0.95;
+    let mut mark_labels = Vec::new();
+    for (z, text) in marked_values {
+        let (x, y) = (f.px(z), f.py(pdf(z)));
+        let inset = label_width(&text, mark_size) / 2.0 + 4.0;
+        let label_x = x.clamp(inset, w - inset);
+        let (left, right) = (label_x - inset, label_x + inset);
+        let label_y = (y - 7.0).min(closest_curve_y(left, right) - 7.0);
+        let label_y = above_overlapping_labels(label_y, mark_size, left, right, &occupied_labels);
+        let bounds = (left, right, label_y - mark_size - 2.0, label_y + 3.0);
+        occupied_labels.push(bounds);
+        mark_labels.push((x, y, label_x, label_y, text, bounds));
+    }
+
+    let cutoff_padding = if multiple || !mark_labels.is_empty() {
         occupied_labels.iter().map(|&(_, _, label_top, _)| top + 4.0 - label_top).fold(0.0, f64::max)
     } else {
         0.0
@@ -721,6 +769,12 @@ fn render(p: &Params) -> String {
         let (left, right, label_top, label_bottom) = cutoff.bounds;
         occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
     }
+    for (x, y, label_x, label_y, text, (left, right, label_top, label_bottom)) in mark_labels {
+        let y = y + cutoff_padding;
+        d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 4"/>"#, f.bottom()));
+        label(&mut d, label_x, label_y + cutoff_padding, mark_size, "middle", &text);
+        occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
+    }
 
     let percentages: Vec<(f64, String)> = match p.s("section_percent") {
         "Empirical rule" => ["34%", "13.5%", "2.35%", "0.15%"]
@@ -760,12 +814,7 @@ fn render(p: &Params) -> String {
                     y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) + cutoff_padding - 4.0);
                 }
                 // Lift an annotation clear of previously drawn cutoff or percentage labels.
-                while let Some(top) = occupied_labels.iter()
-                    .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && y - size - 2.0 < bottom && top < y + 3.0)
-                    .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
-                {
-                    y = top - 4.0;
-                }
+                y = above_overlapping_labels(y, size, left, right, &occupied_labels);
                 occupied_labels.push((left, right, y - size - 2.0, y + 3.0));
                 // A light outline keeps the value readable over shaded and hatched regions.
                 d.raw(&format!(
@@ -780,7 +829,7 @@ fn render(p: &Params) -> String {
     for kk in -tick_extent..=tick_extent {
         let x = f.px(f64::from(kk));
         d.line(x, f.bottom(), x, tick_end, ink, 1.8);
-        if !extra_ticks.is_empty() {
+        if arrange_axis_labels {
             continue;
         }
         for (row, &mode) in rows.iter().enumerate() {
@@ -1105,6 +1154,40 @@ mod tests {
         let svg = render(&defaults());
         assert_eq!(svg.matches("<polygon").count(), 1);
         assert!(svg.contains("P(85 &lt; X &lt; 115) = 0.6827"), "{svg}");
+    }
+
+    #[test]
+    fn marked_values_draw_independent_dotted_guides_to_the_curve() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        assert!(!relevant("normal-curve", "mark_2", &p));
+        p.set_s("mark_1", "107.5");
+        assert!(relevant("normal-curve", "mark_2", &p));
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let guide = xml.descendants().find(|node| node.attribute("stroke-dasharray") == Some("1 4")).unwrap();
+        let y = |key| guide.attribute(key).unwrap().parse::<f64>().unwrap();
+        let curve = xml.descendants().find(|node| node.has_tag_name("polyline")).unwrap();
+        let peak = curve.attribute("points").unwrap().split_whitespace()
+            .map(|point| point.split_once(',').unwrap().1.parse::<f64>().unwrap())
+            .min_by(f64::total_cmp).unwrap();
+        assert_eq!(guide.attribute("x1"), guide.attribute("x2"));
+        let height_ratio = (y("y1") - y("y2")) / (y("y1") - peak);
+        assert!((height_ratio - (-0.125_f64).exp()).abs() < 0.001);
+        assert!(svg.contains(">107.5</text>"));
+        assert!(!svg.contains("<polygon"));
+
+        for (slot, &(key, _)) in MARK_VALUES.iter().enumerate().skip(1) {
+            p.set_s(key, &(107.5 + 0.01 * slot as f64).to_string());
+        }
+        p.set_s("mark_6", "175");
+        let svg = render(&p);
+        assert_eq!(svg.matches("stroke-dasharray=\"1 4\"").count(), 6);
+        assert!(svg.contains(">175</text>"));
+        p.set_s("mark_1", "");
+        assert!(relevant("normal-curve", "mark_2", &p));
+        p.set_s("mark_6", "NaN");
+        assert_eq!(render(&p).matches("stroke-dasharray=\"1 4\"").count(), 4);
     }
 
     #[test]

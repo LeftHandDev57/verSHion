@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T16:22:43+00:00",
+ "generated_at": "2026-11-28T16:39:39+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -1530,6 +1530,12 @@
     "show_prob_4",
     "area_display_4",
     "blank_area_4",
+    "mark_1",
+    "mark_2",
+    "mark_3",
+    "mark_4",
+    "mark_5",
+    "mark_6",
     "sd_guides",
     "sd_guide_style",
     "section_percent",
@@ -1544,7 +1550,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 47,
+   "param_count": 53,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,
