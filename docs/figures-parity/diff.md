@@ -24,7 +24,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 39 | 0 | 7 | — | 75 |
+| normal-curve | `normal-curve` | 39 | 0 | 7 | — | 78 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T15:46:05+00:00 · probe: 2026-11-28T07:46:05
+Generated: 2026-11-28T15:53:19+00:00 · probe: 2026-11-28T07:53:19
 
 **Pooled 93.3** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -193,13 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `normal-curve`: 75 (80/107)
-  - cap-04g [control 3] Shade up to four regions on one curve — no evidence
+- `normal-curve`: 78 (83/107)
   - cap-04i [control 3] Write a region's area as a percent — no evidence
   - cap-04j [version 3] Leave a region's area as a blank line for students — no evidence
   - cap-05a [control 3] Mark a value with a dotted line up to the curve, labelled with the value — no evidence
   - cap-05b [control 3] Label a marked value with its z-score — no evidence
   - cap-05c [control 3] Label a marked value with its percentile rank — no evidence
+  - cap-05d [control 3] Label a marked value with your own text — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

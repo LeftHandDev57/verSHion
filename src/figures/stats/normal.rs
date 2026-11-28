@@ -201,6 +201,9 @@ fn bisect_bound(mut hi: f64, below_bound: impl Fn(f64) -> bool) -> f64 {
 }
 
 fn lower_tail_quantile(area: f64) -> f64 {
+    if area == 0.5 {
+        return 0.0;
+    }
     let tail = area.min(1.0 - area);
     let z = bisect_bound(40.0, |z| cdf(-z) > tail);
     if area <= 0.5 { -z } else { z }
@@ -391,6 +394,19 @@ impl<'a> ShadedRegion<'a> {
     }
 }
 
+struct CutoffLabel {
+    z: f64,
+    by_z: bool,
+    visible: bool,
+    guide_x: f64,
+    guide_y: f64,
+    x: f64,
+    y: f64,
+    anchor: &'static str,
+    text: String,
+    bounds: (f64, f64, f64, f64),
+}
+
 fn render(p: &Params) -> String {
     let fills = Fills::new(p);
     let ink = if fills.is_print() { "#181818" } else { INK };
@@ -527,7 +543,74 @@ fn render(p: &Params) -> String {
         f.py(pdf(z))
     };
 
-    let mut d = Doc::new(w, h);
+    let mut occupied_labels = Vec::<(f64, f64, f64, f64)>::new();
+    let mut cutoff_labels = Vec::<CutoffLabel>::new();
+    // Lay out the key's labels before drawing so student and key copies have the same size.
+    for region in regions.iter().filter(|region| region.error.is_none()) {
+        let visible = region.target.is_none() || show_answers;
+        let (za, zb) = region.z;
+        let by_z = region.by_z;
+        let marks: Vec<f64> = match region.shape {
+            "Below" => vec![zb],
+            "Above" => vec![za],
+            _ => vec![za, zb],
+        };
+        let paired = tick_extent == 4 && marks.len() == 2;
+        let mut previous_label: Option<(f64, f64, f64)> = None;
+        for (index, z) in marks.into_iter().enumerate() {
+            if z < plot_lo || z > plot_hi {
+                continue;
+            }
+            if multiple {
+                if let Some(cutoff) = cutoff_labels.iter_mut().find(|cutoff| cutoff.z == z && cutoff.by_z == by_z) {
+                    cutoff.visible |= visible;
+                    continue;
+                }
+            }
+            let (x, y) = (f.px(z), f.py(pdf(z)));
+            let value = if by_z { z } else { mean + z * sd };
+            let text = if by_z { format!("z = {}", chart::fmt((value * 1000.0).round() / 1000.0)) } else { chart::fmt((value * 1000.0).round() / 1000.0) };
+            let size = fs * 0.95;
+            let width = label_width(&text, size);
+            // Put a pair on opposite sides so close bounds can both be read.
+            let prefer_left = if paired { index == 0 } else { z < 0.0 };
+            let outside = if prefer_left { x - 7.0 - width < 8.0 } else { x + 7.0 + width > w - 8.0 };
+            let to_left = prefer_left != ((multiple || tick_extent == 4 || !extra_ticks.is_empty()) && outside);
+            let (lx, anchor) = if to_left { (x - 7.0, "end") } else { (x + 7.0, "start") };
+            let (left, right) = if to_left { (lx - width, lx) } else { (lx, lx + width) };
+            let mut ly = y - 7.0;
+            if multiple || tick_extent == 4 || !extra_ticks.is_empty() {
+                // The point nearest the mean is the highest curve point under the label.
+                ly = ly.min(closest_curve_y(left, right) - 7.0);
+                if let Some((old_left, old_right, old_y)) = previous_label {
+                    if left < old_right && old_left < right && (ly - old_y).abs() < size + 4.0 {
+                        ly = old_y - size - 4.0;
+                    }
+                }
+            }
+            if multiple {
+                while let Some(top) = occupied_labels.iter()
+                    .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && ly - size - 2.0 < bottom && top < ly + 3.0)
+                    .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
+                {
+                    ly = top - 4.0;
+                }
+            }
+            previous_label = Some((left, right, ly));
+            let bounds = (left - 2.0, right + 2.0, ly - size - 2.0, ly + 3.0);
+            occupied_labels.push(bounds);
+            cutoff_labels.push(CutoffLabel { z, by_z, visible, guide_x: x, guide_y: y, x: lx, y: ly, anchor, text, bounds });
+        }
+    }
+
+    let cutoff_padding = if multiple {
+        occupied_labels.iter().map(|&(_, _, label_top, _)| top + 4.0 - label_top).fold(0.0, f64::max)
+    } else {
+        0.0
+    };
+    let f = chart::Frame { t: f.t + cutoff_padding, h: f.h + cutoff_padding, ..f };
+
+    let mut d = Doc::new(w, f.h);
     d.defs(&fills.defs());
     if !title.is_empty() {
         label(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
@@ -590,61 +673,13 @@ fn render(p: &Params) -> String {
     d.polyline(&curve, ink, 2.6);
     d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
 
-    let mut occupied_labels = Vec::<(f64, f64, f64, f64)>::new();
-    // Bound markers give the cutoff. In area mode that cutoff is the answer.
-    let mut drawn_cutoffs = Vec::<(f64, bool)>::new();
-    for region in regions.iter().filter(|region| region.error.is_none() && (region.target.is_none() || show_answers)) {
-        let (za, zb) = region.z;
-        let by_z = region.by_z;
-        let marks: Vec<f64> = match region.shape {
-            "Below" => vec![zb],
-            "Above" => vec![za],
-            _ => vec![za, zb],
-        };
-        let paired = tick_extent == 4 && marks.len() == 2;
-        let mut previous_label: Option<(f64, f64, f64)> = None;
-        for (index, z) in marks.into_iter().enumerate() {
-            if z < plot_lo || z > plot_hi {
-                continue;
-            }
-            if multiple && drawn_cutoffs.iter().any(|&(old_z, old_by_z)| old_z == z && old_by_z == by_z) {
-                continue;
-            }
-            drawn_cutoffs.push((z, by_z));
-            let (x, y) = (f.px(z), f.py(pdf(z)));
-            d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
-            let value = if by_z { z } else { mean + z * sd };
-            let text = if by_z { format!("z = {}", chart::fmt((value * 1000.0).round() / 1000.0)) } else { chart::fmt((value * 1000.0).round() / 1000.0) };
-            let size = fs * 0.95;
-            let width = label_width(&text, size);
-            // Put a pair on opposite sides so close bounds can both be read.
-            let prefer_left = if paired { index == 0 } else { z < 0.0 };
-            let outside = if prefer_left { x - 7.0 - width < 8.0 } else { x + 7.0 + width > w - 8.0 };
-            let to_left = prefer_left != ((multiple || tick_extent == 4 || !extra_ticks.is_empty()) && outside);
-            let (lx, anchor) = if to_left { (x - 7.0, "end") } else { (x + 7.0, "start") };
-            let (left, right) = if to_left { (lx - width, lx) } else { (lx, lx + width) };
-            let mut ly = y - 7.0;
-            if multiple || tick_extent == 4 || !extra_ticks.is_empty() {
-                // The point nearest the mean is the highest curve point under the label.
-                ly = ly.min(closest_curve_y(left, right) - 7.0);
-                if let Some((old_left, old_right, old_y)) = previous_label {
-                    if left < old_right && old_left < right && (ly - old_y).abs() < size + 4.0 {
-                        ly = old_y - size - 4.0;
-                    }
-                }
-                previous_label = Some((left, right, ly));
-            }
-            if multiple {
-                while let Some(top) = occupied_labels.iter()
-                    .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && ly - size - 2.0 < bottom && top < ly + 3.0)
-                    .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
-                {
-                    ly = top - 4.0;
-                }
-            }
-            label(&mut d, lx, ly, size, anchor, &text);
-            occupied_labels.push((left - 2.0, right + 2.0, ly - size - 2.0, ly + 3.0));
-        }
+    occupied_labels.clear();
+    for cutoff in cutoff_labels.into_iter().filter(|cutoff| cutoff.visible) {
+        let (x, y) = (cutoff.guide_x, cutoff.guide_y + cutoff_padding);
+        d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
+        label(&mut d, cutoff.x, cutoff.y + cutoff_padding, fs * 0.95, cutoff.anchor, &cutoff.text);
+        let (left, right, label_top, label_bottom) = cutoff.bounds;
+        occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
     }
 
     let percentages: Vec<(f64, String)> = match p.s("section_percent") {
@@ -682,7 +717,7 @@ fn render(p: &Params) -> String {
                 let right = x + width / 2.0 + 2.0;
                 let mut y = f.bottom() - (0.29 * peak_height).max(fs);
                 if peak_height < size * 4.0 {
-                    y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) - 4.0);
+                    y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) + cutoff_padding - 4.0);
                 }
                 // Lift an annotation clear of previously drawn cutoff or percentage labels.
                 while let Some(top) = occupied_labels.iter()
@@ -738,7 +773,7 @@ fn render(p: &Params) -> String {
         }
     }
     if !x_title.is_empty() {
-        label(&mut d, w / 2.0, h - 10.0, fs * 1.1, "middle", x_title);
+        label(&mut d, w / 2.0, f.h - 10.0, fs * 1.1, "middle", x_title);
     }
 
     for (index, region) in regions.iter().filter(|r| r.show_prob || r.error.is_some()).enumerate() {
@@ -896,6 +931,68 @@ mod tests {
         assert!(!svg.contains("P(X"));
         p.set_s("region_2", "None");
         assert_eq!(render(&p).matches("<polygon").count(), 3);
+    }
+
+    #[test]
+    fn crowded_cutoffs_fit_below_the_title_and_probabilities() {
+        let mut p = defaults();
+        p.set_s("title", "Closely spaced intervals");
+        let cutoffs: Vec<_> = (101..=108).map(|value| value.to_string()).collect();
+        for show_prob in [false, true] {
+            for (slot, keys) in REGION_KEYS.into_iter().enumerate() {
+                p.set_s(keys.shape, "Between");
+                p.set_f(keys.lower, 101.0 + 2.0 * slot as f64);
+                p.set_f(keys.upper, 102.0 + 2.0 * slot as f64);
+                p.set_b(keys.show_prob, show_prob);
+            }
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let attr = |node: roxmltree::Node<'_, '_>, name| {
+                node.attribute(name).unwrap().parse::<f64>().unwrap()
+            };
+            let mut label_spans = Vec::new();
+            let mut header_bottom = 0.0_f64;
+            for label in xml.descendants().filter(|node| node.has_tag_name("text")) {
+                let text = label.text().unwrap();
+                let y = attr(label, "y");
+                if cutoffs.iter().any(|cutoff| cutoff == text) {
+                    let x = attr(label, "x");
+                    let size = attr(label, "font-size");
+                    let width = text.len() as f64 * size * 0.67;
+                    let left = if label.attribute("text-anchor") == Some("end") { x - width } else { x };
+                    label_spans.push((left, left + width, y - size, y));
+                } else if text == "Closely spaced intervals" || text.starts_with("P(") {
+                    header_bottom = header_bottom.max(y + 3.0);
+                }
+            }
+            assert_eq!(label_spans.len(), cutoffs.len());
+            for (i, &(left, right, top, bottom)) in label_spans.iter().enumerate() {
+                assert!(top > header_bottom);
+                assert!(label_spans[..i].iter().all(|&(lo, hi, up, down)| {
+                    right <= lo || hi <= left || bottom <= up || down <= top
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn student_copy_shows_a_shared_cutoff_only_when_it_is_given() {
+        let mut p = defaults();
+        p.set_s("ticks", "None");
+        p.set_s("region", "Above");
+        p.set_s("by", "Area");
+        p.set_s("area", "50%");
+        p.set_s("region_2", "Below");
+        p.set_f("b_2", 100.0);
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert_eq!(student.matches(">100</text>").count(), 1);
+        assert_eq!(key.matches(">100</text>").count(), 1);
+        p.set_f("b_2", 101.0);
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert!(!student.contains(">100</text>"));
+        assert!(student.contains(">101</text>"));
+        let size = |svg: &str| svg.split_once("viewBox=\"").unwrap().1.split('"').next().unwrap().to_owned();
+        assert_eq!(size(&student), size(&key));
     }
 
     #[test]

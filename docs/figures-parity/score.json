@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T15:46:05+00:00",
- "probe_checked_at": "2026-11-28T07:46:05",
+ "generated_at": "2026-11-28T15:53:19+00:00",
+ "probe_checked_at": "2026-11-28T07:53:19",
  "comparable": true,
  "drift": [],
  "pooled": 93.3,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 74.8,
-   "got": 80.0,
+   "score": 77.6,
+   "got": 83.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04g",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Shade up to four regions on one curve",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04i",
      "class": "control",

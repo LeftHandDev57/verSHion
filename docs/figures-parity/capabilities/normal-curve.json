@@ -133,7 +133,7 @@
    "id": "cap-04g",
    "text": "Shade up to four regions on one curve",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"region\":\"Above\",\"region_2\":\"Above\",\"region_3\":\"Above\",\"region_4\":\"Above\"} + changes:{\"region\":\"Between\",\"a\":101,\"b\":102,\"show_prob\":false,\"region_2\":\"Between\",\"a_2\":103,\"b_2\":104,\"show_prob_2\":false,\"region_3\":\"Between\",\"a_3\":105,\"b_3\":106,\"show_prob_3\":false,\"region_4\":\"Between\",\"a_4\":107,\"b_4\":108,\"show_prob_4\":false}",
    "note": "one region (Outside is one two-tailed region)"
   },
   {
