@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T01:06:57",
- "ours_built_at": "2026-11-28T09:06:56+00:00",
- "git": "b7d210f6+dirty",
+ "checked_at": "2026-11-28T01:26:52",
+ "ours_built_at": "2026-11-28T09:26:52+00:00",
+ "git": "71889b70+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -12448,7 +12448,7 @@
       {
        "token": "changes:tree=((((Lamprey, Shark), Perch), Frog), Lizard)",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/a8226f3d33a7ea1d.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/e3e4a795f25fedb2.png"
       }
      ]
     },
@@ -12460,7 +12460,7 @@
       {
        "token": "changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/06c99c7fc8310b8b.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/dd325d684fb38abc.png"
       }
      ]
     },
@@ -12472,7 +12472,7 @@
       {
        "token": "changes:root_trait=Shared ancestry",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/7312468d7041631b.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/e6ca723ff3310012.png"
       }
      ]
     },
@@ -12484,22 +12484,22 @@
       {
        "token": "changes:{\"tree\":\"(Lamprey, (Skate, (Salmon, (Salamander, (Turtle, Mouse)Amniotic membranes)Limbs with digits)Bony skeleton)Jaws)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/e626436e0885c463.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/22113be46b57183a.png"
       },
       {
        "token": "changes:{\"tree\":\"(Moss, (Clubmoss, (Fern, (Pine, (Lily)Flowers)Seeds)Megaphylls)Vascular tissue)\",\"root_trait\":\"Protected embryos\",\"clade_traits\":true}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/16f4c70fa47e4263.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/450a40a1d2c22a7a.png"
       },
       {
        "token": "changes:{\"tree\":\"(Gibbon, (Orangutan, (Gorilla, (Chimpanzee, Human))))\",\"root_trait\":\"No external tail\",\"clade_traits\":true}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/525d44f120537f6e.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/d885e11d973e8ee3.png"
       },
       {
        "token": "changes:{\"tree\":\"(A, (B, (C, (D, (E, F)5)4)3)2)\",\"root_trait\":\"1\",\"clade_traits\":true}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/1b1f636f176e72ad.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/861765a8e9e0f598.png"
       }
      ]
     },
@@ -12511,7 +12511,7 @@
       {
        "token": "changes:shape=diagonal",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/255dce824e064275.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/03e051222f1ee10c.png"
       }
      ]
     },
@@ -12523,15 +12523,21 @@
       {
        "token": "changes:taxon_labels=Blank lines",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/0079b91815d99de5.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/de3d1635f26505cd.png"
       }
      ]
     },
     "cap-05b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "version",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:blank_taxon=2",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/9371719fe6077d66.png"
+      }
+     ]
     },
     "cap-06": {
      "pass": false,

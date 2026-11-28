@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T09:06:56+00:00",
-  "src_mtime": 1795856154.4532242,
-  "git": "b7d210f6+dirty",
+  "built_at": "2026-11-28T09:26:52+00:00",
+  "src_mtime": 1795857652.3160985,
+  "git": "71889b70+dirty",
   "figures": 213
  },
  "figures": {
@@ -9414,6 +9414,13 @@
       "Blank lines"
      ],
      "default": "Names"
+    },
+    {
+     "key": "blank_taxon",
+     "label": "Leave one name blank",
+     "kind": "int",
+     "options": [],
+     "default": "0"
     },
     {
      "key": "shape",

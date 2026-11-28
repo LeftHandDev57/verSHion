@@ -49,7 +49,7 @@
    "id": "cap-05b",
    "text": "Leave any one taxon's name blank",
    "class": "version",
-   "evidence": "",
+   "evidence": "param:blank_taxon + changes:blank_taxon=2",
    "note": ""
   },
   {

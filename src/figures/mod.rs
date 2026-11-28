@@ -839,6 +839,7 @@ pub fn param_relevant(id: &str, key: &str, p: &Params) -> bool {
     if id == sequences::ID { return sequences::relevant(key,p); }
     if id == complex::ID { return complex::relevant(key, p); }
     match id {
+        "cladogram" if key == "blank_taxon" => p.s("taxon_labels") != "Blank lines",
         "chromatography" | "electrochemical-cells" if key == "title" => p.s("title_style") == "Text",
         "electrochemical-cells" if key == "voltage" => p.s("voltage_source") == "Custom",
         "electrochemical-cells" if key == "give_reading" => p.s("meter") != "Coil of wire",
