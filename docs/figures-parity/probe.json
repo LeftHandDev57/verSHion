@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T01:24:35",
- "ours_built_at": "2026-11-28T09:24:33+00:00",
- "git": "d24f8117+dirty",
+ "checked_at": "2026-11-28T07:19:34",
+ "ours_built_at": "2026-11-28T15:19:33+00:00",
+ "git": "436f1f6b+dirty",
  "figures": {
   "motion-map": {
    "caps": {
@@ -5074,12 +5074,12 @@
       {
        "token": "changes:mean=50",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/a3a329760e0afefd.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/03d6180270463f92.png"
       },
       {
        "token": "changes:sd=5",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/345a588b2451bf78.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/cee9af4879046bec.png"
       }
      ]
     },
@@ -5091,7 +5091,7 @@
       {
        "token": "changes:tick_extent=4 SD",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/02d9103495be3dc8.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/922620a7b35e5f04.png"
       }
      ]
     },
@@ -5103,7 +5103,7 @@
       {
        "token": "changes:ticks=z-scores",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/f748ec73aea09d30.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/a57c0d544c99d71c.png"
       }
      ]
     },
@@ -5115,7 +5115,7 @@
       {
        "token": "changes:ticks=Mean and SD",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/924a2a39e61427e5.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/5605cbb0d6b23a5b.png"
       }
      ]
     },
@@ -5127,12 +5127,12 @@
       {
        "token": "changes:ticks=Blank lines",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/515436152c931d28.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/9ad5ba240f0997b8.png"
       },
       {
        "token": "changes:{\"ticks\":\"Blank lines\",\"show_answers\":false}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/ff64895a5a9310b6.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/b7f1030b4f8def7d.png"
       }
      ]
     },
@@ -5144,7 +5144,7 @@
       {
        "token": "changes:ticks=None",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/6b9f5354de34ac84.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/0bd90a0df7e84537.png"
       }
      ]
     },
@@ -5156,22 +5156,22 @@
       {
        "token": "changes:second_ticks=Values",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/f3290bb11d97887c.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/24a54a8af7dbc198.png"
       },
       {
        "token": "changes:second_ticks=z-scores",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/ccae0ead9cbfdebc.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/88674a5b7937f3fa.png"
       },
       {
        "token": "changes:second_ticks=Mean and SD",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/8ab66cad71db0dc9.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/a13b47dea932408d.png"
       },
       {
        "token": "changes:second_ticks=Blank lines",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/1e624413ef276b3c.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/12a3c8ddd32d2de1.png"
       }
      ]
     },
@@ -5183,7 +5183,7 @@
       {
        "token": "changes:{\"extra_ticks\":\"62.5, 137.5, 330/2, 1/3\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/bd698527d5e12881.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/7e5d1c62077ab5c4.png"
       }
      ]
     },
@@ -5195,7 +5195,7 @@
       {
        "token": "changes:sd_guides=true",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/03d9ef4ee66f5054.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/61f8cdf27035fb44.png"
       }
      ]
     },
@@ -5207,7 +5207,7 @@
       {
        "token": "changes:{\"sd_guides\":true,\"sd_guide_style\":\"Solid\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/7dea890245a31223.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/caa180c12ba80f2e.png"
       }
      ]
     },
@@ -5219,7 +5219,7 @@
       {
        "token": "changes:section_percent=Empirical rule",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/9d572387b8cb0388.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/2f9555b7d338a2d6.png"
       }
      ]
     },
@@ -5237,7 +5237,7 @@
       {
        "token": "changes:region=Below",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/034b661e6516c81b.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/e1574b55c85ca2eb.png"
       }
      ]
     },
@@ -5249,7 +5249,7 @@
       {
        "token": "changes:region=Above",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/adfd807b679599a8.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/5cf3a001d26726a6.png"
       }
      ]
     },
@@ -5261,7 +5261,7 @@
       {
        "token": "changes:a=70",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/6cca391faea7f3ad.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/3df0287cde09f745.png"
       }
      ]
     },
@@ -5273,7 +5273,7 @@
       {
        "token": "changes:region=Outside",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/dcec32e3e21c94da.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/d16b03b0708c21c9.png"
       }
      ]
     },
@@ -5285,7 +5285,7 @@
       {
        "token": "changes:{\"by\": \"z-scores\", \"a\": -2.0, \"b\": 1.0}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/7aca9f6a7de25171.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/a455ae4bf6aac956.png"
       }
      ]
     },
@@ -5297,22 +5297,22 @@
       {
        "token": "changes:{\"by\":\"Area\",\"region\":\"Above\",\"area\":\"0.1\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/8dc75d35910d1106.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/54087adb1f5b480b.png"
       },
       {
        "token": "changes:{\"by\":\"Area\",\"region\":\"Below\",\"area\":\"10%\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/3b8dfcc8f2583274.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/17fee4c1e96909ae.png"
       },
       {
        "token": "changes:{\"by\":\"Area\",\"region\":\"Between\",\"area\":\"1/10\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/4d6e9b15d07cbc35.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/f60143c818bc0629.png"
       },
       {
        "token": "changes:{\"by\":\"Area\",\"region\":\"Outside\",\"area\":\"0.1\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/11a55fc6da81307a.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/245b82aef87c21a9.png"
       }
      ]
     },
@@ -5330,7 +5330,7 @@
       {
        "token": "changes:show_prob=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/03afaa7555b5476d.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/8901faddd47c7d72.png"
       }
      ]
     },
@@ -5378,7 +5378,7 @@
       {
        "token": "changes:style=Print",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/b45903bbbf0aa49e.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/16c4f0688f9f197e.png"
       }
      ]
     },
@@ -5396,7 +5396,7 @@
       {
        "token": "changes:title=IQ scores",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/4d68f3cc4b9f256a.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/2a69c2ec5333800f.png"
       }
      ]
     },
@@ -5408,7 +5408,7 @@
       {
        "token": "changes:x_title=IQ score",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/dddc2b328a0e8962.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/c620fd6f0066a53c.png"
       }
      ]
     },

@@ -196,10 +196,19 @@ pub fn pdf(z: f64) -> f64 {
     (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt()
 }
 
-/// The z-intervals shaded for `region` with bounds `a`, `b` (swapped if given the wrong way
-/// round), kept inside the plotted range [lo, hi].
+fn region_bounds(region: &str, a: f64, b: f64) -> (f64, f64) {
+    match region {
+        "Above" => (a, a),
+        "Below" => (b, b),
+        _ if a > b => (b, a),
+        _ => (a, b),
+    }
+}
+
+/// Shaded z-intervals inside the plotted range [lo, hi]. One-sided regions use
+/// their single visible cutoff. Two-sided regions accept the bounds in either order.
 pub fn intervals(region: &str, a: f64, b: f64, lo: f64, hi: f64) -> Vec<(f64, f64)> {
-    let (a, b) = if a <= b { (a, b) } else { (b, a) };
+    let (a, b) = region_bounds(region, a, b);
     let raw: Vec<(f64, f64)> = match region {
         "Below" => vec![(lo, b)],
         "Above" => vec![(a, hi)],
@@ -210,9 +219,9 @@ pub fn intervals(region: &str, a: f64, b: f64, lo: f64, hi: f64) -> Vec<(f64, f6
     raw.into_iter().map(|(x, y)| (x.max(lo), y.min(hi))).filter(|(x, y)| x < y).collect()
 }
 
-/// The probability the region covers (z-scores `za` <= `zb` already ordered by the caller of `render`).
+/// The probability the region covers, using the same bound selection as the shaded intervals.
 pub fn probability(region: &str, za: f64, zb: f64) -> f64 {
-    let (za, zb) = if za <= zb { (za, zb) } else { (zb, za) };
+    let (za, zb) = region_bounds(region, za, zb);
     match region {
         "Below" => cdf(zb),
         "Above" => cdf(-za),
@@ -302,7 +311,7 @@ fn render(p: &Params) -> String {
     let region = p.s("region");
     let by_z = p.s("by") == "z-scores";
     let to_z = |v: f64| if by_z { v } else { (v - mean) / sd };
-    let (ra, rb) = (p.f("a"), p.f("b"));
+    let (ra, rb) = region_bounds(region, p.f("a"), p.f("b"));
     let area_mode = p.s("by") == "Area" && region != "None";
     let area = if area_mode { parse_area(p.s("area")) } else { None };
     let invalid_area = area_mode && area.is_none();
@@ -312,8 +321,7 @@ fn render(p: &Params) -> String {
         if !(ra.is_finite() && rb.is_finite()) {
             return message("Enter the bounds as numbers");
         }
-        let (za, zb) = (to_z(ra), to_z(rb));
-        if za <= zb { (za, zb) } else { (zb, za) }
+        (to_z(ra), to_z(rb))
     };
     let show_answers = p.b(SHOW_ANSWERS);
     let k = svg::label_factor(p.s("label_size"));
@@ -593,10 +601,8 @@ fn render(p: &Params) -> String {
         let prob = prob_text(area.unwrap_or_else(|| probability(region, za, zb)));
         let (va, vb) = if area.is_some() {
             (mean + za * sd, mean + zb * sd)
-        } else if ra <= rb {
-            (ra, rb)
         } else {
-            (rb, ra)
+            (ra, rb)
         };
         let var = if by_z { "Z" } else { "X" };
         let num = |v: f64| chart::fmt((v * 1000.0).round() / 1000.0);
@@ -661,6 +667,28 @@ mod tests {
         assert!(intervals("None", -1.0, 1.0, -4.0, 4.0).is_empty());
         assert!(intervals("Between", 6.0, 8.0, -4.0, 4.0).is_empty(), "entirely off the plot");
         assert_eq!(intervals("Between", 1.0, -1.0, -4.0, 4.0), vec![(-1.0, 1.0)], "swapped bounds");
+    }
+
+    #[test]
+    fn one_sided_regions_ignore_the_hidden_bound() {
+        for (region, active, cutoff, hidden, readout) in [
+            ("Above", "a", 135.0, "b", "P(X &gt; 135) = 0.0098"),
+            ("Below", "b", 70.0, "a", "P(X &lt; 70) = 0.0228"),
+        ] {
+            let mut p = defaults();
+            p.set_s("region", region);
+            p.set_f(active, cutoff);
+            let svg = render(&p);
+            assert!(svg.contains(readout));
+            p.set_f(hidden, f64::NAN);
+            assert_eq!(render(&p), svg);
+            p.set_s("by", "z-scores");
+            p.set_f(active, 2.0);
+            let svg = render(&p);
+            assert!(svg.contains(if region == "Above" { "P(Z &gt; 2)" } else { "P(Z &lt; 2)" }));
+            p.set_f(hidden, -3.0);
+            assert_eq!(render(&p), svg);
+        }
     }
 
     #[test]

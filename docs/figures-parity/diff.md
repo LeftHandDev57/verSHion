@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T09:24:35+00:00 · probe: 2026-11-28T01:24:35
+Generated: 2026-11-28T15:19:34+00:00 · probe: 2026-11-28T07:19:34
 
 **Pooled 93.2** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
