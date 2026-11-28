@@ -194,6 +194,10 @@ notation, or gives data those questions use ("Consider the graph G of friendship
 "A coloring of a graph is ... The chromatic number χ(G) is ...") is part of their task: put it,
 word for word, in the `instructions` of a section holding every question it introduces. Do not
 summarize it, and do not drop it because it is not phrased as a command.
+A printed hint or key-fact box beside a question that gives a value, rule or conversion the
+question uses ("Q1 hint: 1 litre = 1000 cm³") is part of that question: keep its text, word for
+word, in that question's stem after the task. A box of general advice that the task does not
+use ("Strategy hint: draw a diagram") may be left out.
 
 # Report
 `report.unconverted`: every question you left out and why. `report.notes`: anything uncertain

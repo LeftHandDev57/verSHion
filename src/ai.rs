@@ -1184,6 +1184,8 @@ fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&st
     // options apart; a scatter grid drew 10 small squares per unit where the page prints 5.
     // Holdout v24, UW Math 124: a smooth printed graph redrawn as a coarse broken line gained corners
     // at x = -4, 5 and 8, which read as places where f' is undefined.
+    // Holdouts v24 and v27: answer-option graphs lost the italic "x" printed at the end of the x-axis.
+    request.push_str(" An axis letter printed at the end of an axis (an italic x or y) is a label of this picture: draw it in every graph that prints it, answer-option graphs included.");
     request.push_str(" Draw a smooth printed curve smooth: use enough points (or a curve path) that it shows no corner, and put a corner or cusp only where the printed curve has one, since a corner changes where the function is differentiable.");
     request.push_str(" An axis that prints no numbers still keeps every tick it shows: a short tick at 1 and -1 on an unnumbered axis marks the height that tells answer options apart. Likewise count the small grid squares between two numbered gridlines and draw that same number of subdivisions.");
     request.push_str("\nWhen source scale numbers are printed directly over gridlines without white backing, coordinate-grid's number_halo=false can preserve that grid/label contact. Read each sign literally; a nearby grid stub is not an extra minus sign. Use the option only to match the source, not to change supplied tick values.");
