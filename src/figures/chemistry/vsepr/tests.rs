@@ -1025,6 +1025,31 @@ fn shape_name_can_be_hidden_independently_in_both_copies() {
 }
 
 #[test]
+fn electron_geometry_has_its_own_key_row_and_student_blank() {
+    let ammonia = s("molecule", "NH3");
+    let no_geometry = b("electron_geometry", false);
+    let mut old = with(&[ammonia.clone()]);
+    old.0.remove("electron_geometry");
+    assert_eq!(def().svg(&old), svg_of(&[ammonia.clone(), b("electron_geometry", true)]));
+
+    let (svg, report) = build_of(&[ammonia.clone(), no_geometry.clone()]);
+    assert!(!svg.contains("Tetrahedral"));
+    assert!(svg.contains("repels more"));
+    assert!(!has(&report.panel, "Domain geometry:"));
+    assert!(has(&report.panel, "Molecular shape: Trigonal pyramidal"));
+    assert!(has(&report.panel, "Bond angle: 107°"));
+    let blank = student(&[ammonia, no_geometry.clone()]);
+    assert!(!has(&blank.panel, "Domain geometry:"));
+    assert!(has(&blank.panel, "Molecular shape: ______"));
+    assert!(has(&blank.panel, "Bond angle: ______"));
+
+    let (no_prompt, _) = build_of(&[
+        s("formula", "HCl"), b("shape_name", false), no_geometry, b(SHOW_ANSWERS, false),
+    ]);
+    assert!(!no_prompt.contains("Explain the"));
+}
+
+#[test]
 fn the_student_copy_blanks_the_geometry_and_the_angle_without_leaking() {
     let angle_words = ["180°", "120°", "109.5°", "107°", "104.5°", "90°", "102°", "~102°"];
     let shape_words = ["linear", "trigonal", "planar", "tetrahedral", "pyramidal", "bent", "bipyramidal", "octahedral", "square", "see-saw"];

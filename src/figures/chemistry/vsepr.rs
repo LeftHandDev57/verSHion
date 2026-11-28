@@ -574,6 +574,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Show dots for nonbonding electrons on the atoms bonded to the centre."),
         ParamDef::bool("shape_name", "Show shape name", true)
             .hint("Include the molecular-shape row on the figure."),
+        ParamDef::bool("electron_geometry", "Show electron geometry", true)
+            .hint("Include the electron-domain geometry row."),
         ParamDef::bool("angles", "Show bond angles", true)
             .hint("An arc and the angle at the central atom, drawn only when the page shows the true 3-D angle; the number is an answer"),
         ParamDef::bool("labels", "Show atom labels", true),
@@ -998,6 +1000,7 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
     let shape_name = flag(p, "shape_name", "Show shape name", true, &mut notes);
+    let electron_geometry = flag(p, "electron_geometry", "Show electron geometry", true, &mut notes);
     let wedge = p.s("bond_drawing") == BOND_DRAWINGS[1];
     let lobes = p.s("lone_form") == LONE_DRAWINGS[1];
     let electron_overlay = wedge || lobes;
@@ -1500,18 +1503,21 @@ pub fn build(p: &Params) -> (String, Report) {
         ("Lone pairs", lone_count),
         (if singular { "Bond angle" } else { "Bond angles" }, if key { angle_key.clone() } else { angle_student.clone() }),
     ];
-    if !shape_name {
-        facts.retain(|(label, _)| *label != "Molecular shape");
-    }
+    facts.retain(|(label, _)| match *label {
+        "Molecular shape" => shape_name,
+        "Domain geometry" => electron_geometry,
+        _ => true,
+    });
     let panel_notes: Vec<String> = view_notes.iter().flat_map(|n| wrap(n, fs_panel, panel_w)).collect();
     // Inferred formulas already use an explanation without a shape name.
     let omit_preset_shape = !shape_name && custom.is_none();
     let why_key = wrap(mol.explanation(st.angles, omit_preset_shape), fs_panel, panel_w);
-    let prompt = match (shape_name, mol.pairs.is_empty()) {
-        (true, true) => "Explain the shape:",
-        (true, false) => "Explain the shape and the angle:",
-        (false, true) => "Explain the domain geometry:",
-        (false, false) => "Explain the bond angle:",
+    let prompt = match (shape_name, mol.pairs.is_empty(), electron_geometry) {
+        (true, true, _) => "Explain the shape:",
+        (true, false, _) => "Explain the shape and the angle:",
+        (false, false, _) => "Explain the bond angle:",
+        (false, true, true) => "Explain the domain geometry:",
+        (false, true, false) => "",
     };
     let why_student = wrap(prompt, fs_panel, panel_w);
     let why_reserved = why_key.len().max(why_student.len()).max(2);

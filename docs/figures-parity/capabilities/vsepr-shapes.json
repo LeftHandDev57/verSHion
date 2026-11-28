@@ -70,7 +70,7 @@
    "id": "cap-05b",
    "text": "Write the electron geometry",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:electron_geometry=false",
    "note": "written in the answer panel as Domain geometry; no switch for it alone"
   },
   {

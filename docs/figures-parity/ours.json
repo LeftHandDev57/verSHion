@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T09:09:25+00:00",
-  "src_mtime": 1795856257.7216218,
-  "git": "33aead5e+dirty",
+  "built_at": "2026-11-28T09:23:52+00:00",
+  "src_mtime": 1795857205.7719755,
+  "git": "0083b9ef+dirty",
   "figures": 213
  },
  "figures": {
@@ -20047,6 +20047,13 @@
     {
      "key": "shape_name",
      "label": "Show shape name",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "electron_geometry",
+     "label": "Show electron geometry",
      "kind": "bool",
      "options": [],
      "default": "true"

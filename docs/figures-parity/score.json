@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T09:09:27+00:00",
- "probe_checked_at": "2026-11-28T01:09:27",
+ "generated_at": "2026-11-28T09:23:53+00:00",
+ "probe_checked_at": "2026-11-28T01:23:53",
  "comparable": true,
  "drift": [],
- "pooled": 92.9,
+ "pooled": 93.0,
  "mean": 92.3,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1711,18 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 71.4,
-   "got": 35.0,
+   "score": 77.6,
+   "got": 38.0,
    "total": 49.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the electron geometry",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05c",
      "class": "control",
