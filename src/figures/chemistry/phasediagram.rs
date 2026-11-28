@@ -42,7 +42,8 @@ pub const SUBSTANCES: [&str; 9] = [
     "Water", "Carbon dioxide", "Typical substance", "Custom", "Nitrogen", "Oxygen", "Argon", "Methane", "Ammonia",
 ];
 pub const UNITS: [&str; 2] = ["Kelvin (K)", "Celsius (\u{b0}C)"];
-pub const PAXES: [&str; 2] = ["Logarithmic", "Linear"];
+const SCHEMATIC: &str = "Schematic (not to scale)";
+pub const PAXES: [&str; 3] = ["Logarithmic", "Linear", SCHEMATIC];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
 pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
 pub const P_MIN: f64 = 1e-6;
@@ -72,7 +73,7 @@ fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("The real substances use published triple and critical points and a normal boiling or sublimation point. Custom uses the phase points entered below."),
         ParamDef::choice("unit", "Temperature unit", &UNITS, UNITS[0]).hint("Every temperature typed here and printed on the figure is in this unit; changing it re-reads the numbers you typed"),
-        ParamDef::choice("paxis", "Pressure axis", &PAXES, PAXES[0]).hint("Logarithmic shows the triple point of water and its critical point on one sheet; on a linear axis low pressures lie against the axis"),
+        ParamDef::choice("paxis", "Axis layout", &PAXES, PAXES[0]).hint("Logarithmic and Linear use numbered axes. Schematic shows the key values at fixed markers. Edit custom triple and critical values in Values."),
         t("tt", "Custom: triple point temperature", 273.16).hint("Custom only; in the unit chosen above"),
         pr("pt", "Custom: triple point pressure (atm)", 0.00603).hint("Custom only"),
         t("tc", "Custom: critical point temperature", 647.0).hint("Custom only; at least 5% above the triple point temperature in kelvin"),
@@ -586,6 +587,7 @@ pub struct Setup {
     pub celsius: bool,
     pub off: f64,
     pub log: bool,
+    pub schematic: bool,
     pub giv: Giv,
     pub isobar: Option<f64>,
     /// (the temperature in the unit chosen, in kelvin)
@@ -770,8 +772,9 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         pts.push(PointIn { i: k, t_u: rt, t_k: rt + off, p: rp });
     }
     let dec = match p.0.get("dec") { Some(Value::I(i)) => (*i).clamp(0, 2) as usize, Some(Value::F(v)) if v.is_finite() => v.round().clamp(0.0, 2.0) as usize, _ => 0 };
+    let axes = choice_or(p, "paxis", &PAXES, PAXES[0]);
     let st = Setup {
-        sub, custom, celsius, off, log: choice_or(p, "paxis", &PAXES, PAXES[0]) == PAXES[0], giv, isobar, isotherm, pts,
+        sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, giv, isobar, isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
         values: bo(p, "values", true), path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
     };
@@ -902,6 +905,29 @@ fn t_axis(lo: f64, hi: f64, min_u: f64) -> TAxis {
 
 fn pow10_label(e: i32) -> String { if (-3..=5).contains(&e) { gfmt(10f64.powi(e)) } else { format!("10{}", sup(e)) } }
 
+/// Maps the plot endpoints and the triple and critical values to fixed positions.
+#[derive(Clone, Copy)]
+struct SchematicAxis {
+    values: [f64; 4],
+    positions: [f64; 4],
+}
+
+impl SchematicAxis {
+    fn interpolate(from: [f64; 4], to: [f64; 4], value: f64) -> f64 {
+        let i = from[1..3].partition_point(|&anchor| value >= anchor);
+        let fraction = (value - from[i]) / (from[i + 1] - from[i]);
+        to[i] + fraction * (to[i + 1] - to[i])
+    }
+
+    fn position(self, value: f64) -> f64 {
+        Self::interpolate(self.values, self.positions, value)
+    }
+
+    fn value(self, position: f64) -> f64 {
+        Self::interpolate(self.positions, self.values, position)
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Drawing
 // ---------------------------------------------------------------------------------------------
@@ -914,6 +940,7 @@ pub struct PointOut { pub i: usize, pub t_u: f64, pub p: f64, pub pos: Pt, pub a
 pub struct Report {
     pub frame: Frame,
     pub log: bool,
+    schematic_axes: Option<(SchematicAxis, SchematicAxis)>,
     pub off: f64,
     pub sub: Sub,
     pub custom: bool,
@@ -1307,14 +1334,14 @@ pub fn build(p: &Params) -> (String, Report) {
     if mn < base_lo { mn -= 0.05 * width; }
     if mx > base_hi { mx += 0.05 * width; }
     let mn = mn.max(0.0);
-    let ta = t_axis(mn - off, mx - off, -off);
+    let mut ta = t_axis(mn - off, mx - off, -off);
     let t_lo = ta.x0 + off;
 
     let mut ps: Vec<f64> = Vec::new();
     if let Some(pl) = st.isobar { ps.push(pl); }
     ps.extend(st.pts.iter().map(|q| q.p));
     let (pmin_x, pmax_x) = (ps.iter().copied().fold(f64::MAX, f64::min), ps.iter().copied().fold(f64::MIN, f64::max));
-    let (y0, y1, p_bot, p_top, py_ticks): (f64, f64, f64, f64, Vec<(f64, String)>) = if log {
+    let (y0, y1, p_bot, p_top, mut py_ticks): (f64, f64, f64, f64, Vec<(f64, String)>) = if log {
         let mut e_lo = (sub.pt.log10() - 0.25).floor();
         let mut e_hi = (sub.pc.log10() + 0.4 - 1e-9).ceil();
         if !ps.is_empty() {
@@ -1366,17 +1393,45 @@ pub fn build(p: &Params) -> (String, Report) {
 
     // ---- the annotations written at the axes (key only; their room is kept on the student copy too)
     let y_ann_txt: Vec<String> = an.along.as_ref().map_or_else(Vec::new, |(cs, _)| cs.iter().filter(|c| matches!(c.curve, Curve::Sub | Curve::Melt | Curve::Vap)).map(|c| pread(c.p)).collect());
-    let ytw = py_ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_txt.iter().map(|s| text_w(s, fs_ax))).fold(0.0, f64::max);
+    let schematic_axes = st.schematic.then(|| {
+        let x = SchematicAxis {
+            values: [ta.x0, sub.tt - off, sub.tc - off, ta.x1],
+            positions: [0.0, 0.33, 0.76, 1.0],
+        };
+        let y = SchematicAxis {
+            values: [y0, sub.pt.log10(), sub.pc.log10(), y1],
+            positions: [0.0, 0.24, 0.76, 1.0],
+        };
+        let tick = |value, unit| {
+            if ans || st.values { format!("{} {unit}", gfmt(value)) } else { BLANK.to_string() }
+        };
+        ta.ticks = vec![(x.positions[1], tick(st.giv.tt, u)), (x.positions[2], tick(st.giv.tc, u))];
+        py_ticks = vec![(y.positions[1], tick(st.giv.pt, "atm")), (y.positions[2], tick(st.giv.pc, "atm"))];
+        (x, y)
+    });
+    let ytw = if st.schematic {
+        // Use a fixed margin so changing the length of a value cannot move either landmark.
+        9.0 * fs_ax
+    } else {
+        py_ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_txt.iter().map(|s| text_w(s, fs_ax))).fold(0.0, f64::max)
+    };
     let l = (18.0 + 1.12 * fs_t + ytw).round();
     let last_xt = ta.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
-    let r = 16.0f64.max(last_xt / 2.0 + 8.0).round();
+    let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
     let t = (14.0 * lab).round();
     let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0).round();
-    let fr = Frame { w, h: ph, l, r, t, b: bm, x0: ta.x0, x1: ta.x1, y0, y1 };
+    let (x0, x1, y0, y1) = if st.schematic { (0.0, 1.0, 0.0, 1.0) } else { (ta.x0, ta.x1, y0, y1) };
+    let fr = Frame { w, h: ph, l, r, t, b: bm, x0, x1, y0, y1 };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
     let rect: Bx = (left, right, top, bottom);
-    let px = |tk: f64| fr.px(tk - off);
-    let py = |pp: f64| fr.py(if log { pp.max(1e-300).log10() } else { pp });
+    let px = |tk: f64| {
+        let t = tk - off;
+        fr.px(schematic_axes.map_or(t, |(x, _)| x.position(t)))
+    };
+    let py = |pp: f64| {
+        let p = if log { pp.max(1e-300).log10() } else { pp };
+        fr.py(schematic_axes.map_or(p, |(_, y)| y.position(p)))
+    };
 
     let mut strokes: Vec<Stroke> = Vec::new();
     let mut marks: Vec<Mark> = Vec::new();
@@ -1836,7 +1891,8 @@ pub fn build(p: &Params) -> (String, Report) {
 
     // ---- the working under the plot
     let placed: Vec<&str> = jobs.iter().zip(&kept).filter(|x| *x.1).map(|x| x.0.own.as_str()).chain(reg_labels.iter().map(|r| r.0.as_str())).collect();
-    let ro_lines = readout(&st, &an, ans, u, &tags, &placed);
+    let mut ro_lines = readout(&st, &an, ans, u, &tags, &placed);
+    if st.schematic { ro_lines.insert(0, "Not drawn to scale.".into()); }
     let mut wrapped: Vec<String> = Vec::new();
     for line in &ro_lines { wrapped.extend(wrap_ro(line, fs_ro, (w - 40.0) * if line.contains('\u{2192}') { 0.9 } else { 0.97 })); }
     let ro_lh = 1.45 * fs_ro;
@@ -1850,7 +1906,7 @@ pub fn build(p: &Params) -> (String, Report) {
         let pts: Vec<String> = poly.iter().map(|q| format!("{:.2},{:.2}", q.0, q.1)).collect();
         d.raw(&format!(r##"<polygon points="{}" fill="{}" stroke="none" data-o="region" data-f="{feat}"/>"##, pts.join(" "), if print { "none" } else { fill }));
     }
-    if st.grid {
+    if st.grid && !st.schematic {
         for (v, _) in &ta.ticks { let x = fr.px(*v); if x > left + 0.5 && x <= right + 0.01 { d.raw(&format!(r##"<line x1="{x:.2}" y1="{top:.2}" x2="{x:.2}" y2="{bottom:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
         for (v, _) in &py_ticks { let y = fr.py(*v); if y < bottom - 0.5 && y >= top - 0.01 { d.raw(&format!(r##"<line x1="{left:.2}" y1="{y:.2}" x2="{right:.2}" y2="{y:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
     }
@@ -1887,6 +1943,17 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut order: Vec<usize> = (0..anns.len()).collect();
     order.sort_by(|a, b| anns[*a].pos.partial_cmp(&anns[*b].pos).unwrap_or(std::cmp::Ordering::Equal));
     let mut placed: Vec<Bx> = Vec::new();
+    if st.schematic {
+        for (v, label) in &ta.ticks {
+            let x = fr.px(*v);
+            let half = text_w(label, fs_ax) / 2.0;
+            placed.push((x - half, x + half, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax));
+        }
+        for (v, label) in &py_ticks {
+            let y = fr.py(*v) + 0.36 * fs_ax;
+            placed.push((left - 8.0 - text_w(label, fs_ax), left - 8.0, y - 0.86 * fs_ax, y + 0.3 * fs_ax));
+        }
+    }
     for &k in &order {
         let (bx, _) = ann_box(&anns[k]);
         if placed.iter().any(|o| hits(pad(*o, 3.0), bx)) { keep_ann[k] = false; } else { placed.push(bx); }
@@ -1921,7 +1988,7 @@ pub fn build(p: &Params) -> (String, Report) {
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="axis">{}</text>"##, esc(&a.text)));
     }
     let x_title = format!("Temperature ({u})");
-    let y_title = if log { "Pressure (atm, log scale)" } else { "Pressure (atm)" };
+    let y_title = if log && !st.schematic { "Pressure (atm, log scale)" } else { "Pressure (atm)" };
     d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t, fs_t, "middle", ink_c, &x_title, "axis"));
     {
         let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
@@ -1954,7 +2021,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let _ = y;
 
     let rep = Report {
-        frame: fr, log, off, sub, custom: st.custom, giv: st.giv, tp, cp,
+        frame: fr, log, schematic_axes, off, sub, custom: st.custom, giv: st.giv, tp, cp,
         isobar: st.isobar.zip(isobar_y), isotherm: st.isotherm.zip(isotherm_x).map(|((tu, _), x)| (tu, x)),
         points: pts_out, heat, along: an.along.as_ref().map(|a| a.0.clone()), xsect: an.xsect, readout: ro_lines, notes,
     };
@@ -1975,6 +2042,7 @@ fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     if st.isotherm.is_some() { s.push_str(", an isotherm"); }
     if !an.points.is_empty() { s.push_str(", labelled points"); }
     if ans && st.isobar.is_some() && st.path { s.push_str(", heating arrows"); }
+    if st.schematic { s.push_str(", not drawn to scale"); }
     s.push('.');
     s
 }
@@ -2106,47 +2174,54 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
     let fr = rep.frame;
     let (log, off, giv, neg) = (rep.log, rep.off, rep.giv, rep.sub.neg);
     let was_custom = rep.custom;
-    let vx = move |x: f64| fr.x0 + (x - fr.left()) / (fr.right() - fr.left()) * (fr.x1 - fr.x0);
+    let axes = rep.schematic_axes;
+    let vx = move |x: f64| {
+        let v = fr.x0 + (x - fr.left()) / (fr.right() - fr.left()) * (fr.x1 - fr.x0);
+        axes.map_or(v, |(axis, _)| axis.value(v))
+    };
     let vy = move |y: f64| {
         let v = fr.y0 + (fr.bottom() - y) / (fr.bottom() - fr.top()) * (fr.y1 - fr.y0);
+        let v = axes.map_or(v, |(_, axis)| axis.value(v));
         if log { 10f64.powf(v.clamp(-300.0, 300.0)) } else { v }
     };
     let moved = |a: Pt, b: Pt| (a.0 - b.0).hypot(a.1 - b.1) >= 0.5;
     let mut hs = Vec::new();
-    let to_custom = move |q: &mut Params| {
-        q.set_s("substance", "Custom");
-        q.set_f("tt", giv.tt);
-        q.set_f("pt", giv.pt);
-        q.set_f("tc", giv.tc);
-        q.set_f("pc", giv.pc);
-        if !was_custom {
-            q.set_s("normal_melt", "");
-            q.set_s("normal_boil", "");
-        }
-        if neg { q.set_s("melt_slope", SLOPES[2]); }
-    };
-    let (tp, cp) = (rep.tp, rep.cp);
-    hs.push(Handle::knob(tp, "Drag the triple point (switches to a custom substance)", move |q, pt| {
-        if !moved(pt, tp) { return; }
-        let (t, pr) = (vx(pt.0), vy(pt.1));
-        if !t.is_finite() || !pr.is_finite() { return; }
-        to_custom(q);
-        // held to a drawable one: below the critical point by 5% in kelvin and by a factor of 2
-        let t = sig3(t).clamp(1.0 - off, (giv.tc + off) / 1.05 - off - 0.01);
-        let pr = sig3(pr).clamp(P_MIN, (giv.pc / 2.0).max(P_MIN));
-        q.set_f("tt", sig6(t));
-        q.set_f("pt", sig6(pr));
-    }));
-    hs.push(Handle::knob(cp, "Drag the critical point (switches to a custom substance)", move |q, pt| {
-        if !moved(pt, cp) { return; }
-        let (t, pr) = (vx(pt.0), vy(pt.1));
-        if !t.is_finite() || !pr.is_finite() { return; }
-        to_custom(q);
-        let t = sig3(t).clamp((giv.tt + off) * 1.05 - off + 0.01, T_MAX - off);
-        let pr = sig3(pr).clamp(giv.pt * 2.0, P_MAX);
-        q.set_f("tc", sig6(t));
-        q.set_f("pc", sig6(pr));
-    }));
+    if axes.is_none() {
+        let to_custom = move |q: &mut Params| {
+            q.set_s("substance", "Custom");
+            q.set_f("tt", giv.tt);
+            q.set_f("pt", giv.pt);
+            q.set_f("tc", giv.tc);
+            q.set_f("pc", giv.pc);
+            if !was_custom {
+                q.set_s("normal_melt", "");
+                q.set_s("normal_boil", "");
+            }
+            if neg { q.set_s("melt_slope", SLOPES[2]); }
+        };
+        let (tp, cp) = (rep.tp, rep.cp);
+        hs.push(Handle::knob(tp, "Drag the triple point (switches to a custom substance)", move |q, pt| {
+            if !moved(pt, tp) { return; }
+            let (t, pr) = (vx(pt.0), vy(pt.1));
+            if !t.is_finite() || !pr.is_finite() { return; }
+            to_custom(q);
+            // held to a drawable one: below the critical point by 5% in kelvin and by a factor of 2
+            let t = sig3(t).clamp(1.0 - off, (giv.tc + off) / 1.05 - off - 0.01);
+            let pr = sig3(pr).clamp(P_MIN, (giv.pc / 2.0).max(P_MIN));
+            q.set_f("tt", sig6(t));
+            q.set_f("pt", sig6(pr));
+        }));
+        hs.push(Handle::knob(cp, "Drag the critical point (switches to a custom substance)", move |q, pt| {
+            if !moved(pt, cp) { return; }
+            let (t, pr) = (vx(pt.0), vy(pt.1));
+            if !t.is_finite() || !pr.is_finite() { return; }
+            to_custom(q);
+            let t = sig3(t).clamp((giv.tt + off) * 1.05 - off + 0.01, T_MAX - off);
+            let pr = sig3(pr).clamp(giv.pt * 2.0, P_MAX);
+            q.set_f("tc", sig6(t));
+            q.set_f("pc", sig6(pr));
+        }));
+    }
     if let Some((_, y)) = rep.isobar {
         let pos = (fr.right() - 14.0, y);
         hs.push(Handle::knob(pos, "Drag the isobar up or down to change its pressure", move |q, pt| {

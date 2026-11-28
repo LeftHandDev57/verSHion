@@ -21,7 +21,7 @@
    "id": "cap-02a",
    "text": "Draw it not to scale, with the key values written at the axes",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:paxis=Schematic (not to scale)",
    "note": "ours always draws numbered axes (log or linear); the triple and critical values are written under the figure"
   },
   {

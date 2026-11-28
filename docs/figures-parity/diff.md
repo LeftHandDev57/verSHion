@@ -91,7 +91,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
-| phase-diagram | `phase-diagram` | 33 | 3 | 7 | — | 31 |
+| phase-diagram | `phase-diagram` | 33 | 3 | 7 | — | 36 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
 | rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T05:14:13+00:00 · probe: 2026-11-27T21:14:12
+Generated: 2026-11-28T06:49:59+00:00 · probe: 2026-11-27T22:49:59
 
-**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -151,13 +151,13 @@ Comparable with the frozen baseline: **yes**
   - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
   - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
   - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-- `phase-diagram`: 31 (22/70)
-  - cap-02a [control 3] Draw it not to scale, with the key values written at the axes — no evidence
+- `phase-diagram`: 36 (25/70)
   - cap-03b [control 3] Write pressures in atm or kPa — no evidence
   - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
   - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
   - cap-04c [version 3] Name the phase boundaries, letter them, leave blank lines, or leave them bare — no evidence
   - cap-05a [control 3] Draw dashed lines from the triple and critical points to the axes — no evidence
+  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
 - `vsepr-shapes`: 37 (18/49)
   - cap-01 [core 5] Type any formula with one central atom (main-group elements to period 5), molecule or polyatomic ion — no evidence
   - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence

@@ -2003,3 +2003,45 @@ fn custom_normal_points_are_optional_and_report_unusable_values() {
     assert!(matches!(low_critical.sub.vap, Vap::Cc { .. }));
     assert!(low_critical.sub.tm(low_critical.sub.pc) < low_critical.sub.tc);
 }
+
+#[test]
+fn schematic_axis_labels_follow_the_values_at_fixed_landmarks() {
+    let inputs = [
+        s("substance", CUSTOM), s("unit", CELSIUS), s("paxis", SCHEMATIC),
+        f("tt", 0.01), f("pt", 0.00603659), f("tc", 373.946), f("pc", 217.755),
+        b(SHOW_ANSWERS, true),
+    ];
+    let p = with(&inputs);
+    let (svg, before) = build(&p);
+    let mut changed = p.clone();
+    changed.set_f("tc", 350.0);
+    changed.set_f("pc", 160.0);
+    let (after_svg, after) = build(&changed);
+    assert_eq!(before.tp, after.tp);
+    assert_eq!(before.cp, after.cp);
+    let axis_labels = |svg: &str| {
+        texts(svg).into_iter().filter(|t| t.kind == "axis").map(|t| t.text).collect::<Vec<_>>()
+    };
+    for label in ["0.01 °C", "373.946 °C", "0.00603659 atm", "217.755 atm"] {
+        assert!(axis_labels(&svg).iter().any(|text| text == label), "missing {label}");
+    }
+    assert!(axis_labels(&after_svg).contains(&"350 °C".to_string()));
+    assert!(axis_labels(&after_svg).contains(&"160 atm".to_string()));
+    assert!(!svg.contains("data-o=\"grid\""));
+    assert!(all_text(&svg).contains("Not drawn to scale."));
+    let mut student = p.clone();
+    student.set_b(SHOW_ANSWERS, false);
+    student.set_b("values", false);
+    assert!(!axis_labels(&build(&student).0).contains(&"373.946 °C".to_string()));
+
+    let tips = |params| handles(ID, params, (640.0, 400.0)).unwrap();
+    assert!(!tips(&p).iter().any(|h| h.tip.contains("triple point") || h.tip.contains("critical point")));
+    changed.set_s("paxis", "Logarithmic");
+    assert!(tips(&changed).iter().any(|h| h.tip.contains("critical point")));
+
+    let (tx, py) = before.schematic_axes.unwrap();
+    let expected = (before.frame.px(tx.position(120.0)), before.frame.py(py.position(2.0f64.log10())));
+    let h = tips(&p).into_iter().find(|h| h.tip.contains("Drag the isobar")).unwrap();
+    (h.drag.unwrap())(&mut changed, expected);
+    assert!(close(changed.f("p_line"), 2.0, 1e-10));
+}

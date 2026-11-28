@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T05:14:10+00:00",
-  "src_mtime": 1795841148.44608,
-  "git": "9bc2933f+dirty",
+  "built_at": "2026-11-28T06:49:52+00:00",
+  "src_mtime": 1795846325.6545644,
+  "git": "1647aafa+dirty",
   "figures": 213
  },
  "figures": {
@@ -18419,11 +18419,12 @@
     },
     {
      "key": "paxis",
-     "label": "Pressure axis",
+     "label": "Axis layout",
      "kind": "choice",
      "options": [
       "Logarithmic",
-      "Linear"
+      "Linear",
+      "Schematic (not to scale)"
      ],
      "default": "Logarithmic"
     },
