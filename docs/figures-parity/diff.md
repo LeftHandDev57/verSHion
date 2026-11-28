@@ -94,7 +94,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 17 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
-| rate-law-graphs | `reaction-rate-graph` | 20 | 2 | 7 | — | 41 |
+| rate-law-graphs | `reaction-rate-graph` | 20 | 2 | 7 | — | 48 |
 | structure-editor | `organic-structure` | 9 | 0 | 4 | reference mentions click/drag; ours has no handles | 100 |
 | temperature-reading | `temperature-reading` | 10 | 1 | 5 | — | 100 |
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T05:07:48+00:00 · probe: 2026-11-27T21:07:48
+Generated: 2026-11-28T16:28:27+00:00 · probe: 2026-11-28T08:28:27
 
-**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -165,13 +165,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
-- `reaction-rate-graph`: 41 (29/71)
-  - cap-03a [core 5] Draw the curve, 5 to 10 data points, or both — no evidence
-  - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
-  - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
-  - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-  - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
-  - cap-05a [control 3] Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
@@ -193,6 +186,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
+- `reaction-rate-graph`: 48 (34/71)
+  - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
+  - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
+  - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
+  - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
+  - cap-05a [control 3] Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph — no evidence
+  - cap-05b [version 3] Label the half-life guides with their times, as half-lives, with blank lines, or not at all — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

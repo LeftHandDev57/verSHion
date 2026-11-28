@@ -311,6 +311,44 @@ fn time_data_preserves_enabled_half_life_and_tangent_annotations() {
     }
 }
 
+#[test]
+fn zero_order_samples_keep_tangents_on_the_correct_side_of_depletion() {
+    for (time, initial, tangent, expected) in [
+        (2.5, false, true, &["tan"][..]),
+        (0.0, true, true, &["tan0"][..]),
+        (2.5, true, true, &["tan0"][..]),
+        (10.0, true, true, &["tan_flat", "tan0"][..]),
+        (12.0, true, true, &["tan_flat", "tan0"][..]),
+        (2.5, true, false, &["tan0"][..]),
+    ] {
+        let params = with(&[
+            s("order", "Zero"), s("time_series", TIME_SERIES[1]),
+            b("initial", initial), b("tangent", tangent), f("t_tan", time),
+        ]);
+        let (svg, report) = build(&params);
+        let plot = geo(&svg);
+        let mut features: Vec<_> = plot.paths.iter()
+            .filter(|(kind, _, _, _)| kind == "tangent")
+            .map(|(_, feature, pts, _)| {
+                let data = to_data(pts, &report.frame);
+                for &(t, a) in &data {
+                    if feature == "tan_flat" {
+                        assert!(t >= 10.0 - 1e-4 && a.abs() < 1e-4);
+                    } else {
+                        assert!(t <= 10.0 + 1e-4 && (a - (1.0 - 0.1 * t)).abs() < 1e-4);
+                    }
+                }
+                feature.as_str()
+            }).collect();
+        features.sort_unstable();
+        let mut expected = expected.to_vec();
+        expected.sort_unstable();
+        assert_eq!(features, expected);
+        assert!(!plot.paths.iter().any(|(kind, _, _, _)| kind == "curve"));
+        assert!(!report.readout.iter().any(|line| line.contains("line itself")));
+    }
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

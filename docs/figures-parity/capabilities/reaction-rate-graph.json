@@ -42,7 +42,7 @@
    "id": "cap-03a",
    "text": "Draw the curve, 5 to 10 data points, or both",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:time_series=Data points + changes:time_series=Curve and data points + changes:{\"mode\":\"Compare rate-law plots\",\"time_series\":\"Data points\",\"point_count\":5}",
    "note": ""
   },
   {

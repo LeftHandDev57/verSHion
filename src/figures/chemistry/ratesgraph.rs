@@ -1017,6 +1017,9 @@ pub fn build(p: &Params) -> (String, Report) {
                 drawn.end_shown = true;
             }
             if st.mode == Mode::Conc {
+                let zero_points_only = order == Order::Zero && !st.series.curve();
+                let shared_tangent = zero_points_only && st.initial && st.tangent
+                    && t_end.is_some_and(|end| st.t_tan < end);
                 // ---- the tangent at t
                 if st.tangent {
                     let tt = st.t_tan;
@@ -1029,18 +1032,24 @@ pub fn build(p: &Params) -> (String, Report) {
                     } else {
                         let slope_s = if over { "0".to_string() } else { res(-kin.rate(tt)) };
                         let mut seg: Option<(Pt, Pt)> = None;
-                        if order == Order::Zero {
+                        if order == Order::Zero && !zero_points_only {
                             notes.push(if over {
                                 format!("At t = {tts} s the reaction is over: [A] has reached 0 and the rate is 0, so the tangent lies along the time axis and is not drawn.")
                             } else {
                                 format!("A zero-order graph is a straight line, so its tangent at t = {tts} s is the line itself; it is not drawn twice.")
                             });
-                        } else {
+                        } else if !shared_tangent {
                             let m = -kin.rate(tt);
-                            match clip_line(tt, c, m, 0.24 * x1, xa.lo, xa.hi, ya.lo, ya.hi) {
-                                Some((pa, pb)) if (px(pb.0) - px(pa.0)).hypot(py(pb.1) - py(pa.1)) >= 24.0 => {
+                            let (lo, hi) = match t_end {
+                                Some(end) if over => (end, xa.hi),
+                                Some(end) => (xa.lo, xa.hi.min(end)),
+                                None => (xa.lo, xa.hi),
+                            };
+                            match clip_line(tt, c, m, 0.24 * x1, lo, hi, ya.lo, ya.hi) {
+                                Some((pa, pb)) if zero_points_only || (px(pb.0) - px(pa.0)).hypot(py(pb.1) - py(pa.1)) >= 24.0 => {
                                     let (qa, qb) = ((px(pa.0), py(pa.1)), (px(pb.0), py(pb.1)));
-                                    strokes.push(Stroke { pts: vec![qa, qb], sty: s_t, kind: "tangent", feat: "tan".into() });
+                                    let feature = if over { "tan_flat" } else { "tan" };
+                                    strokes.push(Stroke { pts: vec![qa, qb], sty: s_t, kind: "tangent", feat: feature.into() });
                                     legend.push((s_t, if ans { format!("Tangent at t = {tts} s: slope = {slope_s} M/s") } else { format!("Tangent at t = {tts} s") }, false));
                                     seg = Some((qa, qb));
                                 }
@@ -1051,7 +1060,7 @@ pub fn build(p: &Params) -> (String, Report) {
                         // the tangent (or, when it is not drawn, its point) is named in the legend, and on the key the
                         // legend gives its slope: a slope written on the plot beside a steep tangent near the axis
                         // would sit nearer the curve or a guide than its own line
-                        if seg.is_none() {
+                        if seg.is_none() && !shared_tangent {
                             legend.push((s_t, if ans { format!("The point at t = {tts} s: slope = {slope_s} M/s") } else { format!("The point at t = {tts} s") }, true));
                         }
                         tan_pt = Some((xt, yt));
@@ -1061,14 +1070,20 @@ pub fn build(p: &Params) -> (String, Report) {
                 // ---- the initial-rate tangent
                 if st.initial {
                     drawn.initial = true;
-                    if order == Order::Zero {
+                    if order == Order::Zero && !zero_points_only {
                         notes.push("A zero-order graph is a straight line, so the initial-rate tangent is the line itself; it is not drawn twice.".into());
                     } else {
                         let m = -kin.rate(0.0);
-                        if let Some((pa, pb)) = clip_line(0.0, a0, m, x1, xa.lo, xa.hi, ya.lo, ya.hi) {
+                        let hi = t_end.map_or(xa.hi, |end| xa.hi.min(end));
+                        if let Some((pa, pb)) = clip_line(0.0, a0, m, x1, xa.lo, hi, ya.lo, ya.hi) {
                             let (qa, qb) = ((px(pa.0), py(pa.1)), (px(pb.0), py(pb.1)));
                             strokes.push(Stroke { pts: vec![qa, qb], sty: s_i, kind: "tangent", feat: "tan0".into() });
-                            legend.push((s_i, if ans { format!("Initial-rate tangent: slope = {} M/s", res(m)) } else { "Initial-rate tangent".into() }, false));
+                            let name = if shared_tangent {
+                                format!("Initial-rate tangent and tangent at t = {} s", given_fmt(st.t_tan))
+                            } else {
+                                "Initial-rate tangent".into()
+                            };
+                            legend.push((s_i, if ans { format!("{name}: slope = {} M/s", res(m)) } else { name }, false));
                         }
                     }
                 }
@@ -1211,12 +1226,14 @@ pub fn build(p: &Params) -> (String, Report) {
         format!(r##"<path d="{}" fill="none" stroke="{}" stroke-width="{}" stroke-linejoin="round" stroke-linecap="{}"{dash} data-o="{}" data-f="{}"/>"##, path_d(&s.pts), s.sty.c, s.sty.w, if s.kind == "guide" { "round" } else { "butt" }, s.kind, s.feat)
     };
     for s in strokes.iter().filter(|s| s.kind == "guide") { d.raw(&stroke_el(s)); }
-    for s in strokes.iter().filter(|s| s.kind != "guide").rev() { d.raw(&stroke_el(s)); }
+    for s in strokes.iter().filter(|s| s.kind != "guide" && s.feat != "tan_flat").rev() { d.raw(&stroke_el(s)); }
     for m in &marks {
         let sw = if m.stroke == "none" { String::new() } else { format!(r#" stroke="{}" stroke-width="1.6""#, m.stroke) };
         d.raw(&format!(r##"<circle cx="{:.3}" cy="{:.3}" r="{}" fill="{}"{sw} data-o="mark" data-f="{}"/>"##, m.x, m.y, m.r, m.fill, m.feat));
     }
     d.raw(&format!(r##"<path d="M{left:.2},{top:.2} L{left:.2},{bottom:.2} L{right:.2},{bottom:.2}" fill="none" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##));
+    // The post-depletion tangent lies on the time axis and needs to remain visible.
+    for s in strokes.iter().filter(|s| s.feat == "tan_flat") { d.raw(&stroke_el(s)); }
     // the values written at the axes, and the tick numbers they would print on, which are left out
     let base_x = bottom + 7.0 + 0.76 * fs_ax;
     // the values sit 2 px lower than the tick numbers: a power of ten's superscript reaches above their cap height
@@ -1417,7 +1434,8 @@ fn readout(st: &Setup, ans: bool, drawn: &Drawn) -> Vec<String> {
                 }
                 if drawn.initial {
                     v.push(match order {
-                        Order::Zero => format!("Initial rate = k = {} M/s (the line itself is the initial-rate tangent)", r(k)),
+                        Order::Zero if st.series.curve() => format!("Initial rate = k = {} M/s (the line itself is the initial-rate tangent)", r(k)),
+                        Order::Zero => format!("Initial rate = −(slope of the initial-rate tangent) = k = {} M/s", r(k)),
                         Order::First => format!("Initial rate = −(slope of the initial-rate tangent) = k[A]₀ = {ks} × {as_} = {} M/s", r(kin.rate(0.0))),
                         Order::Second => format!("Initial rate = −(slope of the initial-rate tangent) = k[A]₀² = {ks} × {as_}² = {} M/s", r(kin.rate(0.0))),
                     });

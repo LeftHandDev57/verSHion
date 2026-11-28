@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T05:07:48+00:00",
- "probe_checked_at": "2026-11-27T21:07:48",
+ "generated_at": "2026-11-28T16:28:27+00:00",
+ "probe_checked_at": "2026-11-28T08:28:27",
  "comparable": true,
  "drift": [],
- "pooled": 92.8,
- "mean": 92.0,
+ "pooled": 92.9,
+ "mean": 92.1,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 40.8,
-   "got": 29.0,
+   "score": 47.9,
+   "got": 34.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03a",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Draw the curve, 5 to 10 data points, or both",
-     "why": "no evidence"
-    },
     {
      "id": "cap-01c",
      "class": "control",

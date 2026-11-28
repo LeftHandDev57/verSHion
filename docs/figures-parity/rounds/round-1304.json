@@ -1,0 +1,45 @@
+{
+ "round": 1304,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-03a",
+ "hypothesis": "Render enabled zero-order tangents with points only, sharing the pre-depletion line when both tangents are enabled and drawing the flat segment for times after depletion. The three sample display modes should earn cap-03a without disabling existing annotations.",
+ "started_at": "2026-11-28T08:19:19",
+ "git": "c88cffb9",
+ "before": {
+  "figure": 40.8,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:30:51",
+ "after": {
+  "figure": 47.9,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:time_series=Data points",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/274e560d0c44f6d2.png"
+   },
+   {
+    "token": "changes:time_series=Curve and data points",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/186ac0678947e439.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_series\":\"Data points\",\"point_count\":5}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/d4798eba151c31ec.png"
+   }
+  ]
+ },
+ "checker": "pass: Curve-only, points-only, and combined modes work, and points-only mode preserves enabled zero-order tangents.",
+ "result": "hit",
+ "evidence": "All 29 reaction-rate-graph tests passed under figtest with one Cargo job, incremental compilation off, and optimization off for verSHion. Census passed with zero changed IDs. Strict probe passed. Reference: 6 actions. verSHion: 10 actions before and after, and the supplemental zero-order tangent now renders. Student and Print reviewed.",
+ "next": "reaction-rate-graph cap-01c"
+}
