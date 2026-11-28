@@ -562,7 +562,7 @@ static NORMAL_CURVE: [RefSection; 9] = [
         "mark_5", "mark_display_5", "mark_text_5",
         "mark_6", "mark_display_6", "mark_text_6",
     ], "Marks appear within 6 SD of the mean. Clear a value to remove its mark."),
-    s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "title", "x_title"], ""),
+    s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "density_axis", "title", "x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),
 ];
 

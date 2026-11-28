@@ -1,0 +1,29 @@
+{
+ "round": 1724,
+ "figure": "normal-curve",
+ "capability": "cap-06b",
+ "hypothesis": "Add an optional density axis with tick values in probability-density units for the chosen standard deviation. The plot keeps its geometry, and the axis fits beside existing ticks in both copies and Print.",
+ "started_at": "2026-11-28T09:27:34",
+ "git": "3ab46569",
+ "before": {
+  "figure": 94.4,
+  "pooled": 93.6
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:41:37",
+ "after": {
+  "figure": 94.4,
+  "pooled": 93.6
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: The density axis crosses a marked-value caption at the left edge of the plot.",
+ "result": "miss",
+ "evidence": "43 Normal Curve tests and registry SVG census passed with zero changed figure ids. Reference 2 actions and app 2 (unfinished) to 3 (finished). The checker verified density scale and Print but found a caption crossing, so evidence was withdrawn.",
+ "next": "normal-curve cap-06b"
+}

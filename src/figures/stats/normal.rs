@@ -154,6 +154,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Automatic adds a z-score row for Values and z-scores. An explicit choice sets the second row independently."),
         ParamDef::text("extra_ticks", "Additional ticks", "")
             .hint("Enter x values separated by commas. Decimals and fractions are accepted."),
+        ParamDef::bool("density_axis", "Show density axis", false),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
         ParamDef::text("x_title", "Horizontal axis title", ""),
@@ -383,6 +384,26 @@ fn mark_percentile(z: f64) -> String {
             format!("{rank}{suffix}")
         }
     }
+}
+
+fn density_ticks(sd: f64) -> Vec<(f64, String)> {
+    let peak = pdf(0.0);
+    let log_peak = peak.log10() - sd.log10();
+    let exponent = log_peak.floor();
+    let scaled_peak = 10.0_f64.powf(log_peak - exponent);
+    let step = chart::nice_step(scaled_peak, 12.0);
+    let last_tick = (scaled_peak / step).ceil() as usize;
+    (0..=last_tick).map(|tick| {
+        let scaled = tick as f64 * step;
+        let label = if tick == 0 {
+            "0".into()
+        } else if (-5.0..15.0).contains(&exponent) {
+            chart::fmt(scaled * 10.0_f64.powf(exponent))
+        } else {
+            format!("{}e{}", chart::fmt(scaled), chart::fmt(exponent))
+        };
+        (peak * (scaled / scaled_peak), label)
+    }).collect()
 }
 
 // ───────────────────────── drawing ─────────────────────────
@@ -657,8 +678,13 @@ fn render(p: &Params) -> String {
     let has_mark = |z: f64| marked_values.iter().any(|(mark, _, _)| same_position(*mark, z));
     let (plot_lo, plot_hi) = (-plot_extent, plot_extent);
     let margin = (tick_width / 2.0 + 8.0).max(28.0);
-    let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
-    let x_px = |z| margin + (z - plot_lo) / (plot_hi - plot_lo) * (w - 2.0 * margin);
+    let base_width = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
+    let density_ticks = if p.b("density_axis") { density_ticks(sd) } else { Vec::new() };
+    let density_size = fs * 0.9;
+    let density_inset = density_ticks.iter().map(|(_, text)| label_width(text, density_size) + 12.0).fold(0.0, f64::max);
+    let left_margin = margin + density_inset;
+    let w = base_width + density_inset;
+    let x_px = |z| left_margin + (z - plot_lo) / (plot_hi - plot_lo) * (base_width - 2.0 * margin);
 
     let mut primary_levels = Vec::new();
     let mut secondary_levels = Vec::new();
@@ -693,7 +719,7 @@ fn render(p: &Params) -> String {
     let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 } + extra_height + fs * 1.6 * readout_count.saturating_sub(1) as f64;
     let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout_count > 0 { fs * (2.2 + 1.6 * readout_count.saturating_sub(1) as f64) } else { 0.0 };
     let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 } + extra_height;
-    let f = chart::Frame { w, h, l: margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
+    let f = chart::Frame { w, h, l: left_margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
 
     let closest_curve_y = |left: f64, right: f64| {
         let nearest = f.px(0.0).clamp(left, right);
@@ -794,7 +820,9 @@ fn render(p: &Params) -> String {
     } else {
         0.0
     };
-    let f = chart::Frame { t: f.t + cutoff_padding, h: f.h + cutoff_padding, ..f };
+    let density_padding = density_ticks.last().map_or(0.0, |(height, _)| (density_size + 4.0 - f.py(*height)).max(0.0));
+    let annotation_padding = cutoff_padding.max(density_padding);
+    let f = chart::Frame { t: f.t + annotation_padding, h: f.h + annotation_padding, ..f };
 
     let mut d = Doc::new(w, f.h);
     d.defs(&fills.defs());
@@ -860,29 +888,39 @@ fn render(p: &Params) -> String {
     }
     let curve = curve_points(plot_lo, plot_hi);
     d.polyline(&curve, ink, 2.6);
-    d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
+    let baseline_start = if density_ticks.is_empty() { f.left() - 8.0 } else { f.left() };
+    d.line(baseline_start, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
+    if let Some((upper, _)) = density_ticks.last() {
+        let x = f.left();
+        d.line(x, f.bottom(), x, f.py(*upper), ink, 1.8);
+        for (height, text) in &density_ticks {
+            let y = f.py(*height);
+            d.line(x - 6.0, y, x, y, ink, 1.5);
+            label(&mut d, x - 11.0, y + density_size * 0.34, density_size, "end", text);
+        }
+    }
 
     occupied_labels.clear();
     for cutoff in cutoff_labels.into_iter().filter(|cutoff| cutoff.visible) {
         if cutoff.draw_guide {
-            let (x, y) = (cutoff.guide_x, cutoff.guide_y + cutoff_padding);
+            let (x, y) = (cutoff.guide_x, cutoff.guide_y + annotation_padding);
             d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
         }
-        label(&mut d, cutoff.x, cutoff.y + cutoff_padding, fs * 0.95, cutoff.anchor, &cutoff.text);
+        label(&mut d, cutoff.x, cutoff.y + annotation_padding, fs * 0.95, cutoff.anchor, &cutoff.text);
         let (left, right, label_top, label_bottom) = cutoff.bounds;
-        occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
+        occupied_labels.push((left, right, label_top + annotation_padding, label_bottom + annotation_padding));
     }
     for mark in mark_labels {
         if mark.draw_guide {
-            let (x, y) = (mark.guide_x, mark.guide_y + cutoff_padding);
+            let (x, y) = (mark.guide_x, mark.guide_y + annotation_padding);
             d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.7" stroke-linecap="round" stroke-dasharray="1 4"/>"#, f.bottom()));
         }
         for (line, text) in mark.lines.iter().enumerate() {
-            let y = mark.first_y + line as f64 * mark_line_height + cutoff_padding;
+            let y = mark.first_y + line as f64 * mark_line_height + annotation_padding;
             label(&mut d, mark.x, y, mark_size, "middle", text);
         }
         let (left, right, label_top, label_bottom) = mark.bounds;
-        occupied_labels.push((left, right, label_top + cutoff_padding, label_bottom + cutoff_padding));
+        occupied_labels.push((left, right, label_top + annotation_padding, label_bottom + annotation_padding));
     }
 
     let percentages: Vec<(f64, String)> = match p.s("section_percent") {
@@ -920,7 +958,7 @@ fn render(p: &Params) -> String {
                 let right = x + width / 2.0 + 2.0;
                 let mut y = f.bottom() - (0.29 * peak_height).max(fs);
                 if peak_height < size * 4.0 {
-                    y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) + cutoff_padding - 4.0);
+                    y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) + annotation_padding - 4.0);
                 }
                 // Lift an annotation clear of previously drawn cutoff or percentage labels.
                 y = above_overlapping_labels(y, size, left, right, &occupied_labels);
@@ -1491,6 +1529,57 @@ mod tests {
                 let baseline: f64 = line.attribute("y1").unwrap().parse().unwrap();
                 let tip: f64 = line.attribute("y2").unwrap().parse().unwrap();
                 assert!(tip < baseline);
+            }
+        }
+    }
+
+    #[test]
+    fn density_axis_uses_readable_ticks_for_each_distribution_scale() {
+        for (sd, step, last, count) in [
+            (0.001, "50", "400", 9),
+            (1.0, "0.05", "0.4", 9),
+            (2.0, "0.02", "0.2", 11),
+            (7.0, "0.005", "0.06", 13),
+            (15.0, "0.005", "0.03", 7),
+            (10000.0, "0.000005", "0.00004", 9),
+        ] {
+            let ticks = density_ticks(sd);
+            assert_eq!(ticks.len(), count, "SD {sd}");
+            assert_eq!(ticks[0], (0.0, "0".into()));
+            assert_eq!(ticks[1].1, step);
+            assert_eq!(ticks.last().unwrap().1, last);
+            assert!(ticks.windows(2).all(|pair| pair[0].0 < pair[1].0));
+        }
+        for sd in [f64::MIN_POSITIVE, f64::MAX] {
+            let ticks = density_ticks(sd);
+            assert!(ticks.iter().all(|(height, text)| height.is_finite() && !text.contains('?')));
+        }
+    }
+
+    #[test]
+    fn density_axis_tick_heights_match_the_curves_probability_density() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_b("density_axis", true);
+        for sd in [1.0, 2.0, 15.0] {
+            p.set_f("sd", sd);
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let guides: Vec<_> = xml.descendants().filter(|node| {
+                node.has_tag_name("line") && node.attribute("stroke-width") == Some("1.5")
+            }).collect();
+            let y = |node: roxmltree::Node<'_, '_>| node.attribute("y1").unwrap().parse::<f64>().unwrap();
+            let points = xml.descendants().find(|node| node.has_tag_name("polyline")).unwrap();
+            let peak = points.attribute("points").unwrap().split_whitespace()
+                .map(|point| point.split_once(',').unwrap().1.parse::<f64>().unwrap())
+                .min_by(f64::total_cmp).unwrap();
+            let baseline = y(guides[0]);
+            let ticks = density_ticks(sd);
+            assert_eq!(guides.len(), ticks.len());
+            for (node, (_, value)) in guides.iter().zip(ticks) {
+                let observed = (baseline - y(*node)) / (baseline - peak);
+                let expected = value.parse::<f64>().unwrap() * sd / pdf(0.0);
+                assert!((expected - observed).abs() < 0.001, "SD {sd}, density {value}");
             }
         }
     }

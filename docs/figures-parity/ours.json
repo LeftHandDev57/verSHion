@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:25:38+00:00",
-  "src_mtime": 1795886272.208776,
-  "git": "f4b8322f+dirty",
+  "built_at": "2026-11-28T17:38:46+00:00",
+  "src_mtime": 1795887082.7170782,
+  "git": "3ab46569+dirty",
   "figures": 213
  },
  "figures": {
@@ -37765,6 +37765,13 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "density_axis",
+     "label": "Show density axis",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "tick_direction",
