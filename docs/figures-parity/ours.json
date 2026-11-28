@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:19:33+00:00",
-  "src_mtime": 1795878877.8956254,
-  "git": "436f1f6b+dirty",
+  "built_at": "2026-11-28T15:27:52+00:00",
+  "src_mtime": 1795879239.8279824,
+  "git": "d01ae4fd+dirty",
   "figures": 213
  },
  "figures": {
@@ -37336,7 +37336,8 @@
      "kind": "choice",
      "options": [
       "Off",
-      "Empirical rule"
+      "Empirical rule",
+      "Exact"
      ],
      "default": "Off"
     },

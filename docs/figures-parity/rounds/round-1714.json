@@ -1,0 +1,40 @@
+{
+ "round": 1714,
+ "figure": "normal-curve",
+ "capability": "cap-03d",
+ "hypothesis": "An Exact setting labels each displayed SD band and the two tails using the normal CDF. It reuses the empirical label layout and leaves the opening setting Off.",
+ "started_at": "2026-11-28T07:19:49",
+ "git": "d01ae4fd",
+ "before": {
+  "figure": 72.0,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:29:26",
+ "after": {
+  "figure": 74.8,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:section_percent=Exact",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/72966245a6f4fa6f.png"
+   },
+   {
+    "token": "changes:{\"section_percent\":\"Exact\",\"tick_extent\":\"4 SD\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/3d1189b7ccfc58e3.png"
+   }
+  ]
+ },
+ "checker": "pass: Exact labels the normal-curve bands and tails at both tick extents, preserves the student answer mask, and prints in grayscale.",
+ "result": "hit",
+ "evidence": "28 focused figtest tests and the SVG census passed, zero changed census IDs. Both scoped strict-probe overrides passed. Task: reference 2 actions, app 2 unsuccessful before and 3 to finish after. Both tick extents and the extreme tail labels passed independent review.",
+ "next": "normal-curve cap-04g"
+}

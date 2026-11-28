@@ -62,7 +62,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("show_prob", "Write the area as a probability", true),
         ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
         ParamDef::choice("sd_guide_style", "Guide style", &["Dashed", "Solid"], "Dashed"),
-        ParamDef::choice("section_percent", "Section percentages", &["Off", "Empirical rule"], "Off"),
+        ParamDef::choice("section_percent", "Section percentages", &["Off", "Empirical rule", "Exact"], "Off"),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
         ParamDef::choice("second_ticks", "Second axis row", &["Automatic", "None", "Values", "z-scores", "Mean and SD", "Blank lines"], "Automatic")
@@ -523,15 +523,37 @@ fn render(p: &Params) -> String {
         }
     }
 
-    if p.s("section_percent") == "Empirical rule" {
-        let percentages = ["34%", "13.5%", "2.35%", "0.15%"];
+    let percentages: Vec<(f64, String)> = match p.s("section_percent") {
+        "Empirical rule" => ["34%", "13.5%", "2.35%", "0.15%"]
+            .into_iter().enumerate().map(|(i, text)| (i as f64 + 0.5, text.into())).collect(),
+        "Exact" => (0..=tick_extent).map(|band| {
+            let inner = f64::from(band);
+            let (position, mass) = if band == tick_extent {
+                ((inner + range_sd) / 2.0, cdf(-inner))
+            } else {
+                (inner + 0.5, cdf(-inner) - cdf(-inner - 1.0))
+            };
+            let percent = 100.0 * mass;
+            let text = if percent < 0.01 {
+                // Keep four decimal places in the tiny tail without overstating its mass.
+                let display = (percent * 10_000.0).floor() / 10_000.0;
+                format!("{display:.4}%")
+            } else {
+                format!("{percent:.2}%")
+            };
+            (position, text)
+        }).collect(),
+        _ => Vec::new(),
+    };
+    if !percentages.is_empty() {
         let size = fs * 0.86;
-        for (distance, text) in percentages.iter().enumerate() {
+        for (distance, text) in &percentages {
             for side in [-1.0, 1.0] {
-                let z = side * (distance as f64 + 0.5);
-                let x = f.px(z);
-                let peak_height = f.bottom() - f.py(pdf(z));
+                let z = side * distance;
                 let width = label_width(text, size);
+                let inset = width / 2.0 + 4.0;
+                let x = f.px(z).clamp(inset, w - inset);
+                let peak_height = f.bottom() - f.py(pdf(z));
                 let left = x - width / 2.0 - 2.0;
                 let right = x + width / 2.0 + 2.0;
                 let mut y = f.bottom() - (0.29 * peak_height).max(fs);
@@ -809,6 +831,22 @@ mod tests {
         }
         p.set_s("section_percent", "Off");
         assert!(!render(&p).contains(">34%</text>"));
+    }
+
+    #[test]
+    fn exact_section_percentages_include_the_tails_beyond_the_selected_reach() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_s("section_percent", "Exact");
+        let svg = render(&p);
+        for value in ["34.13%", "13.59%", "2.14%", "0.13%"] {
+            assert_eq!(svg.matches(&format!(">{value}</text>")).count(), 2);
+        }
+        assert!(!svg.contains(">0.0031%</text>"));
+        p.set_s("tick_extent", "4 SD");
+        let svg = render(&p);
+        assert_eq!(svg.matches(">0.0031%</text>").count(), 2);
+        assert_eq!(svg.matches(">0.13%</text>").count(), 2);
     }
 
     #[test]

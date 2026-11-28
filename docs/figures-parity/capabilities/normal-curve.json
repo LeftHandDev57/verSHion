@@ -84,7 +84,7 @@
    "id": "cap-03d",
    "text": "Write the exact percent in each section",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:section_percent=Exact + changes:{\"section_percent\":\"Exact\",\"tick_extent\":\"4 SD\"}",
    "note": ""
   },
   {
