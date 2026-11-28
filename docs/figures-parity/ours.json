@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:30:59+00:00",
-  "src_mtime": 1795886620.5083194,
-  "git": "2201b979+dirty",
+  "built_at": "2026-11-28T17:39:22+00:00",
+  "src_mtime": 1795887247.2584934,
+  "git": "e1fb733f+dirty",
   "figures": 213
  },
  "figures": {
@@ -18345,6 +18345,18 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "guide_count",
+     "label": "Guide count",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "1",
+      "2",
+      "3"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "tangent",

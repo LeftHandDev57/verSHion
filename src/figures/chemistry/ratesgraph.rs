@@ -62,6 +62,7 @@ pub const GIVENS: [&str; 2] = ["Order and k given", "Curve given"];
 const TIME_SERIES: [&str; 3] = ["Curve", "Data points", "Curve and data points"];
 const SCATTER: [(&str, f64); 4] = [("None", 0.0), ("1%", 0.01), ("2%", 0.02), ("5%", 0.05)];
 const SCATTER_LABELS: [&str; 4] = [SCATTER[0].0, SCATTER[1].0, SCATTER[2].0, SCATTER[3].0];
+const GUIDE_COUNTS: [&str; 4] = ["Automatic", "1", "2", "3"];
 pub(crate) const SAMPLE_SEED: &str = "sample_seed";
 const MAX_SAMPLE_SEED: i64 = i32::MAX as i64;
 const POINT_COUNT: i64 = 8;
@@ -108,6 +109,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Draw fresh concentrations at the same observation times"),
         ParamDef::float("tmax", "Time shown (s)", 0.0, T_HI, 1.0, 0.0).hint("0 for automatic: four half-lives (first order), past the end of the reaction (zero order), three half-lives (second order)"),
         ParamDef::bool("half_lives", "Half-life markers", true).hint("Dotted lines at [A]₀/2, [A]₀/4 (and [A]₀/8) out to the curve; the key drops them to the time axis and labels the times"),
+        ParamDef::choice("guide_count", "Guide count", &GUIDE_COUNTS, GUIDE_COUNTS[0])
+            .hint("Choose how many successive half-lives to mark on the concentration plot"),
         ParamDef::bool("tangent", "Tangent at a time", false).hint("Its slope is −rate at that time"),
         ParamDef::float("t_tan", "Tangent at t (s)", 0.0, T_HI, 1.0, T_TAN_DEFAULT),
         ParamDef::bool("initial", "Initial-rate tangent", false),
@@ -190,7 +193,8 @@ pub(crate) fn resample(p: &mut Params) {
 }
 
 pub fn relevant(key: &str, p: &Params) -> bool {
-    let is_time_plot = p.s("mode") != MODES[2];
+    let mode = p.s("mode");
+    let is_time_plot = mode != MODES[2];
     let shows_measurements = || is_time_plot && (time_series(p).data() || DataTable::from_params(p).visible());
     match key {
         "k" => !holds_first_half_life(p),
@@ -198,6 +202,7 @@ pub fn relevant(key: &str, p: &Params) -> bool {
         "time_series" | table::KEY => is_time_plot,
         "point_count" | "data_scatter" => shows_measurements(),
         SAMPLE_SEED => shows_measurements() && scatter_fraction(p) > 0.0,
+        "guide_count" => (mode.is_empty() || mode == MODES[0] || mode == COMPARE) && bo(p, "half_lives", true),
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
@@ -414,6 +419,7 @@ pub struct Setup {
     pub t_tan: f64,
     pub a_rate: f64,
     pub half: bool,
+    guide_count: Option<u32>,
     pub tangent: bool,
     pub initial: bool,
     pub product: bool,
@@ -569,6 +575,8 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         t_tan,
         a_rate,
         half: bo(p, "half_lives", true),
+        guide_count: GUIDE_COUNTS.iter().position(|choice| *choice == p.s("guide_count"))
+            .filter(|count| *count > 0).map(|count| count as u32),
         tangent,
         initial: bo(p, "initial", false),
         product: bo(p, "product", false),
@@ -1014,38 +1022,61 @@ pub fn build(p: &Params) -> (String, Report) {
             let mut end_fits = true;
             let te_in = t_end.filter(|te| *te <= x1 * (1.0 + 1e-12));
             if st.half && st.mode == Mode::Conc {
-                let nmax = if order == Order::Zero { 2 } else { 3 };
-                // each time is written in the time row, so a later half-life is left out while it crowds the one
-                // before it or the end of a zero-order reaction (the same marks on the student copy and the key)
+                let automatic = st.guide_count.is_none();
+                let nmax = st.guide_count.unwrap_or(if order == Order::Zero { 2 } else { 3 });
+                // Automatic retains the saved figure's layout. An explicit count keeps
+                // the guides in range, even when their time labels need more room.
                 // centred under its mark, but held on the canvas
                 let wof = |t: f64| text_w(&xs(t), fs_ax);
                 let cx = |t: f64| px(t).clamp(wof(t) / 2.0 + 3.0, w - wof(t) / 2.0 - 3.0);
                 let fits = |a: f64, b: f64| cx(b) - cx(a) >= (wof(a) + wof(b)) / 2.0 + 8.0 * lab;
+                let limit = x1 * if automatic { 0.985 } else { 1.0 + 1e-12 };
+                let mut show_times = [false; 3];
+                let mut last_label = None;
                 let mut dropped = false;
                 for n in 1..=nmax {
                     let t = kin.t_frac(n);
-                    if t > x1 * 0.985 { break; }
-                    if halves.last().is_some_and(|h: &(u32, f64, f64)| !fits(h.1, t)) { dropped = true; break; }
+                    if t > limit { break; }
+                    if last_label.is_none_or(|previous| fits(previous, t)) {
+                        show_times[n as usize - 1] = true;
+                        last_label = Some(t);
+                    } else {
+                        dropped = true;
+                        if automatic { break; }
+                    }
                     halves.push((n, t, a0 / 2f64.powi(n as i32)));
                 }
                 if let Some(te) = te_in {
-                    while halves.len() > 1 && halves.last().is_some_and(|h| !fits(h.1, te)) { halves.pop(); dropped = true; }
-                    end_fits = halves.last().is_none_or(|h| fits(h.1, te));
+                    if automatic {
+                        while halves.len() > 1 && halves.last().is_some_and(|h| !fits(h.1, te)) { halves.pop(); dropped = true; }
+                        last_label = halves.last().map(|h| h.1);
+                    }
+                    end_fits = last_label.is_none_or(|t| fits(t, te));
                 }
-                if dropped {
+                if automatic && dropped {
                     let shown = halves.len();
                     notes.push(format!(
                         "Some half-life markers are too close together on this time axis to label, so {} drawn; a shorter time shown spreads them out.",
                         match shown { 0 => "none is".to_string(), 1 => "only the first is".to_string(), n => format!("only the first {n} are") }
                     ));
+                } else if !automatic {
+                    if halves.len() < nmax as usize {
+                        notes.push("Only half-life guides within the displayed time range are shown.".into());
+                    }
+                    if dropped && ans {
+                        notes.push("There is limited room for half-life time labels. The dashed guides still mark those times.".into());
+                    }
                 }
+                let guide_style = if automatic { s_g } else { Sty { dash: "5 3", ..s_g } };
                 for &(n, t, c) in &halves {
                     let (xc, yc) = (px(t), py(c));
-                    strokes.push(Stroke { pts: vec![(left, yc), (xc, yc)], sty: s_g, kind: "guide", feat: format!("hl{n}h") });
-                    if ans { strokes.push(Stroke { pts: vec![(xc, yc), (xc, bottom)], sty: s_g, kind: "guide", feat: format!("hl{n}v") }); }
+                    strokes.push(Stroke { pts: vec![(left, yc), (xc, yc)], sty: guide_style, kind: "guide", feat: format!("hl{n}h") });
+                    if ans { strokes.push(Stroke { pts: vec![(xc, yc), (xc, bottom)], sty: guide_style, kind: "guide", feat: format!("hl{n}v") }); }
                     marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
                     anns.push(('y', yc, format!("[A]₀/{}", 1u32 << n), format!("hl{n}h")));
-                    if ans { anns.push(('x', xc, xs(t), format!("hl{n}v"))); }
+                    if ans && show_times[n as usize - 1] {
+                        anns.push(('x', xc, xs(t), format!("hl{n}v")));
+                    }
                     rep_halves.push((t, c));
                 }
                 if let Some(&(_, t, c)) = halves.first() { half_pt = Some((px(t), py(c))); }

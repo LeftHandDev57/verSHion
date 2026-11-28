@@ -491,6 +491,36 @@ fn table_shows_shared_measurements_with_or_without_visible_points() {
     assert!(table_cells(&build(&params).0).is_empty());
 }
 
+#[test]
+fn selected_half_life_counts_draw_every_in_range_guide() {
+    for order in ORDERS {
+        for count in 1..=3 {
+            let choice = GUIDE_COUNTS[count];
+            let mut params = with(&[s("mode", COMPARE), s("order", order), s("guide_count", choice)]);
+            let (svg, report) = build(&params);
+            assert_eq!(report.halves.len(), count, "{order} order with {choice} guides");
+            assert_eq!(svg.matches(r#"stroke-dasharray="5 3" data-o="guide""#).count(), 2 * count);
+            for (index, &(time, concentration)) in report.halves.iter().enumerate() {
+                let n = index + 1;
+                assert_eq!(time, report.kin.t_frac(n as u32));
+                assert_eq!(concentration, report.kin.a0 / (1 << n) as f64);
+                assert!(svg.contains(&format!(r#"data-f="hl{n}h""#)));
+                assert!(svg.contains(&format!(r#"data-f="hl{n}v""#)));
+            }
+            params.set_b(SHOW_ANSWERS, false);
+            let (student, student_report) = build(&params);
+            assert_eq!(student_report.halves, report.halves);
+            assert_eq!(student.matches(r#"stroke-dasharray="5 3" data-o="guide""#).count(), count);
+        }
+    }
+    let automatic = svg_of(&[]);
+    let mut legacy = with(&[]);
+    legacy.0.remove("guide_count");
+    assert_eq!(build(&legacy).0, automatic);
+    assert!(build(&with(&[b("half_lives", false), s("guide_count", "3")])).1.halves.is_empty());
+    assert!(build(&with(&[s("mode", LOG_PLOT), s("guide_count", "3")])).1.halves.is_empty());
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()
