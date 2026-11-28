@@ -2091,3 +2091,30 @@ fn pressure_units_convert_labels_and_entries_without_changing_the_model() {
     assert!(text.contains("______ kPa"));
     assert!(!text.contains("20265 kPa"));
 }
+
+#[test]
+fn region_label_modes_use_distinct_letters_and_preserve_the_student_copy() {
+    let regions = ["reg:solid", "reg:liquid", "reg:gas", "reg:super"];
+    let named = svg_of(&[b("isobar", false)]);
+    for (region, expected) in regions.iter().zip(["Solid", "Liquid", "Gas", "Supercritical fluid"]) {
+        assert_eq!(labels_of(&named, region).join(" "), expected);
+    }
+    let lettered = svg_of(&[s("lab_regions", "Letters"), b("isobar", false)]);
+    for (region, letter) in regions.iter().zip(["A", "B", "C", "D"]) {
+        assert_eq!(labels_of(&lettered, region), vec![letter.to_string()]);
+    }
+    let points = svg_of(&[s("lab_regions", "Letters"), i("n_points", 1), b("isobar", false)]);
+    for (region, letter) in regions.iter().zip(["E", "F", "G", "H"]) {
+        assert_eq!(labels_of(&points, region), vec![letter.to_string()]);
+    }
+    assert_eq!(labels_of(&points, "ptA"), vec!["A".to_string()]);
+    let blank = svg_of(&[s("lab_regions", BLANKLAB), b(SHOW_ANSWERS, false)]);
+    let off = svg_of(&[s("lab_regions", OFF)]);
+    for region in regions {
+        assert!(labels_of(&blank, region).first().is_some_and(|label| label.ends_with(BLANK)));
+        assert!(labels_of(&off, region).is_empty());
+    }
+    let student = def().svg(&with(&[s("lab_regions", "Letters"), b(SHOW_ANSWERS, false)]));
+    assert!(desc_of(&student).contains("lettered regions"));
+    assert!(!student.contains("data-f=\"reg:solid\""));
+}

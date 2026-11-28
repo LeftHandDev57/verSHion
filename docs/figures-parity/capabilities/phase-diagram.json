@@ -49,7 +49,7 @@
    "id": "cap-04a",
    "text": "Name the regions, letter them, leave blank lines, or leave them bare",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:lab_regions=Labelled + changes:lab_regions=Letters + changes:{\"lab_regions\":\"Blank for students\",\"show_answers\":false} + changes:lab_regions=Off",
    "note": "ours: names, blank lines or none (lab_regions); no letters"
   },
   {

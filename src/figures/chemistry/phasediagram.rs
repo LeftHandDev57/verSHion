@@ -48,6 +48,7 @@ const SCHEMATIC: &str = "Schematic (not to scale)";
 pub const PAXES: [&str; 3] = ["Logarithmic", "Linear", SCHEMATIC];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
 pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
+const REGION_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
@@ -101,7 +102,7 @@ fn params() -> Vec<ParamDef> {
         t("d_t", "D: temperature", PT_DEFAULTS[3].0),
         pr("d_p", "D: pressure (atm)", PT_DEFAULTS[3].1),
         ParamDef::bool("path", "Heating path (key)", true).hint("Arrows along the isobar on the key, with the temperature of each change written at the axis"),
-        ParamDef::choice("lab_regions", "Region labels", &LABS, LABS[0]).hint("Blank for students: the key names the regions and the student copy leaves a blank line in each"),
+        ParamDef::choice("lab_regions", "Region labels", &REGION_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
         ParamDef::choice("lab_curves", "Curve labels", &LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LABS, LABS[0]),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
@@ -625,9 +626,17 @@ fn got(p: &Params, k: &str) -> Got {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Lab { Show, Blank, Off }
+pub enum Lab { Show, Letters, Blank, Off }
 
-fn lab_of(p: &Params, k: &str) -> Lab { match choice_or(p, k, &LABS, LABS[0]) { "Blank for students" => Lab::Blank, "Off" => Lab::Off, _ => Lab::Show } }
+fn lab_of(p: &Params, key: &str) -> Lab {
+    let options: &[&str] = if key == "lab_regions" { &REGION_LABS } else { &LABS };
+    match choice_or(p, key, options, LABS[0]) {
+        "Letters" => Lab::Letters,
+        "Blank for students" => Lab::Blank,
+        "Off" => Lab::Off,
+        _ => Lab::Show,
+    }
+}
 
 /// The triple and critical points as printed, in the unit chosen.
 #[derive(Clone, Copy, Debug, Default)]
@@ -1070,7 +1079,7 @@ fn curve_feat(c: Curve, isobar: bool) -> &'static str {
 
 fn lab_text(l: Lab, ans: bool, name: &str, tag: Option<usize>) -> Option<String> {
     match l {
-        Lab::Show => Some(name.to_string()),
+        Lab::Show | Lab::Letters => Some(name.to_string()),
         Lab::Blank => Some(if ans { name.to_string() } else { tag.map_or_else(|| BLANK.to_string(), |n| format!("{n} {BLANK}")) }),
         Lab::Off => None,
     }
@@ -1334,12 +1343,13 @@ struct Analysis {
     points: Vec<(PointIn, Where)>,
 }
 
-/// The figure as published. A student copy with any label set to blank carries no name of what the blanks hide: the
-/// feature ids that the placer, the audit and the handles read from the drawing are replaced by opaque ones.
+/// For student copies with lettered or blank labels, export opaque feature ids.
 pub fn render(p: &Params) -> String {
     let svg = build(p).0;
-    let blanked = !bo(p, SHOW_ANSWERS, true) && [lab_of(p, "lab_regions"), lab_of(p, "lab_curves"), lab_of(p, "lab_special")].contains(&Lab::Blank);
-    if blanked { opaque_ids(&svg) } else { svg }
+    let student_labels = !bo(p, SHOW_ANSWERS, true)
+        && ["lab_regions", "lab_curves", "lab_special"].iter()
+            .any(|key| matches!(lab_of(p, key), Lab::Blank | Lab::Letters));
+    if student_labels { opaque_ids(&svg) } else { svg }
 }
 
 /// Every `data-f="name"` becomes `data-f="fN"`, the same N for the same name.
@@ -1718,9 +1728,12 @@ pub fn build(p: &Params) -> (String, Report) {
     // labels go before the big regions' (which have room to spare)
     let mut reg_labels: Vec<(String, usize, Vec<String>, Cand, bool)> = Vec::new();
     let mut reg_leads: Vec<(String, (Pt, Pt))> = Vec::new();
+    // Points already use A to D. Keep their names distinct from the regions.
+    let region_letters = if st.pts.is_empty() { ["A", "B", "C", "D"] } else { ["E", "F", "G", "H"] };
     let put_region = |ri: usize, boxes: &mut Vec<Bx>, labels: &mut Vec<(String, usize, Vec<String>, Cand, bool)>, notes: &mut Vec<String>, hard: &[Chunk], soft: &[Chunk], rl: &mut Vec<(String, (Pt, Pt))>| {
         let (feat, poly, _, name, variants) = &regions[ri];
-        let Some(text) = lab_text(st.lab_reg, ans, name, tag_of(feat)) else { return };
+        let label = if st.lab_reg == Lab::Letters { region_letters[ri] } else { *name };
+        let Some(text) = lab_text(st.lab_reg, ans, label, tag_of(feat)) else { return };
         let vars: Vec<Vec<String>> = if text == *name { variants.clone() } else { vec![vec![text.clone()]] };
         match place_region(poly, &vars, hard, soft, boxes, bounds, fs_lab, lh, lab) {
             Some((vi, c, rot)) => {
@@ -2115,6 +2128,8 @@ fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     let blanked = !ans && [st.lab_reg, st.lab_cur, st.lab_spec].contains(&Lab::Blank);
     let mut s = String::from(if blanked {
         "Pressure against temperature diagram for one substance with numbered blanks to fill in"
+    } else if st.lab_reg == Lab::Letters {
+        "Pressure against temperature diagram for one substance with lettered regions"
     } else {
         "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point"
     });

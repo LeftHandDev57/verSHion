@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T07:22:33+00:00 · probe: 2026-11-27T23:22:33
+Generated: 2026-11-28T07:35:56+00:00 · probe: 2026-11-27T23:35:56
 
-**Pooled 92.9** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -41,13 +41,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
-- `phase-diagram`: 40 (28/70)
-  - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-04c [version 3] Name the phase boundaries, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-05a [control 3] Draw dashed lines from the triple and critical points to the axes — no evidence
-  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
-  - cap-06b [version 3] Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
@@ -62,6 +55,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
+- `phase-diagram`: 44 (31/70)
+  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-04c [version 3] Name the phase boundaries, letter them, leave blank lines, or leave them bare — no evidence
+  - cap-05a [control 3] Draw dashed lines from the triple and critical points to the axes — no evidence
+  - cap-05b [version 3] Write the values, blank lines or nothing where those lines meet the axes — no evidence
+  - cap-06b [version 3] Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line — no evidence
+  - cap-07a [control 3] Shade the supercritical fluid region — no evidence
 - `equilibrium-graphs`: 45 (34/75)
   - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
   - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence
