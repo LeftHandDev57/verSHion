@@ -70,7 +70,7 @@
    "id": "cap-04b",
    "text": "Leave the line's equation as a blank line for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:eq_blank=true + changes:{\"eq_blank\":true,\"show_answers\":false}",
    "note": "the student copy hides the line, equation and r rather than writing a blank"
   },
   {

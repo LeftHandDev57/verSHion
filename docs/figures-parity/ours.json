@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:30:53+00:00",
-  "src_mtime": 1795836466.383503,
-  "git": "443881ca+dirty",
+  "built_at": "2026-11-28T03:41:52+00:00",
+  "src_mtime": 1795837222.8109229,
+  "git": "fa2aa78b+dirty",
   "figures": 213
  },
  "figures": {
@@ -36817,6 +36817,13 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "eq_blank",
+     "label": "Blank equation line",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "eq",

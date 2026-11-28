@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T03:30:54+00:00",
- "probe_checked_at": "2026-11-27T19:30:54",
+ "generated_at": "2026-11-28T03:41:53+00:00",
+ "probe_checked_at": "2026-11-27T19:41:53",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
- "mean": 92.1,
+ "mean": 92.2,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1434,18 +1434,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 60.5,
-   "got": 46.0,
+   "score": 64.5,
+   "got": 49.0,
    "total": 76.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave the line's equation as a blank line for students",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04c",
      "class": "control",

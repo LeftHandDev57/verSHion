@@ -23,9 +23,10 @@ pub fn def() -> FigureDef {
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
-        ("scatterplot", "eq" | "fit_source") => p.b("fit"),
+        ("scatterplot", "eq_blank" | "fit_source") => p.b("fit"),
+        ("scatterplot", "eq") => p.b("fit") && !p.b("eq_blank"),
         ("scatterplot", "fit_equation") => p.b("fit") && p.s("fit_source") == "Typed equation",
-        ("scatterplot", "eq_position") => p.b("fit") && p.b("eq"),
+        ("scatterplot", "eq_position") => p.b("fit") && p.b("eq") && !p.b("eq_blank"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -63,6 +64,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("fit_source", "Line source", &["Least squares", "Typed equation"], "Least squares"),
         ParamDef::text("fit_equation", "Line equation", "")
             .hint("Use slope-intercept form, for example y = 4x - 3."),
+        ParamDef::bool("eq_blank", "Blank equation line", false),
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::choice("eq_position", "Equation position", &["Inside plot", "Below plot"], "Inside plot"),
         ParamDef::bool("rval", "Write the correlation r", false),
@@ -117,7 +119,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Across prints the title level, just above the top of the y-axis, as some exam graphs do"),
         svg::style_param(),
         svg::label_size_param(),
-        answers_param().hint("Off hides the line, equation and r, leaving just the points for students to work from"),
+        answers_param().hint("Off hides the fitted line and written answers. Points and any equation blank stay visible."),
     ]
 }
 
@@ -359,7 +361,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     } else {
         f
     };
-    let eq_text = if answers && p.b("fit") && p.b("eq") {
+    let eq_blank = p.b("fit") && p.b("eq_blank");
+    let eq_text = if answers && p.b("fit") && p.b("eq") && !eq_blank {
         line.as_ref().map(equation)
     } else {
         None
@@ -369,7 +372,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     } else {
         (None, eq_text)
     };
-    let footer_height = if eq_footer.is_some() { fs * 2.3 } else { 0.0 };
+    let footer_height = if eq_blank || eq_footer.is_some() { fs * 2.3 } else { 0.0 };
     let mut d = Doc::new(frame.w+xext+xroom, frame.h + footer_height);
     let mut captured = capture.then(|| diagnostics::Capture::new(pts.len(), p.s("axis_style"), p.b("grid")));
     d.defs(&fills.defs());
@@ -478,9 +481,13 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             chart::text(&mut d, text_x, y + fs * 1.05, fs, anchor, n);
         }
     }
-    if let Some(eq) = eq_footer {
-        let x = (frame.left() + frame.right()) / 2.0;
-        chart::text(&mut d, x, frame.h + fs * 1.25, fs, "middle", &eq);
+    let note_x = (frame.left() + frame.right()) / 2.0;
+    let note_y = frame.h + fs * 1.25;
+    if eq_blank {
+        chart::text(&mut d, note_x - fs * 3.7, note_y, fs, "end", "y =");
+        d.line(note_x - fs * 3.2, note_y + 1.0, note_x + fs * 5.5, note_y + 1.0, INK, 1.2);
+    } else if let Some(eq) = eq_footer {
+        chart::text(&mut d, note_x, note_y, fs, "middle", &eq);
     }
     let svg = d.finish();
     let report = captured.map(|c| c.finish(&svg)).unwrap_or(serde_json::Value::Null);
@@ -850,6 +857,22 @@ mod tests {
         assert_eq!(baseline(&inside, "Hours studied"), baseline(&below, "Hours studied"));
         p.set_b(SHOW_ANSWERS, false);
         assert!(!render(&p).contains("y = "));
+    }
+
+    #[test]
+    fn equation_blank_replaces_written_equation_and_survives_the_student_copy() {
+        let mut p = defaults();
+        p.set_b("eq", true);
+        p.set_b("eq_blank", true);
+        for answers in [true, false] {
+            p.set_b(SHOW_ANSWERS, answers);
+            let svg = render(&p);
+            assert!(svg.contains(">y =</text>") && svg.contains("stroke-width=\"1.2\""));
+            assert!(!svg.contains("5.234x"), "leave room to write the answer");
+            assert_eq!(svg.contains("stroke-width=\"2.6\""), answers);
+        }
+        p.set_b("fit", false);
+        assert!(!render(&p).contains(">y =</text>"));
     }
 
     #[test]
