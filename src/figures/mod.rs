@@ -158,6 +158,9 @@ pub fn dynamic_label(fig: &str, key: &str, p: &Params) -> Option<String> {
     if fig == chemistry::bond_energy::ID {
         return chemistry::bond_energy::control_label(key, p);
     }
+    if fig == chemistry::ratesgraph::ID {
+        return chemistry::ratesgraph::control_label(key, p);
+    }
     if fig != "predator-prey" {
         return None;
     }

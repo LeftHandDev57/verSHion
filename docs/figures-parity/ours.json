@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T18:13:19+00:00",
-  "src_mtime": 1795889007.7074876,
-  "git": "fb7d5a83+dirty",
+  "built_at": "2026-11-28T18:37:51+00:00",
+  "src_mtime": 1795889953.8093433,
+  "git": "ee7a4cad+dirty",
   "figures": 213
  },
  "figures": {
@@ -18231,6 +18231,13 @@
       "1/[A] vs time"
      ],
      "default": "Concentration vs time"
+    },
+    {
+     "key": "reactant_name",
+     "label": "Reactant",
+     "kind": "text",
+     "options": [],
+     "default": "A"
     },
     {
      "key": "order",

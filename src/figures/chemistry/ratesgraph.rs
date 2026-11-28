@@ -94,6 +94,7 @@ pub fn defs() -> Vec<FigureDef> {
 fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
+        ParamDef::text("reactant_name", "Reactant", "A").hint("Enter a name or a formula such as H2O2"),
         ParamDef::choice("order", "Order of the reaction", &ORDERS, ORDERS[1]),
         ParamDef::choice("given", "The student copy gives", &GIVENS, GIVENS[0]).hint("Order and k given: students find the half-life and the rates. Curve given: the order and k are printed on the key only, and students find them from the graph"),
         ParamDef::float("k", "Rate constant k", 0.0, K_HI, 0.001, K_DEFAULT).hint("In M/s for zero order, 1/s for first order, 1/(M s) for second order; kept to 4 significant figures"),
@@ -211,6 +212,45 @@ fn time_series(p: &Params) -> TimeSeries {
         "Curve and data points" => TimeSeries::Both,
         _ => TimeSeries::Curve,
     }
+}
+
+fn reactant_name(p: &Params) -> String {
+    let name: String = p.s("reactant_name").split_whitespace().collect::<Vec<_>>().join(" ")
+        .chars().filter(|c| !c.is_control()).collect();
+    if name.is_empty() {
+        return "A".into();
+    }
+    let formula = name.starts_with(|c: char| c.is_ascii_uppercase() || c == '(')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "().·+-[]".contains(c));
+    if !formula {
+        return crate::figures::chemistry::data::subscripts(&name);
+    }
+    let mut display = String::new();
+    for c in name.chars() {
+        if let Some(digit) = c.to_digit(10) {
+            display.push_str(&crate::figures::chemistry::data::sub(digit));
+        } else {
+            display.push(c);
+        }
+    }
+    display
+}
+
+fn species_label(label: &str, name: &str) -> String {
+    if name == "A" { label.to_owned() } else { label.replace("[A]", &format!("[{name}]")) }
+}
+
+pub(crate) fn reactant_label(p: &Params, label: &str) -> String {
+    species_label(label, &reactant_name(p))
+}
+
+pub(crate) fn control_label(key: &str, p: &Params) -> Option<String> {
+    let label = match key {
+        "a0" => "Initial concentration [A]₀ (M)",
+        "a_rate" => "Rate marked at [A] (M)",
+        _ => return None,
+    };
+    Some(reactant_label(p, label))
 }
 
 fn scatter_fraction(p: &Params) -> f64 {
@@ -465,9 +505,14 @@ pub struct Setup {
     scatter: f64,
     sample_seed: u64,
     table: DataTable,
+    reactant: String,
 }
 
 impl Setup {
+    pub(super) fn species(&self, label: &str) -> String {
+        species_label(label, &self.reactant)
+    }
+
     /// The same positive concentration samples feed each time plot and its table.
     fn data_points(&self) -> Vec<Pt> {
         if self.mode == Mode::Rate || !(self.series.data() || self.table.visible()) {
@@ -510,6 +555,7 @@ fn positive(p: &Params, key: &str, name: &str, unit: &str, d: f64, lo: f64, hi: 
 
 fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut n: Vec<String> = Vec::new();
+    let reactant = reactant_name(p);
     let mode = match choice_or(p, "mode", &MODES, MODES[0]) {
         LOG_PLOT => Mode::Transformed(Transform::Log),
         RECIPROCAL_PLOT => Mode::Transformed(Transform::Reciprocal),
@@ -520,9 +566,9 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let order = match choice_or(p, "order", &ORDERS, ORDERS[1]) { "Zero" => Order::Zero, "Second" => Order::Second, _ => Order::First };
     let curve_given = choice_or(p, "given", &GIVENS, GIVENS[0]) == GIVENS[1];
     let manual_k = (!holds_first_half_life(p)).then(|| {
-        positive(p, "k", "k", order.k_units(), K_DEFAULT, K_LO, K_HI, "would mean A is never used up", &mut n)
+        positive(p, "k", "k", order.k_units(), K_DEFAULT, K_LO, K_HI, &format!("would mean {reactant} is never used up"), &mut n)
     });
-    let a0 = positive(p, "a0", "[A]₀", "M", A_DEFAULT, A_LO, A_HI, "means there is no A to react", &mut n);
+    let a0 = positive(p, "a0", "[A]₀", "M", A_DEFAULT, A_LO, A_HI, &format!("means there is no {reactant} to react"), &mut n);
     let k = manual_k.unwrap_or_else(|| {
         let time = positive(p, HALF_LIFE_KEY, "First half-life", "s", 6.931, HALF_LIFE_LO, T_HI, "is outside the time range", &mut n);
         sig4(order.k_for_half_life(a0, time))
@@ -623,6 +669,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         scatter: scatter_fraction(p),
         sample_seed: sample_seed(p) as u64,
         table: DataTable::from_params(p),
+        reactant,
     };
     (st, n)
 }
@@ -658,6 +705,10 @@ pub(super) fn seg_box(a: Pt, c: Pt, b: Bx) -> f64 {
 /// The width the placer reserves for a line of text: the estimate, widened a little so the real glyphs (measured in
 /// the tests) always fit inside it.
 pub(super) fn text_w(s: &str, fs: f64) -> f64 { tw(s, fs) * 1.05 + 1.5 }
+
+pub(super) fn fit_label_font(text: &str, font: f64, available: f64) -> f64 {
+    font * (available / text_w(text, font)).min(1.0)
+}
 
 /// The ink of a label of `n` lines, `w` wide: brackets and subscripts reach a little past cap height and baseline.
 pub(super) fn ink(c: &Cand, w: f64, fs: f64, lh: f64, n: usize) -> Bx {
@@ -1015,11 +1066,22 @@ pub fn build(p: &Params) -> (String, Report) {
             (xa.clone(), ya, ax_title("[A]", "M", xa.exp), t)
         }
     };
+    let x_title = st.species(&x_title);
+    let y_title = st.species(&y_title);
+    let guide_fraction = |n: u32| {
+        let divisor = 1u32 << n;
+        let label = st.species(&format!("[A]₀/{divisor}"));
+        if st.reactant != "A" && text_w(&label, fs_ax) > w * 0.35 {
+            format!("c₀/{divisor}")
+        } else {
+            label
+        }
+    };
     // values written at the axes, in the axes' own units: the [A]₀/2ⁿ levels, the intercept and the marked rate in
     // the y column; the half-lives, the end of a zero-order reaction and the marked [A] in the time row. The margin
     // leaves room for the key's values on the student copy too, so both are drawn on the same frame.
     let y_ann_all: Vec<String> = match st.mode {
-        Mode::Conc => (1..=3).map(|n| format!("[A]₀/{}", 1u32 << n)).collect(),
+        Mode::Conc => (1..=3).map(guide_fraction).collect(),
         Mode::Linear => vec![icpt_at_axis(&kin, dec, ya.exp)],
         Mode::Rate => vec![at_axis(kin.rate_of(st.a_rate), dec, ya.exp)],
         Mode::Transformed(_) => Vec::new(),
@@ -1113,7 +1175,7 @@ pub fn build(p: &Params) -> (String, Report) {
                     if ans { strokes.push(Stroke { pts: vec![(xc, yc), (xc, bottom)], sty: guide_style, kind: "guide", feat: format!("hl{n}v") }); }
                     marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
                     if standard_labels {
-                        anns.push(('y', yc, format!("[A]₀/{}", 1u32 << n), format!("hl{n}h")));
+                        anns.push(('y', yc, guide_fraction(n), format!("hl{n}h")));
                         if ans && show_times[n as usize - 1] {
                             anns.push(('x', xc, xs(t), format!("hl{n}v")));
                         }
@@ -1150,12 +1212,12 @@ pub fn build(p: &Params) -> (String, Report) {
             if st.series.curve() && st.mode == Mode::Conc && st.product {
                 let pp: Vec<Pt> = ts.iter().map(|t| (px(*t), py(a0 - kin.conc(*t)))).collect();
                 strokes.push(Stroke { pts: pp.clone(), sty: s_p, kind: "curve", feat: "curveP".into() });
-                legend.push((s_a, "[A]".into(), false));
+                legend.push((s_a, st.species("[A]"), false));
                 legend.push((s_p, "[P]".into(), false));
                 for (curve, name) in [(pts.clone(), "[A]"), (pp, "[P]")] {
                     let anchor = curve[curve.len() * 9 / 10];
                     let cv = curve.clone();
-                    jobs.push(Job { own: if name == "[A]" { "curveA".into() } else { "curveP".into() }, variants: one(name.into()), anchor, cands: Box::new(move |k| {
+                    jobs.push(Job { own: if name == "[A]" { "curveA".into() } else { "curveP".into() }, variants: one(st.species(name)), anchor, cands: Box::new(move |k| {
                         let mut v = Vec::new();
                         for f in [0.93, 0.86, 0.78, 0.7, 0.62, 0.54, 0.46, 0.38] {
                             let q = cv[((cv.len() - 1) as f64 * f) as usize];
@@ -1170,7 +1232,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 let (xe, ye) = (px(te), py(if st.mode == Mode::Conc { 0.0 } else { kin.lin(te) }));
                 marks.push(Mark { x: xe, y: ye, r: 3.4, fill: "#ffffff", stroke: ink_c, feat: "end".into() });
                 // on a curve-given student copy the open circle is just part of the curve: naming it would give the order away
-                if ans || !st.curve_given { legend.push((Sty { c: ink_c, w: 1.6, dash: "" }, "End of the reaction ([A] = 0)".into(), true)); }
+                if ans || !st.curve_given { legend.push((Sty { c: ink_c, w: 1.6, dash: "" }, st.species("End of the reaction ([A] = 0)"), true)); }
                 if ans && end_fits { anns.push(('x', xe, xs(te), "end".into())); }
                 if ans && !end_fits { notes.push("The end of the reaction is too close to the first half-life on this time axis for its time to be written at the axis; it is in the working.".into()); }
                 drawn.end_shown = true;
@@ -1374,7 +1436,12 @@ pub fn build(p: &Params) -> (String, Report) {
 
     let mut d = Doc::new(canvas_width, h);
     if compare {
-        d.describe("Reaction rate graph", "Concentration, natural log of concentration, and reciprocal concentration side by side against time.");
+        let desc = "Concentration, natural log of concentration, and reciprocal concentration side by side against time.";
+        if st.reactant == "A" {
+            d.describe("Reaction rate graph", desc);
+        } else {
+            d.describe("Reaction rate graph", &format!("{desc} Reactant: {}.", st.reactant));
+        }
     } else {
         d.describe("Reaction rate graph", &describe(&st, ans, &drawn, &legend));
     }
@@ -1442,10 +1509,12 @@ pub fn build(p: &Params) -> (String, Report) {
         let group = ng + anns.len() + index;
         d.raw(&format!(r##"<text x="{x:.2}" y="{caption_y:.2}" font-size="{fs_ax:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" data-o="label" data-f="hl{n}v" data-g="{group}">{}</text>"##, esc(caption)));
     }
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + caption_h, fs_t, "middle", ink_c, &x_title, "axis"));
+    let x_title_font = if st.reactant == "A" { fs_t } else { fit_label_font(&x_title, fs_t, right - left) };
+    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + caption_h, x_title_font, "middle", ink_c, &x_title, "axis"));
     {
         let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
-        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
+        let y_title_font = if st.reactant == "A" { fs_t } else { fit_label_font(&y_title, fs_t, bottom - top) };
+        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{y_title_font:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
     }
     for (gi, ((vi, c), jb)) in best_out.iter().zip(&jobs).enumerate() {
         for (k, line) in jb.variants[*vi].iter().enumerate() {
@@ -1461,7 +1530,7 @@ pub fn build(p: &Params) -> (String, Report) {
             d.raw("</g>");
         }
     }
-    st.table.draw(&mut d, &measurements, canvas_width, ph + caption_h, fs_ro);
+    st.table.draw(&mut d, &st, &measurements, canvas_width, ph + caption_h, fs_ro);
     let mut y = ph + caption_h + table_h;
     if !rows.is_empty() {
         y += 6.0;
@@ -1475,7 +1544,8 @@ pub fn build(p: &Params) -> (String, Report) {
                     let dash = if sty.dash.is_empty() { String::new() } else { format!(r#" stroke-dasharray="{}""#, sty.dash) };
                     d.raw(&format!(r##"<line x1="{x:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="{}"{dash} data-o="legend"/>"##, ly - 0.32 * fs_ro, x + 28.0 * lab, ly - 0.32 * fs_ro, sty.c, sty.w));
                 }
-                d.raw(&text_el(x + 34.0 * lab, ly, fs_ro, "start", ink_c, s, "note"));
+                let legend_font = if st.reactant == "A" { fs_ro } else { fit_label_font(s, fs_ro, (w - x - 44.0 * lab).max(1.0)) };
+                d.raw(&text_el(x + 34.0 * lab, ly, legend_font, "start", ink_c, s, "note"));
             }
             y += leg_lh;
         }
@@ -1484,20 +1554,22 @@ pub fn build(p: &Params) -> (String, Report) {
         d.raw(&text_el(20.0, y + 8.0 + 0.76 * fs_ro + k as f64 * ro_lh, fs_ro, "start", ink_c, line, "note"));
     }
 
+    if st.reactant != "A" {
+        notes.iter_mut().for_each(|note| *note = st.species(note));
+    }
     let rep = Report { frame: fr, mode: st.mode, kin, x1, halves: rep_halves, t_tan: st.t_tan, a_rate: st.a_rate, start, half: half_pt, tan_pt, rate_pt, x_exp: xa.exp, y_exp: ya.exp, readout: ro_lines, notes };
     (d.finish(), rep)
 }
 
-/// The figure's description for a screen reader: which graph and what is marked. ASCII only and short (the canvas
-/// size is read from the first 400 bytes of the SVG, which this text follows), with no number, and no order on a
-/// curve-given student copy.
+/// The figure's description for a screen reader: which graph and what is marked, with no computed
+/// value and no order on a curve-given student copy.
 fn describe(st: &Setup, ans: bool, drawn: &Drawn, legend: &[(Sty, String, bool)]) -> String {
     let named = ans || !st.curve_given;
     let ord = format!(" for a {}-order reaction", st.kin.order.word());
     let mut s = match st.mode {
-        Mode::Conc => format!("Concentration of reactant A against time{}", if named { ord.as_str() } else { "" }),
+        Mode::Conc => format!("Concentration of reactant {} against time{}", st.reactant, if named { ord.as_str() } else { "" }),
         Mode::Linear => format!("Straight-line plot of the integrated rate law against time{}", if named { ord.as_str() } else { "" }),
-        Mode::Rate => format!("Rate of reaction against the concentration of A{}", if named { ord.as_str() } else { "" }),
+        Mode::Rate => format!("Rate of reaction against the concentration of {}{}", st.reactant, if named { ord.as_str() } else { "" }),
         Mode::Transformed(Transform::Log) => format!("Natural log of concentration against time{}", if named { ord.as_str() } else { "" }),
         Mode::Transformed(Transform::Reciprocal) => format!("Reciprocal concentration against time{}", if named { ord.as_str() } else { "" }),
     };
@@ -1514,6 +1586,9 @@ fn describe(st: &Setup, ans: bool, drawn: &Drawn, legend: &[(Sty, String, bool)]
         n => s.push_str(&format!(", with {} and {}", parts[..n - 1].join(", "), parts[n - 1])),
     }
     s.push('.');
+    if st.reactant != "A" && matches!(st.mode, Mode::Linear | Mode::Transformed(_)) {
+        s.push_str(&format!(" Reactant: {}.", st.reactant));
+    }
     s
 }
 
@@ -1692,6 +1767,9 @@ fn readout(st: &Setup, ans: bool, drawn: &Drawn) -> Vec<String> {
             }
         }
     }
+    if st.reactant != "A" {
+        v.iter_mut().for_each(|line| *line = st.species(line));
+    }
     v
 }
 
@@ -1721,7 +1799,8 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
     match rep.mode {
         Mode::Conc => {
             if let Some(pos) = rep.start {
-                hs.push(Handle::knob(pos, "Drag [A]₀, the starting concentration, up or down", move |q, pt| { let v = vy(pt.1); if v > 0.0 { set(q, "a0", v, kin.a0, A_LO, A_HI); } }));
+                let tip = reactant_label(p, "Drag [A]₀, the starting concentration, up or down");
+                hs.push(Handle::knob(pos, &tip, move |q, pt| { let v = vy(pt.1); if v > 0.0 { set(q, "a0", v, kin.a0, A_LO, A_HI); } }));
             }
             if let Some(pos) = rep.half {
                 let held = holds_first_half_life(p);
@@ -1745,7 +1824,8 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
         Mode::Linear | Mode::Transformed(_) => {
             if let Some(pos) = rep.start {
                 let mode = rep.mode;
-                hs.push(Handle::knob(pos, "Drag the intercept up or down to change [A]₀", move |q, pt| {
+                let tip = reactant_label(p, "Drag the intercept up or down to change [A]₀");
+                hs.push(Handle::knob(pos, &tip, move |q, pt| {
                     let y = vy(pt.1);
                     let a = match mode {
                         Mode::Transformed(transform) => transform.concentration(y),
@@ -1762,7 +1842,8 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
         Mode::Rate => {
             if let Some(pos) = rep.rate_pt {
                 let cur = rep.a_rate;
-                hs.push(Handle::knob(pos, "Drag the marked point to choose the [A] its rate is read at", move |q, pt| { let a = vx(pt.0); if a > 0.0 { set(q, "a_rate", a, cur, A_LO, kin.a0); } }));
+                let tip = reactant_label(p, "Drag the marked point to choose the [A] its rate is read at");
+                hs.push(Handle::knob(pos, &tip, move |q, pt| { let a = vx(pt.0); if a > 0.0 { set(q, "a_rate", a, cur, A_LO, kin.a0); } }));
             }
         }
     }

@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T18:13:22+00:00 · probe: 2026-11-28T10:13:22
+Generated: 2026-11-28T18:38:31+00:00 · probe: 2026-11-28T10:38:31
 
 **Pooled 93.2** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 

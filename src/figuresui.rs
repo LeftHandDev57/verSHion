@@ -4627,6 +4627,9 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 if fig == "titration-curve" && pd.key == "common" && o == "Custom" {
                     return "Choose one…".to_string();
                 }
+                if fig == ratesgraph::ID && pd.key == "mode" {
+                    return ratesgraph::reactant_label(p, o);
+                }
                 // the nuclide's isotope list names each isotope with its natural abundance
                 if fig == figures::chemistry::nuclide::ID && pd.key == "isotope" {
                     return figures::chemistry::nuclide::isotope_label(o);

@@ -1,4 +1,4 @@
-use super::{given_fmt, text_el, Doc, Params, Pt, MODES};
+use super::{fit_label_font, given_fmt, text_el, text_w, Doc, Params, Pt, Setup, MODES};
 
 pub(super) const KEY: &str = "data_table";
 pub(super) const OPTIONS: [&str; 3] = ["Hidden", "Time and concentration", "Include transforms"];
@@ -38,13 +38,14 @@ impl DataTable {
         if self.visible() { 12.0 + (count + 1) as f64 * row_height(font) } else { 0.0 }
     }
 
-    pub(super) fn draw(self, doc: &mut Doc, samples: &[Pt], width: f64, y: f64, font: f64) {
+    pub(super) fn draw(self, doc: &mut Doc, setup: &Setup, samples: &[Pt], width: f64, y: f64, font: f64) {
         if !self.visible() {
             return;
         }
-        let headers = self.headers();
+        let headers: Vec<String> = self.headers().iter().map(|label| setup.species(label)).collect();
         let row_height = row_height(font);
-        let cell_width = ((width - 40.0) / headers.len() as f64).min(9.0 * font);
+        let preferred_width = headers.iter().map(|header| text_w(header, font) + font).fold(9.0 * font, f64::max);
+        let cell_width = ((width - 40.0) / headers.len() as f64).min(preferred_width);
         let table_width = cell_width * headers.len() as f64;
         let left = (width - table_width) / 2.0;
         let top = y + 4.0;
@@ -57,7 +58,8 @@ impl DataTable {
             doc.line(left, line, left + table_width, line, "#cccccc", 0.8);
         }
         for (column, header) in headers.iter().enumerate() {
-            doc.raw(&text_el(cell_x(column), cell_y(0), font, "middle", "#111111", header, "data-table"));
+            let header_font = fit_label_font(header, font, cell_width - 0.6 * font);
+            doc.raw(&text_el(cell_x(column), cell_y(0), header_font, "middle", "#111111", header, "data-table"));
         }
         for (row, &(time, concentration)) in samples.iter().enumerate() {
             let values = [time, concentration, concentration.ln(), concentration.recip()];

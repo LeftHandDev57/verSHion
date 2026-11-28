@@ -1,0 +1,29 @@
+{
+ "round": 1314,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-06a",
+ "hypothesis": "Accept a reactant name or chemical formula and carry it through concentration labels, transforms, data tables, and working without changing the kinetics. Keep A as the default and probe a name and a formula.",
+ "started_at": "2026-11-28T10:14:56",
+ "git": "ee7a4cad",
+ "before": {
+  "figure": 73.2,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:38:32",
+ "after": {
+  "figure": 73.2,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: `CuSO4·5H2O` renders as `CuSO₄·₅H₂O`, turning the hydrate coefficient into a subscript.",
+ "result": "miss",
+ "evidence": "36 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 3 actions, verSHion unavailable to 8 actions. Probe candidate 77.5. Independent chemistry review found a wrong coefficient in the hydrate label; evidence withdrawn.",
+ "next": "reaction-rate-graph cap-06a"
+}

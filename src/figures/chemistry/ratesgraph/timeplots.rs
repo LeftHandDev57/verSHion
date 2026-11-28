@@ -1,6 +1,6 @@
 //! The transformed time plots used to compare integrated rate laws.
-use super::{ax_title, axis, path_d, samples, text_el, text_w, Axis, Frame, Order, Pt, Setup, FONT};
-use crate::figures::svg::Doc;
+use super::{ax_title, axis, fit_label_font, path_d, samples, text_el, text_w, Axis, Frame, Order, Pt, Setup, FONT};
+use crate::figures::svg::{esc, Doc};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transform {
@@ -132,11 +132,13 @@ pub(super) fn draw_transform(
     let time_y = bottom + 16.0 + 1.2 * fs + 0.76 * title_size;
     doc.raw(&text_el((left + right) / 2.0, time_y, title_size, "middle", ink, &time_title, "axis"));
     let (name, unit) = transform.title();
-    let y_title = ax_title(name, unit, ya.exp);
+    let y_title = setup.species(&ax_title(name, unit, ya.exp));
+    let y_title_font = if setup.reactant == "A" { title_size } else { fit_label_font(&y_title, title_size, bottom - top) };
     let tx = 4.0 + 0.84 * title_size;
     let ty = (top + bottom) / 2.0;
     doc.raw(&format!(
-        r#"<text x="{tx:.2}" y="{ty:.2}" font-size="{title_size:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{y_title}</text>"#,
+        r#"<text x="{tx:.2}" y="{ty:.2}" font-size="{y_title_font:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"#,
+        esc(&y_title),
     ));
     draw_data_points(doc, frame, data, Some(transform), print);
 }

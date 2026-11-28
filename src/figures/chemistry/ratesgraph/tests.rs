@@ -566,6 +566,46 @@ fn guide_label_styles_keep_geometry_and_hide_student_times() {
     }
 }
 
+#[test]
+fn reactant_names_and_formulas_label_the_same_reaction() {
+    let mut params = with(&[s("mode", COMPARE), s(table::KEY, table::OPTIONS[2])]);
+    let (original, baseline) = build(&params);
+    let original_samples = setup(&params).data_points();
+    for (input, display) in [
+        ("H2O2", "H₂O₂"),
+        ("  hydrogen peroxide  ", "hydrogen peroxide"),
+        ("2-propanol", "2-propanol"),
+        ("X & Y", "X & Y"),
+    ] {
+        params.set_s("reactant_name", input);
+        let (key, report) = build(&params);
+        assert_eq!(report.kin, baseline.kin);
+        assert_eq!(report.halves, baseline.halves);
+        assert_eq!(setup(&params).data_points(), original_samples);
+        let concentration = format!("[{display}]");
+        let key_labels = all_text(&key);
+        for label in [
+            format!("{concentration} (M)"),
+            format!("ln {concentration}"),
+            format!("1/{concentration} (1/M)"),
+        ] {
+            assert_eq!(key_labels.lines().filter(|text| *text == label).count(), 2);
+        }
+        assert!(!key_labels.contains("[A]"));
+        assert!(report.readout.iter().any(|line| line.contains(&format!("rate = k{concentration}"))));
+        assert_eq!(
+            control_label("a0", &params).as_deref(),
+            Some(format!("Initial concentration {concentration}₀ (M)").as_str()),
+        );
+        assert!(desc_of(&key).contains(display));
+        assert!(to_png(&key, 1.0).is_ok());
+    }
+    params.set_s("reactant_name", "  ");
+    assert_eq!(build(&params).0, original);
+    params.0.remove("reactant_name");
+    assert_eq!(build(&params).0, original);
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()
