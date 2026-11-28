@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:11:16+00:00",
-  "src_mtime": 1795881859.5095875,
-  "git": "0e21f5e8+dirty",
+  "built_at": "2026-11-28T16:22:41+00:00",
+  "src_mtime": 1795882473.405865,
+  "git": "c5f34f65+dirty",
   "figures": 213
  },
  "figures": {
@@ -37324,6 +37324,13 @@
      "default": "Probability"
     },
     {
+     "key": "blank_area",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "region_2",
      "label": "Shade",
      "kind": "choice",
@@ -37384,6 +37391,13 @@
       "Percent"
      ],
      "default": "Probability"
+    },
+    {
+     "key": "blank_area_2",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "region_3",
@@ -37448,6 +37462,13 @@
      "default": "Probability"
     },
     {
+     "key": "blank_area_3",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "region_4",
      "label": "Shade",
      "kind": "choice",
@@ -37508,6 +37529,13 @@
       "Percent"
      ],
      "default": "Probability"
+    },
+    {
+     "key": "blank_area_4",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "sd_guides",

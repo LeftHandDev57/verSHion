@@ -154,7 +154,7 @@
    "id": "cap-04j",
    "text": "Leave a region's area as a blank line for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"blank_area\":true,\"show_answers\":false}",
    "note": "the student copy (show_answers off) drops the whole P(...) line rather than writing it with a blank; left empty for the checker/owner to judge"
   },
   {

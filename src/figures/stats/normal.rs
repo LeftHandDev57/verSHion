@@ -25,13 +25,14 @@ struct RegionKeys {
     upper: &'static str,
     show_prob: &'static str,
     area_display: &'static str,
+    blank_area: &'static str,
 }
 
 const REGION_KEYS: [RegionKeys; 4] = [
-    RegionKeys { shape: "region", by: "by", area: "area", lower: "a", upper: "b", show_prob: "show_prob", area_display: "area_display" },
-    RegionKeys { shape: "region_2", by: "by_2", area: "area_2", lower: "a_2", upper: "b_2", show_prob: "show_prob_2", area_display: "area_display_2" },
-    RegionKeys { shape: "region_3", by: "by_3", area: "area_3", lower: "a_3", upper: "b_3", show_prob: "show_prob_3", area_display: "area_display_3" },
-    RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4", area_display: "area_display_4" },
+    RegionKeys { shape: "region", by: "by", area: "area", lower: "a", upper: "b", show_prob: "show_prob", area_display: "area_display", blank_area: "blank_area" },
+    RegionKeys { shape: "region_2", by: "by_2", area: "area_2", lower: "a_2", upper: "b_2", show_prob: "show_prob_2", area_display: "area_display_2", blank_area: "blank_area_2" },
+    RegionKeys { shape: "region_3", by: "by_3", area: "area_3", lower: "a_3", upper: "b_3", show_prob: "show_prob_3", area_display: "area_display_3", blank_area: "blank_area_3" },
+    RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4", area_display: "area_display_4", blank_area: "blank_area_4" },
 ];
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
@@ -59,6 +60,9 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         }
         if key == keys.area_display {
             return active && p.b(keys.show_prob);
+        }
+        if key == keys.blank_area {
+            return active && p.b(keys.show_prob) && !area_mode;
         }
     }
     true
@@ -102,6 +106,7 @@ fn params() -> Vec<ParamDef> {
             ParamDef::float(keys.upper, "Upper bound", -10000.0, 10000.0, 0.5, if slot == 0 { 115.0 } else { 100.0 + 15.0 * slot as f64 }),
             ParamDef::bool(keys.show_prob, "Write the shaded area", true),
             ParamDef::choice(keys.area_display, "Area display", &["Probability", "Percent"], "Probability"),
+            ParamDef::bool(keys.blank_area, "Blank area in student copy", false),
         ]);
     }
     defs.extend([
@@ -359,6 +364,7 @@ struct ShadedRegion<'a> {
     values: (f64, f64),
     show_prob: bool,
     area_as_percent: bool,
+    blank_area: bool,
     error: Option<&'static str>,
 }
 
@@ -388,7 +394,8 @@ impl<'a> ShadedRegion<'a> {
         };
         let values = if area.is_some() { (mean + z.0 * sd, mean + z.1 * sd) } else { values };
         let area_as_percent = p.s(keys.area_display) == "Percent";
-        Some(Self { shape, slot, by_z, target, area, z, values, show_prob: p.b(keys.show_prob), area_as_percent, error })
+        let blank_area = p.b(keys.blank_area);
+        Some(Self { shape, slot, by_z, target, area, z, values, show_prob: p.b(keys.show_prob), area_as_percent, blank_area, error })
     }
 
     fn readout(&self, show_answers: bool) -> Option<String> {
@@ -399,7 +406,12 @@ impl<'a> ShadedRegion<'a> {
             return None;
         }
         if !show_answers {
-            return self.target.map(|area| format!("Shaded area = {area}"));
+            if let Some(area) = self.target {
+                return Some(format!("Shaded area = {area}"));
+            }
+            if !self.blank_area {
+                return None;
+            }
         }
         let var = if self.by_z { "Z" } else { "X" };
         let num = |v: f64| chart::fmt((v * 1000.0).round() / 1000.0);
@@ -410,8 +422,14 @@ impl<'a> ShadedRegion<'a> {
             "Between" => format!("{a} < {var} < {b}"),
             _ => format!("{var} < {a} or {var} > {b}"),
         };
-        let area = self.area.unwrap_or_else(|| probability(self.shape, self.z.0, self.z.1));
-        let text = if self.area_as_percent { percent_text(area) } else { prob_text(area) };
+        let text = if show_answers {
+            let area = self.area.unwrap_or_else(|| probability(self.shape, self.z.0, self.z.1));
+            if self.area_as_percent { percent_text(area) } else { prob_text(area) }
+        } else if self.area_as_percent {
+            "______%".into()
+        } else {
+            "______".into()
+        };
         Some(format!("P({event}) = {text}"))
     }
 }
@@ -967,6 +985,32 @@ mod tests {
         assert_eq!(percent_text(0.00001), "< 0.01%");
         assert_eq!(percent_text(0.99999), "> 99.99%");
         assert_eq!(percent_text(1.0), "100.00%");
+    }
+
+    #[test]
+    fn student_area_blanks_are_per_region_and_leave_the_key_complete() {
+        let mut p = defaults();
+        p.set_s("region", "Above");
+        p.set_b("blank_area", true);
+        p.set_s("region_2", "Above");
+        p.set_s("region_3", "Above");
+        p.set_s("by_3", "Area");
+        p.set_s("area_3", "1/10");
+        p.set_b("blank_area_3", true);
+        p.set_s("region_4", "Above");
+        p.set_s("area_display_4", "Percent");
+        p.set_b("blank_area_4", true);
+
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert!(student.contains("P(X &gt; 85) = ______"));
+        assert!(student.contains("P(X &gt; 130) = ______%"));
+        assert!(!student.contains("P(X &gt; 100)") && !student.contains("119.223"));
+        assert!(student.contains("Shaded area = 1/10"));
+        assert!(key.contains("P(X &gt; 85) = 0.8413") && key.contains("P(X &gt; 130) = 2.28%"));
+        assert!(!key.contains("______"));
+        assert_eq!(student.matches("<polygon").count(), 4);
+        assert_eq!(key.matches("<polygon").count(), 4);
+        assert!(!relevant("normal-curve", "blank_area_3", &p));
     }
 
     #[test]

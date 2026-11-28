@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T16:11:17+00:00",
+ "generated_at": "2026-11-28T16:22:43+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -1505,6 +1505,7 @@
     "b",
     "show_prob",
     "area_display",
+    "blank_area",
     "region_2",
     "by_2",
     "area_2",
@@ -1512,6 +1513,7 @@
     "b_2",
     "show_prob_2",
     "area_display_2",
+    "blank_area_2",
     "region_3",
     "by_3",
     "area_3",
@@ -1519,6 +1521,7 @@
     "b_3",
     "show_prob_3",
     "area_display_3",
+    "blank_area_3",
     "region_4",
     "by_4",
     "area_4",
@@ -1526,6 +1529,7 @@
     "b_4",
     "show_prob_4",
     "area_display_4",
+    "blank_area_4",
     "sd_guides",
     "sd_guide_style",
     "section_percent",
@@ -1540,7 +1544,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 43,
+   "param_count": 47,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

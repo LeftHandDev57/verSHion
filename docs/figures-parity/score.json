@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T16:11:17+00:00",
- "probe_checked_at": "2026-11-28T08:11:17",
+ "generated_at": "2026-11-28T16:22:43+00:00",
+ "probe_checked_at": "2026-11-28T08:22:43",
  "comparable": true,
  "drift": [],
  "pooled": 93.4,
- "mean": 92.3,
+ "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 80.4,
-   "got": 86.0,
+   "score": 83.2,
+   "got": 89.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04j",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave a region's area as a blank line for students",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05a",
      "class": "control",
