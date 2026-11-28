@@ -139,6 +139,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("object_shape", "Shape", &[BALL, BLOCK], BALL),
         ParamDef::choice("object_lab_mode", "Object label", LABEL_MODES, LABEL_NONE),
         ParamDef::text("object_lab", "Object label text", "m"),
+        ParamDef::choice("vector_notation", "Vector notation", &[LABEL_NONE, "Arrow", "Bold"], LABEL_NONE),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -311,6 +312,72 @@ fn text_markup(x: f64, y: f64, size: f64, anchor: &str, fill: &str, markup: &str
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VectorNotation {
+    Plain,
+    Arrow,
+    Bold,
+}
+
+impl VectorNotation {
+    fn from_params(p: &Params) -> Self {
+        match p.s("vector_notation") {
+            "Arrow" => Self::Arrow,
+            "Bold" => Self::Bold,
+            _ => Self::Plain,
+        }
+    }
+
+    fn label(self, x: f64, y: f64, size: f64, anchor: &str, ink: &str, markup: &str) -> String {
+        if self == Self::Plain || markup == BLANK {
+            return text_markup(x, y, size, anchor, ink, markup);
+        }
+        let (base, plain) = label_widths(markup, crate::fonts::Face::NotoRegular);
+        if self == Self::Bold {
+            let (_, bold) = label_widths(markup, crate::fonts::Face::NotoBold);
+            let size = size * (plain / bold.max(0.01)).min(1.0);
+            let markup = format!(r#"<tspan font-weight="bold">{markup}</tspan>"#);
+            return text_markup(x, y, size, anchor, ink, &markup);
+        }
+
+        // Fit the notation inside about the same space as the undressed label.
+        let font = size * 0.86;
+        let baseline = y + size * 0.08;
+        let label = text_markup(x, baseline, font, anchor, ink, markup);
+        let width = plain * font;
+        let start = match anchor { "start" => x, "end" => x - width, _ => x - width / 2.0 };
+        // Subscripts remain to the side of the arrow, which sits above the base symbol.
+        let end = start + font * base.max(0.45);
+        let ay = baseline - font * 0.9;
+        let head = (end - start).min(font * 0.48) * 0.55;
+        let half = font * 0.12;
+        let stroke = (font * 0.08).max(0.6);
+        format!(r#"{label}<path d="M {start:.2} {ay:.2} H {end:.2}" fill="none" stroke="{ink}" stroke-width="{stroke:.2}"/><path d="M {end:.2} {ay:.2} L {:.2} {:.2} V {:.2} Z" fill="{ink}"/>"#,
+            end - head, ay - half, ay + half)
+    }
+}
+
+fn label_widths(markup: &str, face: crate::fonts::Face) -> (f64, f64) {
+    let xml = format!("<label>{markup}</label>");
+    let Ok(doc) = roxmltree::Document::parse(&xml) else { return (0.55, 0.55) };
+    let font = ttf_parser::Face::parse(face.bytes(), 0).ok();
+    let mut base = 0.0;
+    let mut total = 0.0;
+    for node in doc.root_element().children() {
+        let width: f64 = node.text().unwrap_or_default().chars().map(|c| {
+            font.as_ref().and_then(|f| f.glyph_index(c).and_then(|g| f.glyph_hor_advance(g))
+                .map(|units| f64::from(units) / f64::from(f.units_per_em()))).unwrap_or(0.55)
+        }).sum();
+        if node.is_text() {
+            base += width;
+            total += width;
+        } else {
+            total += width * 0.75;
+        }
+    }
+    (base, total.max(0.01))
+}
+
 fn letter_position(d: &mut Doc, (x, y): (f64, f64), index: usize, font: f64, ink: &str) {
     let letter = char::from(b'A' + index as u8);
     d.raw(&text_el(x, y + 0.34 * font, font, "middle", ink, &letter.to_string()));
@@ -404,6 +471,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let print = p.s("style") == "Print";
     let ans = p.b(SHOW_ANSWERS);
     let lab = svg::label_factor(p.s("label_size"));
+    let notation = VectorNotation::from_params(p);
     let (ink, path, vel, acc) = (
         if print { "#555555" } else { INK },
         if print { PATH_PRINT } else { PATH },
@@ -585,7 +653,7 @@ pub fn build(p: &Params) -> (String, Report) {
             let xy = (CX + along * angle.cos(), CY - along * angle.sin());
             // Put the radius label on the other side of the shaft from acceleration.
             let side = if mark == DIAMETER { 1.0 } else if show_force { -direction } else { direction };
-            shaft_label(&mut d, xy, angle, (side * angle.sin(), side * angle.cos()), *fs, ink, markup);
+            shaft_label(&mut d, xy, angle, (side * angle.sin(), side * angle.cos()), *fs, ink, markup, VectorNotation::Plain);
         }
     }
     let step = std::f64::consts::TAU / positions as f64;
@@ -647,10 +715,18 @@ pub fn build(p: &Params) -> (String, Report) {
                                 y = outer_tip_y + if tip.1 < CY { clearance } else { -clearance };
                             }
                         }
-                        d.raw(&custom_velocity_label(edge_x, y.min(rows_y0 - 34.0 * lab), sign, w, font, vel, text, &markup));
+                        d.raw(&custom_velocity_label(edge_x, y.min(rows_y0 - 34.0 * lab), sign, w, font, vel, text, &markup, notation));
                     } else {
-                        let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
-                        d.raw(&text_markup(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, &markup));
+                        let desired_y = tip.1 + ty * 9.0 + uy * 12.0 + 4.0;
+                        let vy = desired_y.min(rows_y0 - 30.0 * lab);
+                        let vx = if notation == VectorNotation::Arrow && markup != BLANK && vy < desired_y {
+                            // At the bottom, the readout limits vertical clearance from the tip.
+                            let side = if tx.abs() > 0.2 { tx.signum() } else { ux.signum() };
+                            tip.0 + side * (13.0 * lab + 6.0)
+                        } else {
+                            tip.0 + tx * 9.0 + ux * 12.0
+                        };
+                        d.raw(&notation.label(vx, vy, 12.0 * lab, "middle", vel, &markup));
                     }
                 }
             }
@@ -665,7 +741,7 @@ pub fn build(p: &Params) -> (String, Report) {
                     let chars = p.s("inward_force_lab").trim().chars().count().min(14) as f64;
                     let available = if chars > 0.0 { length + 4.0 } else { length + 18.0 };
                     let fs = (12.0 * lab).min(available / (0.67 * chars + 1.0));
-                    shaft_label(&mut d, (x, y), th, (-tx, -ty), fs, force_color, &text);
+                    shaft_label(&mut d, (x, y), th, (-tx, -ty), fs, force_color, &text, notation);
                 }
             }
 
@@ -696,12 +772,12 @@ pub fn build(p: &Params) -> (String, Report) {
                         let available = if show_force { alen * 0.9 } else { alen + 18.0 };
                         let fs = if markup == BLANK { 11.0 * lab } else { (12.0 * lab).min(available / (chars * 0.65 + 1.0)) };
                         // Keep labels beside their shafts when the center carries angle marks.
-                        shaft_label(&mut d, (x, y), th, (tx, ty), fs, acc, &markup);
+                        shaft_label(&mut d, (x, y), th, (tx, ty), fs, acc, &markup, notation);
                     } else {
                         let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
                         let mid = (acc_x - ux * label_distance, acc_y - uy * label_distance);
                         let offset = if show_force { -11.0 } else { 11.0 };
-                        d.raw(&text_markup(mid.0 + tx * offset, mid.1 + ty * offset + 4.0, 12.0 * lab, "middle", acc, &markup));
+                        d.raw(&notation.label(mid.0 + tx * offset, mid.1 + ty * offset + 4.0, 12.0 * lab, "middle", acc, &markup));
                     }
                 }
             }
@@ -795,6 +871,7 @@ fn render_vertical(p: &Params) -> String {
     let answers = p.b(SHOW_ANSWERS);
     let dec = p.i("dec").clamp(1, 4);
     let lab = svg::label_factor(p.s("label_size"));
+    let notation = VectorNotation::from_params(p);
     let (path, vel, acc, gravity, tension) = if print {
         (PATH_PRINT, VEL_PRINT, ACC_PRINT, "#444444", "#222222")
     } else {
@@ -904,7 +981,7 @@ fn render_vertical(p: &Params) -> String {
             if let Some((markup, size)) = measure_label(p, mark, fs, 86.0) {
                 let label_x = x - R * dx / 2.0;
                 let label_y = CY + R * dy / 2.0;
-                shaft_label(&mut d, (label_x, label_y), angle, (dy, dx), size, INK, &markup);
+                shaft_label(&mut d, (label_x, label_y), angle, (dy, dx), size, INK, &markup, VectorNotation::Plain);
             }
         }
     }
@@ -924,9 +1001,9 @@ fn render_vertical(p: &Params) -> String {
             d.arrow_with(x + tangent * 11.0, y, x + tangent * 65.0, y, vel, 2.2, "6 3", false);
             if let Some(text) = &velocity_text {
                 if custom_velocity_text(text) {
-                    d.raw(&custom_velocity_label(x + tangent * 65.0, y, tangent, 2.0 * half_width, fs, vel, text, &svg::esc(text)));
+                    d.raw(&custom_velocity_label(x + tangent * 65.0, y, tangent, 2.0 * half_width, fs, vel, text, &svg::esc(text), notation));
                 } else {
-                    d.raw(&text_el(x + tangent * (69.0 + 6.0 * lab), y + fs * 0.32, fs, "middle", vel, text));
+                    d.raw(&notation.label(x + tangent * (69.0 + 6.0 * lab), y + fs * 0.32, fs, "middle", vel, &svg::esc(text)));
                 }
             }
         }
@@ -936,7 +1013,7 @@ fn render_vertical(p: &Params) -> String {
             let gl = force_length(f.weight);
             d.arrow(x - 8.0, gy, x - 8.0, gy + gl, gravity, 2.2);
             if let Some(markup) = &gravity_markup {
-                d.raw(&text_markup(x - 16.0, gy + gl / 2.0 + fs * 0.32, fs, "end", gravity, markup));
+                d.raw(&notation.label(x - 16.0, gy + gl / 2.0 + fs * 0.32, fs, "end", gravity, markup));
             }
         }
         if let Some(pull) = pull {
@@ -949,11 +1026,11 @@ fn render_vertical(p: &Params) -> String {
                 let label_y = ty + force_direction * tl / 2.0 + fs * 0.32;
                 if let Some(markup) = &support_markup {
                     if matches!(markup.as_str(), "T" | NORMAL_LABEL) {
-                        d.raw(&text_markup(x + 16.0, label_y, fs, "start", tension, markup));
+                        d.raw(&notation.label(x + 16.0, label_y, fs, "start", tension, markup));
                     } else {
                         let chars = support_text.trim().chars().count().min(14) as f64;
                         let size = fs.min((tl + 8.0) / (0.65 * chars + 1.0));
-                        shaft_label(&mut d, (x + 8.0, ty + force_direction * tl / 2.0), std::f64::consts::FRAC_PI_2, (-1.0, 0.0), size, tension, markup);
+                        shaft_label(&mut d, (x + 8.0, ty + force_direction * tl / 2.0), std::f64::consts::FRAC_PI_2, (-1.0, 0.0), size, tension, markup, notation);
                     }
                 }
             }
@@ -966,7 +1043,7 @@ fn render_vertical(p: &Params) -> String {
                     let x = ax + inward * 8.0;
                     let room = if at_top { 2.0 * half_width - x } else { x };
                     let size = acceleration_label_size(p, fs, room - 10.0);
-                    d.raw(&text_markup(x, ay + inward * 21.0 + size * 0.32, size, anchor, acc, markup));
+                    d.raw(&notation.label(x, ay + inward * 21.0 + size * 0.32, size, anchor, acc, markup));
                 }
             }
         }
@@ -1006,9 +1083,9 @@ fn render_vertical(p: &Params) -> String {
             if let Some(text) = &velocity_text {
                 if custom_velocity_text(text) {
                     let label_y = if clockwise { y + 72.0_f64.max(24.0 + force_length(f.weight)) } else { y - 72.0 };
-                    d.raw(&custom_velocity_label(vx, label_y, 1.0, 2.0 * half_width, fs, vel, text, &svg::esc(text)));
+                    d.raw(&custom_velocity_label(vx, label_y, 1.0, 2.0 * half_width, fs, vel, text, &svg::esc(text), notation));
                 } else {
-                    d.raw(&text_el(vx, y + tangent * (70.0 + fs * 0.65) + fs * 0.32, fs, "middle", vel, text));
+                    d.raw(&notation.label(vx, y + tangent * (70.0 + fs * 0.65) + fs * 0.32, fs, "middle", vel, &svg::esc(text)));
                 }
             }
         }
@@ -1021,7 +1098,7 @@ fn render_vertical(p: &Params) -> String {
             if let Some(markup) = &gravity_markup {
                 let x = gx + 8.0;
                 let size = fitted_gravity_label(p, fs, 2.0 * half_width - x - 8.0);
-                d.raw(&text_markup(x, gy + gl / 2.0 + size * 0.32, size, "start", gravity, markup));
+                d.raw(&notation.label(x, gy + gl / 2.0 + size * 0.32, size, "start", gravity, markup));
             }
 
             let tip = x - 12.0 - force_length(side_force);
@@ -1029,7 +1106,7 @@ fn render_vertical(p: &Params) -> String {
             if let Some(markup) = support_markup.as_deref() {
                 let chars = support_text.trim().chars().count().min(14) as f64;
                 let size = if matches!(markup, "T" | NORMAL_LABEL) { fs } else { fs.min(78.0 / (0.75 * chars + 1.0)) };
-                d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, size, "middle", tension, markup));
+                d.raw(&notation.label((x - 12.0 + tip) / 2.0, y - 8.0, size, "middle", tension, markup));
             }
         }
 
@@ -1038,7 +1115,7 @@ fn render_vertical(p: &Params) -> String {
             d.arrow_with(x - 34.0, ay, x - 76.0, ay, acc, 2.2, "6 3", false);
             if let Some(markup) = &acceleration {
                 let size = acceleration_label_size(p, fs, 46.0);
-                d.raw(&text_markup(x - 55.0, ay - 8.0, size, "middle", acc, markup));
+                d.raw(&notation.label(x - 55.0, ay - 8.0, size, "middle", acc, markup));
             }
         }
         draw_object(&mut d, p, (x, y), 11.0, 0.0, ("#fff", INK, 2.0));
@@ -1109,13 +1186,13 @@ fn vector_label(mode: &str, text: &str, standard: &str) -> Option<String> {
     }
 }
 
-fn shaft_label(d: &mut Doc, (x, y): (f64, f64), angle: f64, tangent: (f64, f64), fs: f64, ink: &str, markup: &str) {
+fn shaft_label(d: &mut Doc, (x, y): (f64, f64), angle: f64, tangent: (f64, f64), fs: f64, ink: &str, markup: &str, notation: VectorNotation) {
     let degrees = (-angle.to_degrees() + 90.0).rem_euclid(180.0) - 90.0;
     let (sin, cos) = degrees.to_radians().sin_cos();
     let tangent_below = -sin * tangent.0 + cos * tangent.1 > 0.0;
     let baseline = if tangent_below { -6.0 } else { fs + 6.0 };
     d.raw(&format!(r#"<g transform="translate({x:.2},{y:.2}) rotate({degrees:.2})">"#));
-    d.raw(&text_markup(0.0, baseline, fs, "middle", ink, markup));
+    d.raw(&notation.label(0.0, baseline, fs, "middle", ink, markup));
     d.raw("</g>");
 }
 
@@ -1124,12 +1201,12 @@ fn custom_velocity_text(text: &str) -> bool {
 }
 
 fn custom_velocity_label(
-    tip_x: f64, tip_y: f64, sign: f64, width: f64, font: f64, ink: &str, text: &str, markup: &str,
+    tip_x: f64, tip_y: f64, sign: f64, width: f64, font: f64, ink: &str, text: &str, markup: &str, notation: VectorNotation,
 ) -> String {
     let x = tip_x + sign * 11.0;
     let (anchor, edge) = if sign > 0.0 { ("start", width - x) } else { ("end", x) };
     let size = font.min((edge - 8.0) / (text.chars().count() as f64 + 2.0));
-    text_markup(x, tip_y + 0.32 * size, size, anchor, ink, markup)
+    notation.label(x, tip_y + 0.32 * size, size, anchor, ink, markup)
 }
 
 fn forces_visible(p: &Params) -> bool {
@@ -1172,6 +1249,7 @@ fn render_conical(p: &Params) -> String {
     let (sin, cos) = (angle as f64).to_radians().sin_cos();
     let print = p.s("style") == "Print";
     let lab = svg::label_factor(p.s("label_size"));
+    let notation = VectorNotation::from_params(p);
     let dec = p.i("dec").clamp(1, 4);
     let (path, vel, acc, gravity, tension) = if print {
         (PATH_PRINT, VEL_PRINT, ACC_PRINT, "#444444", "#222222")
@@ -1232,13 +1310,16 @@ fn render_conical(p: &Params) -> String {
         d.arc_dirs(pivot, (0.0, 1.0), (sin, cos), 34.0, INK, 1.3);
         d.raw(&text_el(pivot.0 - 11.0, pivot.1 + 38.0, fs, "end", INK, &label));
     }
-    if let Some(label) = diagram_label(p.s("pend_length_lab_mode"), p.s("pend_length_lab")) {
+    let length_top = if let Some(label) = diagram_label(p.s("pend_length_lab_mode"), p.s("pend_length_lab")) {
         let along = 0.36 * string;
         let offset = 12.0 + 3.0 * lab;
         let x = pivot.0 + along * sin + offset * cos;
         let y = pivot.1 + along * cos - offset * sin + fs * 0.32;
         d.raw(&text_el(x, y, fs, "start", INK, &label));
-    }
+        Some(y - 0.86 * fs)
+    } else {
+        None
+    };
     // The vertical component of the tension balances the weight on the same scale.
     let weight_len = 52.0;
     if forces_visible(p) {
@@ -1261,36 +1342,43 @@ fn render_conical(p: &Params) -> String {
                 let y = bob.1 + orbit_depth.max(44.0) + fs + 5.0 + clearance;
                 let chars = p.s("tension_x_lab").trim().chars().count().min(14) as f64;
                 let size = fs.min((x - 8.0) / (0.9 * chars + 1.0));
-                d.raw(&text_markup(x, y, size, "end", guide, &markup));
+                d.raw(&notation.label(x, y, size, "end", guide, &markup));
             }
             if let Some(markup) = vector_label(p.s("tension_y_lab_mode"), p.s("tension_y_lab"), r#"T<tspan font-size="75%" baseline-shift="sub">y</tspan>"#) {
                 let x = bob.0 + 10.0;
                 let chars = p.s("tension_y_lab").trim().chars().count().min(14) as f64;
                 let size = fs.min((width - x - 8.0) / (0.9 * chars + 1.0));
-                d.raw(&text_markup(x, bob.1 - weight_len / 2.0, size, "start", guide, &markup));
+                d.raw(&notation.label(x, bob.1 - weight_len / 2.0, size, "start", guide, &markup));
             }
         }
         d.arrow(bob.0, bob.1, tip.0, tip.1, tension, 2.2);
         if let Some(markup) = tension_label(p) {
-            let (x, y, anchor, room) = if components {
-                let x = tip.0 - 10.0;
+            let chars = p.s("tension_lab").trim().chars().count().min(14) as f64;
+            let (x, y, anchor, room) = if components && notation == VectorNotation::Arrow
+                && angle >= 45 && chars > 1.0 && markup != BLANK {
+                // A long name stays above the projection and length label, away from the pivot.
+                let x = tip.0 + 12.0;
+                let y = length_top.map_or(tip.1 - 12.0, |top| (tip.1 - 12.0).min(top - 6.0));
+                (x, y, "start", width - x)
+            } else if components {
+                let clearance = if notation == VectorNotation::Arrow && markup != BLANK { 0.42 * fs * sin / cos } else { 0.0 };
+                let x = tip.0 - 10.0 - clearance;
                 (x, tip.1 + fs * 0.32, "end", x)
             } else {
                 let x = bob.0 - sin * 35.0 + 10.0;
                 (x, bob.1 - cos * 35.0, "start", width - x)
             };
-            let chars = p.s("tension_lab").trim().chars().count().min(14) as f64;
             let size = fs.min((room - 8.0) / (0.9 * chars + 1.0));
-            d.raw(&text_markup(x, y, size, anchor, tension, &markup));
+            d.raw(&notation.label(x, y, size, anchor, tension, &markup));
         }
         d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
         if let Some(markup) = gravity_label(p) {
             if radius_label.is_some() {
                 let x = bob.0 + 10.0;
                 let size = fitted_gravity_label(p, fs, width - x - 8.0);
-                d.raw(&text_markup(x, bob.1 + 23.0, size, "start", gravity, &markup));
+                d.raw(&notation.label(x, bob.1 + 23.0, size, "start", gravity, &markup));
             } else {
-                d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity, &markup));
+                d.raw(&notation.label(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity, &markup));
             }
         }
     }
@@ -1306,7 +1394,7 @@ fn render_conical(p: &Params) -> String {
             d.circle(velocity_x, bob.1, 2.4, vel, vel, 0.0);
         }
         if let Some(text) = velocity_text {
-            d.raw(&text_el(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, &text));
+            d.raw(&notation.label(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, &svg::esc(&text)));
         }
     }
     if acceleration_visible(p) {
@@ -1315,7 +1403,7 @@ fn render_conical(p: &Params) -> String {
             let custom = p.s("acceleration_lab_mode") == LABEL_TEXT && !p.s("acceleration_lab").trim().is_empty();
             let (x, anchor) = if custom { (bob.0 + 15.0, "start") } else { (bob.0 + 42.0, "middle") };
             let size = acceleration_label_size(p, fs, width - x - 10.0);
-            d.raw(&text_markup(x, bob.1 + 37.0 + fs, size, anchor, acc, &markup));
+            d.raw(&notation.label(x, bob.1 + 37.0 + fs, size, anchor, acc, &markup));
         }
     }
     draw_object(&mut d, p, bob, bob_radius, 0.0, ("#fff", INK, 2.0));

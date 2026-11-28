@@ -50,7 +50,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
-| circular-motion | `circular-motion` | 57 | 0 | 9 | — | 97 |
+| circular-motion | `circular-motion` | 58 | 0 | 9 | — | 100 |
 | electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T22:05:40+00:00 · probe: 2026-11-28T14:05:40
+Generated: 2026-11-28T22:25:12+00:00 · probe: 2026-11-28T14:25:12
 
 **Pooled 93.8** · mean 92.8 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -210,8 +210,6 @@ Comparable with the frozen baseline: **yes**
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
-- `circular-motion`: 97 (89/92)
-  - cap-09c [control 3] Write vectors with an arrow over each label, or in bold — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
@@ -223,6 +221,7 @@ Comparable with the frozen baseline: **yes**
 - `bohr-model`: 100 (64/64)
 - `box-plot`: 100 (57/57)
 - `circuit-diagram`: 100 (61/61)
+- `circular-motion`: 100 (92/92)
 - `composite-shape`: 100 (50/50)
 - `cone`: 100 (66/66)
 - `coordinate-grid`: 100 (153/153)

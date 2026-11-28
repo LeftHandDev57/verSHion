@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T22:05:40+00:00",
+ "generated_at": "2026-11-28T22:25:12+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -3428,12 +3428,13 @@
     "object_shape",
     "object_lab_mode",
     "object_lab",
+    "vector_notation",
     "dec",
     "show_answers",
     "style",
     "label_size"
    ],
-   "param_count": 57,
+   "param_count": 58,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

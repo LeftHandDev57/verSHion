@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T22:05:40+00:00",
- "probe_checked_at": "2026-11-28T14:05:40",
+ "generated_at": "2026-11-28T22:25:12+00:00",
+ "probe_checked_at": "2026-11-28T14:25:12",
  "comparable": true,
  "drift": [],
  "pooled": 93.8,
@@ -114,19 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 96.7,
-   "got": 89.0,
+   "score": 100.0,
+   "got": 92.0,
    "total": 92.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-09c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write vectors with an arrow over each label, or in bold",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "cladogram": {
    "score": 13.5,

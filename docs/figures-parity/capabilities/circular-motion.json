@@ -189,7 +189,7 @@
    "id": "cap-09c",
    "text": "Write vectors with an arrow over each label, or in bold",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"vector_notation\":\"Arrow\"} + changes:{\"vector_notation\":\"Bold\",\"show_inward_force\":true} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"vertical_surface\":\"Loop\",\"vector_notation\":\"Arrow\"} + changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Arrow\"} + changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Bold\"} + changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"tension_lab\":\"Pull along rod\",\"pend_angle_lab_mode\":\"Text\",\"pend_length_lab_mode\":\"Text\",\"vector_notation\":\"Arrow\",\"label_size\":\"Large\"} + changes:{\"vector_notation\":\"Arrow\",\"angle\":315,\"label_size\":\"Large\"}",
    "note": ""
   },
   {

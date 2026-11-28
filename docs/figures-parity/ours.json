@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T22:05:37+00:00",
-  "src_mtime": 1795903301.7291918,
-  "git": "ce84c748+dirty",
+  "built_at": "2026-11-28T22:25:10+00:00",
+  "src_mtime": 1795904473.899946,
+  "git": "7b6ec576+dirty",
   "figures": 213
  },
  "figures": {
@@ -35743,6 +35743,17 @@
      "kind": "text",
      "options": [],
      "default": "m"
+    },
+    {
+     "key": "vector_notation",
+     "label": "Vector notation",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Arrow",
+      "Bold"
+     ],
+     "default": "None"
     },
     {
      "key": "dec",

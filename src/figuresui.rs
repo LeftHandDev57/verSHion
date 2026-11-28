@@ -6742,10 +6742,14 @@ mod tests {
         assert!(default_conical.contains("String tension  22.66 N"));
 
         ws.params.set_i("pendulum_angle", 60);
+        ws.params.0.insert("object_lab_mode".into(), Value::S("Text".into()));
+        ws.params.0.insert("object_lab".into(), Value::S("Accelerometer cart".into()));
+        ws.params.0.insert("vector_notation".into(), Value::S("Arrow".into()));
         let pendulum = ws.output().unwrap();
         let svg = pendulum.svg.unwrap();
         assert!(svg.contains("<ellipse") && svg.contains("Orbital speed  5.05 m/s"));
         assert!(svg.contains("String tension  39.24 N"));
+        assert!(svg.contains("Accelerometer cart"));
         let saved = Workspace::from_spec(&pendulum.spec.unwrap(), true).unwrap();
         from_link = Workspace::new(false);
         from_link.apply_link(&ws.share_link().unwrap()).unwrap();
