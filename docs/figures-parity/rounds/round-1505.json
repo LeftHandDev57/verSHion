@@ -1,0 +1,35 @@
+{
+ "round": 1505,
+ "figure": "scatterplot",
+ "capability": "cap-04a",
+ "hypothesis": "Add a below-plot placement for the line equation so a teacher can write it under the axes. Retain the original in-plot default for saved figures. Evidence changes:{\"eq\":true,\"eq_position\":\"Below plot\"}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:25:31",
+ "git": "443881ca",
+ "before": {
+  "figure": 56.6,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:32:30",
+ "after": {
+  "figure": 60.5,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"eq\":true,\"eq_position\":\"Below plot\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1505/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1505/probe/scatterplot/7924c39e2c157912.png"
+   }
+  ]
+ },
+ "checker": "pass: The scatterplot shows the correct equation below the graph, hides it in the student copy, and keeps it grey in Print.",
+ "result": "hit",
+ "evidence": "36 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 2 actions, desktop unavailable to 4 actions.",
+ "next": "scatterplot cap-04b"
+}

@@ -63,7 +63,7 @@
    "id": "cap-04a",
    "text": "Write the line's equation",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"eq\":true,\"eq_position\":\"Below plot\"}",
    "note": "written in a plate inside the plot's top corner, not below the graph; evidence cleared at round-0 review (owner: strict, credit only a full match): was changes:eq=true"
   },
   {

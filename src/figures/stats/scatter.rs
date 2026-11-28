@@ -25,6 +25,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
         ("scatterplot", "eq" | "fit_source") => p.b("fit"),
         ("scatterplot", "fit_equation") => p.b("fit") && p.s("fit_source") == "Typed equation",
+        ("scatterplot", "eq_position") => p.b("fit") && p.b("eq"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -63,6 +64,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("fit_equation", "Line equation", "")
             .hint("Use slope-intercept form, for example y = 4x - 3."),
         ParamDef::bool("eq", "Write its equation", false),
+        ParamDef::choice("eq_position", "Equation position", &["Inside plot", "Below plot"], "Inside plot"),
         ParamDef::bool("rval", "Write the correlation r", false),
         ParamDef::choice("point_mark", "Point mark", &["Dots", "Crosses"], "Dots"),
         ParamDef::choice("point_size", "Point size", &["Small", "Medium", "Large"], "Medium"),
@@ -350,7 +352,25 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     let (xroom,yroom)=(if x_end.is_empty(){0.0}else{fs*1.6},if y_end.is_empty()&&!y_above{0.0}else{fs*1.5});
     // Preserve the plot's size and mapping. Only the new upper/right margin grows.
     frame.t+=yext+yroom;frame.h+=yext+yroom;
-    let mut d = Doc::new(frame.w+xext+xroom, frame.h);
+    let answers = p.b(SHOW_ANSWERS);
+    let f = fit(&pts);
+    let line = if p.s("fit_source") == "Typed equation" {
+        typed_line(p.s("fit_equation"))
+    } else {
+        f
+    };
+    let eq_text = if answers && p.b("fit") && p.b("eq") {
+        line.as_ref().map(equation)
+    } else {
+        None
+    };
+    let (eq_footer, eq_plate) = if p.s("eq_position") == "Below plot" {
+        (eq_text, None)
+    } else {
+        (None, eq_text)
+    };
+    let footer_height = if eq_footer.is_some() { fs * 2.3 } else { 0.0 };
+    let mut d = Doc::new(frame.w+xext+xroom, frame.h + footer_height);
     let mut captured = capture.then(|| diagnostics::Capture::new(pts.len(), p.s("axis_style"), p.b("grid")));
     d.defs(&fills.defs());
     if !title.is_empty() {
@@ -389,13 +409,6 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         if !xt.is_empty(){chart::text(&mut d,(frame.left()+frame.right())/2.0,frame.h-10.0,fs*1.1,"middle",xt);}if !yt.is_empty(){if y_above{chart::text(&mut d,frame.left()+if y_end.is_empty(){0.0}else{fs*1.2},frame.top()-yext-6.0,fs*1.1,"start",yt);}else{chart::vtext(&mut d,18.0+fs*0.2,(frame.top()+frame.bottom())/2.0,fs*1.1,yt);}}
     }
 
-    let answers = p.b(SHOW_ANSWERS);
-    let f = fit(&pts);
-    let line = if p.s("fit_source") == "Typed equation" {
-        typed_line(p.s("fit_equation"))
-    } else {
-        f
-    };
     if answers && p.b("fit") {
         if let Some(f) = &line {
             if let Some(((xa, ya), (xb, yb))) = clip(f.slope, f.intercept, ax0, ax1, ay0, ay1) {
@@ -446,10 +459,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     }
     if answers {
         let mut notes: Vec<String> = Vec::new();
-        if p.b("fit") && p.b("eq") {
-            if let Some(f) = &line {
-                notes.push(equation(f));
-            }
+        if let Some(eq) = eq_plate {
+            notes.push(eq);
         }
         if p.b("rval") {
             if let Some(r) = f.as_ref().and_then(|f| f.r) {
@@ -466,6 +477,10 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             d.rect(plate_x, y, w, fs * 1.4, "#fff", chart::GRID, 1.0);
             chart::text(&mut d, text_x, y + fs * 1.05, fs, anchor, n);
         }
+    }
+    if let Some(eq) = eq_footer {
+        let x = (frame.left() + frame.right()) / 2.0;
+        chart::text(&mut d, x, frame.h + fs * 1.25, fs, "middle", &eq);
     }
     let svg = d.finish();
     let report = captured.map(|c| c.finish(&svg)).unwrap_or(serde_json::Value::Null);
@@ -815,6 +830,26 @@ mod tests {
         p.set_s("pts", "1, 9\n2, 7\n3, 6\n4, 3\n5, 2");
         let falling = plate_x(&render(&p));
         assert!(rising < 200.0 && falling > 320.0, "rising {rising}, falling {falling}");
+    }
+
+    #[test]
+    fn equation_can_sit_below_the_axis_title() {
+        let mut p = defaults();
+        p.set_b("eq", true);
+        let inside = render(&p);
+        p.set_s("eq_position", "Below plot");
+        let below = render(&p);
+        let baseline = |svg: &str, prefix: &str| {
+            roxmltree::Document::parse(svg).unwrap().descendants()
+                .find(|n| n.has_tag_name("text") && n.text().is_some_and(|t| t.starts_with(prefix)))
+                .unwrap().attribute("y").unwrap().parse::<f64>().unwrap()
+        };
+        assert!(baseline(&inside, "y = ") < baseline(&inside, "Hours studied"));
+        assert!(baseline(&below, "y = ") > baseline(&below, "Hours studied"));
+        assert_eq!(below.matches("y = ").count(), 1);
+        assert_eq!(baseline(&inside, "Hours studied"), baseline(&below, "Hours studied"));
+        p.set_b(SHOW_ANSWERS, false);
+        assert!(!render(&p).contains("y = "));
     }
 
     #[test]
