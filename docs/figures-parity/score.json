@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T18:29:09+00:00",
- "probe_checked_at": "2026-11-28T10:29:09",
+ "generated_at": "2026-11-28T18:45:55+00:00",
+ "probe_checked_at": "2026-11-28T10:45:55",
  "comparable": true,
  "drift": [],
- "pooled": 93.4,
+ "pooled": 93.5,
  "mean": 92.5,
  "figures_scored": 91,
  "figures_built": 92,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 70.7,
-   "got": 65.0,
+   "score": 73.9,
+   "got": 68.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06f",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Normal force arrow on or off, with its own label",
-     "why": "no evidence"
-    },
     {
      "id": "cap-07",
      "class": "control",

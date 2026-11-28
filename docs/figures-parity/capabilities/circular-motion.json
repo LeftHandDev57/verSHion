@@ -133,7 +133,7 @@
    "id": "cap-06f",
    "text": "Normal force arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"normal_lab\":\"Contact\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"normal_lab_mode\":\"None\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\",\"normal_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false}",
    "note": ""
   },
   {

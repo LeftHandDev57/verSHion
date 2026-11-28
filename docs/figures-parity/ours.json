@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T18:29:05+00:00",
-  "src_mtime": 1795889594.4719527,
-  "git": "fac47ede+dirty",
+  "built_at": "2026-11-28T18:45:50+00:00",
+  "src_mtime": 1795890744.3387637,
+  "git": "871b3b75+dirty",
   "figures": 213
  },
  "figures": {
@@ -35565,6 +35565,24 @@
     {
      "key": "tension_lab",
      "label": "Tension label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "normal_lab_mode",
+     "label": "Normal force label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "normal_lab",
+     "label": "Normal force label text",
      "kind": "text",
      "options": [],
      "default": ""
