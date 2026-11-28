@@ -1,0 +1,35 @@
+{
+ "round": 1500,
+ "figure": "scatterplot",
+ "capability": "cap-01b",
+ "hypothesis": "A two-column editor for the existing pts data lets a teacher enter x and y in separate cells; expected +3.9 scatterplot points. The table uses the existing saved data representation and will have editor and render evidence.",
+ "started_at": "2026-11-27T16:30:23",
+ "git": "30d2d996",
+ "before": {
+  "figure": 36.8,
+  "pooled": 92.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T18:24:46",
+ "after": {
+  "figure": 40.8,
+  "pooled": 92.7
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:pts=3, 7",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1500/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1500/probe/scatterplot/5bc00208233faa87.png"
+   }
+  ]
+ },
+ "checker": "pass: Separate x and y cells plot (3, 7) correctly, and the student and Print checks pass.",
+ "result": "hit",
+ "evidence": "figtest: 32 scatterplot tests and 6 data-entry tests pass; census unchanged; strict probe passes; table task: reference 2 actions, ours unavailable → 4 actions; full figure suite running against this round",
+ "next": "scatterplot cap-01d"
+}

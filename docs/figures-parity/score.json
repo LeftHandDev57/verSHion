@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-27T22:22:23+00:00",
- "probe_checked_at": "2026-11-27T14:22:23",
+ "generated_at": "2026-11-28T02:20:31+00:00",
+ "probe_checked_at": "2026-11-27T18:20:30",
  "comparable": true,
  "drift": [],
  "pooled": 92.7,
@@ -1434,18 +1434,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 36.8,
-   "got": 28.0,
+   "score": 40.8,
+   "got": 31.0,
    "total": 76.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-01b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Type the points into a two-column x / y table",
-     "why": "no evidence"
-    },
     {
      "id": "cap-01d",
      "class": "control",

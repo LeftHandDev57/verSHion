@@ -33,7 +33,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | pyramid | `pyramid` | 38 | 6 | 7 | — | 100 |
 | rectangle | `rectangle` | 55 | 9 | 6 | — | 100 |
 | regular-polygon | `regular-polygon` | 33 | 8 | 6 | — | 100 |
-| scatter-plot | `scatterplot` | 45 | 0 | 7 | — | 37 |
+| scatter-plot | `scatterplot` | 45 | 0 | 7 | — | 41 |
 | segment-addition | `segment-addition` | 62 | 0 | 6 | — | 100 |
 | sphere | `sphere` | 17 | 2 | 6 | — | 100 |
 | stem-and-leaf | `stem-and-leaf` | 23 | 0 | 8 | — | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-27T22:22:23+00:00 · probe: 2026-11-27T14:22:23
+Generated: 2026-11-28T02:20:31+00:00 · probe: 2026-11-27T18:20:30
 
 **Pooled 92.7** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -165,13 +165,13 @@ Comparable with the frozen baseline: **yes**
   - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
   - cap-05a [control 3] Write the shape's name — no evidence
   - cap-05b [control 3] Write the electron geometry — no evidence
-- `scatterplot`: 37 (28/76)
-  - cap-01b [control 3] Type the points into a two-column x / y table — no evidence
+- `scatterplot`: 41 (31/76)
   - cap-01d [control 3] Write the points as (3, 72), (5, 80) — no evidence
   - cap-01e [version 3] Leave the data empty for blank axes for students to plot on — no evidence
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
+  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence

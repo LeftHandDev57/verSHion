@@ -10,6 +10,8 @@ use crate::figures::data::{self, Dist};
 use crate::figures::{ParamDef, Params, Value};
 use crate::theme;
 
+mod scatter_data;
+
 /// What the generator popover remembers between frames (per figure and param).
 #[derive(Clone)]
 struct Gen {
@@ -43,22 +45,28 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
     let mut text = p.s(pd.key).to_string();
     let mut set: Option<String> = None;
 
-    let hint = if columns <= 1 { "Type or paste numbers" } else { "Paste two columns (x, y)" };
-    // the box scrolls inside a fixed height, so 500 generated rows do not stretch the whole panel
-    let r = egui::ScrollArea::vertical()
-        .id_salt(id.with("scroll"))
-        .max_height(130.0)
-        .show(ui, |ui| ui.add(TextEdit::multiline(&mut text).id(id).desired_width(f32::INFINITY).desired_rows(4).hint_text(hint).font(egui::TextStyle::Monospace)))
-        .inner;
-    if r.changed() {
-        set = Some(text.clone());
-    }
-    // a spreadsheet paste is tidied once the box is left, so typing is never rewritten under the cursor
-    if r.lost_focus()
-        && let Some(c) = data::canonical(&text, columns)
-        && c != text
-    {
-        set = Some(c);
+    let table = fig == "scatterplot" && pd.key == "pts" && scatter_data::table_selected(ui, id);
+    let mut has_table_draft = false;
+    if table {
+        (set, has_table_draft) = scatter_data::edit(ui, id, &text);
+    } else {
+        let hint = if columns <= 1 { "Type or paste numbers" } else { "Paste two columns (x, y)" };
+        // The box scrolls inside a fixed height so generated rows do not stretch the panel.
+        let r = egui::ScrollArea::vertical()
+            .id_salt(id.with("scroll"))
+            .max_height(130.0)
+            .show(ui, |ui| ui.add(TextEdit::multiline(&mut text).id(id).desired_width(f32::INFINITY).desired_rows(4).hint_text(hint).font(egui::TextStyle::Monospace)))
+            .inner;
+        if r.changed() {
+            set = Some(text.clone());
+        }
+        // Tidy a spreadsheet paste when the box is left so typing is never rewritten under the cursor.
+        if r.lost_focus()
+            && let Some(c) = data::canonical(&text, columns)
+            && c != text
+        {
+            set = Some(c);
+        }
     }
 
     let note_id = id.with("note");
@@ -151,8 +159,11 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
             }
             ui.ctx().data_mut(|d| d.insert_temp(gid, g));
         });
-        if btn(ui, "Clear", !text.is_empty()).clicked() {
+        if btn(ui, "Clear", !text.is_empty() || has_table_draft).clicked() {
             set = Some(String::new());
+            if table {
+                scatter_data::reset(ui, id);
+            }
             ctx.data_mut(|d| d.insert_temp(note_id, String::new()));
         }
     });

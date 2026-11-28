@@ -14,7 +14,7 @@
    "id": "cap-01b",
    "text": "Type the points into a two-column x / y table",
    "class": "control",
-   "evidence": "",
+   "evidence": "ui-test:figuresui::data_entry::scatter_data::tests::scatterplot_table_cells_define_the_plotted_point + changes:pts=3, 7",
    "note": "the data box is a multiline text box, not a table"
   },
   {

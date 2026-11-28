@@ -2104,7 +2104,7 @@ const SCATTERPLOT: &[Faq] = &[
     },
     Faq {
         q: "How do I enter the pairs?",
-        a: "Type one x, y pair per line, or copy two columns from a spreadsheet and paste them in. A header row is skipped. Open CSV reads a file, and Generate makes pairs around a line you choose, from a seed.",
+        a: "Choose Edit as table to enter x and y in separate cells. In Pairs list, type one x, y pair per line or paste two columns from a spreadsheet. Open CSV reads a file, and Generate makes pairs around a line you choose, from a seed.",
     },
     Faq {
         q: "What does the line of best fit mean?",
