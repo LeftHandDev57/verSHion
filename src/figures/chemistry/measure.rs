@@ -105,7 +105,7 @@ fn volume_params() -> Vec<ParamDef> {
         ParamDef::text("title", "Chart title text", ""),
         ParamDef::choice("marks", "Smallest marks", &VOL_MARKS, "Automatic"),
         ParamDef::choice("numbered", "Numbered every", &VOL_NUMS, "Automatic"),
-        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL"),
+        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL").hint("The unit written on the scale and in the reading. When copying a printed figure, use the unit it prints (mL and cm³ are different labels)."),
         magnify::show_param(&MAG3, "Instrument only"),
         magnify::marks_param(),
         title_style(false),
@@ -358,7 +358,7 @@ fn disp_params() -> Vec<ParamDef> {
         ParamDef::text("lab_after", "Under the second cylinder", "After"),
         ParamDef::choice("marks", "Smallest marks", &VOL_MARKS, "Automatic"),
         ParamDef::choice("numbered", "Numbered every", &VOL_NUMS, "Automatic"),
-        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL"),
+        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL").hint("The unit written on the scale and in the reading. When copying a printed figure, use the unit it prints (mL and cm³ are different labels)."),
         magnify::show_param(&["Cylinders only", "Cylinders and magnifiers"], "Cylinders only"),
         magnify::marks_param(),
         answer_param("Answer key (before, after and the object's volume)"),
@@ -431,7 +431,7 @@ fn syringe_params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("show", "Show", &["Syringe only", "With flask and stand"], "With flask and stand"),
         ParamDef::choice("size", "Gas syringe size", &["50 cm³", "100 cm³"], "100 cm³"),
-        ParamDef::choice("unit", "Unit", &["cm³", "mL"], "cm³"),
+        ParamDef::choice("unit", "Unit", &["cm³", "mL"], "cm³").hint("The unit written on the scale and in the reading. When copying a printed figure, use the unit it prints (mL and cm³ are different labels)."),
         ParamDef::float("volume", "Volume of gas", 0.0, 100.0, 0.1, 43.6),
         ParamDef::bool("answer", "Answer key", false)
             .hint("The volume is printed under the figure."),
