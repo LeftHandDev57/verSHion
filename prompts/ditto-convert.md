@@ -160,6 +160,9 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   on the parent, and never join boxes across intervening text. A question with both a shared
   picture and part pictures cannot be stored: preserve the printed text and report the pictures
   for review.
+- A scale, number line or labelled strip printed with a picture for the task to use (a probability
+  scale "Impossible ... Certain" under a box of shapes, a ruler under a drawing) is part of that
+  question's picture: when they sit together with no text between them, one box holds both.
 - `alt`: a short neutral description of what is drawn.
 - Do NOT write `[picture ...]` placeholders in stems.
 
