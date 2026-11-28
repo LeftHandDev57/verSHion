@@ -27,6 +27,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "eq") => p.b("fit") && !p.b("eq_blank"),
         ("scatterplot", "fit_equation") => p.b("fit") && p.s("fit_source") == "Typed equation",
         ("scatterplot", "eq_position") => p.b("fit") && p.b("eq") && !p.b("eq_blank"),
+        ("scatterplot", "r_position") => p.b("rval"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -68,6 +69,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::choice("eq_position", "Equation position", &["Inside plot", "Below plot"], "Inside plot"),
         ParamDef::bool("rval", "Write the correlation r", false),
+        ParamDef::choice("r_position", "Correlation position", &["Inside plot", "Below plot"], "Inside plot"),
         ParamDef::choice("point_mark", "Point mark", &["Dots", "Crosses"], "Dots"),
         ParamDef::choice("point_size", "Point size", &["Small", "Medium", "Large"], "Medium"),
         ParamDef::float("point_radius", "Custom point radius", 0.0, 64.0, 0.1, 0.0)
@@ -372,7 +374,22 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     } else {
         (None, eq_text)
     };
-    let footer_height = if eq_blank || eq_footer.is_some() { fs * 2.3 } else { 0.0 };
+    let r_text = if answers && p.b("rval") {
+        f.and_then(|f| f.r).map(|r| format!("r = {}", chart::fmt((r * 1000.0).round() / 1000.0)))
+    } else {
+        None
+    };
+    let (r_footer, r_plate) = if p.s("r_position") == "Below plot" {
+        (r_text, None)
+    } else {
+        (None, r_text)
+    };
+    let equation_row = eq_blank || eq_footer.is_some();
+    let footer_height = match (equation_row, r_footer.is_some()) {
+        (true, true) => fs * 3.85,
+        (false, false) => 0.0,
+        _ => fs * 2.3,
+    };
     let mut d = Doc::new(frame.w+xext+xroom, frame.h + footer_height);
     let mut captured = capture.then(|| diagnostics::Capture::new(pts.len(), p.s("axis_style"), p.b("grid")));
     d.defs(&fills.defs());
@@ -465,10 +482,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         if let Some(eq) = eq_plate {
             notes.push(eq);
         }
-        if p.b("rval") {
-            if let Some(r) = f.as_ref().and_then(|f| f.r) {
-                notes.push(format!("r = {}", chart::fmt((r * 1000.0).round() / 1000.0)));
-            }
+        if let Some(r) = r_plate {
+            notes.push(r);
         }
         // the notes sit in the corner the line stays away from: top-left for a rising line, top-right for a falling one
         let right = line.is_some_and(|f| f.slope < 0.0) && p.b("fit");
@@ -488,6 +503,10 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         d.line(note_x - fs * 3.2, note_y + 1.0, note_x + fs * 5.5, note_y + 1.0, INK, 1.2);
     } else if let Some(eq) = eq_footer {
         chart::text(&mut d, note_x, note_y, fs, "middle", &eq);
+    }
+    if let Some(r) = r_footer {
+        let y = if equation_row { note_y + fs * 1.55 } else { note_y };
+        chart::text(&mut d, note_x, y, fs, "middle", &r);
     }
     let svg = d.finish();
     let report = captured.map(|c| c.finish(&svg)).unwrap_or(serde_json::Value::Null);
@@ -873,6 +892,28 @@ mod tests {
         }
         p.set_b("fit", false);
         assert!(!render(&p).contains(">y =</text>"));
+    }
+
+    #[test]
+    fn correlation_below_the_plot_works_with_or_without_a_line() {
+        let mut p = defaults();
+        p.set_b("rval", true);
+        p.set_s("r_position", "Below plot");
+        let baseline = |svg: &str, text: &str| {
+            roxmltree::Document::parse(svg).unwrap().descendants()
+                .find(|n| n.has_tag_name("text") && n.text() == Some(text))
+                .unwrap().attribute("y").unwrap().parse::<f64>().unwrap()
+        };
+        p.set_b("fit", false);
+        let svg = render(&p);
+        assert!(baseline(&svg, "r = 0.991") > baseline(&svg, "Hours studied"));
+        assert!(!svg.contains("stroke-width=\"2.6\""));
+        p.set_b("fit", true);
+        p.set_b("eq_blank", true);
+        let svg = render(&p);
+        assert!(baseline(&svg, "r = 0.991") > baseline(&svg, "y ="));
+        p.set_b(SHOW_ANSWERS, false);
+        assert!(!render(&p).contains("r = "));
     }
 
     #[test]

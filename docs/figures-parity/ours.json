@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:41:52+00:00",
-  "src_mtime": 1795837222.8109229,
-  "git": "fa2aa78b+dirty",
+  "built_at": "2026-11-28T03:47:39+00:00",
+  "src_mtime": 1795837461.6964197,
+  "git": "6402b9c9+dirty",
   "figures": 213
  },
  "figures": {
@@ -36848,6 +36848,16 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "r_position",
+     "label": "Correlation position",
+     "kind": "choice",
+     "options": [
+      "Inside plot",
+      "Below plot"
+     ],
+     "default": "Inside plot"
     },
     {
      "key": "point_mark",

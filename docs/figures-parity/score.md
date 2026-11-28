@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T03:41:53+00:00 · probe: 2026-11-27T19:41:53
+Generated: 2026-11-28T03:47:40+00:00 · probe: 2026-11-27T19:47:40
 
 **Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -69,13 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `scatterplot`: 64 (49/76)
-  - cap-04c [control 3] Write the correlation coefficient r — no evidence
+- `scatterplot`: 68 (52/76)
   - cap-04d [control 3] Write r squared instead of r — no evidence
   - cap-04e [control 3] Choose how many places the equation and r are rounded to — no evidence
   - cap-05d [version 3] Put a blank line in place of a title for students — no evidence
   - cap-06a [control 3] Type each axis's range — no evidence
   - cap-06b [control 3] Type each axis's count-by — no evidence
+  - cap-06d [control 3] Choose which gridlines are numbered on each axis — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

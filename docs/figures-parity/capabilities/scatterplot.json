@@ -77,7 +77,7 @@
    "id": "cap-04c",
    "text": "Write the correlation coefficient r",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"rval\":true,\"r_position\":\"Below plot\"}",
    "note": "written in the plot's top corner, not below the graph; evidence cleared at round-0 review (owner: strict, credit only a full match): was changes:rval=true"
   },
   {

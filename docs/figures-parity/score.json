@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T03:41:53+00:00",
- "probe_checked_at": "2026-11-27T19:41:53",
+ "generated_at": "2026-11-28T03:47:40+00:00",
+ "probe_checked_at": "2026-11-27T19:47:40",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
@@ -1434,18 +1434,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 64.5,
-   "got": 49.0,
+   "score": 68.4,
+   "got": 52.0,
    "total": 76.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the correlation coefficient r",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04d",
      "class": "control",
