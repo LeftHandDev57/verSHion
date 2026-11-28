@@ -32,6 +32,7 @@ use crate::figures::interact::Handle;
 use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
+mod species;
 mod table;
 mod timeplots;
 use table::DataTable;
@@ -215,25 +216,7 @@ fn time_series(p: &Params) -> TimeSeries {
 }
 
 fn reactant_name(p: &Params) -> String {
-    let name: String = p.s("reactant_name").split_whitespace().collect::<Vec<_>>().join(" ")
-        .chars().filter(|c| !c.is_control()).collect();
-    if name.is_empty() {
-        return "A".into();
-    }
-    let formula = name.starts_with(|c: char| c.is_ascii_uppercase() || c == '(')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || "().·+-[]".contains(c));
-    if !formula {
-        return crate::figures::chemistry::data::subscripts(&name);
-    }
-    let mut display = String::new();
-    for c in name.chars() {
-        if let Some(digit) = c.to_digit(10) {
-            display.push_str(&crate::figures::chemistry::data::sub(digit));
-        } else {
-            display.push(c);
-        }
-    }
-    display
+    species::display(p.s("reactant_name"))
 }
 
 fn species_label(label: &str, name: &str) -> String {

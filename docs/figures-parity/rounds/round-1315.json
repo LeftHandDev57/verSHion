@@ -1,0 +1,29 @@
+{
+ "round": 1315,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-06a",
+ "hypothesis": "Format reactant formulas without changing hydrate coefficients or ionic charges. Replay the name and formula task, then check a hydrate and an ion across the axes, table, and working.",
+ "started_at": "2026-11-28T10:38:44",
+ "git": "2ababe25",
+ "before": {
+  "figure": 73.2,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:53:13",
+ "after": {
+  "figure": 73.2,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: The new formatter displays heavy water as `D2O`, regressing the previous `D₂O` label.",
+ "result": "miss",
+ "evidence": "36 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 5 actions, verSHion 12 actions. The candidate strict probe passed at 77.5. Independent review confirmed the hydrate and ion fixes and found the deuterium label regression; evidence withdrawn.",
+ "next": "Stop after consecutive misses in rounds 1314 and 1315. Highest open gap: reaction-rate-graph cap-06a."
+}
