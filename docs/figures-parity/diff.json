@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T09:44:40+00:00",
+ "generated_at": "2026-11-28T10:04:23+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -7249,10 +7249,11 @@
     "blank_taxon",
     "trait_marks",
     "shape",
+    "number_nodes",
     "style",
     "label_size"
    ],
-   "param_count": 9,
+   "param_count": 10,
    "handles": 0,
    "label_drag": false,
    "show_answers": false,

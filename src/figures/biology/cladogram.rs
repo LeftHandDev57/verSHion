@@ -43,6 +43,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::int("blank_taxon", "Leave one name blank", 0, MAX_TAXA, 0),
         ParamDef::choice("trait_marks", "Trait marks", &["Names", "Blank lines", "Ticks only", "Off"], "Names"),
         ParamDef::choice("shape", "Shape", &["rectangular", "slanted", "diagonal"], "rectangular"),
+        ParamDef::bool("number_nodes", "Number branching points", false),
         svg::style_param(),
         svg::label_size_param(),
     ]
@@ -209,6 +210,15 @@ fn trait_order(placed: &Placed) -> Vec<usize> {
 }
 
 fn trait_blank(number: usize) -> String { format!("{number}. __________") }
+
+fn numbered_forks(placed: &Placed) -> Vec<(usize, f64)> {
+    let mut forks: Vec<_> = placed.bars.iter().zip(&placed.fork_spans)
+        .filter(|((_, first, last), _)| first < last)
+        .map(|(&(depth, first, last), &(_, _, first_tip, _))| (depth, (first + last) / 2.0, first_tip))
+        .collect();
+    forks.sort_by_key(|&(depth, _, first_tip)| (first_tip as usize, depth));
+    forks.into_iter().map(|(depth, row, _)| (depth, row)).collect()
+}
 
 fn walk(n: &Node, maxd: usize, row: &mut usize, p: &mut Placed) -> (usize, f64) {
     let x = maxd - height(n);
@@ -601,12 +611,13 @@ fn fit_slanted_traits(
     radius: f64,
     scale: f64,
     bounds: Segment,
+    protected: &[Segment],
 ) -> Option<Vec<Option<TraitPlacement>>> {
     let branches: Vec<_> = branches.iter().map(|&(a, b, c, d)| {
         (a * scale, b * scale, c * scale, d * scale)
     }).collect();
     let mut placed = vec![None; branches.len()];
-    let mut occupied = Vec::new();
+    let mut occupied = protected.to_vec();
     let mut order: Vec<_> = labels.iter().enumerate().filter_map(|(i, &width)| width.map(|w| (i, w))).collect();
     // Place the labels that need the most room across the branch first.
     let normal_width = |(i, width): (usize, f64)| {
@@ -750,6 +761,29 @@ fn trait_clearance_scale(branches: &[Segment], labels: &[Option<f64>], size: f64
     scale
 }
 
+fn node_clearance_scale(
+    branches: &[Segment],
+    edges: &[(usize, f64, usize, f64)],
+    node_edges: &[usize],
+    radius: f64,
+) -> f64 {
+    let mut scale = 1.0_f64;
+    for (i, &node_edge) in node_edges.iter().enumerate() {
+        let (depth, row, _, _) = edges[node_edge];
+        let (x, y, _, _) = branches[node_edge];
+        for (&(x0, y0, x1, y1), &branch) in edges.iter().zip(branches) {
+            if (x0, y0) != (depth, row) && (x1, y1) != (depth, row) {
+                scale = scale.max((radius + 1.75) / distance_to_segment((x, y), branch));
+            }
+        }
+        for &other in &node_edges[..i] {
+            let (ox, oy, _, _) = branches[other];
+            scale = scale.max((2.0 * radius + 1.25) / (x - ox).hypot(y - oy));
+        }
+    }
+    scale
+}
+
 fn fork_position(forks: &[(usize, f64, Point)], x: usize, y: f64, step_x: f64) -> Point {
     forks.iter().find(|&&(fx, fy, _)| fx == x && fy == y)
         .map_or((x as f64 * step_x, y), |&(_, _, point)| point)
@@ -785,6 +819,10 @@ pub fn build(p: &Params) -> String {
     let node = if too_long { Err(TOO_LONG.to_string()) } else { parse(p.s("tree")) };
     let maxd = node.as_ref().map(height).unwrap_or(0);
     let mut placed = node.as_ref().ok().map(place);
+    let node_numbers = p.b("number_nodes");
+    let node_forks = placed.as_ref().filter(|_| node_numbers).map(numbered_forks).unwrap_or_default();
+    let node_radius = if node_forks.len() > 99 { 10.0 * lab } else { 8.0 * lab };
+    let node_box = |(x, y): Point| segment_bounds((x, y, x, y), node_radius + 1.0);
     if clade_traits && let Some(placed) = placed.as_mut() {
         match trait_marks {
             TraitMarks::Names => (),
@@ -852,7 +890,7 @@ pub fn build(p: &Params) -> String {
     let mut forks = Vec::new();
     let mut geometry_scale = 1.0;
     let mut slanted_traits = None;
-    if let Some(placed) = placed.as_ref().filter(|_| diagonal || (slanted && clade_traits)) {
+    if let Some(placed) = placed.as_ref().filter(|_| diagonal || (slanted && (clade_traits || node_numbers))) {
         let size = 11.0 * lab;
         let labels: Vec<_> = placed.edges.iter().map(|&(_, _, x, y)| {
             placed.nodes.iter().find(|&&(_, nx, ny)| nx == x && ny == y)
@@ -863,7 +901,7 @@ pub fn build(p: &Params) -> String {
             position_segment(edge, |x, y| orient((x as f64 * step_x, y * row_gap), base_width))
         }).collect();
         let has_traits = labels.iter().any(Option::is_some);
-        let check_geometry = diagonal || has_traits || trait_marks == TraitMarks::Off;
+        let check_geometry = diagonal || has_traits || trait_marks == TraitMarks::Off || node_numbers;
         let has_crossing = check_geometry && branches.iter().enumerate().any(|(i, &edge)| {
             branches[..i].iter().any(|&other| branches_conflict(edge, other))
         });
@@ -876,13 +914,24 @@ pub fn build(p: &Params) -> String {
                 (bx - ax) * (cy - by) != (by - ay) * (cx - bx)
             })
         });
+        let fork_edges: Vec<_> = node_forks.iter().filter_map(|&(x, y)| {
+            placed.edges.iter().position(|&(px, py, _, _)| (px, py) == (x, y))
+        }).collect();
+        let node_clearance = |branches: &[Segment]| {
+            node_clearance_scale(branches, &placed.edges, &fork_edges, node_radius)
+        };
         let fit = |branches: &[Segment], span, height, scale| {
+            if scale < node_clearance(branches) { return None; }
             let bounds = if diagonal {
                 (2.0 - left, height * scale + right - 2.0, 0.0, span * scale + 24.0)
             } else {
                 (2.0 - left, span * scale + 6.0, 2.0 - top, height * scale + 24.0)
             };
-            fit_slanted_traits(branches, &labels, size, tick_radius, scale, bounds)
+            let protected: Vec<_> = fork_edges.iter().map(|&i| {
+                let (x, y, _, _) = branches[i];
+                node_box((x * scale, y * scale))
+            }).collect();
+            fit_slanted_traits(branches, &labels, size, tick_radius, scale, bounds, &protected)
         };
         if !has_crossing && !has_unary_turn {
             slanted_traits = fit(&branches, width, tree_height, 1.0);
@@ -929,7 +978,8 @@ pub fn build(p: &Params) -> String {
             if slanted_traits.is_none() {
                 forks = separated_forks(placed, maxd, &trait_rows(placed, 0.0, None), step_x);
                 let branches = positioned(&forks, base_width);
-                let limit = trait_clearance_scale(&branches, &labels, size, tick_radius);
+                let clearance = if node_numbers { tick_radius + node_radius } else { tick_radius };
+                let limit = trait_clearance_scale(&branches, &labels, size, clearance).max(node_clearance(&branches));
                 loop {
                     slanted_traits = fit(&branches, width, tree_height, geometry_scale);
                     if slanted_traits.is_some() || geometry_scale >= limit { break; }
@@ -990,7 +1040,11 @@ pub fn build(p: &Params) -> String {
     } else {
         "A branching tree of the names typed, with the leaves in the order they were written"
     };
-    d.describe("Cladogram", description);
+    if node_forks.is_empty() {
+        d.describe("Cladogram", description);
+    } else {
+        d.describe("Cladogram", &format!("{description}. Branching points numbered from the root."));
+    }
 
     match &node {
         Ok(_) => {
@@ -1089,6 +1143,7 @@ pub fn build(p: &Params) -> String {
                 })
                 .collect();
             taken.extend(root_trait_box);
+            taken.extend(node_forks.iter().map(|&(x, y)| node_box(position(x, y))));
             for (label, x, y) in &placed.nodes {
                 if label.is_empty() { continue; }
                 let trait_anchor = trait_anchors.iter().find(|(cx, cy, _, _, _, _)| cx == x && cy == y);
@@ -1100,11 +1155,14 @@ pub fn build(p: &Params) -> String {
                     continue;
                 }
                 if !slanted && trait_anchor.is_none() {
-                    let clearance = if *x == 0 && root_tick {
+                    let mut clearance = if *x == 0 && root_tick {
                         tick_radius + root_trait_size * 0.25 + 2.0
                     } else {
                         5.0
                     };
+                    if node_forks.contains(&(*x, *y)) {
+                        clearance = clearance.max(node_radius + 0.25 * root_trait_size + 2.0);
+                    }
                     d.raw(&label_el(px(*x) - 5.0, py(*y) - clearance, 11.0 * lab, "end", ink, label, false));
                     continue;
                 }
@@ -1195,6 +1253,11 @@ pub fn build(p: &Params) -> String {
                 });
                 taken.push(bx(best));
                 d.raw(&label_el(best.0, best.1, size, best.2, ink, label, true));
+            }
+            for (i, &(x, y)) in node_forks.iter().enumerate() {
+                let (x, y) = position(x, y);
+                d.circle(x, y, node_radius, "#ffffff", ink, 1.25);
+                d.raw(&text_el(x, y + 3.2 * lab, 10.0 * lab, "middle", ink, &(i + 1).to_string()));
             }
             for (index, (label, x, y)) in placed.leaves.iter().enumerate() {
                 let (lx, ly, anchor) = tip_label(*x, *y);
@@ -1461,6 +1524,63 @@ mod tests {
         assert!(branches.iter().enumerate().all(|(i, &edge)| {
             branches[..i].iter().all(|&other| !branches_cross(edge, other))
         }));
+    }
+
+    fn node_circles(svg: &str) -> Vec<(f64, f64, f64)> {
+        svg.split("<circle ").skip(1).map(|part| {
+            let attr = |key: &str| {
+                let (_, tail) = part.split_once(&format!("{key}=\"")).unwrap();
+                tail.split('"').next().unwrap().parse::<f64>().unwrap()
+            };
+            (attr("cx"), attr("cy"), attr("r"))
+        }).collect()
+    }
+
+    #[test]
+    fn only_real_forks_are_numbered_root_first_in_each_shape() {
+        let tree = "((A, (B)Terminal trait)Left group, (C, D)Right group)Ancestor";
+        for shape in ["rectangular", "slanted", "diagonal"] {
+            let svg = render_of(&[
+                s("tree", tree), s("shape", shape), ("number_nodes", Value::B(true)),
+                s("root_trait", "Common trait"), ("clade_traits", Value::B(true)),
+            ]);
+            let circles = node_circles(&svg);
+            assert_eq!(circles.len(), 3, "{shape}: a one-child group is not a split");
+            let (rx, ry, _) = circles[0];
+            let before_root = |&(x, y, _): &(f64, f64, f64)| if shape == "diagonal" { y < ry } else { x > rx };
+            assert!(circles[1..].iter().all(before_root), "{shape}: root is numbered first");
+            let segments = lines(&svg);
+            let labels = boxes(&svg);
+            for (i, &(x, y, r)) in circles.iter().enumerate() {
+                assert!(labels.iter().any(|&(lx, ly, _, _, ref text)| {
+                    (lx - x).abs() < 0.02 && (ly - y - 3.2).abs() < 0.02 && text == &(i + 1).to_string()
+                }));
+                let fork = segments.iter().any(|&(x0, y0, x1, y1)| {
+                    if shape == "rectangular" {
+                        x == x0 && x0 == x1 && ((y0 + y1) / 2.0 - y).abs() < 0.02
+                    } else {
+                        (x0 - x).abs() < 0.02 && (y0 - y).abs() < 0.02
+                    }
+                });
+                assert!(fork, "{shape}: node {} is centred on its fork", i + 1);
+                let ticks = segments.iter().filter(|&&(a, b, c, d)| ((a - c).hypot(b - d) - 10.0).abs() < 0.02);
+                assert!(ticks.clone().count() >= 4, "{shape}: all traits remain marked");
+                assert!(ticks.into_iter().all(|&tick| distance_to_segment((x, y), tick) > r + 1.0));
+            }
+        }
+    }
+
+    #[test]
+    fn slanted_node_number_leaves_an_unrelated_tip_branch_clear() {
+        let tree = "(A,B,C,(D,E),F)";
+        let placed = place(&parse(tree).unwrap());
+        let (_, depth, row) = placed.leaves.last().unwrap();
+        let tip_edge = placed.edges.iter().position(|&(_, _, x, y)| (x, y) == (*depth, *row)).unwrap();
+        let svg = render_of(&[s("tree", tree), s("shape", "slanted"), ("number_nodes", Value::B(true))]);
+        let branches = lines(&svg);
+        let (x, y, radius) = node_circles(&svg)[1];
+        assert_eq!(branches.len(), placed.edges.len());
+        assert!(distance_to_segment((x, y), branches[tip_edge]) > radius + 1.6);
     }
 
     #[test]

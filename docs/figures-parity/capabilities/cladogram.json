@@ -63,7 +63,7 @@
    "id": "cap-07a",
    "text": "Number the nodes",
    "class": "control",
-   "evidence": "",
+   "evidence": "param:number_nodes + changes:number_nodes=true",
    "note": ""
   },
   {

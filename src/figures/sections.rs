@@ -1314,7 +1314,7 @@ static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
 static CLADOGRAM: [RefSection; 4] = [
     s("Data", &["tree", "root_trait"], ""),
     s("Worksheet", &["taxon_labels", "blank_taxon", "trait_marks"], ""),
-    s("Appearance", &["shape", "style", "label_size"], ""),
+    s("Appearance", &["shape", "number_nodes", "style", "label_size"], ""),
     s("Show and hide", &["clade_traits"], ""),
 ];
 
