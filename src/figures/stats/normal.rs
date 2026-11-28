@@ -720,6 +720,7 @@ fn render(p: &Params) -> String {
     let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout_count > 0 { fs * (2.2 + 1.6 * readout_count.saturating_sub(1) as f64) } else { 0.0 };
     let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 } + extra_height;
     let f = chart::Frame { w, h, l: left_margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
+    let annotation_left = if density_ticks.is_empty() { 0.0 } else { f.left() };
 
     let closest_curve_y = |left: f64, right: f64| {
         let nearest = f.px(0.0).clamp(left, right);
@@ -729,6 +730,7 @@ fn render(p: &Params) -> String {
 
     let mut occupied_labels = Vec::<(f64, f64, f64, f64)>::new();
     let mut cutoff_labels = Vec::<CutoffLabel>::new();
+    let adjust_cutoffs = multiple || tick_extent == 4 || !extra_ticks.is_empty() || !density_ticks.is_empty();
     // Lay out the key's labels before drawing so student and key copies have the same size.
     for region in regions.iter().filter(|region| region.error.is_none()) {
         let visible = region.target.is_none() || show_answers;
@@ -763,12 +765,12 @@ fn render(p: &Params) -> String {
             let width = label_width(&text, size);
             // Put a pair on opposite sides so close bounds can both be read.
             let prefer_left = if paired { index == 0 } else { z < 0.0 };
-            let outside = if prefer_left { x - 7.0 - width < 8.0 } else { x + 7.0 + width > w - 8.0 };
-            let to_left = prefer_left != ((multiple || tick_extent == 4 || !extra_ticks.is_empty()) && outside);
+            let outside = if prefer_left { x - 7.0 - width < annotation_left + 8.0 } else { x + 7.0 + width > w - 8.0 };
+            let to_left = prefer_left != (adjust_cutoffs && outside);
             let (lx, anchor) = if to_left { (x - 7.0, "end") } else { (x + 7.0, "start") };
             let (left, right) = if to_left { (lx - width, lx) } else { (lx, lx + width) };
             let mut ly = y - 7.0;
-            if multiple || tick_extent == 4 || !extra_ticks.is_empty() {
+            if adjust_cutoffs {
                 // The point nearest the mean is the highest curve point under the label.
                 ly = ly.min(closest_curve_y(left, right) - 7.0);
                 if let Some((old_left, old_right, old_y)) = previous_label {
@@ -802,7 +804,7 @@ fn render(p: &Params) -> String {
         let extra_label_height = mark_line_height * lines.len().saturating_sub(1) as f64;
         let label_height = mark_size + extra_label_height;
         let inset = width / 2.0 + 4.0;
-        let label_x = x.clamp(inset, w - inset);
+        let label_x = x.clamp(annotation_left + inset, w - inset);
         let (left, right) = (label_x - inset, label_x + inset);
         let label_y = (y - 7.0).min(closest_curve_y(left, right) - 7.0);
         let label_y = above_overlapping_labels(label_y, label_height, left, right, &occupied_labels);
@@ -820,7 +822,7 @@ fn render(p: &Params) -> String {
     } else {
         0.0
     };
-    let density_padding = density_ticks.last().map_or(0.0, |(height, _)| (density_size + 4.0 - f.py(*height)).max(0.0));
+    let density_padding = density_ticks.last().map_or(0.0, |(height, _)| (top - f.py(*height)).max(0.0));
     let annotation_padding = cutoff_padding.max(density_padding);
     let f = chart::Frame { t: f.t + annotation_padding, h: f.h + annotation_padding, ..f };
 
@@ -952,7 +954,7 @@ fn render(p: &Params) -> String {
                 let z = side * distance;
                 let width = label_width(text, size);
                 let inset = width / 2.0 + 4.0;
-                let x = f.px(z).clamp(inset, w - inset);
+                let x = f.px(z).clamp(annotation_left + inset, w - inset);
                 let peak_height = f.bottom() - f.py(pdf(z));
                 let left = x - width / 2.0 - 2.0;
                 let right = x + width / 2.0 + 2.0;
@@ -1580,6 +1582,51 @@ mod tests {
                 let observed = (baseline - y(*node)) / (baseline - peak);
                 let expected = value.parse::<f64>().unwrap() * sd / pdf(0.0);
                 assert!((expected - observed).abs() < 0.001, "SD {sd}, density {value}");
+            }
+        }
+    }
+
+    #[test]
+    fn plot_annotations_stay_to_the_right_of_the_density_axis() {
+        let mut p = defaults();
+        p.set_f("mean", 0.0);
+        p.set_f("sd", 1.0);
+        p.set_s("region", "Below");
+        p.set_f("b", -3.6);
+        p.set_b("show_prob", false);
+        p.set_b("density_axis", true);
+        p.set_s("section_percent", "Exact");
+        p.set_s("mark_1", "-4");
+        p.set_s("mark_display_1", "Text");
+        p.set_s("mark_text_1", "Four SD below mean");
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let attr = |node: roxmltree::Node<'_, '_>, name| {
+            node.attribute(name).unwrap().parse::<f64>().unwrap()
+        };
+        let density_tick = xml.descendants().find(|node| {
+            node.has_tag_name("line") && node.attribute("stroke-width") == Some("1.5")
+        }).unwrap();
+        let axis_x = attr(density_tick, "x2");
+        for expected in ["Four SD below mean", "−3.6", "0.13%"] {
+            let labels: Vec<_> = xml.descendants().filter(|node| {
+                node.has_tag_name("text") && node.text() == Some(expected)
+            }).collect();
+            assert!(!labels.is_empty());
+            for node in labels {
+                let font_size = attr(node, "font-size");
+                let width = if expected == "Four SD below mean" {
+                    super::super::bar::tw(expected, font_size)
+                } else {
+                    expected.chars().count() as f64 * font_size * 0.67
+                };
+                let x = attr(node, "x");
+                let left = match node.attribute("text-anchor") {
+                    Some("end") => x - width,
+                    Some("middle") => x - width / 2.0,
+                    _ => x,
+                };
+                assert!(left > axis_x + 2.0, "{expected} crosses the density axis");
             }
         }
     }

@@ -196,7 +196,7 @@
    "id": "cap-06b",
    "text": "Show a density axis",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:density_axis=true + changes:{\"mean\":0,\"sd\":1,\"region\":\"None\",\"mark_1\":\"-4\",\"mark_display_1\":\"Text\",\"mark_text_1\":\"Four SD below mean\",\"density_axis\":true}",
    "note": ""
   },
   {

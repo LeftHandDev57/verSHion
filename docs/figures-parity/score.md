@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T17:41:37+00:00 · probe: 2026-11-28T09:41:37
+Generated: 2026-11-28T17:51:09+00:00 · probe: 2026-11-28T09:51:09
 
 **Pooled 93.6** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -86,11 +86,10 @@ Comparable with the frozen baseline: **yes**
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
-- `normal-curve`: 94 (101/107)
-  - cap-06b [control 3] Show a density axis — no evidence
-  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
+- `normal-curve`: 97 (104/107)
+  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `angles`: 100 (71/71)
 - `bar-chart`: 100 (87/87)
 - `bohr-model`: 100 (64/64)
