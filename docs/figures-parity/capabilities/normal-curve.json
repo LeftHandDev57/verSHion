@@ -35,7 +35,7 @@
    "id": "cap-02c",
    "text": "Put blank lines under the ticks for students to fill in",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:ticks=Blank lines + changes:{\"ticks\":\"Blank lines\",\"show_answers\":false}",
    "note": ""
   },
   {

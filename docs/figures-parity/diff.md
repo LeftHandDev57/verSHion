@@ -24,7 +24,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 16 | 0 | 7 | — | 52 |
+| normal-curve | `normal-curve` | 16 | 0 | 7 | — | 55 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T07:43:51+00:00 · probe: 2026-11-27T23:43:51
+Generated: 2026-11-28T07:52:59+00:00 · probe: 2026-11-27T23:52:58
 
-**Pooled 92.9** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -186,13 +186,6 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `normal-curve`: 52 (56/107)
-  - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
-  - cap-02d [control 3] Leave the ticks unnumbered — no evidence
-  - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-  - cap-02f [control 3] Add more ticks at values you type — no evidence
-  - cap-03a [control 3] Draw a line up to the curve at each standard deviation — no evidence
-  - cap-03b [control 3] Make the standard-deviation lines solid rather than dashed — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
@@ -200,6 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+- `normal-curve`: 55 (59/107)
+  - cap-02d [control 3] Leave the ticks unnumbered — no evidence
+  - cap-02e [control 3] Add a second row of numbers under the first — no evidence
+  - cap-02f [control 3] Add more ticks at values you type — no evidence
+  - cap-03a [control 3] Draw a line up to the curve at each standard deviation — no evidence
+  - cap-03b [control 3] Make the standard-deviation lines solid rather than dashed — no evidence
+  - cap-03c [control 3] Write the percent in each section by the empirical rule (34%, 13.5%, 2.35% …) — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

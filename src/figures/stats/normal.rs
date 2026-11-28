@@ -60,7 +60,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
         ParamDef::bool("show_prob", "Write the area as a probability", true),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
-        ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "None"], "Values"),
+        ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
         ParamDef::text("x_title", "Horizontal axis title", ""),
@@ -306,8 +306,11 @@ fn render(p: &Params) -> String {
 
     // Use a conservative width for digits, signs and punctuation in numeric labels.
     let label_width = |text: &str, size: f64| text.chars().count() as f64 * size * 0.67;
+    let blank_width = fs * 3.25;
     let mut tick_width = 0.0_f64;
-    if (tick_extent == 4 || tick_mode == "Mean and SD") && tick_mode != "None" {
+    if tick_mode == "Blank lines" {
+        tick_width = blank_width;
+    } else if (tick_extent == 4 || tick_mode == "Mean and SD") && tick_mode != "None" {
         for tick in -tick_extent..=tick_extent {
             tick_width = tick_width.max(label_width(&first_label(tick), fs));
             if two_line {
@@ -399,7 +402,12 @@ fn render(p: &Params) -> String {
         if tick_mode == "None" {
             continue;
         }
-        label(&mut d, x, f.bottom() + 10.0 + fs, fs, "middle", &first_label(kk));
+        let label_y = f.bottom() + 10.0 + fs;
+        if tick_mode == "Blank lines" {
+            d.line(x - blank_width / 2.0, label_y, x + blank_width / 2.0, label_y, ink, 1.1);
+            continue;
+        }
+        label(&mut d, x, label_y, fs, "middle", &first_label(kk));
         if two_line {
             let second = format!("z = {}", chart::fmt(f64::from(kk)));
             label(&mut d, x, f.bottom() + 10.0 + fs * 2.2, fs * 0.9, "middle", &second);
@@ -565,6 +573,23 @@ mod tests {
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
         assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn blank_axis_labels_put_one_writing_line_under_each_tick() {
+        let mut p = defaults();
+        p.set_s("ticks", "Blank lines");
+        p.set_b(SHOW_ANSWERS, false);
+        for (extent, expected) in [("3 SD", 7), ("4 SD", 9)] {
+            p.set_s("tick_extent", extent);
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let lines = xml.descendants().filter(|n| {
+                n.has_tag_name("line") && n.attribute("stroke-width") == Some("1.1")
+            });
+            assert_eq!(lines.count(), expected);
+            assert!(!xml.descendants().any(|n| n.has_tag_name("text") && n.text() == Some("100")));
+        }
     }
 
     #[test]

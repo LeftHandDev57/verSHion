@@ -1,0 +1,40 @@
+{
+ "round": 1705,
+ "figure": "normal-curve",
+ "capability": "cap-02c",
+ "hypothesis": "A blank tick-label mode puts writable lines under the existing ticks in either copy. Evidence: changes:ticks=Blank lines. Expected +2.8 points.",
+ "started_at": "2026-11-27T23:45:17",
+ "git": "9f8a8116",
+ "before": {
+  "figure": 52.3,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:55:05",
+ "after": {
+  "figure": 55.1,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:ticks=Blank lines",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/204b52067ce36d10.png"
+   },
+   {
+    "token": "changes:{\"ticks\":\"Blank lines\",\"show_answers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/aaf08bd3c73ce0f0.png"
+   }
+  ]
+ },
+ "checker": "pass: Blank lines puts one centered writing line under every tick in the editor, student copy, and grayscale Print.",
+ "result": "hit",
+ "evidence": "20 focused figtest tests and census passed, zero changed census IDs. Strict probe passed in standard and student copies. Task: reference 2 actions, app 3 unsuccessful before and 4 to finish after. Checker verified seven and nine blanks align at both tick extents.",
+ "next": "normal-curve cap-02d"
+}
