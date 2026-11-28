@@ -47,7 +47,7 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
 
 fn params() -> Vec<ParamDef> {
     vec![
-        ParamDef::text("first", "First stage", "Rain 0.3, Dry 0.7").hint("Separate outcomes with commas. Give a decimal, percent, fraction, or a single letter for an unknown probability, as in Rain x, Dry 0.7."),
+        ParamDef::text("first", "First stage", "Rain 0.3, Dry 0.7").hint("Separate outcomes with commas. Give a decimal, percent, fraction, or a single letter for an unknown probability, as in Rain x, Dry 0.7. Use _ for a blank probability."),
         ParamDef::long("second", "Second stage", "Late 0.4, On time 0.6\nLate 0.1, On time 0.9").hint("One line is used after every first-stage outcome; give one line per outcome, in order, when they differ"),
         ParamDef::text("third", "Third stage (after every second-stage outcome)", "").hint("Optional"),
         ParamDef::text("fourth", "Fourth stage (after every third-stage outcome)", "").hint("Optional"),
@@ -87,14 +87,15 @@ fn branches(line: &str, what: &str) -> Result<Vec<Branch>, String> {
         let value = prob(p);
         let mut chars = p.chars();
         let is_letter = chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none();
-        if value.is_none() && !is_letter {
+        let is_blank = p == "_";
+        if value.is_none() && !is_letter && !is_blank {
             return Err(format!("{what}: use 0 to 1 or one letter"));
         }
         let name = name.trim();
         if name.chars().count() > 14 {
             return Err(format!("{what}: \u{201c}{name}\u{201d} is longer than 14 characters"));
         }
-        out.push(Branch { name: name.to_string(), text: p.trim().to_string(), p: value });
+        out.push(Branch { name: name.to_string(), text: if is_blank { String::new() } else { p.to_owned() }, p: value });
     }
     if out.is_empty() {
         return Err(format!("{what} needs at least one outcome"));
@@ -293,9 +294,10 @@ fn render(p: &Params) -> String {
             d.line(a.0, a.1, b.0, b.1, ink, 1.8);
             if let Some((text, _)) = &t.nodes[*c].p {
                 let (mx, my) = (a.0 + (b.0 - a.0) * 0.52, a.1 + (b.1 - a.1) * 0.52);
+                let blank = hide_p || text.is_empty();
                 let tw2 = tw(text).max(26.0) + 10.0;
-                d.rect(mx - tw2 / 2.0, my - fs * 0.7, tw2, fs * 1.4, "#fff", if hide_p { ink } else { "none" }, 1.2);
-                if !hide_p {
+                d.rect(mx - tw2 / 2.0, my - fs * 0.7, tw2, fs * 1.4, "#fff", if blank { ink } else { "none" }, 1.2);
+                if !blank {
                     draw_text(&mut d, mx, my + fs * 0.35, fs * 0.95, "middle", text);
                 }
             }
@@ -353,6 +355,18 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn one_missing_probability_blanks_only_its_branch_and_products() {
+        let mut p = defaults();
+        p.set_s("first", "Group A _, Dry 0.7");
+        let svg = render(&p);
+        assert!(svg.contains(">Group A<") && !svg.contains(">_<"));
+        assert_eq!(svg.matches("stroke-width=\"1.2\"").count(), 6);
+        assert_eq!(svg.matches("stroke=\"#111827\" stroke-width=\"1.2\"").count(), 1);
+        assert_eq!(svg.matches(">=<").count(), 2);
+        assert!(svg.contains(">= 0.07<") && svg.contains(">= 0.63<"));
     }
 
     #[test]

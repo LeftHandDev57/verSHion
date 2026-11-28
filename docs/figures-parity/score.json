@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T04:44:03+00:00",
- "probe_checked_at": "2026-11-27T20:44:02",
+ "generated_at": "2026-11-28T16:24:41+00:00",
+ "probe_checked_at": "2026-11-28T08:24:41",
  "comparable": true,
  "drift": [],
  "pooled": 92.9,
@@ -1129,18 +1129,11 @@
    "gaps": []
   },
   "probability-tree": {
-   "score": 65.3,
-   "got": 49.0,
+   "score": 69.3,
+   "got": 52.0,
    "total": 75.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02e",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave a single probability empty for students to fill in",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03b",
      "class": "control",

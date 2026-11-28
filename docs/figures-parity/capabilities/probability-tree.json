@@ -63,7 +63,7 @@
    "id": "cap-02e",
    "text": "Leave a single probability empty for students to fill in",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:first=Rain _, Dry 0.7",
    "note": "blank_probs blanks every branch probability at once (cap-04b)"
   },
   {

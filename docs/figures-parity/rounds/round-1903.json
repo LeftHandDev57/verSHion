@@ -1,0 +1,35 @@
+{
+ "round": 1903,
+ "figure": "probability-tree",
+ "capability": "cap-02e",
+ "hypothesis": "Giving one outcome a blank probability lets a teacher omit just that branch value and leave its path products as blanks. Candidate evidence: a first-stage list with one blank probability and one numeric probability. Expected probability-tree +4.0.",
+ "started_at": "2026-11-27T20:46:15",
+ "git": "4504fa2c",
+ "before": {
+  "figure": 65.3,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:26:45",
+ "after": {
+  "figure": 69.3,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:first=Rain _, Dry 0.7",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1903/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1903/probability-tree/bc20c94ac9891989.png"
+   }
+  ]
+ },
+ "checker": "pass: The First stage field blanks one branch probability and its two dependent products while preserving every other branch value.",
+ "result": "hit",
+ "evidence": "Focused figtest 11/11; all-figure census pass; zero census changes. One field edit on each side. Before: rejected; after: one branch and its dependent products blanked.",
+ "next": "probability-tree cap-03b"
+}
