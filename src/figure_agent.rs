@@ -496,20 +496,6 @@ fn with_measured_dashes(r: Rendered, reference: Option<&[u8]>, has_reference: bo
     }
 }
 
-/// A judge problem about arrowhead style alone (filled versus open heads, their size or stroke
-/// count), naming nothing a figure can get wrong: no missing, extra or reversed head, no label,
-/// value, position or curve.
-fn arrowhead_style_only(problem: &str) -> bool {
-    let p = problem.to_lowercase();
-    let about_heads = p.contains("arrowhead") || p.contains("arrow head") || p.contains("arrows");
-    let style = ["filled", "unfilled", "open", "solid", "hollow", "barbed", "chevron", "v-shaped", "v shaped", "two strokes", "two-stroke", "size", "style"].iter().any(|w| p.contains(w));
-    // "V-shaped" names a head style, not a changed curve shape.
-    let rest = p.replace("v-shaped", "").replace("v shaped", "");
-    let other = ["missing", "extra", "absent", "omit", "no arrow", "lacks", "revers", "direction", "point", "label", "value", "number", "tick", "grid", "dash", "dot", "circle", "endpoint", "shift", "moved", "misplac", "slope", "steep", "shape", "range", "scale", "axis title", "caption", "text"]
-        .iter().any(|w| rest.contains(w));
-    about_heads && style && !other
-}
-
 /// A judge problem that is about dash style alone: it names dashes, and nothing else a figure can
 /// get wrong (labels, values, marks, positions, missing or extra parts). Whether the styles are
 /// right is then settled by the pixel measurement, not by this wording.
@@ -1208,13 +1194,6 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
                     run.steps.push(StepLog{tool:"dash_check".into(),summary:format!("source comparison objected only to dash style ({}); overruled by measurement: {evidence}",brief(&v.problems.join("; "),200))});
                     Some(Verdict{matches:true,problems:Vec::new()})
                 }
-                // The judge's own rule makes arrowhead style cosmetic; a rejection naming nothing
-                // else does not stand (round 54: three rejections of a correct graph for filled
-                // versus open heads, the source crop kept).
-                None if !v.problems.is_empty() && v.problems.iter().all(|p| arrowhead_style_only(p)) => {
-                    run.steps.push(StepLog{tool:"judge_rule".into(),summary:format!("source comparison objected only to arrowhead style ({}), which its own rule makes cosmetic; accepted",brief(&v.problems.join("; "),200))});
-                    Some(Verdict{matches:true,problems:Vec::new()})
-                }
                 None=>Some(v),
             },
             other=>other,
@@ -1236,20 +1215,6 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_rejection_only_about_arrowhead_style_does_not_stand() {
-        // Round 54, calculus-discontinuous-limits #3: the judge's three rejections, word for word.
-        for p in ["Both ends of the blue curve (lower-left and upper-right) have solid filled triangle arrowheads in image 1. In the reference (image 2 and its detail panel) they appear to be open two-stroke V heads, so the arrowhead style differs on both curve ends.",
-            "Both curve end arrowheads (lower-left and upper-right) are filled solid triangles in image 1, but in the reference they are unfilled open V-shaped line arrows. This is a clear filled-versus-unfilled arrowhead mismatch on both ends of the curve.",
-            "Both curve end arrowheads (lower-left near (-8.5,-11) and upper-right near (1,5)) are filled triangles in image 1. In the reference they are unfilled open V-shaped line arrows made of two strokes, so the arrowhead style differs at both curve ends."] {
-            assert!(arrowhead_style_only(p), "{p}");
-        }
-        for p in ["The arrowhead at the right end is missing.", "The arrowhead points the wrong direction (reversed).", "Filled arrowheads, and the open circle at (2,3) is drawn filled.",
-            "The curve's arrowhead is filled, and the label y is missing.", "The grid range differs."] {
-            assert!(!arrowhead_style_only(p), "{p}");
-        }
-    }
 
     #[test]
     fn a_vertex_label_takes_the_case_of_the_vertex_it_names() {
