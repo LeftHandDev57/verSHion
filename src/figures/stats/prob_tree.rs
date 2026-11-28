@@ -80,6 +80,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("path_names", "Path names", LABEL_MODES, "Show"),
         ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
+        ParamDef::choice("direction", "Direction", &["Left to right", "Top to bottom"], "Left to right"),
         svg::style_param(),
         svg::label_size_param(),
         answers_param().hint("Off keeps the tree and leaves the path probabilities (and, if ticked, the branch probabilities) blank for students"),
@@ -244,6 +245,8 @@ fn render(p: &Params) -> String {
     let k = svg::label_factor(p.s("label_size"));
     let fs = 15.0 * k;
     let title = p.s("title").trim();
+    let top = if title.is_empty() { 16.0 } else { 38.0 + fs * 1.3 };
+    let vertical = p.s("direction") == "Top to bottom";
     let n = t.nodes.len();
     let max_depth = t.nodes.iter().map(|x| x.depth).max().unwrap_or(0);
     let tw = |s: &str| s.chars().count() as f64 * fs * 0.56;
@@ -265,20 +268,23 @@ fn render(p: &Params) -> String {
     }
     place(&t, 0, &mut y, &mut next);
     let leaves: Vec<usize> = (0..n).filter(|i| t.nodes[*i].kids.is_empty() && *i != 0).collect();
-    let row = (fs * 3.1).max(46.0);
     let outcomes = LabelMode::for_param(p, "outcome_labels");
     let outcome_width = |name: &str| match outcomes {
         LabelMode::Show => tw(name),
         LabelMode::Blank => tw(name).max(fs * 1.6),
         LabelMode::Hide => 0.0,
     };
-    let label_w: Vec<f64> = (0..=max_depth).map(|dp| t.nodes.iter().filter(|x| x.depth == dp).map(|x| outcome_width(&x.label)).fold(0.0, f64::max)).collect();
-    let gap = 130.0;
+    let label_w: Vec<f64> = (0..=max_depth).map(|dp| {
+        t.nodes.iter().filter(|x| x.depth == dp)
+            .map(|x| outcome_width(&x.label))
+            .fold(0.0, f64::max)
+    }).collect();
+    let gap = if vertical { (fs * 7.0).max(100.0) } else { 130.0 };
     let mut xs = vec![0.0f64; max_depth + 1];
-    let mut x = 24.0;
+    let mut x = if vertical { top + 8.0 } else { 24.0 };
     for dp in 0..=max_depth {
         xs[dp] = x;
-        x += label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 };
+        x += if vertical { gap } else { label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 } };
     }
     let prod_on = p.b("products");
     let path_names = LabelMode::for_param(p, "path_names");
@@ -313,41 +319,77 @@ fn render(p: &Params) -> String {
         let value = exact.map(|p| p.to_string()).or_else(|| prod.map(fmt4));
         (names.join(separator), value)
     };
-    let prod_w = if prod_on {
-        leaves.iter().map(|l| {
-            let (names, product) = path_text(*l);
-            let result_w = product.map_or(fs * 5.0, |value| tw(&format!(" = {value}")));
-            // Keep the same canvas width when names are hidden so titles still fit.
-            tw(&names).max(path_name_width(&names)) + result_w
-        }).fold(80.0, f64::max) + 20.0
+    let paths: Vec<_> = if prod_on {
+        leaves.iter().map(|&leaf| (leaf, path_text(leaf))).collect()
     } else {
-        0.0
+        Vec::new()
     };
-    let tree_right = xs[max_depth] + label_w[max_depth] + 16.0;
-    let w = (tree_right + prod_w + 24.0).max(320.0);
-    let top = if title.is_empty() { 16.0 } else { 38.0 + fs * 1.3 };
+    let tree_right = xs[max_depth] + if vertical { fs } else { label_w[max_depth] } + 16.0;
     let warn_h = t.warnings.len() as f64 * fs * 1.5;
-    let h = top + row * next.max(1.0) + warn_h + 10.0;
-    let mut d = Doc::new(w, h);
+    let (row, w, bottom) = if vertical {
+        // Branch labels are placed partway to the next stage. The leaf spacing
+        // must account for their closer positions on each sibling fan.
+        let chip_width = t.nodes.iter().filter_map(|node| node.p.as_ref())
+            .map(|(text, _)| tw(text).max(26.0) + 10.0).fold(36.0, f64::max);
+        let outcome_width = label_w.iter().copied().fold(0.0, f64::max);
+        let path_width = paths.iter().map(|(_, (name, value))| {
+            let result_width = value.as_ref().map_or(fs * 3.6, |text| tw(text));
+            path_name_width(name).max(result_width)
+        }).fold(0.0, f64::max);
+        let row = ((chip_width + fs * 0.5) / 0.52)
+            .max(outcome_width.max(path_width) / 0.56 + fs);
+        let warning_width = t.warnings.iter()
+            .map(|message| (message.chars().count() + "Check: ".len()) as f64 * fs * 0.9 + 48.0)
+            .fold(0.0, f64::max);
+        let w = (row * next + 32.0).max(320.0)
+            .max(title.chars().count() as f64 * fs * 1.3 + 32.0)
+            .max(warning_width);
+        let result_rows = if !prod_on { 0.0 } else if path_names == LabelMode::Hide { 1.0 } else { 2.0 };
+        (row, w, tree_right + result_rows * fs * 1.65)
+    } else {
+        let prod_w = if prod_on {
+            paths.iter().map(|(_, (names, product))| {
+                let result_w = product.as_ref().map_or(fs * 5.0, |value| tw(&format!(" = {value}")));
+                // Keep the same canvas width when names are hidden so titles still fit.
+                tw(names).max(path_name_width(names)) + result_w
+            }).fold(80.0, f64::max) + 20.0
+        } else {
+            0.0
+        };
+        let row = (fs * 3.1).max(46.0);
+        (row, (tree_right + prod_w + 24.0).max(320.0), top + row * next.max(1.0))
+    };
+    let mut d = Doc::new(w, bottom + warn_h + 10.0);
     if !title.is_empty() {
         draw_text(&mut d, w / 2.0, 14.0 + fs * 1.3, fs * 1.3, "middle", title);
     }
-    let py = |i: usize| top + row * (y[i] + 0.5);
+    let breadth_origin = if vertical { (w - row * next) / 2.0 } else { top };
+    let breadth_at = |i: usize| breadth_origin + row * (y[i] + 0.5);
+    let point = |depth, breadth| if vertical { (breadth, depth) } else { (depth, breadth) };
     let right_edge = |i: usize| {
         let depth = t.nodes[i].depth;
         if i == 0 {
             xs[0] + 4.0
         } else if outcomes == LabelMode::Hide {
             xs[depth]
+        } else if vertical {
+            xs[depth] + fs * 0.9
         } else {
             xs[depth] + label_w[depth] + 8.0
         }
     };
-    let left_edge = |i: usize| xs[t.nodes[i].depth] - if outcomes == LabelMode::Hide { 0.0 } else { 6.0 };
+    let left_edge = |i: usize| xs[t.nodes[i].depth] - if outcomes == LabelMode::Hide {
+        0.0
+    } else if vertical {
+        fs * 0.85
+    } else {
+        6.0
+    };
     let hide_p = !answers && p.b("blank_probs");
     for (i, nd) in t.nodes.iter().enumerate() {
         for c in &nd.kids {
-            let (a, b) = ((right_edge(i), py(i)), (left_edge(*c), py(*c)));
+            let a = point(right_edge(i), breadth_at(i));
+            let b = point(left_edge(*c), breadth_at(*c));
             d.line(a.0, a.1, b.0, b.1, ink, 1.8);
             if let Some((text, _)) = &t.nodes[*c].p {
                 let (mx, my) = (a.0 + (b.0 - a.0) * 0.52, a.1 + (b.1 - a.1) * 0.52);
@@ -360,25 +402,47 @@ fn render(p: &Params) -> String {
             }
         }
     }
-    d.circle(xs[0] + 2.0, py(0), 4.5, ink, ink, 1.0);
+    let root = point(xs[0] + 2.0, breadth_at(0));
+    d.circle(root.0, root.1, 4.5, ink, ink, 1.0);
+    let anchor = if vertical { "middle" } else { "start" };
     for (i, nd) in t.nodes.iter().enumerate().skip(1) {
-        let x = xs[nd.depth];
+        let (x, y) = point(xs[nd.depth], breadth_at(i));
         match outcomes {
-            LabelMode::Show => draw_text(&mut d, x, py(i) + fs * 0.35, fs, "start", &nd.label),
+            LabelMode::Show => draw_text(&mut d, x, y + fs * 0.35, fs, anchor, &nd.label),
             LabelMode::Blank => {
-                d.line(x, py(i), x + outcome_width(&nd.label), py(i), ink, 1.2);
+                let width = outcome_width(&nd.label);
+                let start = if vertical { x - width / 2.0 } else { x };
+                d.line(start, y, start + width, y, ink, 1.2);
             }
             LabelMode::Hide => {}
         }
     }
     if prod_on {
         let px = tree_right + 8.0;
-        for l in &leaves {
-            let (names, prod) = path_text(*l);
-            let yy = py(*l) + fs * 0.35;
-            let name_width = path_name_width(&names);
+        for (leaf, (names, prod)) in &paths {
+            if vertical {
+                let cx = breadth_at(*leaf);
+                let name_y = tree_right + fs * 1.35;
+                match path_names {
+                    LabelMode::Show => draw_text(&mut d, cx, name_y, fs * 0.95, "middle", names),
+                    LabelMode::Blank => {
+                        let half = path_name_width(names) / 2.0;
+                        d.line(cx - half, name_y + 2.0, cx + half, name_y + 2.0, ink, 1.0);
+                    }
+                    LabelMode::Hide => {}
+                }
+                let value_y = name_y + if path_names == LabelMode::Hide { 0.0 } else { fs * 1.65 };
+                if let Some(value) = prod.as_ref().filter(|_| answers) {
+                    draw_text(&mut d, cx, value_y, fs * 0.95, "middle", value);
+                } else {
+                    d.line(cx - fs * 1.8, value_y + 2.0, cx + fs * 1.8, value_y + 2.0, ink, 1.0);
+                }
+                continue;
+            }
+            let yy = breadth_at(*leaf) + fs * 0.35;
+            let name_width = path_name_width(names);
             match path_names {
-                LabelMode::Show => draw_text(&mut d, px, yy, fs * 0.95, "start", &names),
+                LabelMode::Show => draw_text(&mut d, px, yy, fs * 0.95, "start", names),
                 LabelMode::Blank => {
                     d.line(px, yy + 2.0, px + name_width, yy + 2.0, ink, 1.0);
                 }
@@ -386,8 +450,8 @@ fn render(p: &Params) -> String {
             }
             let name_visible = path_names != LabelMode::Hide;
             let after = px + name_width + if name_visible { fs * 0.4 } else { 0.0 };
-            if let Some(value) = prod.filter(|_| answers) {
-                let result = if name_visible { format!("= {value}") } else { value };
+            if let Some(value) = prod.as_ref().filter(|_| answers) {
+                let result = if name_visible { format!("= {value}") } else { value.clone() };
                 draw_text(&mut d, after, yy, fs * 0.95, "start", &result);
             } else {
                 let blank_x = if name_visible {
@@ -399,10 +463,13 @@ fn render(p: &Params) -> String {
                 d.line(blank_x, yy + 2.0, after + fs * if name_visible { 4.6 } else { 3.6 }, yy + 2.0, ink, 1.0);
             }
         }
-        d.line(tree_right + 2.0, top, tree_right + 2.0, top + row * next, if print { "#bdbdbd" } else { "#d1d5db" }, 1.0);
+        let divider = if print { "#bdbdbd" } else { "#d1d5db" };
+        let a = point(tree_right + 2.0, breadth_origin);
+        let b = point(tree_right + 2.0, breadth_origin + row * next);
+        d.line(a.0, a.1, b.0, b.1, divider, 1.0);
     }
     for (i, wmsg) in t.warnings.iter().enumerate() {
-        draw_text(&mut d, 24.0, top + row * next + fs * 1.4 * (i as f64 + 1.0), fs * 0.9, "start", &format!("Check: {wmsg}"));
+        draw_text(&mut d, 24.0, bottom + fs * 1.4 * (i as f64 + 1.0), fs * 0.9, "start", &format!("Check: {wmsg}"));
     }
     d.finish()
 }
@@ -433,6 +500,27 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn vertical_layout_grows_down_and_preserves_all_paths() {
+        let mut p = defaults();
+        p.set_s("direction", "Top to bottom");
+        let svg = render(&p);
+        let coordinate = |line: &str, key: &str| -> f64 {
+            line.split_once(key).unwrap().1.split('"').next().unwrap().parse().unwrap()
+        };
+        for line in svg.split("<line ").skip(1).take(6) {
+            assert!(coordinate(line, "y1=\"") < coordinate(line, "y2=\""));
+        }
+        assert!(svg.contains(">Rain, Late<") && svg.contains(">0.12<"));
+        assert!(svg.contains(">Dry, On time<") && svg.contains(">0.63<"));
+        p.set_s("first", "H 0.3, T 0.5");
+        p.set_s("second", "H 0.5, T 0.5");
+        let svg = render(&p);
+        assert!(svg.contains("Check: The probabilities at the first stage add to 0.8, not 1"));
+        let width: f64 = size_of(&svg).split_whitespace().nth(2).unwrap().parse().unwrap();
+        assert!(width > 650.0);
     }
 
     #[test]

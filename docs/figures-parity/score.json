@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T17:17:12+00:00",
- "probe_checked_at": "2026-11-28T09:17:12",
+ "generated_at": "2026-11-28T17:41:47+00:00",
+ "probe_checked_at": "2026-11-28T09:41:47",
  "comparable": true,
  "drift": [],
- "pooled": 93.1,
+ "pooled": 93.2,
  "mean": 92.3,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1129,18 +1129,11 @@
    "gaps": []
   },
   "probability-tree": {
-   "score": 85.3,
-   "got": 64.0,
+   "score": 89.3,
+   "got": 67.0,
    "total": 75.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Grow the tree top to bottom instead of left to right",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05b",
      "class": "control",

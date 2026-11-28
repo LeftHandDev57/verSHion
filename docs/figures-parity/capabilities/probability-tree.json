@@ -133,7 +133,7 @@
    "id": "cap-05a",
    "text": "Grow the tree top to bottom instead of left to right",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:direction=Top to bottom",
    "note": ""
   },
   {

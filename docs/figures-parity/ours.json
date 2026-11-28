@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:17:10+00:00",
-  "src_mtime": 1795885808.6800225,
-  "git": "fd285b7e+dirty",
+  "built_at": "2026-11-28T17:41:45+00:00",
+  "src_mtime": 1795887323.7064044,
+  "git": "d1f0530f+dirty",
   "figures": 213
  },
  "figures": {
@@ -37248,6 +37248,16 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "direction",
+     "label": "Direction",
+     "kind": "choice",
+     "options": [
+      "Left to right",
+      "Top to bottom"
+     ],
+     "default": "Left to right"
     },
     {
      "key": "style",

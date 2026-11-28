@@ -727,7 +727,7 @@ static PROBABILITY_TREE: [RefSection; 4] = [
     s("Branches", &["first", "second", "third", "fourth"], "Outcomes with their probabilities, stage by stage."),
     s("Work out", &["products", "fraction_products", "blank_probs", "show_answers"], "Turn off Show answers to leave the path probabilities blank."),
     s("Labels and text", &["title", "outcome_labels", "path_names", "compact_paths"], ""),
-    s("Appearance", &["style", "label_size"], ""),
+    s("Appearance", &["direction", "style", "label_size"], ""),
 ];
 
 static VENN_DIAGRAM: [RefSection; 4] = [

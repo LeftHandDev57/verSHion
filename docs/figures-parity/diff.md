@@ -40,7 +40,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | table-of-values | `table-of-values` | 23 | 10 | 6 | — | 100 |
 | transformations | `transformations` | 52 | 5 | 5 | — | 100 |
 | trapezoid | `trapezoid` | 70 | 11 | 7 | — | 100 |
-| tree-diagram | `probability-tree` | 14 | 0 | 5 | reference mentions click/drag; ours has no handles | 85 |
+| tree-diagram | `probability-tree` | 15 | 0 | 5 | reference mentions click/drag; ours has no handles | 89 |
 | triangle | `triangle` | 48 | 9 | 6 | — | 100 |
 | two-way-table | `two-way-table` | 21 | 12 | 6 | — | 100 |
 | venn-diagram | `venn-diagram` | 21 | 3 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T17:17:12+00:00 · probe: 2026-11-28T09:17:12
+Generated: 2026-11-28T17:41:47+00:00 · probe: 2026-11-28T09:41:47
 
-**Pooled 93.1** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.2** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -198,16 +198,15 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `probability-tree`: 85 (64/75)
-  - cap-05a [control 3] Grow the tree top to bottom instead of left to right — no evidence
-  - cap-05b [control 3] Write a label at the start of the tree — no evidence
-  - cap-05c [control 3] Write a title over each stage — no evidence
-  - cap-04i [interaction 2] Click any single label on the figure to make it a blank — no evidence
 - `roller-coaster`: 88 (61/69)
   - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
 - `electrochemical-cells`: 88 (23/26)
   - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
+- `probability-tree`: 89 (67/75)
+  - cap-05b [control 3] Write a label at the start of the tree — no evidence
+  - cap-05c [control 3] Write a title over each stage — no evidence
+  - cap-04i [interaction 2] Click any single label on the figure to make it a blank — no evidence
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
