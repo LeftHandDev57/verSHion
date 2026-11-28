@@ -1308,7 +1308,7 @@ const PHASE_DIAGRAM: &[RefSection] = &[
         "p_line", "isobar_labels", "t_line", "n_points", "a_t", "a_p", "b_t", "b_p", "c_t", "c_p",
         "d_t", "d_p", "lab_regions", "lab_curves", "lab_special", "letter_seed",
     ], ""),
-    s("Axes and range", &["paxis", "x_from", "x_to", "x_step", "x_numbering", "y_from", "y_to", "y_step", "y_numbering", "landmark_guides", "landmark_axis_labels"], ""),
+    s("Axes and range", &["paxis", "x_axis_end", "y_axis_end", "x_from", "x_to", "x_step", "x_numbering", "y_from", "y_to", "y_step", "y_numbering", "landmark_guides", "landmark_axis_labels"], ""),
     s("Appearance", &["unit", "pressure_unit", "dec", "supercritical", "curve_color", "style", "label_size"], ""),
     s("Titles", &["chart_title_mode", "chart_title", "x_axis_title_mode", "x_axis_title_text", "y_axis_title_mode", "y_axis_title_text"], ""),
     s("Show and hide", &["isobar", "isotherm", "path", "values", "grid", "show_answers"], ""),

@@ -2474,6 +2474,39 @@ fn dense_axis_numbering_leaves_space_for_every_value() {
 }
 
 #[test]
+fn axis_ends_add_independent_heads_outside_the_plot() {
+    let end_points = |svg: &str, tag: &str| svg.split('<').filter_map(|element| {
+        let element = element.split('>').next()?;
+        if !element.starts_with(tag) || attr(element, "data-o").is_some() { return None; }
+        Some(path_pts(&attr(element, "points")?))
+    }).collect::<Vec<_>>();
+    for layout in PAXES {
+        let mut p = with(&[s("paxis", layout), s("label_size", "Small"), b("isobar", false)]);
+        let (plain, report) = build(&p);
+        let fr = report.frame;
+        let axes = [
+            ("x_axis_end", (fr.right() + 10.0, fr.bottom())),
+            ("y_axis_end", (fr.left(), fr.top() - 10.0)),
+        ];
+        for (key, tip) in axes {
+            assert!(crate::figures::param_relevant(ID, key, &p));
+            for (style, tag) in [("Triangle arrow", "polygon "), ("Line arrow", "polyline ")] {
+                p.set_s(key, style);
+                let (svg, _) = build(&p);
+                let heads = end_points(&svg, tag);
+                assert_eq!(heads.len(), 1);
+                assert!(heads[0].iter().any(|point| (point.0 - tip.0).abs() < 0.01 && (point.1 - tip.1).abs() < 0.01));
+                assert!(heads[0].iter().all(|&(x, y)| x > 0.0 && x < fr.w && y > 0.0 && y < fr.h));
+                assert_eq!(geo(&svg).marks, geo(&plain).marks);
+                assert_eq!(all_text(&svg), all_text(&plain));
+            }
+            p.set_s(key, "None");
+            assert_eq!(build(&p).0, plain);
+        }
+    }
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

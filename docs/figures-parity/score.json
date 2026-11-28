@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T17:32:57+00:00",
- "probe_checked_at": "2026-11-28T09:32:57",
+ "generated_at": "2026-11-28T17:50:47+00:00",
+ "probe_checked_at": "2026-11-28T09:50:47",
  "comparable": true,
  "drift": [],
  "pooled": 93.5,
@@ -961,19 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 95.7,
-   "got": 67.0,
+   "score": 100.0,
+   "got": 70.0,
    "total": 70.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-08",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "photoelectron-spectrum": {
    "score": 100.0,

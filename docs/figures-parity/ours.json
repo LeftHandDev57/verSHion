@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:32:51+00:00",
-  "src_mtime": 1795887055.1675098,
-  "git": "a3ee5b82+dirty",
+  "built_at": "2026-11-28T17:50:41+00:00",
+  "src_mtime": 1795888155.246964,
+  "git": "6e588de7+dirty",
   "figures": 213
  },
  "figures": {
@@ -18437,6 +18437,28 @@
       "Schematic (not to scale)"
      ],
      "default": "Logarithmic"
+    },
+    {
+     "key": "x_axis_end",
+     "label": "Temperature axis right end",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "y_axis_end",
+     "label": "Pressure axis top end",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "None"
     },
     {
      "key": "x_from",

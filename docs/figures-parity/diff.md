@@ -91,7 +91,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
-| phase-diagram | `phase-diagram` | 54 | 3 | 7 | — | 96 |
+| phase-diagram | `phase-diagram` | 56 | 3 | 7 | — | 100 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
 | rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T17:32:57+00:00 · probe: 2026-11-28T09:32:57
+Generated: 2026-11-28T17:50:47+00:00 · probe: 2026-11-28T09:50:47
 
 **Pooled 93.5** · mean 92.8 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -210,8 +210,6 @@ Comparable with the frozen baseline: **yes**
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
-- `phase-diagram`: 96 (67/70)
-  - cap-08 [control 3] Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
@@ -259,6 +257,7 @@ Comparable with the frozen baseline: **yes**
 - `particle-diagram`: 100 (76/76)
 - `pedigree`: 100 (95/95)
 - `ph-reading`: 100 (38/38)
+- `phase-diagram`: 100 (70/70)
 - `photoelectron-spectrum`: 100 (50/50)
 - `photosynthesis`: 100 (125/125)
 - `pie-chart`: 100 (93/93)

@@ -63,6 +63,8 @@ pub const NUMBER_FIELDS: [&str; 2] = ["x_numbering", "y_numbering"];
 const NUMBERING: [&str; 6] = [
     "Automatic", super::NUMS[0], super::NUMS[1], super::NUMS[2], super::NUMS[3], super::NUMS[4],
 ];
+const AXIS_ENDS: [&str; 3] = [super::ENDS[0], super::ENDS[1], super::ENDS[2]];
+const AXIS_STROKE: f64 = 1.6;
 const K0: f64 = 273.15;
 const BLANK: &str = "______";
 const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
@@ -94,6 +96,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("pressure_unit", "Pressure unit", &PRESSURE_UNITS, PRESSURE_UNITS[0])
             .hint("Converts the pressure fields and labels to the chosen unit."),
         ParamDef::choice("paxis", "Axis layout", &PAXES, PAXES[0]).hint("Logarithmic and Linear use numbered axes. Schematic shows the key values at fixed markers. Edit custom triple and critical values in Values."),
+        ParamDef::choice("x_axis_end", "Temperature axis right end", &AXIS_ENDS, AXIS_ENDS[0]),
+        ParamDef::choice("y_axis_end", "Pressure axis top end", &AXIS_ENDS, AXIS_ENDS[0]),
         ParamDef::text("x_from", "Temperature from", "").hint("Use the selected units. Leave blank for automatic."),
         ParamDef::text("x_to", "Temperature to", "").hint("Use the selected units. Leave blank for automatic."),
         ParamDef::text("x_step", "Temperature grid interval", "").hint("Leave blank for automatic."),
@@ -1146,6 +1150,22 @@ impl TickNumbers {
             last = Some((*value, span));
         }
         required
+    }
+}
+
+fn draw_axis_end(d: &mut Doc, style: &str, (x, y): Pt, (dx, dy): Pt, ink: &str) {
+    let tip = (x + 10.0 * dx, y + 10.0 * dy);
+    match style {
+        "Triangle arrow" => {
+            d.arrow(x, y, tip.0, tip.1, ink, AXIS_STROKE);
+        }
+        "Line arrow" => {
+            let base = (tip.0 - 7.0 * dx, tip.1 - 7.0 * dy);
+            let side = (-3.7 * dy, 3.7 * dx);
+            d.line(x, y, tip.0, tip.1, ink, AXIS_STROKE);
+            d.polyline(&[(base.0 + side.0, base.1 + side.1), tip, (base.0 - side.0, base.1 - side.1)], ink, AXIS_STROKE);
+        }
+        _ => {}
     }
 }
 
@@ -2478,7 +2498,9 @@ pub fn build(p: &Params) -> (String, Report) {
         let sw = if m.stroke == "none" { String::new() } else { format!(r#" stroke="{}" stroke-width="1.6""#, m.stroke) };
         d.raw(&format!(r##"<circle cx="{:.3}" cy="{:.3}" r="{}" fill="{}"{sw} data-o="mark" data-f="{}"/>"##, m.x, m.y, m.r, m.fill, m.feat));
     }
-    d.raw(&format!(r##"<path d="M{left:.2},{top:.2} L{left:.2},{bottom:.2} L{right:.2},{bottom:.2}" fill="none" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##));
+    d.raw(&format!(r##"<path d="M{left:.2},{top:.2} L{left:.2},{bottom:.2} L{right:.2},{bottom:.2}" fill="none" stroke="{ink_c}" stroke-width="{AXIS_STROKE}" data-o="axis"/>"##));
+    draw_axis_end(&mut d, p.s("x_axis_end"), (right, bottom), (1.0, 0.0), ink_c);
+    draw_axis_end(&mut d, p.s("y_axis_end"), (left, top), (0.0, -1.0), ink_c);
     // the values written at the axes, and the tick numbers they would print on, which are left out
     let base_x = bottom + 7.0 + 0.76 * fs_ax;
     let base_a = base_x + 2.0;

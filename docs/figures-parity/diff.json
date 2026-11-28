@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T17:32:57+00:00",
+ "generated_at": "2026-11-28T17:50:47+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6486,6 +6486,8 @@
     "unit",
     "pressure_unit",
     "paxis",
+    "x_axis_end",
+    "y_axis_end",
     "x_from",
     "x_to",
     "x_step",
@@ -6537,7 +6539,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 54,
+   "param_count": 56,
    "handles": 3,
    "label_drag": false,
    "show_answers": true,

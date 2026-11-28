@@ -154,7 +154,7 @@
    "id": "cap-08",
    "text": "Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead",
    "class": "control",
-   "evidence": "",
+   "evidence": "param-choice:x_axis_end=None + changes:x_axis_end=Triangle arrow + changes:x_axis_end=Line arrow + param-choice:y_axis_end=None + changes:y_axis_end=Triangle arrow + changes:y_axis_end=Line arrow",
    "note": "ours draws plain axis ends; no control"
   }
  ]
