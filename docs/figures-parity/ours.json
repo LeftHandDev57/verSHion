@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:57:52+00:00",
-  "src_mtime": 1795880969.0997207,
-  "git": "42b07695+dirty",
+  "built_at": "2026-11-28T16:07:15+00:00",
+  "src_mtime": 1795881661.7006412,
+  "git": "1087daec+dirty",
   "figures": 213
  },
  "figures": {
@@ -35440,6 +35440,16 @@
      "kind": "text",
      "options": [],
      "default": "L"
+    },
+    {
+     "key": "pend_velocity_direction",
+     "label": "Velocity direction",
+     "kind": "choice",
+     "options": [
+      "Out of the page",
+      "Into the page"
+     ],
+     "default": "Out of the page"
     },
     {
      "key": "dec",

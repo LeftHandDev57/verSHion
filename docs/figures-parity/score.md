@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T15:57:54+00:00 · probe: 2026-11-28T07:57:54
+Generated: 2026-11-28T16:07:17+00:00 · probe: 2026-11-28T08:07:17
 
 **Pooled 93.2** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -62,13 +62,6 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `circular-motion`: 51 (47/92)
-  - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
-  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
-  - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
-  - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
-  - cap-06d [control 3] Gravity arrow on or off, with its own label — no evidence
-  - cap-06e [control 3] Tension arrow on or off, with its own label — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
@@ -76,6 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+- `circular-motion`: 54 (50/92)
+  - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
+  - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
+  - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
+  - cap-06d [control 3] Gravity arrow on or off, with its own label — no evidence
+  - cap-06e [control 3] Tension arrow on or off, with its own label — no evidence
+  - cap-06f [control 3] Normal force arrow on or off, with its own label — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

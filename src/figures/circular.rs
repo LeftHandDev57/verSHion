@@ -33,6 +33,8 @@ const MAX_POSITIONS: i64 = 8;
 const LOOP: &str = "Loop";
 const HILL: &str = "Hill";
 const DIP: &str = "Dip";
+const INTO_PAGE: &str = "Into the page";
+const OUT_OF_PAGE: &str = "Out of the page";
 const HILL_SPEED: f64 = 3.0;
 const HILL_CONTACT: &str = "At the crest the body loses contact with the hill.";
 const LOOP_CONTACT: &str = "At the top the body loses contact with the loop.";
@@ -85,6 +87,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("pend_angle_lab", "Angle label text", "θ"),
         ParamDef::choice("pend_length_lab_mode", "String length label", LABEL_MODES, LABEL_NONE),
         ParamDef::text("pend_length_lab", "String length label text", "L"),
+        ParamDef::choice("pend_velocity_direction", "Velocity direction", &[OUT_OF_PAGE, INTO_PAGE], OUT_OF_PAGE),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -108,7 +111,7 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "position" => vertical(p) && !matches!(p.s("vertical_surface"), HILL | DIP),
         "angle" | "surroundings" | "positions" | "top_direction" => p.s("setup") == TOP_VIEW,
         "second_body" => p.s("setup") == TOP_VIEW && p.s("surroundings") == TURNTABLE,
-        "pendulum_angle" | "pend_angle_lab_mode" | "pend_length_lab_mode" => p.s("setup") == CONICAL,
+        "pendulum_angle" | "pend_angle_lab_mode" | "pend_length_lab_mode" | "pend_velocity_direction" => p.s("setup") == CONICAL,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
         "pend_length_lab" => p.s("setup") == CONICAL && p.s("pend_length_lab_mode") == LABEL_TEXT,
         "speed" => p.s("setup") != CONICAL && !on_hill(p),
@@ -584,7 +587,13 @@ fn render_conical(p: &Params) -> String {
 
     let velocity_x = bob.0 + 34.0;
     d.circle(velocity_x, bob.1, 8.0, "#fff", vel, 1.8);
-    d.circle(velocity_x, bob.1, 2.4, vel, vel, 0.0);
+    if p.s("pend_velocity_direction") == INTO_PAGE {
+        for sign in [-1.0, 1.0] {
+            d.line(velocity_x - 3.4, bob.1 - sign * 3.4, velocity_x + 3.4, bob.1 + sign * 3.4, vel, 1.6);
+        }
+    } else {
+        d.circle(velocity_x, bob.1, 2.4, vel, vel, 0.0);
+    }
     d.raw(&text_el(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, "v"));
     d.arrow_with(bob.0 + 68.0, bob.1 + 31.0, bob.0 + 16.0, bob.1 + 31.0, acc, 2.2, "6 3", false);
     d.raw(&text_markup(bob.0 + 42.0, bob.1 + 37.0 + fs, fs, "middle", acc,

@@ -91,7 +91,7 @@
    "id": "cap-05c",
    "text": "Conical pendulum: the velocity into or out of the page",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"pend_velocity_direction\":\"Into the page\"} + param-choice:pend_velocity_direction=Out of the page",
    "note": ""
   },
   {

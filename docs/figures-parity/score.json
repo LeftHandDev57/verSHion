@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T15:57:54+00:00",
- "probe_checked_at": "2026-11-28T07:57:54",
+ "generated_at": "2026-11-28T16:07:17+00:00",
+ "probe_checked_at": "2026-11-28T08:07:17",
  "comparable": true,
  "drift": [],
  "pooled": 93.2,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 51.1,
-   "got": 47.0,
+   "score": 54.3,
+   "got": 50.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Conical pendulum: the velocity into or out of the page",
-     "why": "no evidence"
-    },
     {
      "id": "cap-06a",
      "class": "control",

@@ -1,0 +1,35 @@
+{
+ "round": 1209,
+ "figure": "circular-motion",
+ "capability": "cap-05c",
+ "hypothesis": "A conical-pendulum velocity-direction choice switches the dot or cross at the same body position. Evidence: inward direction render. Expected circular-motion +3.2.",
+ "started_at": "2026-11-28T08:00:09",
+ "git": "1087daec",
+ "before": {
+  "figure": 51.1,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:09:58",
+ "after": {
+  "figure": 54.3,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_velocity_direction\":\"Into the page\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1209-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1209-framework/probe/circular-motion/2c33b80e909278f0.png"
+   }
+  ]
+ },
+ "checker": "pass: Both pendulum velocity directions are selectable, and only the center of the velocity symbol changes.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, and strict probe passed. Desktop task: reference 5 actions, verSHion 3 (stopped) to 5 (finished). The independent pixel comparison localized the difference to the velocity marker center.",
+ "next": "circular-motion cap-06a"
+}
