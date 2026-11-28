@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T17:44:48+00:00",
- "probe_checked_at": "2026-11-28T09:44:48",
+ "generated_at": "2026-11-28T18:08:53+00:00",
+ "probe_checked_at": "2026-11-28T10:08:53",
  "comparable": true,
  "drift": [],
- "pooled": 93.3,
+ "pooled": 93.4,
  "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 64.1,
-   "got": 59.0,
+   "score": 67.4,
+   "got": 62.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Gravity arrow on or off, with its own label",
-     "why": "no evidence"
-    },
     {
      "id": "cap-06e",
      "class": "control",

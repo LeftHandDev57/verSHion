@@ -6,6 +6,7 @@ use super::*;
 pub const ID: &str = "circular-motion";
 const RADIAL_ACCELERATION: &str = r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#;
 const RADIAL_FORCE: &str = r#"F<tspan font-size="75%" baseline-shift="sub">c</tspan>"#;
+const WEIGHT_LABEL: &str = r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#;
 const INK: &str = "#111111";
 const PATH: &str = "#8a8f99";
 const PATH_PRINT: &str = "#777777";
@@ -101,6 +102,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("inward_force_lab_mode", "Inward force label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("inward_force_lab", "Inward force label text", "")
             .hint("Leave the text empty for the standard inward force symbol."),
+        ParamDef::bool("show_forces", "Forces on the object", true),
+        ParamDef::choice("gravity_lab_mode", "Gravity label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("gravity_lab", "Gravity label text", "")
+            .hint("Leave the text empty for the standard gravity symbol."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -131,6 +136,9 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "show_inward_force" => p.s("setup") == TOP_VIEW,
         "inward_force_lab_mode" => p.s("setup") == TOP_VIEW && p.b("show_inward_force"),
         "inward_force_lab" => p.s("setup") == TOP_VIEW && p.b("show_inward_force") && p.s("inward_force_lab_mode") == LABEL_TEXT,
+        "show_forces" => matches!(p.s("setup"), VERTICAL | CONICAL),
+        "gravity_lab_mode" => matches!(p.s("setup"), VERTICAL | CONICAL) && forces_visible(p),
+        "gravity_lab" => matches!(p.s("setup"), VERTICAL | CONICAL) && forces_visible(p) && p.s("gravity_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -440,6 +448,8 @@ fn render_vertical(p: &Params) -> String {
     let surface = p.s("vertical_surface");
     let on_track = matches!(surface, LOOP | HILL | DIP);
     let hill = surface == HILL;
+    let show_forces = forces_visible(p);
+    let gravity_markup = gravity_label(p);
     let show_velocity = velocity_visible(p);
     let velocity_text = velocity_label(p);
     let acceleration = acceleration_label(p, RADIAL_ACCELERATION);
@@ -548,14 +558,17 @@ fn render_vertical(p: &Params) -> String {
             }
         }
 
-        let gy = y + 8.0;
-        let gl = force_length(f.weight);
-        d.arrow(x - 8.0, gy, x - 8.0, gy + gl, gravity, 2.2);
-        d.raw(&text_markup(x - 16.0, gy + gl / 2.0 + fs * 0.32, fs, "end", gravity,
-            r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#));
+        if show_forces {
+            let gy = y + 8.0;
+            let gl = force_length(f.weight);
+            d.arrow(x - 8.0, gy, x - 8.0, gy + gl, gravity, 2.2);
+            if let Some(markup) = &gravity_markup {
+                d.raw(&text_markup(x - 16.0, gy + gl / 2.0 + fs * 0.32, fs, "end", gravity, markup));
+            }
+        }
         if let Some(pull) = pull {
             // Offset the force arrows to keep both shafts visible when both forces point down.
-            if pull > 0.0 {
+            if show_forces && pull > 0.0 {
                 let force_direction = if hill { -inward } else { inward };
                 let ty = y + force_direction * 8.0;
                 let tl = force_length(pull);
@@ -603,17 +616,22 @@ fn render_vertical(p: &Params) -> String {
             }
         }
 
-        let gx = x + 39.0;
-        let gy = y + 14.0;
-        let gl = force_length(f.weight);
-        d.arrow(gx, gy, gx, gy + gl, gravity, 2.2);
-        d.raw(&text_markup(gx + 8.0, gy + gl / 2.0 + fs * 0.32, fs, "start", gravity,
-            r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#));
+        if show_forces {
+            let gx = x + 39.0;
+            let gy = y + 14.0;
+            let gl = force_length(f.weight);
+            d.arrow(gx, gy, gx, gy + gl, gravity, 2.2);
+            if let Some(markup) = &gravity_markup {
+                let x = gx + 8.0;
+                let size = fitted_gravity_label(p, fs, 2.0 * half_width - x - 8.0);
+                d.raw(&text_markup(x, gy + gl / 2.0 + size * 0.32, size, "start", gravity, markup));
+            }
 
-        let tip = x - 12.0 - force_length(side_force);
-        d.arrow(x - 12.0, y, tip, y, tension, 2.2);
-        let label = if on_track { r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"# } else { "T" };
-        d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, fs, "middle", tension, label));
+            let tip = x - 12.0 - force_length(side_force);
+            d.arrow(x - 12.0, y, tip, y, tension, 2.2);
+            let label = if on_track { r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"# } else { "T" };
+            d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, fs, "middle", tension, label));
+        }
 
         if acceleration_visible(p) {
             let ay = y + 45.0;
@@ -706,6 +724,23 @@ fn custom_velocity_label(
     text_markup(x, tip_y + 0.32 * size, size, anchor, ink, markup)
 }
 
+fn forces_visible(p: &Params) -> bool {
+    !matches!(p.0.get("show_forces"), Some(Value::B(false)))
+}
+
+fn gravity_label(p: &Params) -> Option<String> {
+    vector_label(p.s("gravity_lab_mode"), p.s("gravity_lab"), WEIGHT_LABEL)
+}
+
+fn fitted_gravity_label(p: &Params, font: f64, room: f64) -> f64 {
+    if p.s("gravity_lab_mode") == LABEL_TEXT && !p.s("gravity_lab").trim().is_empty() {
+        let characters = p.s("gravity_lab").trim().chars().count().min(15) as f64;
+        font.min(room / (0.9 * characters + 1.0))
+    } else {
+        font
+    }
+}
+
 fn render_conical(p: &Params) -> String {
     let (mass, radius, _) = given(p);
     let angle = if p.0.contains_key("pendulum_angle") {
@@ -760,12 +795,15 @@ fn render_conical(p: &Params) -> String {
     }
     // The vertical component of the tension balances the weight on the same scale.
     let weight_len = 52.0;
-    let tension_len = weight_len / cos;
-    d.arrow(bob.0, bob.1, bob.0 - sin * tension_len, bob.1 - cos * tension_len, tension, 2.2);
-    d.raw(&text_el(bob.0 - sin * 35.0 + 10.0, bob.1 - cos * 35.0, fs, "start", tension, "T"));
-    d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
-    d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity,
-        r#"F<tspan font-size="75%" baseline-shift="sub">g</tspan>"#));
+    if forces_visible(p) {
+        let tension_len = weight_len / cos;
+        d.arrow(bob.0, bob.1, bob.0 - sin * tension_len, bob.1 - cos * tension_len, tension, 2.2);
+        d.raw(&text_el(bob.0 - sin * 35.0 + 10.0, bob.1 - cos * 35.0, fs, "start", tension, "T"));
+        d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
+        if let Some(markup) = gravity_label(p) {
+            d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity, &markup));
+        }
+    }
 
     if velocity_visible(p) {
         let velocity_x = bob.0 + 34.0;

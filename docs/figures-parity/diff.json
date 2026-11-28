@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T17:44:48+00:00",
+ "generated_at": "2026-11-28T18:08:53+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -3403,12 +3403,15 @@
     "show_inward_force",
     "inward_force_lab_mode",
     "inward_force_lab",
+    "show_forces",
+    "gravity_lab_mode",
+    "gravity_lab",
     "dec",
     "show_answers",
     "style",
     "label_size"
    ],
-   "param_count": 32,
+   "param_count": 35,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

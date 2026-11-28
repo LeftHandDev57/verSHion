@@ -119,7 +119,7 @@
    "id": "cap-06d",
    "text": "Gravity arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false} + changes:{\"setup\":\"Vertical circle\",\"gravity_lab\":\"Weight\"} + changes:{\"setup\":\"Conical pendulum\",\"gravity_lab_mode\":\"None\"} + changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
    "note": "always drawn on the vertical circle, labelled F_g"
   },
   {

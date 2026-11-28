@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:44:45+00:00",
-  "src_mtime": 1795887438.5418913,
-  "git": "bd5b7032+dirty",
+  "built_at": "2026-11-28T18:08:49+00:00",
+  "src_mtime": 1795888842.6958618,
+  "git": "a4a2a668+dirty",
   "figures": 213
  },
  "figures": {
@@ -35522,6 +35522,31 @@
     {
      "key": "inward_force_lab",
      "label": "Inward force label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "show_forces",
+     "label": "Forces on the object",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "gravity_lab_mode",
+     "label": "Gravity label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "gravity_lab",
+     "label": "Gravity label text",
      "kind": "text",
      "options": [],
      "default": ""

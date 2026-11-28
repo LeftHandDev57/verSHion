@@ -1299,7 +1299,7 @@ static TORQUE: &[RefSection] = &[
 const CIRCULAR_MOTION: &[RefSection] = &[
     s("Setup", &["setup", "surroundings", "second_body", "vertical_surface", "positions", "position", "direction", "angle", "top_direction", "pendulum_angle", "pend_angle_lab_mode", "pend_angle_lab", "pend_length_lab_mode", "pend_length_lab"], ""),
     s("Measurements", &["mass", "radius", "speed", "hill_speed"], ""),
-    s("Vectors", &["show_velocity", "velocity_lab_mode", "velocity_lab", "pend_velocity_direction", "show_acceleration", "acceleration_lab_mode", "acceleration_lab", "show_inward_force", "inward_force_lab_mode", "inward_force_lab"], ""),
+    s("Vectors", &["show_velocity", "velocity_lab_mode", "velocity_lab", "pend_velocity_direction", "show_acceleration", "acceleration_lab_mode", "acceleration_lab", "show_inward_force", "inward_force_lab_mode", "inward_force_lab", "show_forces", "gravity_lab_mode", "gravity_lab"], ""),
     s("Figure", &["dec", "show_answers", "style", "label_size"], ""),
 ];
 
