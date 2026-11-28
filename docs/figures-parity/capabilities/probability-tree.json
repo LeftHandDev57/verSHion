@@ -98,7 +98,7 @@
    "id": "cap-04a",
    "text": "Show, blank (for students) or hide the outcomes, set on its own",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:outcome_labels=Blank + changes:outcome_labels=Hide",
    "note": "merged at round-0 review with cap-04e (owner: one capability per label kind)"
   },
   {

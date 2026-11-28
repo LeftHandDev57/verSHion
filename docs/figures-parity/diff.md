@@ -40,7 +40,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | table-of-values | `table-of-values` | 23 | 10 | 6 | — | 100 |
 | transformations | `transformations` | 52 | 5 | 5 | — | 100 |
 | trapezoid | `trapezoid` | 70 | 11 | 7 | — | 100 |
-| tree-diagram | `probability-tree` | 12 | 0 | 5 | reference mentions click/drag; ours has no handles | 77 |
+| tree-diagram | `probability-tree` | 13 | 0 | 5 | reference mentions click/drag; ours has no handles | 81 |
 | triangle | `triangle` | 48 | 9 | 6 | — | 100 |
 | two-way-table | `two-way-table` | 21 | 12 | 6 | — | 100 |
 | venn-diagram | `venn-diagram` | 21 | 3 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T16:43:45+00:00 · probe: 2026-11-28T08:43:45
+Generated: 2026-11-28T16:57:23+00:00 · probe: 2026-11-28T08:57:23
 
-**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.1** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -193,8 +193,7 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `probability-tree`: 77 (58/75)
-  - cap-04a [version 3] Show, blank (for students) or hide the outcomes, set on its own — no evidence
+- `probability-tree`: 81 (61/75)
   - cap-04c [version 3] Show, blank (for students) or hide the path names, set on its own — no evidence
   - cap-05a [control 3] Grow the tree top to bottom instead of left to right — no evidence
   - cap-05b [control 3] Write a label at the start of the tree — no evidence

@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T16:43:45+00:00",
- "probe_checked_at": "2026-11-28T08:43:45",
+ "generated_at": "2026-11-28T16:57:23+00:00",
+ "probe_checked_at": "2026-11-28T08:57:23",
  "comparable": true,
  "drift": [],
- "pooled": 93.0,
+ "pooled": 93.1,
  "mean": 92.2,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1129,18 +1129,11 @@
    "gaps": []
   },
   "probability-tree": {
-   "score": 77.3,
-   "got": 58.0,
+   "score": 81.3,
+   "got": 61.0,
    "total": 75.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04a",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Show, blank (for students) or hide the outcomes, set on its own",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04c",
      "class": "version",

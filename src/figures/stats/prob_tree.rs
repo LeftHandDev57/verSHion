@@ -47,6 +47,25 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
     })
 }
 
+const LABEL_MODES: &[&str] = &["Show", "Blank", "Hide"];
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LabelMode {
+    Show,
+    Blank,
+    Hide,
+}
+
+impl LabelMode {
+    fn for_param(p: &Params, key: &str) -> Self {
+        match p.s(key) {
+            "Blank" => Self::Blank,
+            "Hide" => Self::Hide,
+            _ => Self::Show,
+        }
+    }
+}
+
 fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::text("first", "First stage", "Rain 0.3, Dry 0.7").hint("Separate outcomes with commas. Give a decimal, percent, fraction, or a single letter for an unknown probability, as in Rain x, Dry 0.7. Use _ for a blank probability."),
@@ -57,6 +76,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("fraction_products", "Reduce fractional path probabilities", false)
             .hint("When every branch on a path uses a fraction, display its product in lowest terms."),
         ParamDef::bool("blank_probs", "Leave the branch probabilities blank in the student copy", false),
+        ParamDef::choice("outcome_labels", "Outcomes", LABEL_MODES, "Show"),
         ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
         svg::style_param(),
@@ -245,7 +265,13 @@ fn render(p: &Params) -> String {
     place(&t, 0, &mut y, &mut next);
     let leaves: Vec<usize> = (0..n).filter(|i| t.nodes[*i].kids.is_empty() && *i != 0).collect();
     let row = (fs * 3.1).max(46.0);
-    let label_w: Vec<f64> = (0..=max_depth).map(|dp| t.nodes.iter().filter(|x| x.depth == dp).map(|x| tw(&x.label)).fold(0.0, f64::max)).collect();
+    let outcomes = LabelMode::for_param(p, "outcome_labels");
+    let outcome_width = |name: &str| match outcomes {
+        LabelMode::Show => tw(name),
+        LabelMode::Blank => tw(name).max(fs * 1.6),
+        LabelMode::Hide => 0.0,
+    };
+    let label_w: Vec<f64> = (0..=max_depth).map(|dp| t.nodes.iter().filter(|x| x.depth == dp).map(|x| outcome_width(&x.label)).fold(0.0, f64::max)).collect();
     let gap = 130.0;
     let mut xs = vec![0.0f64; max_depth + 1];
     let mut x = 24.0;
@@ -299,8 +325,17 @@ fn render(p: &Params) -> String {
         draw_text(&mut d, w / 2.0, 14.0 + fs * 1.3, fs * 1.3, "middle", title);
     }
     let py = |i: usize| top + row * (y[i] + 0.5);
-    let right_edge = |i: usize| if i == 0 { xs[0] + 4.0 } else { xs[t.nodes[i].depth] + label_w[t.nodes[i].depth] + 8.0 };
-    let left_edge = |i: usize| xs[t.nodes[i].depth] - 6.0;
+    let right_edge = |i: usize| {
+        let depth = t.nodes[i].depth;
+        if i == 0 {
+            xs[0] + 4.0
+        } else if outcomes == LabelMode::Hide {
+            xs[depth]
+        } else {
+            xs[depth] + label_w[depth] + 8.0
+        }
+    };
+    let left_edge = |i: usize| xs[t.nodes[i].depth] - if outcomes == LabelMode::Hide { 0.0 } else { 6.0 };
     let hide_p = !answers && p.b("blank_probs");
     for (i, nd) in t.nodes.iter().enumerate() {
         for c in &nd.kids {
@@ -319,7 +354,14 @@ fn render(p: &Params) -> String {
     }
     d.circle(xs[0] + 2.0, py(0), 4.5, ink, ink, 1.0);
     for (i, nd) in t.nodes.iter().enumerate().skip(1) {
-        draw_text(&mut d, xs[nd.depth], py(i) + fs * 0.35, fs, "start", &nd.label);
+        let x = xs[nd.depth];
+        match outcomes {
+            LabelMode::Show => draw_text(&mut d, x, py(i) + fs * 0.35, fs, "start", &nd.label),
+            LabelMode::Blank => {
+                d.line(x, py(i), x + outcome_width(&nd.label), py(i), ink, 1.2);
+            }
+            LabelMode::Hide => {}
+        }
     }
     if prod_on {
         let px = tree_right + 8.0;
@@ -369,6 +411,20 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn outcome_modes_leave_probabilities_and_path_names_visible() {
+        let mut p = defaults();
+        let shown = render(&p);
+        assert!(shown.contains(">Rain<") && shown.contains(">Late<"));
+        for mode in ["Blank", "Hide"] {
+            p.set_s("outcome_labels", mode);
+            let svg = render(&p);
+            assert!(!svg.contains(">Rain<") && !svg.contains(">Late<"));
+            assert!(svg.contains(">0.3<") && svg.contains(">Rain, Late<") && svg.contains(">= 0.12<"));
+            assert_eq!(svg.matches("<line ").count(), shown.matches("<line ").count() + if mode == "Blank" { 6 } else { 0 });
+        }
     }
 
     #[test]

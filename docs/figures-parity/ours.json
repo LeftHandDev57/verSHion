@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:43:43+00:00",
-  "src_mtime": 1795883870.3510597,
-  "git": "cd4e1eea+dirty",
+  "built_at": "2026-11-28T16:57:21+00:00",
+  "src_mtime": 1795884405.3032823,
+  "git": "081667e2+dirty",
   "figures": 213
  },
  "figures": {
@@ -37212,6 +37212,17 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "outcome_labels",
+     "label": "Outcomes",
+     "kind": "choice",
+     "options": [
+      "Show",
+      "Blank",
+      "Hide"
+     ],
+     "default": "Show"
     },
     {
      "key": "compact_paths",
