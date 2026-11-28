@@ -119,7 +119,7 @@
    "id": "cap-05d",
    "text": "Put a blank line in place of a title for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"title_blank\":true,\"x_title_blank\":true,\"y_title_blank\":true}",
    "note": ""
   },
   {

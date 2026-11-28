@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T04:15:03+00:00",
-  "src_mtime": 1795838555.2396333,
-  "git": "9f66f724+dirty",
+  "built_at": "2026-11-28T04:23:28+00:00",
+  "src_mtime": 1795839576.1553798,
+  "git": "840ac1b8+dirty",
   "figures": 213
  },
  "figures": {
@@ -37157,6 +37157,13 @@
      "default": "true"
     },
     {
+     "key": "title_blank",
+     "label": "Blank chart title",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "title",
      "label": "Title",
      "kind": "text",
@@ -37164,11 +37171,25 @@
      "default": ""
     },
     {
+     "key": "x_title_blank",
+     "label": "Blank horizontal axis title",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "x_title",
      "label": "Horizontal axis title",
      "kind": "text",
      "options": [],
      "default": "Hours studied"
+    },
+    {
+     "key": "y_title_blank",
+     "label": "Blank vertical axis title",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "y_title",

@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T04:15:05+00:00 · probe: 2026-11-27T20:15:05
+Generated: 2026-11-28T04:23:30+00:00 · probe: 2026-11-27T20:23:30
 
-**Pooled 93.1** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.2** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -69,8 +69,7 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `scatterplot`: 76 (58/76)
-  - cap-05d [version 3] Put a blank line in place of a title for students — no evidence
+- `scatterplot`: 80 (61/76)
   - cap-06a [control 3] Type each axis's range — no evidence
   - cap-06b [control 3] Type each axis's count-by — no evidence
   - cap-06d [control 3] Choose which gridlines are numbered on each axis — no evidence

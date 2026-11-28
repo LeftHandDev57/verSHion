@@ -33,6 +33,9 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "answer_decimals") => {
             p.b("rval") || (p.b("fit") && p.b("eq") && !p.b("eq_blank"))
         },
+        ("scatterplot", "title") => !p.b("title_blank"),
+        ("scatterplot", "x_title") => !p.b("x_title_blank"),
+        ("scatterplot", "y_title") => !p.b("y_title_blank"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -122,8 +125,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("square_plot", "Square plot area", false),
         ParamDef::choice("point_color", "Point colour", &["Automatic", "#0000ff", "#000000", "#ff0000"], "Automatic"),
         ParamDef::bool("point_outline", "Outline the points", true),
+        ParamDef::bool("title_blank", "Blank chart title", false),
         ParamDef::text("title", "Title", ""),
+        ParamDef::bool("x_title_blank", "Blank horizontal axis title", false),
         ParamDef::text("x_title", "Horizontal axis title", "Hours studied"),
+        ParamDef::bool("y_title_blank", "Blank vertical axis title", false),
         ParamDef::text("y_title", "Vertical axis title", "Score"),
         ParamDef::choice("y_title_at", "Vertical axis title sits", &["Turned, left of the axis", "Across, above the axis"], "Turned, left of the axis")
             .hint("Across prints the title level, just above the top of the y-axis, as some exam graphs do"),
@@ -329,7 +335,10 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     let fills = Fills::new(p);
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
-    let (xt, yt, title) = (p.s("x_title").trim(), p.s("y_title").trim(), p.s("title").trim());
+    let (title_blank, x_blank, y_blank) = (p.b("title_blank"), p.b("x_title_blank"), p.b("y_title_blank"));
+    let xt = if x_blank { "" } else { p.s("x_title").trim() };
+    let yt = if y_blank { "" } else { p.s("y_title").trim() };
+    let title = p.s("title").trim();
     let explicit_grid = p.s("grid_bounds_mode") == "Explicit";
     let (gx0, gx1, gy0, gy1) = if explicit_grid {
         (p.f("grid_xmin").max(ax0), p.f("grid_xmax").min(ax1), p.f("grid_ymin").max(ay0), p.f("grid_ymax").min(ay1))
@@ -349,8 +358,8 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         h,
         l: 34.0 + fs * 1.4 + label_chars * fs * 0.62,
         r: 28.0,
-        t: if title.is_empty() { 24.0 } else { 34.0 + fs * 1.4 },
-        b: 22.0 + fs * 1.9 + if xt.is_empty() { 0.0 } else { fs * 1.7 },
+        t: if title.is_empty() && !title_blank { 24.0 } else { 34.0 + fs * 1.4 },
+        b: 22.0 + fs * 1.9 + if xt.is_empty() && !x_blank { 0.0 } else { fs * 1.7 },
         x0: ax0,
         x1: ax1,
         y0: ay0,
@@ -418,7 +427,11 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     let mut d = Doc::new(frame.w+xext+xroom, frame.h + footer_height);
     let mut captured = capture.then(|| diagnostics::Capture::new(pts.len(), p.s("axis_style"), p.b("grid")));
     d.defs(&fills.defs());
-    if !title.is_empty() {
+    let blank_half_width = (fs * 7.0).min((frame.right() - frame.left()) * 0.35);
+    if title_blank {
+        let y = 14.0 + fs * 1.4;
+        d.line(w / 2.0 - blank_half_width, y, w / 2.0 + blank_half_width, y, INK, 1.4);
+    } else if !title.is_empty() {
         chart::text(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
     let custom=manual||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
@@ -452,6 +465,23 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         if !x_end.is_empty(){chart::text(&mut d,frame.right()+xext+5.0,frame.bottom()+fs*0.35,fs*1.1,"start",&x_end);}
         if !y_end.is_empty(){chart::text(&mut d,frame.left(),frame.top()-yext-6.0,fs*1.1,"middle",&y_end);}
         if !xt.is_empty(){chart::text(&mut d,(frame.left()+frame.right())/2.0,frame.h-10.0,fs*1.1,"middle",xt);}if !yt.is_empty(){if y_above{chart::text(&mut d,frame.left()+if y_end.is_empty(){0.0}else{fs*1.2},frame.top()-yext-6.0,fs*1.1,"start",yt);}else{chart::vtext(&mut d,18.0+fs*0.2,(frame.top()+frame.bottom())/2.0,fs*1.1,yt);}}
+    }
+    if x_blank {
+        let x = (frame.left() + frame.right()) / 2.0;
+        let y = frame.h - 10.0;
+        d.line(x - blank_half_width, y, x + blank_half_width, y, INK, 1.4);
+    }
+    if y_blank {
+        if y_above {
+            let x = frame.left() + if y_end.is_empty() { 0.0 } else { fs * 1.2 };
+            let y = frame.top() - yext - 6.0;
+            d.line(x, y, x + blank_half_width * 2.0, y, INK, 1.4);
+        } else {
+            let x = 18.0 + fs * 0.2;
+            let y = (frame.top() + frame.bottom()) / 2.0;
+            let half_height = (fs * 7.0).min((frame.bottom() - frame.top()) * 0.35);
+            d.line(x, y - half_height, x, y + half_height, INK, 1.4);
+        }
     }
 
     if answers && p.b("fit") {
@@ -973,6 +1003,32 @@ mod tests {
         assert!(render(&p).contains("y = 5x + 46"));
         p.set_i("answer_decimals", 4);
         assert!(render(&p).contains("y = 5.2343x + 46.0662"));
+    }
+
+    #[test]
+    fn title_blanks_replace_only_the_selected_titles() {
+        let mut p = defaults();
+        p.set_s("title", "Study time and test scores");
+        for (key, text) in [
+            ("title_blank", "Study time and test scores"),
+            ("x_title_blank", "Hours studied"),
+            ("y_title_blank", "Score"),
+        ] {
+            assert!(render(&p).contains(text));
+            p.set_b(key, true);
+            assert!(!render(&p).contains(text));
+        }
+        p.set_b(SHOW_ANSWERS, false);
+        for (position, vertical_count) in [("Turned, left of the axis", 1), ("Across, above the axis", 0)] {
+            p.set_s("y_title_at", position);
+            let svg = render(&p);
+            let doc = roxmltree::Document::parse(&svg).unwrap();
+            let blanks = doc.descendants().filter(|n| {
+                n.has_tag_name("line") && n.attribute("stroke-width") == Some("1.4")
+            }).collect::<Vec<_>>();
+            assert_eq!(blanks.len(), 3);
+            assert_eq!(blanks.iter().filter(|n| n.attribute("x1") == n.attribute("x2")).count(), vertical_count);
+        }
     }
 
     #[test]
