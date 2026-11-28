@@ -40,7 +40,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | table-of-values | `table-of-values` | 23 | 10 | 6 | — | 100 |
 | transformations | `transformations` | 52 | 5 | 5 | — | 100 |
 | trapezoid | `trapezoid` | 70 | 11 | 7 | — | 100 |
-| tree-diagram | `probability-tree` | 20 | 0 | 5 | reference mentions click/drag; ours has no handles | 97 |
+| tree-diagram | `probability-tree` | 21 | 20 | 5 | — | 100 |
 | triangle | `triangle` | 48 | 9 | 6 | — | 100 |
 | two-way-table | `two-way-table` | 21 | 12 | 6 | — | 100 |
 | venn-diagram | `venn-diagram` | 21 | 3 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T18:01:49+00:00 · probe: 2026-11-28T10:01:49
+Generated: 2026-11-28T19:00:25+00:00 · probe: 2026-11-28T11:00:25
 
-**Pooled 93.2** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.3** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -212,8 +212,6 @@ Comparable with the frozen baseline: **yes**
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
-- `probability-tree`: 97 (73/75)
-  - cap-04i [interaction 2] Click any single label on the figure to make it a blank — no evidence
 - `angles`: 100 (71/71)
 - `bar-chart`: 100 (87/87)
 - `bohr-model`: 100 (64/64)
@@ -262,6 +260,7 @@ Comparable with the frozen baseline: **yes**
 - `population-growth`: 100 (131/131)
 - `predator-prey`: 100 (96/96)
 - `prism`: 100 (94/94)
+- `probability-tree`: 100 (75/75)
 - `projectile-motion`: 100 (74/74)
 - `pulley`: 100 (102/102)
 - `punnett-square`: 100 (90/90)

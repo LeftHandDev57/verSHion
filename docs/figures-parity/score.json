@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T18:01:49+00:00",
- "probe_checked_at": "2026-11-28T10:01:49",
+ "generated_at": "2026-11-28T19:00:25+00:00",
+ "probe_checked_at": "2026-11-28T11:00:25",
  "comparable": true,
  "drift": [],
- "pooled": 93.2,
+ "pooled": 93.3,
  "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1129,19 +1129,11 @@
    "gaps": []
   },
   "probability-tree": {
-   "score": 97.3,
-   "got": 73.0,
+   "score": 100.0,
+   "got": 75.0,
    "total": 75.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-04i",
-     "class": "interaction",
-     "weight": 2.0,
-     "text": "Click any single label on the figure to make it a blank",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "projectile-motion": {
    "score": 100.0,

@@ -2,9 +2,12 @@
 //! of each whole path (the product along it) worked out on the right. The student copy (Show
 //! answers off) keeps the tree and leaves the path probabilities as blanks, and can leave the
 //! branch probabilities blank too.
+use std::collections::BTreeMap;
+
 use num_rational::BigRational;
 
 use crate::figures::chart::{self, INK};
+use crate::figures::interact::{Handle, Pt};
 use crate::figures::svg::{self, Doc};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
@@ -24,6 +27,7 @@ pub fn def() -> FigureDef {
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
+        ("probability-tree", BLANK_LABELS) => false,
         ("probability-tree", "second") => true,
         ("probability-tree", "third" | "stage_title_2") => !p.s("second").trim().is_empty(),
         ("probability-tree", "fourth" | "stage_title_3") => ["second", "third"].iter().all(|key| !p.s(key).trim().is_empty()),
@@ -47,6 +51,8 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
         _ => return None,
     })
 }
+
+const BLANK_LABELS: &str = "blank_labels";
 
 const STAGE_TITLE_KEYS: [&str; 4] = ["stage_title_1", "stage_title_2", "stage_title_3", "stage_title_4"];
 
@@ -89,6 +95,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text(STAGE_TITLE_KEYS[2], "Stage 3 title", ""),
         ParamDef::text(STAGE_TITLE_KEYS[3], "Stage 4 title", ""),
         ParamDef::choice("direction", "Direction", &["Left to right", "Top to bottom"], "Left to right"),
+        ParamDef::long(BLANK_LABELS, "Individual blanks", ""),
         svg::style_param(),
         svg::label_size_param(),
         answers_param().hint("Off keeps the tree and leaves the path probabilities (and, if ticked, the branch probabilities) blank for students"),
@@ -141,16 +148,42 @@ fn branches(line: &str, what: &str) -> Result<Vec<Branch>, String> {
     Ok(out)
 }
 
+// A branch is identified by its outcome at each stage. The sibling occurrence
+// distinguishes repeated outcomes without counting unrelated branches.
+type BranchPath = Vec<(String, usize)>;
+
 struct Node {
     label: String,
     p: Option<(String, Option<f64>)>,
     kids: Vec<usize>,
     depth: usize,
+    path: BranchPath,
 }
 
 struct Tree {
     nodes: Vec<Node>,
     warnings: Vec<String>,
+}
+
+impl Tree {
+    fn add_branch(&mut self, parent: usize, branch: &Branch) -> usize {
+        let parent_node = &self.nodes[parent];
+        let occurrence = parent_node.kids.iter()
+            .filter(|&&child| self.nodes[child].label == branch.name)
+            .count();
+        let mut path = parent_node.path.clone();
+        path.push((branch.name.clone(), occurrence));
+        let child = self.nodes.len();
+        self.nodes.push(Node {
+            label: branch.name.clone(),
+            p: Some((branch.text.clone(), branch.p)),
+            kids: Vec::new(),
+            depth: parent_node.depth + 1,
+            path,
+        });
+        self.nodes[parent].kids.push(child);
+        child
+    }
 }
 
 fn check_sum(bs: &[Branch], where_: &str, w: &mut Vec<String>) {
@@ -167,7 +200,7 @@ fn build(p: &Params) -> Result<Tree, String> {
     let first = branches(p.s("first"), "First stage")?;
     let lines: Vec<&str> = p.s("second").lines().map(str::trim).filter(|l| !l.is_empty()).collect();
     let third_line = p.s("third").trim();
-    let mut t = Tree { nodes: vec![Node { label: String::new(), p: None, kids: vec![], depth: 0 }], warnings: vec![] };
+    let mut t = Tree { nodes: vec![Node { label: String::new(), p: None, kids: vec![], depth: 0, path: vec![] }], warnings: vec![] };
     check_sum(&first, "at the first stage", &mut t.warnings);
     let second: Vec<Vec<Branch>> = if lines.is_empty() {
         vec![]
@@ -202,21 +235,13 @@ fn build(p: &Params) -> Result<Tree, String> {
         return Err(format!("That makes {leaf_count} paths; the figure is limited to {MAX_LEAVES}"));
     }
     for (i, b) in first.iter().enumerate() {
-        t.nodes.push(Node { label: b.name.clone(), p: Some((b.text.clone(), b.p)), kids: vec![], depth: 1 });
-        let a = t.nodes.len() - 1;
-        t.nodes[0].kids.push(a);
+        let a = t.add_branch(0, b);
         for b2 in second.get(i).into_iter().flatten() {
-            t.nodes.push(Node { label: b2.name.clone(), p: Some((b2.text.clone(), b2.p)), kids: vec![], depth: 2 });
-            let c = t.nodes.len() - 1;
-            t.nodes[a].kids.push(c);
+            let c = t.add_branch(a, b2);
             for b3 in third.iter().flatten() {
-                t.nodes.push(Node { label: b3.name.clone(), p: Some((b3.text.clone(), b3.p)), kids: vec![], depth: 3 });
-                let e = t.nodes.len() - 1;
-                t.nodes[c].kids.push(e);
+                let e = t.add_branch(c, b3);
                 for b4 in fourth.iter().flatten() {
-                    let child = t.nodes.len();
-                    t.nodes.push(Node { label: b4.name.clone(), p: Some((b4.text.clone(), b4.p)), kids: vec![], depth: 4 });
-                    t.nodes[e].kids.push(child);
+                    t.add_branch(e, b4);
                 }
             }
         }
@@ -230,7 +255,83 @@ fn fmt4(v: f64) -> String {
     if s.is_empty() || s == "0" && v > 0.0 { if v > 0.0 { "< 0.0001".into() } else { "0".into() } } else { s.to_string() }
 }
 
+#[derive(Clone, Copy)]
+enum LabelKind {
+    Outcome,
+    BranchProbability,
+    PathName,
+    PathProbability,
+}
+
+impl LabelKind {
+    fn flag(self) -> u8 {
+        1 << self as u8
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Outcome => "outcome",
+            Self::BranchProbability => "branch probability",
+            Self::PathName => "path name",
+            Self::PathProbability => "path probability",
+        }
+    }
+}
+
+fn read_blanks(p: &Params) -> BTreeMap<BranchPath, u8> {
+    serde_json::from_str::<Vec<(BranchPath, u8)>>(p.s(BLANK_LABELS))
+        .unwrap_or_default()
+        .into_iter()
+        .collect()
+}
+
+struct LabelBlanks<'a> {
+    by_path: BTreeMap<BranchPath, u8>,
+    handles: Option<&'a mut Vec<Handle>>,
+}
+
+impl LabelBlanks<'_> {
+    fn contains(&self, kind: LabelKind, path: &BranchPath) -> bool {
+        self.by_path.get(path).is_some_and(|mask| mask & kind.flag() != 0)
+    }
+
+    fn register(&mut self, kind: LabelKind, path: &BranchPath, centre: Pt, size: Pt) -> bool {
+        let blank = self.contains(kind, path);
+        if let Some(handles) = &mut self.handles {
+            let path = path.clone();
+            let verb = if blank { "Restore" } else { "Blank" };
+            handles.push(Handle::zone(centre, size, &format!("{verb} {}", kind.name()), move |p| {
+                let mut by_path = read_blanks(p);
+                let mask = by_path.get(&path).copied().unwrap_or(0) ^ kind.flag();
+                if mask == 0 {
+                    by_path.remove(&path);
+                } else {
+                    by_path.insert(path.clone(), mask);
+                }
+                let value = if by_path.is_empty() {
+                    String::new()
+                } else {
+                    serde_json::to_string(&by_path.into_iter().collect::<Vec<_>>()).unwrap_or_default()
+                };
+                p.set_s(BLANK_LABELS, &value);
+            }).with_exact_hit());
+        }
+        blank
+    }
+}
+
+pub fn handles(p: &Params) -> Vec<Handle> {
+    let mut handles = Vec::new();
+    render_with_handles(p, Some(&mut handles));
+    handles
+}
+
 fn render(p: &Params) -> String {
+    render_with_handles(p, None)
+}
+
+fn render_with_handles(p: &Params, handles: Option<&mut Vec<Handle>>) -> String {
+    let mut blanks = LabelBlanks { by_path: read_blanks(p), handles };
     let print = p.s("style") == "Print";
     let ink = if print { "#000" } else { INK };
     let draw_text = |d: &mut Doc, x, y, size, anchor: &str, label: &str| {
@@ -434,8 +535,9 @@ fn render(p: &Params) -> String {
             d.line(a.0, a.1, b.0, b.1, ink, 1.8);
             if let Some((text, _)) = &t.nodes[*c].p {
                 let (mx, my) = (a.0 + (b.0 - a.0) * 0.52, a.1 + (b.1 - a.1) * 0.52);
-                let blank = hide_p || text.is_empty();
                 let tw2 = tw(text).max(26.0) + 10.0;
+                let blank = hide_p || text.is_empty()
+                    || blanks.register(LabelKind::BranchProbability, &t.nodes[*c].path, (mx, my), (tw2, fs * 1.4));
                 d.rect(mx - tw2 / 2.0, my - fs * 0.7, tw2, fs * 1.4, "#fff", if blank { ink } else { "none" }, 1.2);
                 if !blank {
                     draw_text(&mut d, mx, my + fs * 0.35, fs * 0.95, "middle", text);
@@ -455,10 +557,19 @@ fn render(p: &Params) -> String {
     let anchor = if vertical { "middle" } else { "start" };
     for (i, nd) in t.nodes.iter().enumerate().skip(1) {
         let (x, y) = point(xs[nd.depth], breadth_at(i));
-        match outcomes {
+        let width = outcome_width(&nd.label);
+        let centre = if vertical { x } else { x + width / 2.0 };
+        let mode = if outcomes == LabelMode::Show
+            && blanks.register(LabelKind::Outcome, &nd.path, (centre, y), (width.max(fs), fs * 1.4))
+        {
+            LabelMode::Blank
+        } else {
+            outcomes
+        };
+        match mode {
             LabelMode::Show => draw_text(&mut d, x, y + fs * 0.35, fs, anchor, &nd.label),
             LabelMode::Blank => {
-                let width = outcome_width(&nd.label);
+                let width = width.max(fs * 0.9);
                 let start = if vertical { x - width / 2.0 } else { x };
                 d.line(start, y, start + width, y, ink, 1.2);
             }
@@ -468,19 +579,32 @@ fn render(p: &Params) -> String {
     if prod_on {
         let px = tree_right + 8.0;
         for (leaf, (names, prod)) in &paths {
+            let path = &t.nodes[*leaf].path;
             if vertical {
                 let cx = breadth_at(*leaf);
                 let name_y = tree_right + fs * 1.35;
-                match path_names {
+                let name_width = path_name_width(names);
+                let name_mode = if path_names == LabelMode::Show
+                    && blanks.register(LabelKind::PathName, path, (cx, name_y - fs * 0.3), (name_width.max(fs), fs * 1.4))
+                {
+                    LabelMode::Blank
+                } else {
+                    path_names
+                };
+                match name_mode {
                     LabelMode::Show => draw_text(&mut d, cx, name_y, fs * 0.95, "middle", names),
                     LabelMode::Blank => {
-                        let half = path_name_width(names) / 2.0;
+                        let half = name_width.max(fs * 0.9) / 2.0;
                         d.line(cx - half, name_y + 2.0, cx + half, name_y + 2.0, ink, 1.0);
                     }
                     LabelMode::Hide => {}
                 }
                 let value_y = name_y + if path_names == LabelMode::Hide { 0.0 } else { fs * 1.65 };
-                if let Some(value) = prod.as_ref().filter(|_| answers) {
+                let shown_value = prod.as_ref().filter(|value| answers && !blanks.register(
+                    LabelKind::PathProbability, path, (cx, value_y - fs * 0.3),
+                    (tw(value).max(fs * 3.6), fs * 1.4),
+                ));
+                if let Some(value) = shown_value {
                     draw_text(&mut d, cx, value_y, fs * 0.95, "middle", value);
                 } else {
                     d.line(cx - fs * 1.8, value_y + 2.0, cx + fs * 1.8, value_y + 2.0, ink, 1.0);
@@ -489,26 +613,41 @@ fn render(p: &Params) -> String {
             }
             let yy = breadth_at(*leaf) + fs * 0.35;
             let name_width = path_name_width(names);
-            match path_names {
+            let name_mode = if path_names == LabelMode::Show
+                && blanks.register(LabelKind::PathName, path, (px + name_width / 2.0, yy - fs * 0.3), (name_width.max(fs), fs * 1.4))
+            {
+                LabelMode::Blank
+            } else {
+                path_names
+            };
+            match name_mode {
                 LabelMode::Show => draw_text(&mut d, px, yy, fs * 0.95, "start", names),
                 LabelMode::Blank => {
-                    d.line(px, yy + 2.0, px + name_width, yy + 2.0, ink, 1.0);
+                    d.line(px, yy + 2.0, px + name_width.max(fs * 0.9), yy + 2.0, ink, 1.0);
                 }
                 LabelMode::Hide => {}
             }
             let name_visible = path_names != LabelMode::Hide;
             let after = px + name_width + if name_visible { fs * 0.4 } else { 0.0 };
-            if let Some(value) = prod.as_ref().filter(|_| answers) {
+            let value_x = after + if name_visible { fs * 0.85 } else { 0.0 };
+            let value = prod.as_ref().filter(|_| answers).map(|text| (text, tw(text).max(fs * 0.9)));
+            let shown_value = value.filter(|&(_, width)| {
+                !blanks.register(LabelKind::PathProbability, path,
+                    (value_x + width / 2.0, yy - fs * 0.3), (width, fs * 1.4))
+            });
+            if let Some((value, _)) = shown_value {
                 let result = if name_visible { format!("= {value}") } else { value.clone() };
                 draw_text(&mut d, after, yy, fs * 0.95, "start", &result);
             } else {
-                let blank_x = if name_visible {
+                if name_visible {
                     draw_text(&mut d, after, yy, fs * 0.95, "start", "=");
-                    after + fs
-                } else {
-                    after
+                }
+                let (blank_x, blank_end) = match value {
+                    Some((_, width)) => (value_x, value_x + width),
+                    None if name_visible => (after + fs, after + fs * 4.6),
+                    None => (after, after + fs * 3.6),
                 };
-                d.line(blank_x, yy + 2.0, after + fs * if name_visible { 4.6 } else { 3.6 }, yy + 2.0, ink, 1.0);
+                d.line(blank_x, yy + 2.0, blank_end, yy + 2.0, ink, 1.0);
             }
         }
         let divider = if print { "#bdbdbd" } else { "#d1d5db" };
@@ -548,6 +687,95 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn clicking_each_label_kind_blanks_only_that_label_and_can_restore_it() {
+        for direction in ["Left to right", "Top to bottom"] {
+            let mut p = defaults();
+            p.set_s("direction", direction);
+            let baseline = render(&p);
+            let product = if direction == "Left to right" { ">= 0.12<" } else { ">0.12<" };
+            for (label, text) in [
+                ("outcome", ">Rain<"),
+                ("branch probability", ">0.3<"),
+                ("path name", ">Rain, Late<"),
+                ("path probability", product),
+            ] {
+                let zones = handles(&p);
+                assert_eq!(zones.len(), 20);
+                let (i, zone) = zones.iter().enumerate()
+                    .find(|(_, zone)| zone.tip == format!("Blank {label}")).unwrap();
+                assert_eq!(crate::figures::interact::pick(&zones, zone.pos, 1.0), Some(i));
+                zone.click.as_ref().unwrap()(&mut p);
+                let blank = render(&p);
+                assert!(!blank.contains(text), "{direction} {label}");
+                assert_eq!(crate::figures::svg_size(&blank), crate::figures::svg_size(&baseline));
+                if label != "path probability" {
+                    assert!(blank.contains(product));
+                }
+                let restore = handles(&p).into_iter().find(|zone| zone.tip == format!("Restore {label}")).unwrap();
+                restore.click.unwrap()(&mut p);
+                assert_eq!(render(&p), baseline);
+            }
+        }
+    }
+
+    #[test]
+    fn adding_a_stage_keeps_the_blank_on_the_same_branch() {
+        let mut p = defaults();
+        let dry_zone = handles(&p).into_iter().filter(|zone| zone.tip == "Blank outcome").nth(3).unwrap();
+        dry_zone.click.unwrap()(&mut p);
+        assert!(!render(&p).contains(">Dry<"));
+        p.set_s("third", "Success 1");
+        let deeper_tree = render(&p);
+        assert!(!deeper_tree.contains(">Dry<"));
+        assert!(deeper_tree.contains(">On time<"));
+        let restore = handles(&p).into_iter().find(|zone| zone.tip == "Restore outcome").unwrap();
+        restore.click.unwrap()(&mut p);
+        assert!(render(&p).contains(">Dry<"));
+    }
+
+    #[test]
+    fn adjacent_path_labels_are_individually_clickable_in_the_fitted_preview() {
+        let mut p = defaults();
+        let six = "A 1/6, B 1/6, C 1/6, D 1/6, E 1/6, F 1/6";
+        p.set_s("first", six);
+        p.set_s("second", six);
+        for direction in ["Left to right", "Top to bottom"] {
+            p.set_s("direction", direction);
+            let size = crate::figures::svg_size(&render(&p));
+            let scale = (700.0 / size.0).min(540.0 / size.1);
+            let zones = handles(&p);
+            for (i, zone) in zones.iter().enumerate().filter(|(_, zone)| zone.tip.starts_with("Blank path")) {
+                assert_eq!(crate::figures::interact::pick(&zones, zone.pos, scale), Some(i), "{direction} {}", zone.tip);
+            }
+        }
+    }
+
+    #[test]
+    fn all_individual_blanks_survive_normalization_and_a_share_link() {
+        let def = def();
+        let base = crate::figures::start_params(&def);
+        let mut p = base.clone();
+        let six = "A 1/6, B 1/6, C 1/6, D 1/6, E 1/6, F 1/6";
+        p.set_s("first", six);
+        p.set_s("second", six);
+        p.set_s("third", "G 1");
+        p.set_s("fourth", "H 1");
+        let definitions = params();
+        let zones = handles(&p);
+        assert_eq!(zones.len(), 300);
+        for zone in zones {
+            zone.click.unwrap()(&mut p);
+            p.normalize(&definitions, true);
+        }
+        assert_eq!(read_blanks(&p).values().map(|mask| mask.count_ones()).sum::<u32>(), 300);
+        let link = crate::figures::share::encode(def.id, &p, &base);
+        let (_, changed) = crate::figures::share::decode(&link).unwrap();
+        let restored = crate::figures::share::link_params(&def, changed, crate::figures::share::version(&link));
+        assert_eq!(read_blanks(&restored), read_blanks(&p));
+        assert_eq!(render(&restored), render(&p));
     }
 
     #[test]

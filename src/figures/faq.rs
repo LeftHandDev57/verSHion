@@ -2829,7 +2829,7 @@ const PROBABILITY_TREE: &[Faq] = &[
     },
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The tree stays and the path probabilities are left as blank lines. Tick Leave the branch probabilities blank in the student copy as well to have students fill in the branches. Student + key saves both copies.",
+        a: "Turn off Show answers. The tree stays and the path probabilities are left as blank lines. Tick Leave the branch probabilities blank in the student copy as well to have students fill in the branches. Click a branch or path label in the preview to blank that label. Click the blank to restore it. Student + key saves both copies.",
     },
     Faq {
         q: "How big can the tree be?",

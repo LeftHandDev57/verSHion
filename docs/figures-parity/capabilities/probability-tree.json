@@ -126,7 +126,7 @@
    "id": "cap-04i",
    "text": "Click any single label on the figure to make it a blank",
    "class": "interaction",
-   "evidence": "",
+   "evidence": "handle:click:Blank outcome + handle:click:Blank branch probability + handle:click:Blank path name + handle:click:Blank path probability",
    "note": "no handles"
   },
   {
