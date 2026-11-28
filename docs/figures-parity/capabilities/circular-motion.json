@@ -56,7 +56,7 @@
    "id": "cap-03",
    "text": "Add a second object halfway out on a turntable, with a velocity arrow half as long",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"surroundings\":\"Turntable\",\"second_body\":true}",
    "note": ""
   },
   {

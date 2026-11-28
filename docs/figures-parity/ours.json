@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T05:12:31+00:00",
-  "src_mtime": 1795842100.3981113,
-  "git": "b57f6a23+dirty",
+  "built_at": "2026-11-28T05:22:55+00:00",
+  "src_mtime": 1795843034.9065301,
+  "git": "9c3eb99a+dirty",
   "figures": 213
  },
  "figures": {
@@ -35303,6 +35303,13 @@
       "Road"
      ],
      "default": "Open orbit"
+    },
+    {
+     "key": "second_body",
+     "label": "Add an inner object",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "positions",

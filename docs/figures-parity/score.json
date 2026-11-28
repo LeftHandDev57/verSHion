@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T05:12:32+00:00",
- "probe_checked_at": "2026-11-27T21:12:32",
+ "generated_at": "2026-11-28T05:22:56+00:00",
+ "probe_checked_at": "2026-11-27T21:22:56",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
- "mean": 92.1,
+ "mean": 92.2,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 38.0,
-   "got": 35.0,
+   "score": 41.3,
+   "got": 38.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add a second object halfway out on a turntable, with a velocity arrow half as long",
-     "why": "no evidence"
-    },
     {
      "id": "cap-04a",
      "class": "control",

@@ -54,6 +54,8 @@ fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("setup", "Setup", &[TOP_VIEW, VERTICAL, CONICAL], TOP_VIEW),
         ParamDef::choice("surroundings", "Surroundings", &[OPEN_ORBIT, STRING, TURNTABLE, ROAD], OPEN_ORBIT),
+        ParamDef::bool("second_body", "Add an inner object", false)
+            .hint("At half the orbital radius and the same angular speed, the second object moves half as fast."),
         ParamDef::int("positions", "Positions on the orbit", 1, MAX_POSITIONS, 1)
             .hint("With five or more positions, the vectors at the first position carry the labels."),
         ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
@@ -86,6 +88,7 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "position" | "direction" => vertical(p),
         "angle" | "surroundings" | "positions" | "top_direction" => p.s("setup") == TOP_VIEW,
+        "second_body" => p.s("setup") == TOP_VIEW && p.s("surroundings") == TURNTABLE,
         "pendulum_angle" => p.s("setup") == CONICAL,
         "speed" => p.s("setup") != CONICAL,
         _ => true,
@@ -209,7 +212,10 @@ pub fn build(p: &Params) -> (String, Report) {
     let step = std::f64::consts::TAU / positions as f64;
     // The original top view pointed clockwise, including figures saved before this control.
     let direction = if p.s("top_direction") == CCW { -1.0 } else { 1.0 };
-    let (vlen, alen) = (62.0, 54.0);
+    let second_body = surroundings == TURNTABLE && p.b("second_body");
+    let object_scales: &[f64] = if second_body { &[1.0, 0.5] } else { &[1.0] };
+    // Leave space between the outer acceleration arrow and the inner object.
+    let outer_acceleration_length = if second_body { 40.0 } else { 54.0 };
     for index in 0..positions {
         let th = first_angle - direction * step * index as f64;
         let (ux, uy) = (th.cos(), -th.sin());
@@ -221,30 +227,45 @@ pub fn build(p: &Params) -> (String, Report) {
             TURNTABLE | ROAD => {}
             _ if positions == 1 => {
                 // Stop the dashed radius at the arrowhead so it reads separately from acceleration.
-                let rad_end = (body.0 - ux * alen, body.1 - uy * alen);
+                let rad_end = (body.0 - ux * outer_acceleration_length, body.1 - uy * outer_acceleration_length);
                 d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
             }
             _ => {}
         }
 
         let show_labels = index == 0 || positions <= 4;
-        let tip = (body.0 + tx * vlen, body.1 + ty * vlen);
-        d.arrow(body.0, body.1, tip.0, tip.1, vel, 2.2);
-        if show_labels {
-            let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
-            d.raw(&text_el(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, "v"));
-        }
+        for (object, &scale) in object_scales.iter().enumerate() {
+            let point = (CX + R * ux * scale, CY + R * uy * scale);
+            let vlen = 62.0 * scale;
+            let alen = outer_acceleration_length * scale;
+            let label = |name: &str| {
+                if second_body {
+                    format!(r#"{name}<tspan font-size="75%" baseline-shift="sub">{}</tspan>"#, object + 1)
+                } else {
+                    name.into()
+                }
+            };
 
-        d.arrow(body.0, body.1, body.0 - ux * alen, body.1 - uy * alen, acc, 2.2);
-        if show_labels {
-            let mid = (body.0 - ux * (alen + 12.0), body.1 - uy * (alen + 12.0));
-            d.raw(&text_el(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, "a"));
+            let tip = (point.0 + tx * vlen, point.1 + ty * vlen);
+            d.arrow(point.0, point.1, tip.0, tip.1, vel, 2.2);
+            if show_labels {
+                let vy = (tip.1 + ty * 9.0 + uy * 12.0 + 4.0).min(rows_y0 - 30.0 * lab);
+                d.raw(&text_markup(tip.0 + tx * 9.0 + ux * 12.0, vy, 12.0 * lab, "middle", vel, &label("v")));
+            }
+
+            d.arrow(point.0, point.1, point.0 - ux * alen, point.1 - uy * alen, acc, 2.2);
+            if show_labels {
+                let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
+                let mid = (point.0 - ux * label_distance, point.1 - uy * label_distance);
+                d.raw(&text_markup(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, &label("a")));
+            }
+            d.circle(point.0, point.1, 5.0, ink, ink, 0.0);
         }
-        d.circle(body.0, body.1, 5.0, ink, ink, 0.0);
     }
 
     // the givens, always printed
     let givens = format!("m = {} kg,  r = {} m,  v = {} m/s", num(m, 2), num(r, 2), num(v, 2));
+    let givens = if second_body { format!("Outer object ({givens})") } else { givens };
     d.raw(&text_el(24.0, rows_y0 - 16.0 * lab, 12.5 * lab, "start", ink, &givens));
 
     // the readout
@@ -535,6 +556,16 @@ mod tests {
         assert!(counterclockwise.contains(r#"x1="340.00" y1="150.00" x2="340.00" y2="97.00""#));
         let inward = r#"x1="340.00" y1="150.00" x2="295.00" y2="150.00""#;
         assert!(clockwise.contains(inward) && counterclockwise.contains(inward));
+    }
+
+    #[test]
+    fn the_inner_turntable_object_has_half_the_radius_and_velocity() {
+        let svg = render_of(&[s("surroundings", TURNTABLE), f("angle", 0.0), b("second_body", true)]);
+        assert!(svg.contains(r#"<circle cx="340.00" cy="150.00" r="5.00""#));
+        assert!(svg.contains(r#"<circle cx="287.50" cy="150.00" r="5.00""#));
+        assert!(svg.contains(r#"<polygon points="340.00,212.00 "#));
+        assert!(svg.contains(r#"<polygon points="287.50,181.00 "#));
+        assert_eq!(render_of(&[b("second_body", true)]), render_of(&[]));
     }
 
     #[test]
