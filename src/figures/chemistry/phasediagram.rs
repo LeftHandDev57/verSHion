@@ -7,7 +7,8 @@
 //! This is a schematic, drawn through the published data. The topology and the data are exact; the vaporisation and
 //! sublimation curves are the textbook shapes, and the melting curve is the measured one for two substances:
 //! - vaporisation: ln P linear in 1/T (Clausius-Clapeyron) through the triple and critical points; for water, through
-//!   its published normal boiling point too (ln P = A - B/(T + C), the three constants solved from the three points);
+//!   its published normal boiling point too. Custom diagrams can set a normal boiling point, joining two
+//!   Clausius–Clapeyron segments there;
 //! - sublimation: the same kind of curve through the triple point, 15% steeper in ln P against 1/T (carbon dioxide's
 //!   goes through its published sublimation point, 194.7 K at 1 atm, instead);
 //! - melting, Water: the IAPWS 2011 melting-pressure equation of ice Ih (about -0.0075 K per atm, 271.5 K at 218 atm),
@@ -16,7 +17,8 @@
 //!   honest. The other presets, Typical substance and Custom exaggerate their lean (and say so): leaving the triple
 //!   point at 0.05 min(Tc - Tt, 2 Tt) kelvin per critical pressure, to the left for a negative slope and to the right
 //!   for a positive one, and bending smoothly (an exponential approach) to be vertical at three times that from the
-//!   triple temperature, so there is no kink.
+//!   triple temperature, so there is no kink. An entered normal melting point anchors the custom melting curve at
+//!   1 atm and determines the direction of its lean.
 //!
 //! What is an answer. The temperatures at which the isobar crosses the curves, the pressures at which the isotherm
 //! does, the phase at each of A to D and where the lines cross are read from the curves, so they are printed only
@@ -68,14 +70,18 @@ fn params() -> Vec<ParamDef> {
     let t = |key: &'static str, label: &'static str, d: f64| ParamDef::float(key, label, -273.15, 10000.0, 0.01, d);
     let pr = |key: &'static str, label: &'static str, d: f64| ParamDef::float(key, label, P_MIN, P_MAX, 1e-6, d);
     vec![
-        ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("The real substances use published triple and critical points and a normal boiling or sublimation point. Custom uses the four values below."),
+        ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("The real substances use published triple and critical points and a normal boiling or sublimation point. Custom uses the phase points entered below."),
         ParamDef::choice("unit", "Temperature unit", &UNITS, UNITS[0]).hint("Every temperature typed here and printed on the figure is in this unit; changing it re-reads the numbers you typed"),
         ParamDef::choice("paxis", "Pressure axis", &PAXES, PAXES[0]).hint("Logarithmic shows the triple point of water and its critical point on one sheet; on a linear axis low pressures lie against the axis"),
         t("tt", "Custom: triple point temperature", 273.16).hint("Custom only; in the unit chosen above"),
         pr("pt", "Custom: triple point pressure (atm)", 0.00603).hint("Custom only"),
         t("tc", "Custom: critical point temperature", 647.0).hint("Custom only; at least 5% above the triple point temperature in kelvin"),
         pr("pc", "Custom: critical point pressure (atm)", 218.0).hint("Custom only; at least twice the triple point pressure"),
-        ParamDef::choice("melt_slope", "Custom: melting curve slope", &SLOPES, SLOPES[0]).hint("Custom only: negative leans the melting curve left (like water), positive leans it right, by an exaggerated amount so that it can be seen. Water and carbon dioxide keep their own, measured, nearly vertical curves"),
+        ParamDef::choice("melt_slope", "Custom: melting curve slope", &SLOPES, SLOPES[0]).hint("Custom only, with no normal melting point entered. Negative leans the curve left like water. Positive leans it right. Water and carbon dioxide keep their own, measured, nearly vertical curves"),
+        ParamDef::text("normal_melt", "Custom: normal melting point", "")
+            .hint("Optional temperature at 1 atm, in the chosen unit. Leave blank to use the schematic melting slope."),
+        ParamDef::text("normal_boil", "Custom: normal boiling point", "")
+            .hint("Optional temperature at 1 atm, in the chosen unit. Leave blank to estimate it from the triple and critical points."),
         ParamDef::bool("isobar", "Isobar (line of constant pressure)", true).hint("The key shows where it crosses the curves and the changes on heating"),
         pr("p_line", "Isobar pressure (atm)", 1.0).hint("1 atm gives the normal melting, boiling and sublimation points"),
         ParamDef::bool("isotherm", "Isotherm (line of constant temperature)", false),
@@ -143,7 +149,13 @@ pub struct Cross { pub curve: Curve, pub t: f64, pub p: f64, pub from: Phase, pu
 fn eq(a: f64, b: f64) -> bool { (a - b).abs() <= 2e-6 * a.abs().max(b.abs()) }
 
 #[derive(Clone, Copy, Debug)]
-enum Vap { Cc { b: f64 }, An { a: f64, b: f64, c: f64 }, Wp { d: [f64; 3] } }
+enum Vap {
+    Cc { b: f64 },
+    An { a: f64, b: f64, c: f64 },
+    Wp { d: [f64; 3] },
+    /// Two Clausius–Clapeyron segments meeting at the entered normal boiling temperature.
+    Custom { below: f64, above: f64 },
+}
 
 /// ln P = A - B/(T + C) through (t1, p1), (t2, 1 atm) and (t3, p3), with the three constants solved in closed form.
 fn antoine(t1: f64, p1: f64, t2: f64, t3: f64, p3: f64) -> Option<Vap> {
@@ -179,6 +191,8 @@ enum Melt {
     /// A cartoon: leaning from the triple point by `kt` kelvin per critical pressure at first, and bending smoothly
     /// to be vertical at 3 `kt` from the triple temperature (so it never reaches the critical temperature).
     Schematic,
+    /// A schematic curve through the triple point and the entered 1 atm melting temperature.
+    Custom { normal: f64 },
     /// The Simon-Glatzel form fitted to Span and Wagner: P/Pt = 1 + k ((T/Tt)^c - 1), rising to the right.
     Simon { c: f64, k: f64 },
     /// The IAPWS 2011 melting-pressure equation of ice Ih, P/Pt = 1 + sum a_i (1 - (T/Tt)^b_i), leaning left,
@@ -232,6 +246,7 @@ impl Sub {
         };
         let slope_t = match vap {
             Vap::Cc { b } => b,
+            Vap::Custom { below, .. } => below,
             Vap::An { b, c, .. } => b * tt * tt / ((tt + c) * (tt + c)),
             Vap::Wp { d } => { let t2 = tt * 1.0005; let tb = nbp.unwrap_or(tc); (wp_ln(t2) + wp_corr(&d, t2, tt, tb, tc) - pt.ln()) / (1.0 / tt - 1.0 / t2) }
         };
@@ -242,11 +257,27 @@ impl Sub {
         sb
     }
 
+    fn anchor_boiling(&mut self, t: f64) {
+        let below = -self.pt.ln() * (self.tt * t) / (t - self.tt);
+        let above = self.pc.ln() * (t * self.tc) / (self.tc - t);
+        self.vap = Vap::Custom { below, above };
+        self.tb = t;
+    }
+
+    fn anchor_melting(&mut self, normal: f64) {
+        self.neg = normal < self.tt;
+        self.melt = Melt::Custom { normal };
+    }
+
     /// Vapour pressure at T (tt <= T <= tc).
     pub fn pvap(&self, t: f64) -> f64 {
         match self.vap {
             Vap::Cc { b } => (self.pt.ln() - b * (1.0 / t - 1.0 / self.tt)).exp(),
             Vap::An { a, b, c } => (a - b / (t + c)).exp(),
+            Vap::Custom { below, above } => {
+                let b = if t <= self.tb { below } else { above };
+                (b * (t - self.tb) / (t * self.tb)).exp()
+            }
             Vap::Wp { d } => (wp_ln(t) + wp_corr(&d, t, self.tt, self.tb, self.tc)).exp(),
         }
     }
@@ -255,6 +286,10 @@ impl Sub {
         match self.vap {
             Vap::Cc { b } => 1.0 / (1.0 / self.tt - (p / self.pt).ln() / b),
             Vap::An { a, b, c } => b / (a - p.ln()) - c,
+            Vap::Custom { below, above } => {
+                let b = if p <= 1.0 { below } else { above };
+                1.0 / (1.0 / self.tb - p.ln() / b)
+            }
             Vap::Wp { .. } => {
                 let (mut lo, mut hi) = (self.tt, self.tc);
                 let lp = p.ln();
@@ -291,6 +326,26 @@ impl Sub {
     fn ice_shift(&self, p: f64) -> f64 {
         if p >= 1.0 { self.ice_d } else if p <= self.pt { 0.0 } else { self.ice_d * (p / self.pt).ln() / (1.0 / self.pt).ln() }
     }
+    /// Temperature fraction of a Clausius–Clapeyron segment at a log-pressure fraction.
+    fn temperature_fraction(start: f64, end: f64, fraction: f64) -> f64 {
+        start * fraction / (end * (1.0 - fraction) + start * fraction)
+    }
+
+    /// Fraction of the way from the triple point to the normal melting point.
+    fn melt_fraction(&self, p: f64) -> f64 {
+        let pivot = self.pc.min(1.0);
+        let offset = (p / self.pt).ln();
+        let span = -self.pt.ln();
+        if p >= pivot {
+            offset / span
+        } else {
+            // Using Tc as the end temperature makes the fraction no larger than the
+            // vapour curve's fraction for any allowed normal boiling temperature.
+            let pivot_offset = (pivot / self.pt).ln();
+            pivot_offset / span * Self::temperature_fraction(self.tt, self.tc, offset / pivot_offset)
+        }
+    }
+
     /// Melting temperature at P (P >= pt). Real curves for Water and Carbon dioxide, a schematic lean otherwise.
     pub fn tm(&self, p: f64) -> f64 {
         let p = p.max(self.pt);
@@ -300,6 +355,27 @@ impl Sub {
             Melt::Schematic => {
                 let sg = if self.neg { -1.0 } else { 1.0 };
                 self.tt + sg * 3.0 * self.kt * (1.0 - (-(p - self.pt) / (3.0 * self.pc)).exp())
+            }
+            Melt::Custom { normal } => {
+                if p == self.pt { return self.tt; }
+                if p == 1.0 { return normal; }
+                if p < 1.0 {
+                    self.tt + (normal - self.tt) * self.melt_fraction(p)
+                } else {
+                    // This fraction is bounded by the vapour curve's log-pressure fraction
+                    // up to Pc. The curve stays below boiling even as that anchor approaches
+                    // the normal melting temperature.
+                    let lp = p.ln();
+                    let fraction = lp / (lp + self.pc.max(2.0).ln());
+                    let rise = if self.neg {
+                        -normal * fraction
+                    } else if normal == self.tt {
+                        0.0
+                    } else {
+                        (self.tc - normal) * Self::temperature_fraction(normal, self.tc, fraction)
+                    };
+                    normal + rise / 2.0
+                }
             }
         }
     }
@@ -319,6 +395,22 @@ impl Sub {
                 if eq(t, self.tt) { return Some(self.pt); }
                 let u = sg * (t - self.tt) / (3.0 * self.kt);
                 (u > 0.0 && u < 1.0).then(|| self.pt - 3.0 * self.pc * (1.0 - u).ln())
+            }
+            Melt::Custom { normal } => {
+                if t == self.tt { return Some(self.pt); }
+                if t == normal { return Some(1.0); }
+                let far = self.tm(f64::MAX);
+                if t <= self.tt.min(far) || t >= self.tt.max(far) { return None; }
+                let (mut lo, mut hi) = if (t < normal) != self.neg {
+                    (self.pt.ln(), 0.0)
+                } else {
+                    (0.0, f64::MAX.ln())
+                };
+                for _ in 0..64 {
+                    let mid = (lo + hi) / 2.0;
+                    if (self.tm(mid.exp()) < t) != self.neg { lo = mid; } else { hi = mid; }
+                }
+                Some(((lo + hi) / 2.0).exp())
             }
         }
     }
@@ -541,6 +633,49 @@ fn custom_values(p: &Params, off: f64, u: &str, n: &mut Vec<String>) -> Option<(
     Some((keep6(tt, "The triple point temperature", u, n), keep6(pt, "The triple point pressure", "atm", n), keep6(tc, "The critical temperature", u, n), keep6(pc, "The critical pressure", "atm", n)))
 }
 
+/// Read an optional temperature as entered, using the same precision as the other custom givens.
+fn normal_input(p: &Params, key: &str, label: &str, off: f64, unit: &str, notes: &mut Vec<String>) -> Option<f64> {
+    let text = p.s(key).trim();
+    if text.is_empty() { return None; }
+    let parsed = text.replace('−', "-").parse::<f64>();
+    if let Ok(t) = parsed {
+        if (0.0..=T_MAX).contains(&(t + off)) && t + off > 0.0 {
+            let rounded = sig6(t);
+            if rounded + off > 0.0 && rounded + off <= T_MAX {
+                return Some(keep6(t, label, unit, notes) + off);
+            }
+        }
+    }
+    notes.push(format!("{label} needs a temperature above absolute zero and at most {T_MAX} K. The usual curve is used without that value."));
+    None
+}
+
+fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, notes: &mut Vec<String>) {
+    let boil = normal_input(p, "normal_boil", "The normal boiling point", off, unit, notes);
+    let melt = normal_input(p, "normal_melt", "The normal melting point", off, unit, notes);
+    let mut boiling_anchored = false;
+    if let Some(t) = boil {
+        if sub.pt < 1.0 && sub.pc > 1.0 && sub.tt < t && t < sub.tc {
+            sub.anchor_boiling(t);
+            boiling_anchored = true;
+        } else {
+            notes.push("The normal boiling point requires 1 atm and its temperature to lie between the triple and critical points. The usual vapour curve is used.".into());
+        }
+    }
+    let ceiling = if sub.pt < 1.0 && sub.pc > 1.0 { sub.tvap(1.0) } else { sub.tc };
+    if let Some(t) = melt {
+        if sub.pt < 1.0 && t < ceiling {
+            sub.anchor_melting(t);
+            return;
+        }
+        notes.push("The normal melting point requires a triple pressure below 1 atm and a temperature below the normal boiling point, or below the critical temperature when there is no normal boiling point.".into());
+    }
+    if boiling_anchored {
+        let automatic = sub.tm(1.0).min((sub.tt + ceiling) / 2.0);
+        sub.anchor_melting(automatic);
+    }
+}
+
 fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut n: Vec<String> = Vec::new();
     let celsius = choice_or(p, "unit", &UNITS, UNITS[0]) == UNITS[1];
@@ -554,7 +689,9 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         match custom_values(p, off, u, &mut n) {
             Some((tt, pt, tc, pc)) => {
                 let neg = slope == SLOPES[2];
-                (Sub::new("This substance", tt + off, pt, tc + off, pc, neg), Giv { tt, pt, tc, pc })
+                let mut sub = Sub::new("This substance", tt + off, pt, tc + off, pc, neg);
+                custom_normals(&mut sub, p, off, u, &mut n);
+                (sub, Giv { tt, pt, tc, pc })
             }
             None => { custom = false; let s = typical(); (s, Giv { tt: sig6(s.tt - off), pt: s.pt, tc: sig6(s.tc - off), pc: s.pc }) }
         }
@@ -1256,11 +1393,17 @@ pub fn build(p: &Params) -> (String, Report) {
     if t_start < sub.tt {
         for k in 0..=n_s { let tk = if k == n_s { sub.tt } else { t_start + (sub.tt - t_start) * k as f64 / n_s as f64 }; sub_pts.push((px(tk), py(sub.psub(tk)))); }
     } else { sub_pts.push((px(sub.tt), py(sub.pt))); }
-    let vap_pts: Vec<Pt> = (0..=n_s).map(|k| { let tk = if k == n_s { sub.tc } else { sub.tt + (sub.tc - sub.tt) * k as f64 / n_s as f64 }; (px(tk), py(if k == 0 { sub.pt } else if k == n_s { sub.pc } else { sub.pvap(tk) })) }).collect();
+    let mut vap_pts: Vec<Pt> = (0..=n_s).map(|k| { let tk = if k == n_s { sub.tc } else { sub.tt + (sub.tc - sub.tt) * k as f64 / n_s as f64 }; (px(tk), py(if k == 0 { sub.pt } else if k == n_s { sub.pc } else { sub.pvap(tk) })) }).collect();
+    if matches!(sub.vap, Vap::Custom { .. }) {
+        let anchor = px(sub.tb);
+        let i = vap_pts.partition_point(|pt| pt.0 < anchor);
+        vap_pts.insert(i, (anchor, py(1.0)));
+    }
     let mut melt_pc: Vec<f64> = Vec::new();
     {
         let hi = p_top.max(sub.pt * 1.0001);
         for k in 0..=120 { melt_pc.push(sub.pt * (hi / sub.pt).powf(k as f64 / 120.0)); }
+        if hi >= 1.0 && matches!(sub.melt, Melt::Custom { .. }) { melt_pc.push(1.0); }
         melt_pc.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         melt_pc.dedup();
     }
@@ -1937,6 +2080,8 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     // neutral wording: the student copy must not name a curve
     v.push(if matches!(sub.melt, Melt::Schematic) {
         "Schematic diagram: the curves are drawn through the data, not measured, and the one that rises nearly straight up leans far more than a real one so that its slope can be seen. Temperatures and pressures read from it are rounded.".to_string()
+    } else if matches!(sub.melt, Melt::Custom { .. }) {
+        "Schematic diagram: the curves are drawn through the supplied data. Temperatures and pressures read from the diagram are rounded.".to_string()
     } else if matches!(sub.melt, Melt::Ice) {
         format!("Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and is drawn only as far as {} atm, where the equation behind it ends. Temperatures and pressures read from it are rounded.", gfmt(ICE_PMAX))
     } else {
@@ -1960,6 +2105,7 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
     let rep = build(p).1;
     let fr = rep.frame;
     let (log, off, giv, neg) = (rep.log, rep.off, rep.giv, rep.sub.neg);
+    let was_custom = rep.custom;
     let vx = move |x: f64| fr.x0 + (x - fr.left()) / (fr.right() - fr.left()) * (fr.x1 - fr.x0);
     let vy = move |y: f64| {
         let v = fr.y0 + (fr.bottom() - y) / (fr.bottom() - fr.top()) * (fr.y1 - fr.y0);
@@ -1973,6 +2119,10 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
         q.set_f("pt", giv.pt);
         q.set_f("tc", giv.tc);
         q.set_f("pc", giv.pc);
+        if !was_custom {
+            q.set_s("normal_melt", "");
+            q.set_s("normal_boil", "");
+        }
         if neg { q.set_s("melt_slope", SLOPES[2]); }
     };
     let (tp, cp) = (rep.tp, rep.cp);

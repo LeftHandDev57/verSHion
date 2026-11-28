@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T01:25:16+00:00",
- "probe_checked_at": "2026-11-27T17:25:16",
+ "generated_at": "2026-11-28T05:14:13+00:00",
+ "probe_checked_at": "2026-11-27T21:14:12",
  "comparable": true,
  "drift": [],
  "pooled": 92.8,
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 24.3,
-   "got": 17.0,
+   "score": 31.4,
+   "got": 22.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-01b",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Draw your own substance from its triple point, critical point and normal melting and boiling points",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02a",
      "class": "control",

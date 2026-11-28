@@ -1,0 +1,40 @@
+{
+ "round": 1101,
+ "figure": "phase-diagram",
+ "capability": "cap-01b",
+ "hypothesis": "Optional normal melting and boiling inputs let a teacher draw a custom phase diagram through all four points. Evidence: change the rendered normal points with the triple and critical points held fixed. Expected phase-diagram +7.1.",
+ "started_at": "2026-11-27T17:33:44",
+ "git": "9bc2933f",
+ "before": {
+  "figure": 24.3,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:15:15",
+ "after": {
+  "figure": 31.4,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1101/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1101/phase-diagram/601430921757925b.png"
+   },
+   {
+    "token": "changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\",\"normal_boil\":\"120\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1101/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1101/phase-diagram/37a2ea171e7e589c.png"
+   }
+  ]
+ },
+ "checker": "pass: Custom melting and boiling temperatures independently set the 1 atm crossings while the triple and critical points stay fixed.",
+ "result": "hit",
+ "evidence": "46 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. The first review found coupling between the curves. After correction, the checker confirmed independent edits. Task actions: reference 6, verSHion 3 blocked to 8 complete.",
+ "next": "phase-diagram cap-02a"
+}

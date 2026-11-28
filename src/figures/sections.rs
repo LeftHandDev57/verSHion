@@ -1302,6 +1302,17 @@ const CIRCULAR_MOTION: &[RefSection] = &[
     s("Figure", &["dec", "show_answers", "style", "label_size"], ""),
 ];
 
+const PHASE_DIAGRAM: &[RefSection] = &[
+    s("Values", &[
+        "substance", "tt", "pt", "tc", "pc", "melt_slope", "normal_melt", "normal_boil",
+        "p_line", "t_line", "n_points", "a_t", "a_p", "b_t", "b_p", "c_t", "c_p",
+        "d_t", "d_p", "lab_regions", "lab_curves", "lab_special",
+    ], ""),
+    s("Axes and range", &["paxis"], ""),
+    s("Appearance", &["unit", "dec", "style", "label_size"], ""),
+    s("Show and hide", &["isobar", "isotherm", "path", "values", "grid", "show_answers"], ""),
+];
+
 static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
     s("Graph and reaction", &["mode", "task", "coef_a", "coef_b", "coef_c", "coef_d", "name_a", "name_b", "name_c", "name_d", "phase_a", "phase_b", "phase_c", "phase_d"], ""),
     s("Starting concentrations and K", &["init_a", "init_b", "init_c", "init_d", "k", "eq_species", "eq_value"], ""),
@@ -1320,6 +1331,7 @@ pub fn reference(id: &str) -> Option<&'static [RefSection]> {
         "roller-coaster" => COASTER,
         "spring" => SPRING,
         "torque" => TORQUE,
+        super::chemistry::phasediagram::ID => PHASE_DIAGRAM,
         super::chemistry::equilibrium::ID => &EQUILIBRIUM_GRAPHS,
         "half-life-graph" => &HALF_LIFE,
         "angles" => &FIG_0,

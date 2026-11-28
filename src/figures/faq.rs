@@ -4349,7 +4349,7 @@ const PHASE_DIAGRAM: &[Faq] = &[
     },
     Faq {
         q: "How do I draw a substance of my own?",
-        a: "Choose Custom and type the triple point and the critical point; the curves are drawn through them, with Clausius-Clapeyron (straight in ln P against 1/T) for vaporisation and sublimation. Choose the melting slope: negative leans the melting curve left like water, positive leans it right (drawn far steeper than a real one, so that it can be seen). You can also drag the two points on the diagram. A critical point that is not clearly above the triple point is refused with a note.",
+        a: "Choose Custom and enter the triple and critical points. Enter the normal melting and boiling temperatures to set where the boundaries cross 1 atm. With those fields blank, the schematic curves use the triple and critical points and your melting slope setting. You can also drag the triple and critical points on the diagram.",
     },
 ];
 

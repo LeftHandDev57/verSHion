@@ -1932,3 +1932,74 @@ fn the_vapour_pressure_of_water_follows_the_steam_tables() {
     let mut last = 0.0;
     for k in 0..=200 { let t = w.tt + (w.tc - w.tt) * k as f64 / 200.0; let p = w.pvap(t); assert!(p > last, "{t}"); last = p; assert!(close(w.tvap(p), t, 1e-7), "{t}"); }
 }
+
+#[test]
+fn custom_normal_points_anchor_both_boundaries_without_moving_the_endpoints() {
+    for (melt, expected) in [("1", 274.15), ("−12", 261.15), ("0.01", 273.16)] {
+        let inputs = [
+            s("substance", CUSTOM), s("unit", CELSIUS), f("tt", 0.01), f("tc", 373.946),
+            s("normal_melt", melt), s("normal_boil", "120"),
+        ];
+        let report = key(&inputs);
+        let sub = report.sub;
+        let melting_only = read(&with(&inputs[..5])).0.sub;
+        assert!(close(sub.tt, 273.16, 1e-12));
+        assert!(close(sub.tc, 647.096, 1e-12));
+        assert!(close(sub.pvap(sub.tt), sub.pt, 1e-12));
+        assert!(close(sub.pvap(sub.tc), sub.pc, 1e-12));
+        assert!(close(sub.tm(1.0), expected, 1e-12));
+        assert!(close(sub.pvap(393.15), 1.0, 1e-12));
+        let (_, heating) = sub.heating(1.0);
+        assert_eq!(heating[0].curve, Curve::Melt);
+        assert_eq!(heating[1].curve, Curve::Vap);
+        assert!(close(heating[1].t, 393.15, 1e-12));
+        assert_eq!(sub.classify(expected, 1.0, true), Where::Between(Phase::Solid, Phase::Liquid));
+        if sub.tm(1.0) != sub.tt {
+            assert_eq!(sub.pm(sub.tm(1.0)), Some(1.0));
+            for pressure in [0.01, 0.1, 1.0, 10.0, 100.0] {
+                assert!(close(sub.pm(sub.tm(pressure)).unwrap(), pressure, 1e-8));
+            }
+        }
+        for k in 1..=100 {
+            let pressure = sub.pt * (sub.pc / sub.pt).powf(k as f64 / 100.0);
+            assert!(sub.tm(pressure) < sub.tvap(pressure), "{melt} at {pressure} atm");
+            assert_eq!(sub.tm(pressure), melting_only.tm(pressure));
+        }
+        assert_eq!(sub.tm(1000.0), melting_only.tm(1000.0));
+        let student = svg_of(&[inputs.as_slice(), &[b(SHOW_ANSWERS, false)]].concat());
+        assert!(!all_text(&student).contains("Normal melting point"));
+        assert!(all_text(&student).contains("______"));
+    }
+}
+
+#[test]
+fn custom_normal_points_are_optional_and_report_unusable_values() {
+    let custom = s("substance", CUSTOM);
+    let baseline = with(std::slice::from_ref(&custom));
+    let mut old = baseline.clone();
+    old.0.remove("normal_melt");
+    old.0.remove("normal_boil");
+    assert_eq!(build(&old).0, build(&baseline).0);
+
+    let (invalid, warnings) = read(&with(&[
+        custom.clone(), s("normal_melt", "NaN"), s("normal_boil", "100"),
+    ]));
+    assert!(warnings.iter().any(|warning| warning.contains("normal melting point")));
+    assert!(warnings.iter().any(|warning| warning.contains("normal boiling point")));
+    assert!(matches!(invalid.sub.melt, Melt::Schematic));
+
+    let (only_melt, _) = read(&with(&[custom.clone(), s("normal_melt", "265")]));
+    assert_eq!(only_melt.sub.tm(1.0), 265.0);
+    assert_eq!(only_melt.sub.tvap(1.0), read(&baseline).0.sub.tvap(1.0));
+
+    let (only_boil, _) = read(&with(&[custom.clone(), s("normal_boil", "273.17")]));
+    assert!(close(only_boil.sub.tvap(1.0), 273.17, 1e-12));
+    for pressure in [0.007, 0.1, 1.0, 10.0, 100.0] {
+        assert!(only_boil.sub.tm(pressure) < only_boil.sub.tvap(pressure));
+    }
+
+    let (low_critical, _) = read(&with(&[custom, f("pc", 0.5), s("normal_melt", "285")]));
+    assert_eq!(low_critical.sub.tm(1.0), 285.0);
+    assert!(matches!(low_critical.sub.vap, Vap::Cc { .. }));
+    assert!(low_critical.sub.tm(low_critical.sub.pc) < low_critical.sub.tc);
+}

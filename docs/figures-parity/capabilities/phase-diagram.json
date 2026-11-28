@@ -14,7 +14,7 @@
    "id": "cap-01b",
    "text": "Draw your own substance from its triple point, critical point and normal melting and boiling points",
    "class": "core",
-   "evidence": "",
+   "evidence": "param:normal_melt + param:normal_boil + changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\"} + changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\",\"normal_boil\":\"120\"}",
    "note": "ours' custom substance takes the triple and critical points and the melting-curve slope; no normal melting or boiling point"
   },
   {
