@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T05:26:17+00:00 · probe: 2026-11-27T21:26:17
+Generated: 2026-11-28T06:40:48+00:00 · probe: 2026-11-27T22:40:48
 
-**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -62,13 +62,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `vsepr-shapes`: 47 (23/49)
-  - cap-02a [control 3] Draw the molecule wedge-and-dash instead of ball-and-stick — no evidence
+- `vsepr-shapes`: 53 (26/49)
   - cap-04a [control 3] Draw the central atom's lone pairs as lobes, as dots, or hide them — no evidence
   - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
   - cap-05a [control 3] Write the shape's name — no evidence
   - cap-05b [control 3] Write the electron geometry — no evidence
   - cap-05c [control 3] Write the AXE notation — no evidence
+  - cap-05e [control 3] Write your own text on the angle labels — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

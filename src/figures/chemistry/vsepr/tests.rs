@@ -215,6 +215,41 @@ fn it_is_registered_with_a_faq_examples_and_its_controls() {
 }
 
 #[test]
+fn wedge_drawing_encodes_bond_depth_and_keeps_the_student_answers_blank() {
+    let drawing = s("bond_drawing", "Wedge-and-dash");
+    let opening = svg_of(&[drawing.clone()]);
+    assert_eq!(opening.matches(r#"data-o="wedge-solid""#).count(), 2);
+    assert_eq!(opening.matches(r#"data-o="wedge-hash""#).count(), 6);
+    assert_eq!(opening.matches(r#"data-o="wedge-plane""#).count(), 1);
+    assert!(opening.contains(r#"data-o="wedge-hash" data-f="b4""#));
+    assert!(svg_of(&[drawing.clone(), f("turn", 180.0)])
+        .contains(r#"data-o="wedge-solid" data-f="b4""#));
+
+    let (sf6, report) = build_of(&[drawing.clone(), s("molecule", "SF6")]);
+    let crossing = sf6.find(r#"data-o="wedge-solid" data-f="b3""#).unwrap();
+    let inner_fluorine = sf6.find(r#"data-o="atom" data-f="a6""#).unwrap();
+    let label_at = sf6.find(r#"data-o="atomhalo" data-f="a6""#).unwrap();
+    assert!(inner_fluorine < crossing && crossing < label_at);
+    let atom = &report.atoms[6];
+    assert!((wedge_label_at(atom, "F", 17.0, &report.bonds).0 - (atom.p.0 + 0.5 * atom.r)).abs() < 1e-9);
+
+    let pcl5 = key(&[drawing.clone(), s("molecule", "PCl5"), f("turn", 45.0), f("tilt", 25.0)]);
+    let rear_chlorine = &pcl5.atoms[2];
+    assert!(wedge_label_at(rear_chlorine, "Cl", 17.0, &pcl5.bonds).1 > rear_chlorine.p.1 + 0.35 * 17.0);
+
+    let xenon = svg_of(&[drawing.clone(), s("molecule", "XeF4"), f("turn", 10.0), f("tilt", 62.0)]);
+    assert_eq!(xenon.matches(r#"data-o="lone""#).count(), 4);
+    assert_eq!(xenon.matches(r#"data-o="lonehalo""#).count(), 4);
+    assert!(xenon.rfind(r#"data-o="wedge-hash""#).unwrap()
+        < xenon.find(r#"data-o="lonehalo""#).unwrap());
+
+    let worksheet = student(&[drawing]);
+    assert!(has(&worksheet.panel, "Molecular shape: ______"));
+    assert!(worksheet.angles.is_empty());
+    assert_eq!(svg_of(&[]), svg_of(&[s("bond_drawing", "Ball-and-stick")]));
+}
+
+#[test]
 fn typed_formula_places_molecules_and_ions_in_their_inferred_geometry() {
     for (formula, centre, ax, shape) in [
         ("H2", "H", "AX", "Linear"),

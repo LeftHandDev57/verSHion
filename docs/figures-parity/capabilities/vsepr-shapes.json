@@ -14,7 +14,7 @@
    "id": "cap-02a",
    "text": "Draw the molecule wedge-and-dash instead of ball-and-stick",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:bond_drawing=Wedge-and-dash",
    "note": "ball-and-stick only"
   },
   {

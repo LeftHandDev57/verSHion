@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T05:26:16+00:00",
-  "src_mtime": 1795842976.2464454,
-  "git": "30d2d996+dirty",
+  "built_at": "2026-11-28T06:40:47+00:00",
+  "src_mtime": 1795846635.5696974,
+  "git": "88eeee2f+dirty",
   "figures": 213
  },
  "figures": {
@@ -19984,7 +19984,7 @@
   "vsepr-shapes": {
    "id": "vsepr-shapes",
    "title": "VSEPR Shapes",
-   "blurb": "A rotatable ball-and-stick model of a simple molecule; the key can show lone pairs, atom labels and bond angles.",
+   "blurb": "A rotatable molecule with ball-and-stick and wedge-and-dash views, plus lone pairs, atom labels and bond angles.",
    "params": [
     {
      "key": "formula",
@@ -20009,6 +20009,16 @@
       "SF4"
      ],
      "default": "CH4"
+    },
+    {
+     "key": "bond_drawing",
+     "label": "Bond drawing",
+     "kind": "choice",
+     "options": [
+      "Ball-and-stick",
+      "Wedge-and-dash"
+     ],
+     "default": "Ball-and-stick"
     },
     {
      "key": "lone",

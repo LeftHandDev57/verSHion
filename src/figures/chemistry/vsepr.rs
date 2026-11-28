@@ -87,6 +87,7 @@ pub const TURN_DEFAULT: f64 = 0.0;
 pub const TILT_DEFAULT: f64 = 0.0;
 pub const NAMES: [&str; 9] = ["BeCl2", "BF3", "CH4", "NH3", "H2O", "PCl5", "SF6", "XeF4", "SF4"];
 pub const DEFAULT_MOL: usize = 2;
+const BOND_DRAWINGS: [&str; 2] = ["Ball-and-stick", "Wedge-and-dash"];
 
 pub type Pt = (f64, f64);
 /// A box in canvas pixels: left, right, top, bottom.
@@ -499,8 +500,12 @@ pub fn read(p: &Params) -> (Setup, Vec<String>) {
 pub fn warnings(p: &Params) -> Vec<String> { build(p).1.notes }
 
 /// The accessible description, saying only what this copy actually draws (and no answer).
-fn describe(lone: bool, labels: bool, angles: bool) -> String {
-    let mut s = String::from("A rotatable three-dimensional ball-and-stick model of one molecule");
+fn describe(wedge: bool, lone: bool, labels: bool, angles: bool) -> String {
+    let mut s = String::from(if wedge {
+        "A rotatable wedge-and-dash diagram of one molecule"
+    } else {
+        "A rotatable three-dimensional ball-and-stick model of one molecule"
+    });
     let mut feats: Vec<&str> = Vec::new();
     if lone { feats.push("lone pairs"); }
     if labels { feats.push("atom labels"); }
@@ -522,7 +527,7 @@ pub fn defs() -> Vec<FigureDef> {
         id: ID,
         subject: Subject::Chemistry,
         title: "VSEPR Shapes",
-        blurb: "A rotatable ball-and-stick model of a simple molecule; the key can show lone pairs, atom labels and bond angles.",
+        blurb: "A rotatable molecule with ball-and-stick and wedge-and-dash views, plus lone pairs, atom labels and bond angles.",
         params,
         render: |p| build(p).0,
     }]
@@ -534,6 +539,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Enter a formula with one central atom, such as CO2. Separate a numbered ion charge with a space (SO4 2-) or a caret (SO4^2-). An empty field uses the preset."),
         ParamDef::choice("molecule", "Preset molecule", &NAMES, "CH4")
             .hint("BeCl2, BF3, CH4, NH3, H2O, PCl5, SF6, XeF4 or SF4. The angle is the one drawn in this simplified model"),
+        ParamDef::choice("bond_drawing", "Bond drawing", &BOND_DRAWINGS, BOND_DRAWINGS[0])
+            .hint("Draw bonds as sticks, or use wedges and hatching to show which bonds point toward or away from you."),
         ParamDef::bool("lone", "Show lone pairs", true)
             .hint("A pair of dots on a short dashed stick pointing where the pair truly projects; a pair that projects on a bond or at the viewer, sits behind a nearer atom, or would overlap another pair is left off with a panel note"),
         ParamDef::bool("angles", "Show bond angles", true)
@@ -662,9 +669,9 @@ fn text_el_weighted(d: &mut Doc, x: f64, y: f64, fs: f64, anchor: &str, fill: &s
     ));
 }
 
-fn text_halo(d: &mut Doc, x: f64, y: f64, fs: f64, anchor: &str, s: &str, feat: &str) {
+fn text_halo(d: &mut Doc, x: f64, y: f64, fs: f64, anchor: &str, s: &str, kind: &str, feat: &str) {
     d.raw(&format!(
-        r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" data-o="anglehalo" data-f="{feat}">{}</text>"##,
+        r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round" data-o="{kind}" data-f="{feat}">{}</text>"##,
         svg::esc(s)
     ));
 }
@@ -697,6 +704,65 @@ pub struct BondReport {
     pub width: f64,
     /// False when the two balls overlap in projection and the stick would have no length.
     pub drawn: bool,
+}
+
+fn draw_wedge_bond(d: &mut Doc, bond: &BondReport, depth: f64, lab: f64, ink: &str) {
+    let ((x1, y1), (x2, y2)) = (bond.a, bond.b);
+    let (dx, dy) = (x2 - x1, y2 - y1);
+    let length = dx.hypot(dy);
+    let id = bond.index;
+    if length <= 0.6 {
+        return;
+    }
+    if depth.abs() <= 0.12 {
+        d.raw(&format!(
+            r#"<line x1="{x1:.2}" y1="{y1:.2}" x2="{x2:.2}" y2="{y2:.2}" stroke="{ink}" stroke-width="{:.2}" stroke-linecap="round" data-o="wedge-plane" data-f="b{id}"/>"#,
+            2.8 * lab,
+        ));
+        return;
+    }
+
+    let width = (9.0 * lab).min(0.22 * length);
+    let (nx, ny) = (-dy * width / length, dx * width / length);
+    if depth > 0.0 {
+        d.raw(&format!(
+            r#"<polygon points="{x1:.2},{y1:.2} {:.2},{:.2} {:.2},{:.2}" fill="{ink}" data-o="wedge-solid" data-f="b{id}"/>"#,
+            x2 + nx, y2 + ny, x2 - nx, y2 - ny,
+        ));
+        return;
+    }
+
+    let stroke = (1.65 * lab).min(length / 8.0);
+    for i in 1..=6 {
+        let t = f64::from(i) / 7.0;
+        let (x, y) = (x1 + dx * t, y1 + dy * t);
+        d.raw(&format!(
+            r#"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{ink}" stroke-width="{stroke:.2}" stroke-linecap="round" data-o="wedge-hash" data-f="b{id}"/>"#,
+            x + nx * t, y + ny * t, x - nx * t, y - ny * t,
+        ));
+    }
+}
+
+fn wedge_label_at(atom: &AtomReport, label: &str, fs: f64, bonds: &[BondReport]) -> Pt {
+    let at = (atom.p.0, atom.p.1 + 0.35 * fs);
+    let bounds = est_box(at.0, at.1, fs, "middle", label);
+    let foreground = || bonds.iter().filter(|bond| {
+        bond.index != atom.index && bond.depth > atom.depth + 1e-9 && dist(bond.a, bond.b) > 0.6
+    });
+    if let Some(bond) = foreground().find(|bond| seg_hits(bond.a, bond.b, bounds)) {
+        let (dx, dy) = (bond.b.0 - bond.a.0, bond.b.1 - bond.a.1);
+        let room = (atom.r - 0.5 * text_w(label, fs) - 1.0).max(0.0);
+        let step = room.min(0.5 * atom.r) / dx.hypot(dy);
+        let across = (-step * dy, step * dx);
+        let clearance = |side| {
+            let centre = (atom.p.0 + side * across.0, atom.p.1 + side * across.1);
+            foreground().map(|bond| point_seg(centre, bond.a, bond.b)).fold(f64::INFINITY, f64::min)
+        };
+        let side = if clearance(1.0) >= clearance(-1.0) { 1.0 } else { -1.0 };
+        (at.0 + side * across.0, at.1 + side * across.1)
+    } else {
+        at
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -803,6 +869,7 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
 
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
+    let wedge = p.s("bond_drawing") == BOND_DRAWINGS[1];
     let lab = svg::label_factor(p.s("label_size"));
     let fills = Fills::new(p);
     let print = fills.is_print();
@@ -1234,7 +1301,9 @@ pub fn build(p: &Params) -> (String, Report) {
     let footer_text = "A simplified ball-and-stick model: atoms are circles joined by single sticks. Each lone pair is a pair of dots on a short dashed stick pointing where the pair truly projects on the central atom; a pair that projects on a bond, at the viewer, behind a nearer atom or onto another pair is left off and the panel says so. Bond lengths are not to scale, and no double bonds, resonance or bond order is shown.";
     // The caption is set at a reading measure of about 72 characters in the sheet's ink (at 82 a
     // phone-width preview read it as ~100-character lines across the whole card).
-    let footer_text = if custom.is_some() {
+    let footer_text = if wedge {
+        "A solid wedge points toward the viewer. A hashed wedge points away. Straight bonds lie close to the viewing plane. Bond lengths are schematic."
+    } else if custom.is_some() {
         "A single-centre VSEPR model inferred from the formula and charge. The angles describe the idealized model. Single sticks represent bonding domains, independent of bond order. Bond lengths are schematic."
     } else { footer_text };
     let footer = wrap(footer_text, fs_note, (w - 40.0).min(72.0 * 0.5 * fs_note));
@@ -1287,7 +1356,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut d = Doc::new(w, h);
     let labels_drawn = st.labels && atom_report.iter().any(|a| a.labelled);
     let angles_drawn = key && !angles.is_empty();
-    d.describe("VSEPR Shapes", &describe(!lone.is_empty(), labels_drawn, angles_drawn));
+    d.describe("VSEPR Shapes", &describe(wedge, !lone.is_empty(), labels_drawn, angles_drawn));
     d.defs(&fills.defs());
 
     if let Some(charge) = custom.as_ref().map(|m| m.charge).filter(|&q| q != 0) {
@@ -1314,6 +1383,10 @@ pub fn build(p: &Params) -> (String, Report) {
     const GUIDE_PIECES: usize = 6;
     let mut items: Vec<(f64, u8, usize, usize)> = Vec::new();
     for (bi, b) in bonds.iter().enumerate() {
+        if wedge {
+            items.push((b.depth, 0, bi, 0));
+            continue;
+        }
         for s in 0..BOND_PIECES {
             let t = (s as f64 + 0.5) / BOND_PIECES as f64;
             items.push((b.da + (b.db - b.da) * t, 0, bi, s));
@@ -1323,12 +1396,21 @@ pub fn build(p: &Params) -> (String, Report) {
         for s in 0..GUIDE_PIECES { items.push((l.depth * ((s as f64 + 0.5) / GUIDE_PIECES as f64), 1, li, s)); }
     }
     for &i in &draw_order { items.push((atom_report[i].depth, 2, i, 0)); }
-    for (li, l) in lone.iter().enumerate() { items.push((l.depth, 3, li, 0)); }
+    for (li, l) in lone.iter().enumerate() {
+        // Electron symbols remain legible above a wide wedge. The projection
+        // checks already omit dots that would sit behind a nearer atom.
+        let depth = l.depth + if wedge { 3.0 } else { 0.0 };
+        items.push((depth, 3, li, 0));
+    }
     items.sort_by(|a, b| depth_cmp((a.0, a.1 as usize * 10_000_000 + a.2 * 100 + a.3), (b.0, b.1 as usize * 10_000_000 + b.2 * 100 + b.3)));
     for &(depth, kind, idx, seg) in &items {
         match kind {
             0 => {
                 let b = &bonds[idx];
+                if wedge {
+                    draw_wedge_bond(&mut d, b, atom_report[b.index].depth, lab, ink);
+                    continue;
+                }
                 let n = BOND_PIECES as f64;
                 let (t0, t1) = (seg as f64 / n, (seg as f64 + 1.0) / n);
                 let p0 = (b.a.0 + (b.b.0 - b.a.0) * t0, b.a.1 + (b.b.1 - b.a.1) * t0);
@@ -1359,7 +1441,7 @@ pub fn build(p: &Params) -> (String, Report) {
             }
             2 => {
                 let a = &atom_report[idx];
-                let fill = fills.series(if mol.atoms[idx].central { 2 } else { 3 });
+                let fill = if wedge { "#fff".into() } else { fills.series(if mol.atoms[idx].central { 2 } else { 3 }) };
                 d.raw(&format!(
                     r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{fill}" stroke="{ink}" stroke-width="{:.2}" data-o="atom" data-f="a{i}" data-d="{:.5}"/>"##,
                     a.p.0, a.p.1, a.r, 1.4 * lab, a.depth, i = idx
@@ -1368,6 +1450,12 @@ pub fn build(p: &Params) -> (String, Report) {
             _ => {
                 let l = &lone[idx];
                 for (j, p) in l.dots.iter().enumerate() {
+                    if wedge {
+                        d.raw(&format!(
+                            r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="#fff" data-o="lonehalo"/>"##,
+                            p.0, p.1, 3.55 * lab,
+                        ));
+                    }
                     d.raw(&format!(
                         r##"<circle cx="{:.2}" cy="{:.2}" r="{:.2}" fill="{ink}" stroke="{ink}" stroke-width="0.6" data-o="lone" data-f="l{}.{j}" data-d="{:.5}"/>"##,
                         p.0, p.1, 2.4 * lab, l.pair, l.depth
@@ -1378,6 +1466,9 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     if let Some((x, y)) = radical {
         let r = 2.6 * lab;
+        if wedge {
+            d.raw(&format!(r##"<circle cx="{x:.2}" cy="{y:.2}" r="{:.2}" fill="#fff" data-o="lonehalo"/>"##, 3.55 * lab));
+        }
         d.raw(&format!(r#"<circle cx="{x:.2}" cy="{y:.2}" r="{r:.2}" fill="{ink}" data-o="radical" data-f="central"/>"#));
     }
     // Labels after every ball and dot: a nearer ball may cover a farther label (the label was
@@ -1386,7 +1477,16 @@ pub fn build(p: &Params) -> (String, Report) {
         for &i in &draw_order {
             let a = &atom_report[i];
             if a.labelled {
-                text_el(&mut d, a.p.0, a.p.1 + 0.35 * fs_atom, fs_atom, "middle", ink, mol.atoms[i].sym, "alabel", &format!("a{i}"));
+                let label = mol.atoms[i].sym;
+                let feat = format!("a{i}");
+                let (x, y) = if wedge {
+                    let (x, y) = wedge_label_at(a, label, fs_atom, &bonds);
+                    text_halo(&mut d, x, y, fs_atom, "middle", label, "atomhalo", &feat);
+                    (x, y)
+                } else {
+                    (a.p.0, a.p.1 + 0.35 * fs_atom)
+                };
+                text_el(&mut d, x, y, fs_atom, "middle", ink, label, "alabel", &feat);
             }
         }
     }
@@ -1395,7 +1495,7 @@ pub fn build(p: &Params) -> (String, Report) {
     if key {
         for a in angles.iter() {
             if a.text.is_empty() { continue; }
-            text_halo(&mut d, a.at.0, a.at.1, fs_angle, "middle", &a.text, &format!("p{}", a.pair));
+            text_halo(&mut d, a.at.0, a.at.1, fs_angle, "middle", &a.text, "anglehalo", &format!("p{}", a.pair));
             text_el(&mut d, a.at.0, a.at.1, fs_angle, "middle", ink, &a.text, "angle", &format!("p{}", a.pair));
         }
     }
