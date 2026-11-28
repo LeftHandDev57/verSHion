@@ -1,0 +1,29 @@
+{
+ "round": 1700,
+ "figure": "normal-curve",
+ "capability": "cap-04f",
+ "hypothesis": "An area input calculates the boundary for a selected region so a teacher can find cutoff scores. Evidence: changes: with a region, area mode and area. Expected normal-curve +4.6 points (5 of 107).",
+ "started_at": "2026-11-27T18:09:19",
+ "git": "90f806db",
+ "before": {
+  "figure": 42.1,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:23:37",
+ "after": {
+  "figure": 42.1,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "core",
+  "renders": []
+ },
+ "checker": "fail: Print uses blue-tinted ink for the curve, axis and labels instead of grey-only pixels.",
+ "result": "miss",
+ "evidence": "Dev build passed. All 16 normal-curve tests and the census baseline passed, with zero changed census ids. The provisional strict probe passed all four inverse-area renders. Its score was 46.7. The evidence tokens were withdrawn after the checker failed. Reference 4 actions, app 3 unsuccessful attempts before and 7 actions to finish after. The full figure suite was stopped pending the Print decision.",
+ "next": "Resolve the existing Print credit (cap-06a) before retrying cap-04f."
+}

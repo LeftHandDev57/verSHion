@@ -1,6 +1,6 @@
 # Figures parity diff
 
-Reference scraped 2026-11-28T02:01:15+00:00 · local `docs/figures-parity/ours.json`
+Reference scraped 2026-11-27T21:30:07+00:00 · local `docs/figures-parity/ours.json`
 
 The click/drag column is a keyword hint. The ledger and the round's task run are the authority.
 
@@ -24,7 +24,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 14 | 0 | 7 | — | 42 |
+| normal-curve | `normal-curve` | 15 | 0 | 7 | — | 42 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T02:01:48+00:00 · probe: 2026-11-27T18:01:48
+Generated: 2026-11-28T03:23:05+00:00 · probe: 2026-11-27T19:23:04
 
 **Pooled 92.8** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 

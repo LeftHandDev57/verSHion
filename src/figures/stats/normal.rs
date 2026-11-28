@@ -1,7 +1,6 @@
 //! Normal curve with a shaded region (below, above, between or outside two bounds, given as values
-//! or z-scores) and the area under it. The shaded region is the question the student is given;
-//! the area is the answer, so the student copy (Show answers off) keeps the shading and hides
-//! the probability readout.
+//! or z-scores) and the area under it. Area mode reverses the task and finds the bounds.
+//! The student copy keeps the shading while hiding the quantity the student has to solve for.
 use crate::figures::chart::{self, INK};
 use crate::figures::svg::{self, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
@@ -19,8 +18,9 @@ pub fn def() -> FigureDef {
 
 pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
-        ("normal-curve", "a") => matches!(p.s("region"), "Above" | "Between" | "Outside"),
-        ("normal-curve", "b") => matches!(p.s("region"), "Below" | "Between" | "Outside"),
+        ("normal-curve", "a") => p.s("by") != "Area" && matches!(p.s("region"), "Above" | "Between" | "Outside"),
+        ("normal-curve", "b") => p.s("by") != "Area" && matches!(p.s("region"), "Below" | "Between" | "Outside"),
+        ("normal-curve", "area") => p.s("by") == "Area" && p.s("region") != "None",
         ("normal-curve", "by" | "show_prob") => p.s("region") != "None",
         _ => true,
     }
@@ -53,7 +53,9 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("mean", "Mean", -10000.0, 10000.0, 1.0, 100.0),
         ParamDef::float("sd", "Standard deviation", 0.001, 10000.0, 1.0, 15.0),
         ParamDef::choice("region", "Shade", &["None", "Below", "Above", "Between", "Outside"], "Between").hint("Below and Above use one bound; Between shades the middle; Outside shades both tails"),
-        ParamDef::choice("by", "Bounds are", &["x values", "z-scores"], "x values"),
+        ParamDef::choice("by", "Find bounds from", &["x values", "z-scores", "Area"], "x values"),
+        ParamDef::text("area", "Shaded area", "")
+            .hint("Enter a decimal, fraction or percent. Two-bound regions use equal distances from the mean."),
         ParamDef::float("a", "Lower bound", -10000.0, 10000.0, 0.5, 85.0),
         ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
         ParamDef::bool("show_prob", "Write the area as a probability", true),
@@ -63,7 +65,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("x_title", "Horizontal axis title", ""),
         svg::style_param(),
         svg::label_size_param(),
-        answers_param().hint("Off hides the probability and keeps the shaded region, for students to find the area"),
+        answers_param().hint("Off keeps the shaded region and hides the result students need to find"),
     ]
 }
 
@@ -114,6 +116,67 @@ pub fn cdf(z: f64) -> f64 {
         return 0.5 * erfc_tail(-z / std::f64::consts::SQRT_2);
     }
     0.5 * (1.0 + erf(z / std::f64::consts::SQRT_2))
+}
+
+fn parse_area(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let (number, scale) = match text.strip_suffix('%') {
+        Some(percent) => (percent.trim(), 100.0),
+        None => (text, 1.0),
+    };
+    let area = if let Some((numerator, denominator)) = number.split_once('/') {
+        numerator.trim().parse::<f64>().ok()? / denominator.trim().parse::<f64>().ok()? / scale
+    } else {
+        number.parse::<f64>().ok()? / scale
+    };
+    (area > 0.0 && area < 1.0).then_some(area)
+}
+
+/// Find the boundary where a monotone test changes from true to false on [0, hi].
+fn bisect_bound(mut hi: f64, below_bound: impl Fn(f64) -> bool) -> f64 {
+    let mut lo = 0.0;
+    for _ in 0..64 {
+        let mid = (lo + hi) * 0.5;
+        if below_bound(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) * 0.5
+}
+
+fn lower_tail_quantile(area: f64) -> f64 {
+    let tail = area.min(1.0 - area);
+    let z = bisect_bound(40.0, |z| cdf(-z) > tail);
+    if area <= 0.5 { -z } else { z }
+}
+
+fn bounds_for_area(region: &str, area: f64) -> (f64, f64) {
+    match region {
+        "Below" => {
+            let z = lower_tail_quantile(area);
+            (z, z)
+        }
+        "Above" => {
+            let z = -lower_tail_quantile(area);
+            (z, z)
+        }
+        "Between" => {
+            // For small middle areas, invert the mass around the mean directly
+            // to avoid rounding (1 + area) / 2 to 0.5.
+            let z = if area <= 0.5 {
+                bisect_bound(2.0 * area, |z| erf(z / std::f64::consts::SQRT_2) < area)
+            } else {
+                -lower_tail_quantile((1.0 - area) * 0.5)
+            };
+            (-z, z)
+        }
+        _ => {
+            let z = -lower_tail_quantile(area * 0.5);
+            (-z, z)
+        }
+    }
 }
 
 pub fn pdf(z: f64) -> f64 {
@@ -185,17 +248,25 @@ fn render(p: &Params) -> String {
     let by_z = p.s("by") == "z-scores";
     let to_z = |v: f64| if by_z { v } else { (v - mean) / sd };
     let (ra, rb) = (p.f("a"), p.f("b"));
-    if !(ra.is_finite() && rb.is_finite()) {
-        return chart::message("Enter the bounds as numbers");
-    }
-    let (za, zb) = (to_z(ra), to_z(rb));
-    let (za, zb) = if za <= zb { (za, zb) } else { (zb, za) };
+    let area_mode = p.s("by") == "Area" && region != "None";
+    let area = if area_mode { parse_area(p.s("area")) } else { None };
+    let invalid_area = area_mode && area.is_none();
+    let (za, zb) = if let Some(area) = area {
+        bounds_for_area(region, area)
+    } else {
+        if !(ra.is_finite() && rb.is_finite()) {
+            return chart::message("Enter the bounds as numbers");
+        }
+        let (za, zb) = (to_z(ra), to_z(rb));
+        if za <= zb { (za, zb) } else { (zb, za) }
+    };
+    let show_answers = p.b(SHOW_ANSWERS);
     let fills = Fills::new(p);
     let k = svg::label_factor(p.s("label_size"));
     let fs = 14.0 * k;
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
     let two_line = p.s("ticks") == "Values and z-scores";
-    let readout = region != "None" && p.b("show_prob");
+    let readout = region != "None" && (p.b("show_prob") || invalid_area);
 
     let (w, h) = (640.0, 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 });
     let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout { fs * 2.2 } else { 0.0 };
@@ -209,7 +280,8 @@ fn render(p: &Params) -> String {
     }
 
     // shaded regions under the curve (z on the x axis internally: -4 .. 4)
-    for (lo, hi) in intervals(region, za, zb, -RANGE_SD, RANGE_SD) {
+    let shade = if invalid_area { "None" } else { region };
+    for (lo, hi) in intervals(shade, za, zb, -RANGE_SD, RANGE_SD) {
         let steps = (((hi - lo) / (2.0 * RANGE_SD)) * 160.0).ceil().max(2.0) as usize;
         let mut pts = vec![(f.px(lo), f.bottom())];
         for i in 0..=steps {
@@ -227,8 +299,8 @@ fn render(p: &Params) -> String {
     d.polyline(&curve, INK, 2.6);
     d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), INK, 2.2);
 
-    // bound markers: a dashed line up to the curve, labelled with the bound as given
-    if region != "None" {
+    // Bound markers give the cutoff. In area mode that cutoff is the answer.
+    if shade != "None" && (!area_mode || show_answers) {
         let marks: Vec<f64> = match region {
             "Below" => vec![zb],
             "Above" => vec![za],
@@ -273,11 +345,17 @@ fn render(p: &Params) -> String {
         chart::text(&mut d, w / 2.0, h - 10.0, fs * 1.1, "middle", x_title);
     }
 
-    // the answer: the probability under the shaded region
-    if readout && p.b(SHOW_ANSWERS) {
-        let prob = prob_text(probability(region, za, zb));
-        // the bounds as the user gave them (not recomputed from z, which can overflow)
-        let (va, vb) = if ra <= rb { (ra, rb) } else { (rb, ra) };
+    if invalid_area {
+        chart::text(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", "Enter an area greater than 0 and less than 1");
+    } else if readout && show_answers {
+        let prob = prob_text(area.unwrap_or_else(|| probability(region, za, zb)));
+        let (va, vb) = if area.is_some() {
+            (mean + za * sd, mean + zb * sd)
+        } else if ra <= rb {
+            (ra, rb)
+        } else {
+            (rb, ra)
+        };
         let var = if by_z { "Z" } else { "X" };
         let num = |v: f64| chart::fmt((v * 1000.0).round() / 1000.0);
         let event = match region {
@@ -287,6 +365,9 @@ fn render(p: &Params) -> String {
             _ => format!("{var} < {} or {var} > {}", num(va), num(vb)),
         };
         chart::text(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &format!("P({event}) = {prob}"));
+    } else if area_mode && readout {
+        let label = format!("Shaded area = {}", p.s("area").trim());
+        chart::text(&mut d, w / 2.0, top - fs * 0.9, fs * 1.15, "middle", &label);
     }
     d.finish()
 }
@@ -338,6 +419,41 @@ mod tests {
         assert!(intervals("None", -1.0, 1.0, -4.0, 4.0).is_empty());
         assert!(intervals("Between", 6.0, 8.0, -4.0, 4.0).is_empty(), "entirely off the plot");
         assert_eq!(intervals("Between", 1.0, -1.0, -4.0, 4.0), vec![(-1.0, 1.0)], "swapped bounds");
+    }
+
+    #[test]
+    fn area_mode_inverts_all_four_regions() {
+        for (region, a, b) in [
+            ("Below", -1.2815515655, -1.2815515655),
+            ("Above", 1.2815515655, 1.2815515655),
+            ("Between", -0.1256613469, 0.1256613469),
+            ("Outside", -1.6448536270, 1.6448536270),
+        ] {
+            let (za, zb) = bounds_for_area(region, 0.1);
+            assert!((za - a).abs() < 1e-9 && (zb - b).abs() < 1e-9, "{region}: {za}, {zb}");
+            assert!((probability(region, za, zb) - 0.1).abs() < 1e-12);
+        }
+        assert_eq!(parse_area(" 10% "), Some(0.1));
+        assert_eq!(parse_area(" 1 / 10 "), Some(0.1));
+        assert_eq!(parse_area("1/2%"), Some(0.005));
+        for invalid in ["", "NaN", "1", "0", "100%", "-10%", "10", "a10%", "1/0", "1/2/3"] {
+            assert_eq!(parse_area(invalid), None);
+        }
+    }
+
+    #[test]
+    fn area_mode_solves_for_the_cutoff_and_blanks_it_in_the_student_copy() {
+        let mut p = defaults();
+        p.set_s("by", "Area");
+        p.set_s("region", "Above");
+        p.set_s("area", "10%");
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert!(key.contains("P(X &gt; 119.223) = 0.1000"));
+        assert!(student.contains("Shaded area = 10%"));
+        assert!(!student.contains("119.223"));
+        assert_eq!(student.matches("<polygon").count(), 1);
+        assert!(relevant("normal-curve", "area", &p));
+        assert!(!relevant("normal-curve", "a", &p));
     }
 
     #[test]

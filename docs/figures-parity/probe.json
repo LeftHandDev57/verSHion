@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T18:01:48",
- "ours_built_at": "2026-11-28T02:01:34+00:00",
- "git": "ecdfe4e+dirty",
+ "checked_at": "2026-11-27T19:23:04",
+ "ours_built_at": "2026-11-28T03:20:40+00:00",
+ "git": "90f806db+dirty",
  "figures": {
   "motion-map": {
    "caps": {
@@ -5073,13 +5073,13 @@
      "renders": [
       {
        "token": "changes:mean=50",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/c9dec799f624376c.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/2dc6a0ae4afec14a.png"
       },
       {
        "token": "changes:sd=5",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/c6d77b779d18cdb0.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/4e3034f41861a421.png"
       }
      ]
     },
@@ -5096,8 +5096,8 @@
      "renders": [
       {
        "token": "changes:ticks=z-scores",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/14f6a40a666b51f6.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/29389a01d398434c.png"
       }
      ]
     },
@@ -5162,8 +5162,8 @@
      "renders": [
       {
        "token": "changes:region=Below",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/a08c2b95fb271b64.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/12cd8a19909f3ab3.png"
       }
      ]
     },
@@ -5174,8 +5174,8 @@
      "renders": [
       {
        "token": "changes:region=Above",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/68e14708930cbada.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/5b05e266b773dbf0.png"
       }
      ]
     },
@@ -5186,8 +5186,8 @@
      "renders": [
       {
        "token": "changes:a=70",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/c9dbf842b7f7ec16.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/714176684d06fc28.png"
       }
      ]
     },
@@ -5198,8 +5198,8 @@
      "renders": [
       {
        "token": "changes:region=Outside",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/ca143f60651d2886.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/2b4118a889e041ed.png"
       }
      ]
     },
@@ -5210,8 +5210,8 @@
      "renders": [
       {
        "token": "changes:{\"by\": \"z-scores\", \"a\": -2.0, \"b\": 1.0}",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/df6d7cfd510fe60b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/58a5c91cdec870c5.png"
       }
      ]
     },
@@ -5234,8 +5234,8 @@
      "renders": [
       {
        "token": "changes:show_prob=false",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/cb3cfafb7af5e9d9.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/5b7d804c653d75da.png"
       }
      ]
     },
@@ -5282,8 +5282,8 @@
      "renders": [
       {
        "token": "changes:style=Print",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/75a2eccf3d5f0090.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/500cbc6ef4c4143e.png"
       }
      ]
     },
@@ -5300,8 +5300,8 @@
      "renders": [
       {
        "token": "changes:title=IQ scores",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/d4537e445945b7bb.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/9b0e337ae4ebd993.png"
       }
      ]
     },
@@ -5312,8 +5312,8 @@
      "renders": [
       {
        "token": "changes:x_title=IQ score",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/normal-curve/5420d599818faa7c.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/937b8758f8325184.png"
       }
      ]
     },

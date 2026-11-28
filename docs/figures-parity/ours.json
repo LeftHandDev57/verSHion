@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T02:01:34+00:00",
-  "src_mtime": 1795829400.7903674,
-  "git": "ecdfe4e+dirty",
+  "built_at": "2026-11-28T03:20:40+00:00",
+  "src_mtime": 1795833279.0496926,
+  "git": "90f806db+dirty",
   "figures": 213
  },
  "figures": {
@@ -37276,13 +37276,21 @@
     },
     {
      "key": "by",
-     "label": "Bounds are",
+     "label": "Find bounds from",
      "kind": "choice",
      "options": [
       "x values",
-      "z-scores"
+      "z-scores",
+      "Area"
      ],
      "default": "x values"
+    },
+    {
+     "key": "area",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "a",
