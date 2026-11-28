@@ -1,0 +1,60 @@
+{
+ "round": 1217,
+ "figure": "circular-motion",
+ "capability": "cap-08a",
+ "hypothesis": "A Marks choice lets a teacher annotate the orbit with a radius or diameter and clear the annotation. Evidence: radius and diameter render overrides. Expected circular-motion +3.2.",
+ "started_at": "2026-11-28T11:13:53",
+ "git": "4c40a333",
+ "before": {
+  "figure": 77.2,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T12:09:33",
+ "after": {
+  "figure": 80.4,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"radius_mark\":\"Radius\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/423d3d3d80b6145c.png"
+   },
+   {
+    "token": "changes:{\"radius_mark\":\"Diameter\",\"radius_mark_lab\":\"Across\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/a6eb3f6414eec5f7.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"radius_mark\":\"Radius\",\"radius_mark_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/b0a78fb625643c7d.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"radius_mark\":\"Diameter\",\"radius_mark_lab_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/9f91b21c71c05805.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"position\":\"Side\",\"radius_mark\":\"Diameter\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/07e3388dafff1dea.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"radius_mark\":\"Radius\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1217-framework/probe/circular-motion/147092970e15ede9.png"
+   }
+  ]
+ },
+ "checker": "pass: Marks adds, labels, and clears the radius or diameter, and the student and Print copies preserve the annotation.",
+ "result": "hit",
+ "evidence": "Framework: 27 focused figtests including saved figures, plus all-figure share-link round trips passed. All 426 census hashes match. Strict probe passed. Task: 4 actions on each side, with the old desktop lacking a Marks control. Independent checks prompted fixes for label and force-arrow overlap and the radius-only setup heading.",
+ "next": "circular-motion cap-08b"
+}

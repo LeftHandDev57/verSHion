@@ -147,7 +147,7 @@
    "id": "cap-08a",
    "text": "Mark the radius or the diameter",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"radius_mark\":\"Radius\"} + changes:{\"radius_mark\":\"Diameter\",\"radius_mark_lab\":\"Across\"} + changes:{\"setup\":\"Conical pendulum\",\"radius_mark\":\"Radius\",\"radius_mark_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"radius_mark\":\"Diameter\",\"radius_mark_lab_mode\":\"None\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"position\":\"Side\",\"radius_mark\":\"Diameter\"} + changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"radius_mark\":\"Radius\"}",
    "note": "the top view draws an unlabelled dashed radius to the object; no choice"
   },
   {

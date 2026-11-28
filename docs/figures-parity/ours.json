@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T19:12:05+00:00",
-  "src_mtime": 1795892589.668172,
-  "git": "a0b2468c+dirty",
+  "built_at": "2026-11-28T20:06:46+00:00",
+  "src_mtime": 1795896179.399165,
+  "git": "4c40a333+dirty",
   "figures": 213
  },
  "figures": {
@@ -35626,6 +35626,35 @@
     {
      "key": "tension_y_lab",
      "label": "Vertical tension label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "radius_mark",
+     "label": "Radius or diameter",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Radius",
+      "Diameter"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "radius_mark_lab_mode",
+     "label": "Measure label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "radius_mark_lab",
+     "label": "Measure label text",
      "kind": "text",
      "options": [],
      "default": ""

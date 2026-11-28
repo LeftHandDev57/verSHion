@@ -19,6 +19,9 @@ const LABEL_TEXT: &str = "Text";
 const LABEL_BLANK: &str = "Blank line";
 const LABEL_NONE: &str = "None";
 const LABEL_MODES: &[&str] = &[LABEL_TEXT, LABEL_BLANK, LABEL_NONE];
+const RADIUS: &str = "Radius";
+const DIAMETER: &str = "Diameter";
+pub(crate) const RADIUS_CHOICES: &[&str] = &[LABEL_NONE, RADIUS];
 const BLANK: &str = "_____";
 const W: f64 = 470.0;
 const H: f64 = 360.0;
@@ -118,6 +121,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("tension_x_lab", "Horizontal tension label text", ""),
         ParamDef::choice("tension_y_lab_mode", "Vertical tension label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("tension_y_lab", "Vertical tension label text", ""),
+        ParamDef::choice("radius_mark", "Radius or diameter", &[LABEL_NONE, RADIUS, DIAMETER], LABEL_NONE),
+        ParamDef::choice("radius_mark_lab_mode", "Measure label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("radius_mark_lab", "Measure label text", "")
+            .hint("Leave the text empty for the radius or diameter symbol."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -159,6 +166,8 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "tension_x_lab_mode" | "tension_y_lab_mode" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components"),
         "tension_x_lab" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components") && p.s("tension_x_lab_mode") == LABEL_TEXT,
         "tension_y_lab" => p.s("setup") == CONICAL && forces_visible(p) && p.b("tension_components") && p.s("tension_y_lab_mode") == LABEL_TEXT,
+        "radius_mark_lab_mode" => radius_mark(p) != LABEL_NONE,
+        "radius_mark_lab" => radius_mark(p) != LABEL_NONE && p.s("radius_mark_lab_mode") == LABEL_TEXT,
         "acceleration_lab_mode" => acceleration_visible(p),
         "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
@@ -170,6 +179,28 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
 }
 
 fn on_hill(p: &Params) -> bool { vertical(p) && p.s("vertical_surface") == HILL }
+
+pub(crate) fn radius_only(p: &Params) -> bool {
+    p.s("setup") == CONICAL || (vertical(p) && matches!(p.s("vertical_surface"), HILL | DIP))
+}
+
+pub(crate) fn radius_mark(p: &Params) -> &'static str {
+    match p.s("radius_mark") {
+        RADIUS => RADIUS,
+        DIAMETER if radius_only(p) => RADIUS,
+        DIAMETER => DIAMETER,
+        _ => LABEL_NONE,
+    }
+}
+
+fn measure_label(p: &Params, mark: &str, font: f64, room: f64) -> Option<(String, f64)> {
+    let standard = if mark == DIAMETER { "d" } else { "r" };
+    let text = p.s("radius_mark_lab");
+    let markup = vector_label(p.s("radius_mark_lab_mode"), text, standard)?;
+    let chars = if markup == BLANK { BLANK.len() } else { text.trim().chars().count().min(15) };
+    let size = font.min(room / (0.82 * chars as f64 + 1.0));
+    Some((markup, size))
+}
 
 /// (mass, radius, speed).
 pub fn given(p: &Params) -> (f64, f64, f64) {
@@ -280,11 +311,19 @@ pub fn build(p: &Params) -> (String, Report) {
     );
 
     let surroundings = p.s("surroundings");
+    let positions = p.i("positions").clamp(1, MAX_POSITIONS);
+    let second_body = surroundings == TURNTABLE && p.b("second_body");
+    let long_mark_label = p.s("radius_mark_lab_mode") == LABEL_TEXT && p.s("radius_mark_lab").trim().chars().count() > 7;
+    let label_below = positions > 1 || second_body || long_mark_label;
+    let mark = radius_mark(p);
+    let mark_label = (mark != LABEL_NONE)
+        .then(|| measure_label(p, mark, 13.0 * lab, if label_below { 225.0 } else { 95.0 }))
+        .flatten();
+    let mark_key_height = if label_below && mark_label.is_some() { 22.0 * lab } else { 0.0 };
     let readout_clearance = if surroundings == TURNTABLE { 16.0 } else { 0.0 };
     let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
-    let mut d = Doc::new(w, rows_y0 + 3.0 * ROW_H * lab + 8.0);
-    let positions = p.i("positions").clamp(1, MAX_POSITIONS);
+    let mut d = Doc::new(w, rows_y0 + mark_key_height + 3.0 * ROW_H * lab + 8.0);
     let description = if positions == 1 {
         "A body on a circle with its tangential velocity and its centripetal acceleration"
     } else {
@@ -319,12 +358,28 @@ pub fn build(p: &Params) -> (String, Report) {
     let show_force = p.b("show_inward_force");
     let force_label = vector_label(p.s("inward_force_lab_mode"), p.s("inward_force_lab"), RADIAL_FORCE);
     let force_color = if print { "#111111" } else { "#13776b" };
-    let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
-    let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
-    let step = std::f64::consts::TAU / positions as f64;
     // The original top view pointed clockwise, including figures saved before this control.
     let direction = if p.s("top_direction") == CCW { -1.0 } else { 1.0 };
-    let second_body = surroundings == TURNTABLE && p.b("second_body");
+    let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
+    let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
+    if mark != LABEL_NONE {
+        let (angle, start, end) = if mark == RADIUS {
+            (first_angle, (CX, CY), first_body)
+        } else {
+            let angle = first_angle + std::f64::consts::FRAC_PI_2;
+            let (dy, dx) = angle.sin_cos();
+            (angle, (CX - R * dx, CY + R * dy), (CX + R * dx, CY - R * dy))
+        };
+        d.dim_line(start.0, start.1, end.0, end.1, "", 0.0, path, 1.2);
+        if let Some((markup, fs)) = mark_label.as_ref().filter(|_| !label_below) {
+            let along = if mark == RADIUS { 23.0 } else { 35.0 };
+            let xy = (CX + along * angle.cos(), CY - along * angle.sin());
+            // Put the radius label on the other side of the shaft from acceleration.
+            let side = if mark == DIAMETER { 1.0 } else if show_force { -direction } else { direction };
+            shaft_label(&mut d, xy, angle, (side * angle.sin(), side * angle.cos()), *fs, ink, markup);
+        }
+    }
+    let step = std::f64::consts::TAU / positions as f64;
     let object_scales: &[f64] = if second_body { &[1.0, 0.5] } else { &[1.0] };
     // Leave space between the outer acceleration arrow and the inner object.
     let outer_acceleration_length = if second_body { 40.0 } else { 54.0 };
@@ -337,7 +392,7 @@ pub fn build(p: &Params) -> (String, Report) {
         match surroundings {
             STRING => { d.line(CX, CY, body.0, body.1, ink, 1.5); }
             TURNTABLE | ROAD => {}
-            _ if positions == 1 => {
+            _ if positions == 1 && mark != RADIUS => {
                 // Stop the dashed radius at the arrowhead so it reads separately from acceleration.
                 let rad_end = (body.0 - ux * outer_acceleration_length, body.1 - uy * outer_acceleration_length);
                 d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
@@ -435,6 +490,13 @@ pub fn build(p: &Params) -> (String, Report) {
         }
     }
 
+    if let Some((markup, fs)) = mark_label.as_ref().filter(|_| label_below) {
+        // Reserve room for the label when it would compete with the motion vectors.
+        let y = rows_y0 - 16.0 * lab;
+        d.dim_line(24.0, y - 4.0, 49.0, y - 4.0, "", 0.0, path, 1.2);
+        d.raw(&text_markup(59.0, y, *fs, "start", ink, markup));
+    }
+    let rows_y0 = rows_y0 + mark_key_height;
     // the givens, always printed
     let givens = format!("m = {} kg,  r = {} m,  v = {} m/s", num(m, 2), num(r, 2), num(v, 2));
     let givens = if second_body { format!("Outer object ({givens})") } else { givens };
@@ -561,6 +623,30 @@ fn render_vertical(p: &Params) -> String {
     let max_force = if draw_side { max_force.max(side_force) } else { max_force };
     let force_length = |n: f64| 17.0 + 62.0 * n / max_force;
     let fs = 13.0 * lab;
+    let mark = radius_mark(p);
+    if mark != LABEL_NONE {
+        let x = half_width;
+        if matches!(surface, HILL | DIP) {
+            let body_y = center_y + if hill { -R } else { R };
+            d.circle(x, center_y, 2.5, path, path, 0.0);
+            d.dim_line(x, center_y, x, body_y, "", 0.0, path, 1.2);
+            if let Some((markup, size)) = measure_label(p, mark, fs, 72.0) {
+                let y = center_y + 0.36 * (body_y - center_y);
+                d.raw(&text_markup(x + 27.0, y, size, "start", INK, &markup));
+            }
+        } else {
+            // The horizontal ray to Side already carries the string and radial force.
+            let angle = if mark == DIAMETER && draw_side { -20.0_f64.to_radians() } else { 0.0 };
+            let (dy, dx) = angle.sin_cos();
+            let end = if mark == DIAMETER { (x + R * dx, CY - R * dy) } else { (x, CY) };
+            d.dim_line(x - R * dx, CY + R * dy, end.0, end.1, "", 0.0, path, 1.2);
+            if let Some((markup, size)) = measure_label(p, mark, fs, 86.0) {
+                let label_x = x - R * dx / 2.0;
+                let label_y = CY + R * dy / 2.0;
+                shaft_label(&mut d, (label_x, label_y), angle, (dy, dx), size, INK, &markup);
+            }
+        }
+    }
     for (at_top, drawn, pull, position) in [(true, draw_top, f.top_tension, TOP), (false, draw_bottom, Some(f.bottom_tension), BOTTOM)] {
         if !drawn {
             continue;
@@ -829,6 +915,21 @@ fn render_conical(p: &Params) -> String {
     d.line(pivot.0, pivot.1, bob.0, bob.1, INK, 1.5);
 
     let fs = 13.0 * lab;
+    let components = forces_visible(p) && p.b("tension_components");
+    let show_radius = radius_mark(p) == RADIUS;
+    let radius_label_x = bob.0 - 12.0;
+    let radius_label = show_radius.then(|| measure_label(p, RADIUS, fs, radius_label_x - 8.0)).flatten();
+    if show_radius {
+        // Dimension the same horizontal span below the orbit when the component uses its axis.
+        let y = bob.1 + if components { orbit_depth + 5.0 } else { 0.0 };
+        if components {
+            d.line(pivot.0, bob.1, pivot.0, y, path, 0.8);
+        }
+        d.dim_line(pivot.0, y, bob.0, y, "", 0.0, path, 1.2);
+        if let Some((markup, size)) = &radius_label {
+            d.raw(&text_markup(radius_label_x, bob.1 + orbit_depth + size + 4.0, *size, "end", INK, markup));
+        }
+    }
     if let Some(label) = diagram_label(p.s("pend_angle_lab_mode"), p.s("pend_angle_lab")) {
         d.arc_dirs(pivot, (0.0, 1.0), (sin, cos), 34.0, INK, 1.3);
         d.raw(&text_el(pivot.0 - 11.0, pivot.1 + 38.0, fs, "end", INK, &label));
@@ -845,7 +946,6 @@ fn render_conical(p: &Params) -> String {
     if forces_visible(p) {
         let tension_len = weight_len / cos;
         let tip = (bob.0 - sin * tension_len, bob.1 - cos * tension_len);
-        let components = p.b("tension_components");
         if components {
             let guide = if print { "#888888" } else { "#758298" };
             d.raw(&format!(r#"<path d="M {:.2} {:.2} H {:.2} V {:.2}" fill="none" stroke="{guide}" stroke-width="1" stroke-dasharray="3 3"/>"#, bob.0, tip.1, tip.0, bob.1));
@@ -859,7 +959,8 @@ fn render_conical(p: &Params) -> String {
             d.arrow_with(bob.0, bob.1, bob.0, tip.1, guide, 1.6, "5 3", false);
             if let Some(markup) = vector_label(p.s("tension_x_lab_mode"), p.s("tension_x_lab"), r#"T<tspan font-size="75%" baseline-shift="sub">x</tspan>"#) {
                 let x = tip.0 - 7.0;
-                let y = bob.1 + orbit_depth.max(44.0) + fs + 5.0;
+                let clearance = if radius_label.is_some() { 8.0 } else { 0.0 };
+                let y = bob.1 + orbit_depth.max(44.0) + fs + 5.0 + clearance;
                 let chars = p.s("tension_x_lab").trim().chars().count().min(14) as f64;
                 let size = fs.min((x - 8.0) / (0.9 * chars + 1.0));
                 d.raw(&text_markup(x, y, size, "end", guide, &markup));
@@ -886,7 +987,13 @@ fn render_conical(p: &Params) -> String {
         }
         d.arrow(bob.0, bob.1, bob.0, bob.1 + weight_len, gravity, 2.2);
         if let Some(markup) = gravity_label(p) {
-            d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity, &markup));
+            if radius_label.is_some() {
+                let x = bob.0 + 10.0;
+                let size = fitted_gravity_label(p, fs, width - x - 8.0);
+                d.raw(&text_markup(x, bob.1 + 23.0, size, "start", gravity, &markup));
+            } else {
+                d.raw(&text_markup(bob.0 - 10.0, bob.1 + 42.0, fs, "end", gravity, &markup));
+            }
         }
     }
 
@@ -970,6 +1077,21 @@ mod tests {
             rest = &body[k..];
         }
         out
+    }
+
+    #[test]
+    fn a_shallow_conical_orbit_keeps_the_custom_radius_label_at_the_selected_size() {
+        let svg = render_of(&[
+            s("setup", CONICAL),
+            ("pendulum_angle", Value::I(PENDULUM_ANGLE_MIN)),
+            s("radius_mark", RADIUS),
+            s("radius_mark_lab", "Orbit radius"),
+            s("label_size", "Large"),
+        ]);
+        let doc = roxmltree::Document::parse(&svg).unwrap();
+        let label = doc.descendants().find(|n| n.has_tag_name("text") && n.text() == Some("Orbit radius")).unwrap();
+        let font: f64 = label.attribute("font-size").unwrap().parse().unwrap();
+        assert_eq!(font, 13.0 * svg::label_factor("Large"));
     }
 
     #[test]

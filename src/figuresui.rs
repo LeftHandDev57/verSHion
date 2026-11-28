@@ -2484,7 +2484,7 @@ impl Workspace {
                         }
                         let id = ui.make_persistent_id(("fig_sec", def.id, sec.title.as_str()));
                         let relevant: Vec<usize> = sec.items.iter().copied().filter(|&i| figures::param_relevant(def.id, pdefs[i].key, &self.params)).collect();
-                        let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
+                        let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(def.id, &pdefs, &self.params, &relevant));
                         let mut reset = false;
                         let (mut reset_labels, mut straighten) = (false, false);
                         let mut st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, if skin { (def.id == "population-growth" && sec.title == "Graphs") || (def.id == "gel-electrophoresis" && si_ == 1) || (si_ == 0 && def.subject != figures::Subject::Physics && def.id != "pedigree" && !((shell || def.subject == figures::Subject::Math) && (figures::measures_for(def.id).is_some() || figures::rows_for(def.id).is_some()))) || sec.title.to_lowercase().contains("reading") || (def.id == figures::nets::ID && si_ == 0) } else { si_ < open_sections(def.id) });
@@ -3978,7 +3978,7 @@ fn cover_partial_rows(ui: &Ui, viewport: egui::Rect, rows: &[(f32, f32)], say: b
 }
 
 /// A short live summary under a section header: the first few meaningful values.
-fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
+fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for &i in items {
         let d = &defs[i];
@@ -3986,6 +3986,9 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
             continue;
         }
         let part = match (&d.kind, p.0.get(d.key)) {
+            (Kind::Choice(_), _) if fig == figures::circular::ID && d.key == "radius_mark" => {
+                Some(figures::circular::radius_mark(p).into())
+            }
             (Kind::Choice(_), Some(Value::S(v))) if !v.is_empty() => Some(v.clone()),
             (Kind::Text, Some(Value::S(v))) if !v.trim().is_empty() => Some(v.chars().take(18).collect()),
             (Kind::Bool, Some(Value::B(true))) => {
@@ -4596,11 +4599,16 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             }
         }
         Kind::Choice(opts) => {
+            let (opts, label, selected) = if fig == figures::circular::ID && pd.key == "radius_mark" && figures::circular::radius_only(p) {
+                (figures::circular::RADIUS_CHOICES, "Radius", figures::circular::radius_mark(p))
+            } else {
+                (opts.as_slice(), label, p.s(pd.key))
+            };
             // the reference's segmented switch (the instrument picker) stands without a label
             if !(theme::chem_skin() && opts.len() <= 3 && (label == "Instrument" || (fig == "predator-prey" && pd.key == "source"))) {
                 param_label(ui, label, pd.hint);
             }
-            let mut cur = p.s(pd.key).to_string();
+            let mut cur = selected.to_string();
             // the titration's "no common titration picked" reads "Choose one…", as the reference's
             // placeholder does
             let shown = |o: &str| {
@@ -4671,7 +4679,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                         });
                 });
             }
-            if cur != p.s(pd.key) {
+            if cur != selected {
                 p.0.insert(pd.key.to_string(), Value::S(cur));
             }
             if theme::chem_skin() && fig == "lewis-structures" && pd.key == "preset" {
@@ -6724,6 +6732,11 @@ mod tests {
         click_nth(&ctx, &mut ws, "Conical pendulum", 0);
         assert_eq!(ws.params.s("setup"), "Conical pendulum");
         assert_eq!(count_text(&ctx, &mut ws, "String tilt from vertical"), 1);
+        let defs = (def.params)();
+        let mark = defs.iter().position(|d| d.key == "radius_mark").unwrap();
+        let mut from_diameter = ws.params.clone();
+        from_diameter.0.insert("radius_mark".into(), Value::S("Diameter".into()));
+        assert_eq!(section_summary(id, &defs, &from_diameter, &[mark]), "Radius");
         let default_conical = ws.output().unwrap().svg.unwrap();
         assert!(default_conical.contains("Orbital speed  2.91 m/s"));
         assert!(default_conical.contains("String tension  22.66 N"));

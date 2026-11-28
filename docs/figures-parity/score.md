@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T19:12:07+00:00 · probe: 2026-11-28T11:12:07
+Generated: 2026-11-28T20:06:48+00:00 · probe: 2026-11-28T12:06:48
 
-**Pooled 93.5** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.5** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -69,13 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `circular-motion`: 77 (71/92)
-  - cap-08a [control 3] Mark the radius or the diameter — no evidence
+- `circular-motion`: 80 (74/92)
   - cap-08b [control 3] Mark the angular speed ω — no evidence
   - cap-08c [control 3] Mark the angle of the first position — no evidence
   - cap-08d [control 3] Letter the positions A, B, C… — no evidence
   - cap-09a [control 3] Draw a block instead of a ball — no evidence
   - cap-09b [version 3] Label the object with your own text, a blank line, or nothing — no evidence
+  - cap-09c [control 3] Write vectors with an arrow over each label, or in bold — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
