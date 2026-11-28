@@ -84,7 +84,7 @@
    "id": "cap-05b",
    "text": "Conical pendulum: label the angle and the string's length",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Text\",\"pend_angle_lab\":\"Tilt\"} + changes:{\"setup\":\"Conical pendulum\",\"pend_length_lab_mode\":\"Text\",\"pend_length_lab\":\"Length\"} + changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Blank line\",\"pend_length_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {

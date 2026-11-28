@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T15:45:47+00:00 · probe: 2026-11-28T07:45:47
+Generated: 2026-11-28T15:57:54+00:00 · probe: 2026-11-28T07:57:54
 
-**Pooled 93.1** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.2** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -62,13 +62,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `circular-motion`: 48 (44/92)
-  - cap-05b [control 3] Conical pendulum: label the angle and the string's length — no evidence
+- `circular-motion`: 51 (47/92)
   - cap-05c [control 3] Conical pendulum: the velocity into or out of the page — no evidence
   - cap-06a [control 3] Velocity arrow on or off, with its own label — no evidence
   - cap-06b [control 3] Centripetal acceleration arrow on or off, with its own label — no evidence
   - cap-06c [control 3] Inward force arrow on or off, with its own label — no evidence
   - cap-06d [control 3] Gravity arrow on or off, with its own label — no evidence
+  - cap-06e [control 3] Tension arrow on or off, with its own label — no evidence
 - `probability-tree`: 53 (40/75)
   - cap-01c [control 3] Add a fourth stage — no evidence
   - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence

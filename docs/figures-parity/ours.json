@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:45:45+00:00",
-  "src_mtime": 1795880359.721197,
-  "git": "fc1da2b3+dirty",
+  "built_at": "2026-11-28T15:57:52+00:00",
+  "src_mtime": 1795880969.0997207,
+  "git": "42b07695+dirty",
   "figures": 213
  },
  "figures": {
@@ -35404,6 +35404,42 @@
      "kind": "int",
      "options": [],
      "default": "30"
+    },
+    {
+     "key": "pend_angle_lab_mode",
+     "label": "Angle label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "pend_angle_lab",
+     "label": "Angle label text",
+     "kind": "text",
+     "options": [],
+     "default": "θ"
+    },
+    {
+     "key": "pend_length_lab_mode",
+     "label": "String length label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "pend_length_lab",
+     "label": "String length label text",
+     "kind": "text",
+     "options": [],
+     "default": "L"
     },
     {
      "key": "dec",

@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T15:45:47+00:00",
- "probe_checked_at": "2026-11-28T07:45:47",
+ "generated_at": "2026-11-28T15:57:54+00:00",
+ "probe_checked_at": "2026-11-28T07:57:54",
  "comparable": true,
  "drift": [],
- "pooled": 93.1,
- "mean": 92.2,
+ "pooled": 93.2,
+ "mean": 92.3,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 47.8,
-   "got": 44.0,
+   "score": 51.1,
+   "got": 47.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Conical pendulum: label the angle and the string's length",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05c",
      "class": "control",

@@ -11,6 +11,10 @@ const VEL: &str = "#1f5fbf";
 const ACC: &str = "#c0392b";
 const VEL_PRINT: &str = "#333333";
 const ACC_PRINT: &str = "#555555";
+const LABEL_TEXT: &str = "Text";
+const LABEL_BLANK: &str = "Blank line";
+const LABEL_NONE: &str = "None";
+const LABEL_MODES: &[&str] = &[LABEL_TEXT, LABEL_BLANK, LABEL_NONE];
 const BLANK: &str = "_____";
 const W: f64 = 470.0;
 const H: f64 = 360.0;
@@ -77,6 +81,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("hill_speed", "Crest speed (m/s)", 0.2, 30.0, 0.1, HILL_SPEED),
         ParamDef::float("angle", "Where the body is (degrees)", 0.0, 360.0, 5.0, 40.0),
         ParamDef::int("pendulum_angle", "String tilt from vertical (°)", PENDULUM_ANGLE_MIN, PENDULUM_ANGLE_MAX, PENDULUM_ANGLE_DEFAULT),
+        ParamDef::choice("pend_angle_lab_mode", "Angle label", LABEL_MODES, LABEL_NONE),
+        ParamDef::text("pend_angle_lab", "Angle label text", "θ"),
+        ParamDef::choice("pend_length_lab_mode", "String length label", LABEL_MODES, LABEL_NONE),
+        ParamDef::text("pend_length_lab", "String length label text", "L"),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -100,7 +108,9 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "position" => vertical(p) && !matches!(p.s("vertical_surface"), HILL | DIP),
         "angle" | "surroundings" | "positions" | "top_direction" => p.s("setup") == TOP_VIEW,
         "second_body" => p.s("setup") == TOP_VIEW && p.s("surroundings") == TURNTABLE,
-        "pendulum_angle" => p.s("setup") == CONICAL,
+        "pendulum_angle" | "pend_angle_lab_mode" | "pend_length_lab_mode" => p.s("setup") == CONICAL,
+        "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
+        "pend_length_lab" => p.s("setup") == CONICAL && p.s("pend_length_lab_mode") == LABEL_TEXT,
         "speed" => p.s("setup") != CONICAL && !on_hill(p),
         "hill_speed" => on_hill(p),
         _ => true,
@@ -502,6 +512,21 @@ fn render_vertical(p: &Params) -> String {
     d.finish()
 }
 
+fn diagram_label(mode: &str, text: &str) -> Option<String> {
+    match mode {
+        LABEL_BLANK => Some(BLANK.into()),
+        LABEL_TEXT => {
+            let mut chars = text.trim().chars();
+            let mut label: String = chars.by_ref().take(14).collect();
+            if chars.next().is_some() {
+                label.push('…');
+            }
+            (!label.is_empty()).then_some(label)
+        }
+        _ => None,
+    }
+}
+
 fn render_conical(p: &Params) -> String {
     let (mass, radius, _) = given(p);
     let angle = if p.0.contains_key("pendulum_angle") {
@@ -537,6 +562,17 @@ fn render_conical(p: &Params) -> String {
     d.line(pivot.0, pivot.1, bob.0, bob.1, INK, 1.5);
 
     let fs = 13.0 * lab;
+    if let Some(label) = diagram_label(p.s("pend_angle_lab_mode"), p.s("pend_angle_lab")) {
+        d.arc_dirs(pivot, (0.0, 1.0), (sin, cos), 34.0, INK, 1.3);
+        d.raw(&text_el(pivot.0 - 11.0, pivot.1 + 38.0, fs, "end", INK, &label));
+    }
+    if let Some(label) = diagram_label(p.s("pend_length_lab_mode"), p.s("pend_length_lab")) {
+        let along = 0.36 * string;
+        let offset = 12.0 + 3.0 * lab;
+        let x = pivot.0 + along * sin + offset * cos;
+        let y = pivot.1 + along * cos - offset * sin + fs * 0.32;
+        d.raw(&text_el(x, y, fs, "start", INK, &label));
+    }
     // The vertical component of the tension balances the weight on the same scale.
     let weight_len = 52.0;
     let tension_len = weight_len / cos;
