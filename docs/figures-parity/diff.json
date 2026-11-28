@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T08:24:12+00:00",
+ "generated_at": "2026-11-28T09:09:27+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -7184,6 +7184,7 @@
     "lone_form",
     "lone",
     "outer_lone",
+    "shape_name",
     "angles",
     "labels",
     "turn",
@@ -7192,7 +7193,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 13,
+   "param_count": 14,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

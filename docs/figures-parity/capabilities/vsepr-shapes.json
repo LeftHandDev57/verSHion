@@ -63,7 +63,7 @@
    "id": "cap-05a",
    "text": "Write the shape's name",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:shape_name=false",
    "note": "written in the answer panel with everything else; no switch for it alone"
   },
   {

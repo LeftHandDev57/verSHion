@@ -999,6 +999,32 @@ fn the_angle_switch_hides_the_arc_and_the_value() {
 }
 
 #[test]
+fn shape_name_can_be_hidden_independently_in_both_copies() {
+    let ammonia = s("molecule", "NH3");
+    let hidden = b("shape_name", false);
+    let mut old = with(&[ammonia.clone()]);
+    old.0.remove("shape_name");
+    assert_eq!(def().svg(&old), svg_of(&[ammonia.clone(), b("shape_name", true)]));
+
+    let (svg, report) = build_of(&[ammonia.clone(), hidden.clone()]);
+    assert!(!svg.to_lowercase().contains("trigonal pyramid"));
+    assert!(svg.contains("repels more"));
+    assert!(!has(&report.panel, "Molecular shape:"));
+    assert!(has(&report.panel, "Domain geometry: Tetrahedral"));
+    assert!(has(&report.panel, "Bond angle: 107°"));
+    assert_eq!(report.angles.len(), 1);
+    assert!(has(&student(&[ammonia.clone()]).panel, "Molecular shape: ______"));
+    let blank = student(&[ammonia, hidden]);
+    assert!(!has(&blank.panel, "Molecular shape:"));
+    assert!(has(&blank.panel, "Domain geometry: ______"));
+    assert!(has(&blank.panel, "Bond angle: ______"));
+
+    let inferred = svg_of(&[s("formula", "[NH3]"), b("shape_name", false)]);
+    assert!(inferred.contains("109.5°"));
+    assert!(!inferred.contains("107°"));
+}
+
+#[test]
 fn the_student_copy_blanks_the_geometry_and_the_angle_without_leaking() {
     let angle_words = ["180°", "120°", "109.5°", "107°", "104.5°", "90°", "102°", "~102°"];
     let shape_words = ["linear", "trigonal", "planar", "tetrahedral", "pyramidal", "bent", "bipyramidal", "octahedral", "square", "see-saw"];

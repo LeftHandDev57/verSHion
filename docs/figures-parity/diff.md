@@ -100,7 +100,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
 | volume-by-displacement | `volume-by-displacement` | 19 | 4 | 7 | — | 100 |
 | volume-reading | `volume-reading` | 13 | 1 | 7 | — | 100 |
-| vsepr-shapes | `vsepr-shapes` | 13 | 0 | 6 | reference mentions click/drag; ours has no handles | 65 |
+| vsepr-shapes | `vsepr-shapes` | 14 | 0 | 6 | reference mentions click/drag; ours has no handles | 71 |
 
 ## biology
 
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T08:24:12+00:00 · probe: 2026-11-28T00:24:12
+Generated: 2026-11-28T09:09:27+00:00 · probe: 2026-11-28T01:09:27
 
-**Pooled 92.9** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.9** · mean 92.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -193,8 +193,7 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `vsepr-shapes`: 65 (32/49)
-  - cap-05a [control 3] Write the shape's name — no evidence
+- `vsepr-shapes`: 71 (35/49)
   - cap-05b [control 3] Write the electron geometry — no evidence
   - cap-05c [control 3] Write the AXE notation — no evidence
   - cap-05e [control 3] Write your own text on the angle labels — no evidence

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:24:11+00:00",
-  "src_mtime": 1795853579.323314,
-  "git": "4ffa5f01+dirty",
+  "built_at": "2026-11-28T09:09:25+00:00",
+  "src_mtime": 1795856257.7216218,
+  "git": "33aead5e+dirty",
   "figures": 213
  },
  "figures": {
@@ -20043,6 +20043,13 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "shape_name",
+     "label": "Show shape name",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
     },
     {
      "key": "angles",

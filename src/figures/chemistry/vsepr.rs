@@ -143,6 +143,29 @@ pub struct Mol<'a> {
 impl Mol<'_> {
     pub fn lone_count(&self) -> usize { self.lone.len() }
     pub fn central(&self) -> &Atom { &self.atoms[0] }
+
+    fn explanation(&self, angles: bool, omit_shape_name: bool) -> &'static str {
+        let full = if angles { self.why } else { self.why_plain };
+        if !omit_shape_name { return full; }
+        match (self.name, angles) {
+            ("CH4", true) => "Four bonding pairs and no lone pairs: the pairs are as far apart as possible, at 109.5°.",
+            ("CH4", false) => "Four bonding pairs and no lone pairs: the pairs are as far apart as possible.",
+            ("NH3", true) => "Four electron domains, one of them a lone pair. A lone pair repels more strongly than a bonding pair, so the three N–H bonds close to about 107°.",
+            ("NH3", false) => "Four electron domains, one of them a lone pair. The lone pair repels more strongly than a bonding pair, so the three N–H bonds close up.",
+            ("H2O", true) => "Four electron domains, two of them lone pairs. The lone pairs repel more strongly than the bonds, closing the H–O–H angle to about 104.5°.",
+            ("H2O", false) => "Four electron domains, two of them lone pairs. The lone pairs repel more strongly than the bonds, closing the H–O–H angle.",
+            ("PCl5", true) => "Five bonding pairs: three equatorial bonds 120° apart and two axial bonds at 90° to them.",
+            ("PCl5", false) => "Five bonding pairs: three equatorial bonds and two axial bonds.",
+            ("SF6", true) => "Six bonding pairs: all six positions are equivalent, with 90° between neighbours.",
+            ("SF6", false) => "Six bonding pairs: all six positions are equivalent.",
+            ("XeF4", true) => "Six electron domains, two of them lone pairs. The lone pairs take the two axial positions, leaving four bonds at 90°.",
+            ("XeF4", false) => "Six electron domains, two of them lone pairs. The lone pairs take the axial positions, leaving four bonds.",
+            ("SF4", true) => "Five electron domains, one of them a lone pair in an equatorial position. The equatorial bonds are about 102° apart and the axial bonds are 90° to them.",
+            ("SF4", false) => "Five electron domains, one of them a lone pair in an equatorial position. The four bonds occupy the other positions.",
+            _ => full,
+        }
+    }
+
     /// The distinct angle texts, e.g. "120° and 90°".
     pub fn angle_text(&self) -> String {
         let mut v: Vec<&str> = Vec::new();
@@ -549,6 +572,8 @@ fn params() -> Vec<ParamDef> {
             .hint("Show the central electron marks. The panel identifies any pairs hidden in the current view."),
         ParamDef::bool("outer_lone", "Show outer lone pairs", false)
             .hint("Show dots for nonbonding electrons on the atoms bonded to the centre."),
+        ParamDef::bool("shape_name", "Show shape name", true)
+            .hint("Include the molecular-shape row on the figure."),
         ParamDef::bool("angles", "Show bond angles", true)
             .hint("An arc and the angle at the central atom, drawn only when the page shows the true 3-D angle; the number is an answer"),
         ParamDef::bool("labels", "Show atom labels", true),
@@ -972,6 +997,7 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
 
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
+    let shape_name = flag(p, "shape_name", "Show shape name", true, &mut notes);
     let wedge = p.s("bond_drawing") == BOND_DRAWINGS[1];
     let lobes = p.s("lone_form") == LONE_DRAWINGS[1];
     let electron_overlay = wedge || lobes;
@@ -1466,7 +1492,7 @@ pub fn build(p: &Params) -> (String, Report) {
     } else {
         mol.lone_count().to_string()
     };
-    let facts: Vec<(&str, String)> = vec![
+    let mut facts: Vec<(&str, String)> = vec![
         ("Molecule", format!("{} ({})", mol.display, mol.ax)),
         ("Electron domains", mol.domains.to_string()),
         ("Domain geometry", if key { mol.domain_geo } else { BLANK }.to_string()),
@@ -1474,9 +1500,20 @@ pub fn build(p: &Params) -> (String, Report) {
         ("Lone pairs", lone_count),
         (if singular { "Bond angle" } else { "Bond angles" }, if key { angle_key.clone() } else { angle_student.clone() }),
     ];
+    if !shape_name {
+        facts.retain(|(label, _)| *label != "Molecular shape");
+    }
     let panel_notes: Vec<String> = view_notes.iter().flat_map(|n| wrap(n, fs_panel, panel_w)).collect();
-    let why_key = wrap(if st.angles { mol.why } else { mol.why_plain }, fs_panel, panel_w);
-    let why_student = wrap(if mol.pairs.is_empty() { "Explain the shape:" } else { "Explain the shape and the angle:" }, fs_panel, panel_w);
+    // Inferred formulas already use an explanation without a shape name.
+    let omit_preset_shape = !shape_name && custom.is_none();
+    let why_key = wrap(mol.explanation(st.angles, omit_preset_shape), fs_panel, panel_w);
+    let prompt = match (shape_name, mol.pairs.is_empty()) {
+        (true, true) => "Explain the shape:",
+        (true, false) => "Explain the shape and the angle:",
+        (false, true) => "Explain the domain geometry:",
+        (false, false) => "Explain the bond angle:",
+    };
+    let why_student = wrap(prompt, fs_panel, panel_w);
     let why_reserved = why_key.len().max(why_student.len()).max(2);
     let why_drawn: Vec<String> = if key { why_key } else { why_student };
     let panel: Vec<String> = facts.iter().map(|(l, v)| format!("{l}: {v}")).chain(panel_notes.iter().cloned()).collect();
@@ -1524,10 +1561,10 @@ pub fn build(p: &Params) -> (String, Report) {
     let fact_lines: usize = (0..facts.len())
         .map(|i| {
             let mine = if value_beside(i) { 1 } else { 1 + values_below[i].len().max(1) };
-            let alt = match i {
-                2 => fact_lines_of(&other[0]),
-                3 => fact_lines_of(&other[1]),
-                5 => fact_lines_of(&other[2]),
+            let alt = match facts[i].0 {
+                "Domain geometry" => fact_lines_of(&other[0]),
+                "Molecular shape" => fact_lines_of(&other[1]),
+                "Bond angle" | "Bond angles" => fact_lines_of(&other[2]),
                 _ => mine,
             };
             mine.max(alt)
