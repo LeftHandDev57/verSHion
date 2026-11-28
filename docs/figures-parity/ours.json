@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:52:58+00:00",
-  "src_mtime": 1795855518.4610915,
-  "git": "842d3cb5+dirty",
+  "built_at": "2026-11-28T09:07:13+00:00",
+  "src_mtime": 1795856267.5124698,
+  "git": "9488a04a+dirty",
   "figures": 213
  },
  "figures": {
@@ -37329,6 +37329,16 @@
       "Solid"
      ],
      "default": "Dashed"
+    },
+    {
+     "key": "section_percent",
+     "label": "Section percentages",
+     "kind": "choice",
+     "options": [
+      "Off",
+      "Empirical rule"
+     ],
+     "default": "Off"
     },
     {
      "key": "tick_extent",

@@ -62,6 +62,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("show_prob", "Write the area as a probability", true),
         ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
         ParamDef::choice("sd_guide_style", "Guide style", &["Dashed", "Solid"], "Dashed"),
+        ParamDef::choice("section_percent", "Section percentages", &["Off", "Empirical rule"], "Off"),
         ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
         ParamDef::choice("second_ticks", "Second axis row", &["Automatic", "None", "Values", "z-scores", "Mean and SD", "Blank lines"], "Automatic")
@@ -410,6 +411,12 @@ fn render(p: &Params) -> String {
     let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 } + extra_height;
     let f = chart::Frame { w, h, l: margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
 
+    let closest_curve_y = |left: f64, right: f64| {
+        let nearest = f.px(0.0).clamp(left, right);
+        let z = (nearest - f.left()) / (f.right() - f.left()) * (plot_hi - plot_lo) + plot_lo;
+        f.py(pdf(z))
+    };
+
     let mut d = Doc::new(w, h);
     d.defs(&fills.defs());
     if !title.is_empty() {
@@ -494,9 +501,7 @@ fn render(p: &Params) -> String {
             let mut ly = y - 7.0;
             if tick_extent == 4 || !extra_ticks.is_empty() {
                 // The point nearest the mean is the highest curve point under the label.
-                let nearest = f.px(0.0).clamp(left, right);
-                let nearest_z = (nearest - f.left()) / (f.right() - f.left()) * (plot_hi - plot_lo) + plot_lo;
-                ly = ly.min(f.py(pdf(nearest_z)) - 7.0);
+                ly = ly.min(closest_curve_y(left, right) - 7.0);
                 if let Some((old_left, old_right, old_y)) = previous_label {
                     if left < old_right && old_left < right && (ly - old_y).abs() < size + 4.0 {
                         ly = old_y - size - 4.0;
@@ -505,6 +510,30 @@ fn render(p: &Params) -> String {
                 previous_label = Some((left, right, ly));
             }
             label(&mut d, lx, ly, size, anchor, &text);
+        }
+    }
+
+    if p.s("section_percent") == "Empirical rule" {
+        let percentages = ["34%", "13.5%", "2.35%", "0.15%"];
+        let mut levels = Vec::new();
+        let size = fs * 0.86;
+        for (distance, text) in percentages.iter().enumerate() {
+            for side in [-1.0, 1.0] {
+                let z = side * (distance as f64 + 0.5);
+                let x = f.px(z);
+                let peak_height = f.bottom() - f.py(pdf(z));
+                let width = label_width(text, size);
+                let depth = axis_label_level(&mut levels, x, width);
+                let mut y = f.bottom() - (0.29 * peak_height).max(fs);
+                if peak_height < size * 4.0 {
+                    y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) - 4.0);
+                }
+                y -= depth as f64 * (size + 3.0);
+                // A light outline keeps the value readable over shaded and hatched regions.
+                d.raw(&format!(
+                    r##"<text x="{x:.2}" y="{y:.2}" font-size="{size}" text-anchor="middle" font-family="Noto Sans, Liberation Sans, DejaVu Sans, Arial, sans-serif" fill="{ink}" stroke="#fff" stroke-width="2.2" paint-order="stroke">{text}</text>"##
+                ));
+            }
         }
     }
 
@@ -727,6 +756,22 @@ mod tests {
                 assert!(tip < baseline);
             }
         }
+    }
+
+    #[test]
+    fn empirical_percentages_label_both_halves_at_both_extents() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_s("section_percent", "Empirical rule");
+        for extent in ["3 SD", "4 SD"] {
+            p.set_s("tick_extent", extent);
+            let svg = render(&p);
+            for percentage in ["34%", "13.5%", "2.35%", "0.15%"] {
+                assert_eq!(svg.matches(&format!(">{percentage}</text>")).count(), 2);
+            }
+        }
+        p.set_s("section_percent", "Off");
+        assert!(!render(&p).contains(">34%</text>"));
     }
 
     #[test]
