@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T17:02:06+00:00 · probe: 2026-11-28T09:02:06
+Generated: 2026-11-28T17:13:06+00:00 · probe: 2026-11-28T09:13:06
 
-**Pooled 93.5** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.5** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -79,14 +79,13 @@ Comparable with the frozen baseline: **yes**
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
 - `electrochemical-cells`: 88 (23/26)
   - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
-- `normal-curve`: 89 (95/107)
-  - cap-05c [control 3] Label a marked value with its percentile rank — no evidence
-  - cap-05d [control 3] Label a marked value with your own text — no evidence
-  - cap-06b [control 3] Show a density axis — no evidence
-  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
+- `normal-curve`: 92 (98/107)
+  - cap-05d [control 3] Label a marked value with your own text — no evidence
+  - cap-06b [control 3] Show a density axis — no evidence
+  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `chromatography`: 93 (38/41)
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)

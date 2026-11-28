@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T17:02:06+00:00",
- "probe_checked_at": "2026-11-28T09:02:06",
+ "generated_at": "2026-11-28T17:13:06+00:00",
+ "probe_checked_at": "2026-11-28T09:13:06",
  "comparable": true,
  "drift": [],
  "pooled": 93.5,
- "mean": 92.4,
+ "mean": 92.5,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 88.8,
-   "got": 95.0,
+   "score": 91.6,
+   "got": 98.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with its percentile rank",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05d",
      "class": "control",

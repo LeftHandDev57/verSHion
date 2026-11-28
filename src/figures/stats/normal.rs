@@ -136,7 +136,7 @@ fn params() -> Vec<ParamDef> {
     for keys in MARK_KEYS {
         defs.extend([
             ParamDef::text(keys.value, keys.name, ""),
-            ParamDef::choice(keys.display, "Mark label", &["Value", "z-score"], "Value"),
+            ParamDef::choice(keys.display, "Mark label", &["Value", "z-score", "Percentile"], "Value"),
         ]);
     }
     defs.extend([
@@ -358,6 +358,26 @@ fn mark_value_text(value: f64) -> String {
         format!("{value:e}")
     };
     text.replace('-', "−")
+}
+
+fn mark_percentile(z: f64) -> String {
+    let rank = (100.0 * cdf(z)).round() as u32;
+    match rank {
+        0 => "<1st".into(),
+        100 => ">99th".into(),
+        _ => {
+            let suffix = match rank {
+                11..=13 => "th",
+                _ => match rank % 10 {
+                    1 => "st",
+                    2 => "nd",
+                    3 => "rd",
+                    _ => "th",
+                },
+            };
+            format!("{rank}{suffix}")
+        }
+    }
 }
 
 // ───────────────────────── drawing ─────────────────────────
@@ -597,11 +617,13 @@ fn render(p: &Params) -> String {
         let Some(value) = parse_number(p.s(keys.value)) else { continue };
         let z = (value - mean) / sd;
         if z.abs() <= MARK_LIMIT_SD {
-            let text = if p.s(keys.display) == "z-score" {
-                let score = (100.0 * z + 0.5).floor() / 100.0;
-                format!("z = {}", mark_value_text(score))
-            } else {
-                mark_value_text(value)
+            let text = match p.s(keys.display) {
+                "z-score" => {
+                    let score = (100.0 * z + 0.5).floor() / 100.0;
+                    format!("z = {}", mark_value_text(score))
+                }
+                "Percentile" => mark_percentile(z),
+                _ => mark_value_text(value),
             };
             if marked_values.iter().any(|(other, label)| *other == z && *label == text) {
                 continue;
@@ -1284,6 +1306,26 @@ mod tests {
                 .map(|node| node.attribute("x1").unwrap().to_owned()).collect::<Vec<_>>()
         };
         assert_eq!(guide_positions(&before), guide_positions(&key));
+    }
+
+    #[test]
+    fn mark_percentiles_use_the_area_below_each_value() {
+        for (z, label) in [
+            (-6.0, "<1st"), (-2.326, "1st"), (-2.054, "2nd"), (-1.881, "3rd"),
+            (-1.227, "11th"), (-0.5, "31st"), (0.0, "50th"), (0.5, "69th"), (6.0, ">99th"),
+        ] {
+            assert_eq!(mark_percentile(z), label);
+        }
+        let mut p = defaults();
+        p.set_s("mark_1", "107.5");
+        p.set_s("mark_display_1", "Percentile");
+        p.set_s("mark_2", "92.5");
+        p.set_s("mark_display_2", "z-score");
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        for svg in [student, key] {
+            assert!(svg.contains(">69th</text>"));
+            assert!(svg.contains(">z = −0.5</text>"));
+        }
     }
 
     #[test]

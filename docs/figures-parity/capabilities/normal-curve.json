@@ -175,7 +175,7 @@
    "id": "cap-05c",
    "text": "Label a marked value with its percentile rank",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"Percentile\"}",
    "note": ""
   },
   {

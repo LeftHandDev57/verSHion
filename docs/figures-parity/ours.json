@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:02:01+00:00",
-  "src_mtime": 1795884839.0323157,
-  "git": "025a7438+dirty",
+  "built_at": "2026-11-28T17:13:04+00:00",
+  "src_mtime": 1795885492.3007174,
+  "git": "a76076d3+dirty",
   "figures": 213
  },
  "figures": {
@@ -37550,7 +37550,8 @@
      "kind": "choice",
      "options": [
       "Value",
-      "z-score"
+      "z-score",
+      "Percentile"
      ],
      "default": "Value"
     },
@@ -37567,7 +37568,8 @@
      "kind": "choice",
      "options": [
       "Value",
-      "z-score"
+      "z-score",
+      "Percentile"
      ],
      "default": "Value"
     },
@@ -37584,7 +37586,8 @@
      "kind": "choice",
      "options": [
       "Value",
-      "z-score"
+      "z-score",
+      "Percentile"
      ],
      "default": "Value"
     },
@@ -37601,7 +37604,8 @@
      "kind": "choice",
      "options": [
       "Value",
-      "z-score"
+      "z-score",
+      "Percentile"
      ],
      "default": "Value"
     },
@@ -37618,7 +37622,8 @@
      "kind": "choice",
      "options": [
       "Value",
-      "z-score"
+      "z-score",
+      "Percentile"
      ],
      "default": "Value"
     },
@@ -37635,7 +37640,8 @@
      "kind": "choice",
      "options": [
       "Value",
-      "z-score"
+      "z-score",
+      "Percentile"
      ],
      "default": "Value"
     },
