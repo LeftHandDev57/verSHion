@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T09:09:18+00:00",
- "probe_checked_at": "2026-11-28T01:09:18",
+ "generated_at": "2026-11-28T09:24:35+00:00",
+ "probe_checked_at": "2026-11-28T01:24:35",
  "comparable": true,
  "drift": [],
  "pooled": 93.2,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 69.2,
-   "got": 74.0,
+   "score": 72.0,
+   "got": 77.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the percent in each section by the empirical rule (34%, 13.5%, 2.35% …)",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03d",
      "class": "control",

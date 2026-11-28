@@ -473,6 +473,7 @@ fn render(p: &Params) -> String {
     d.polyline(&curve, ink, 2.6);
     d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
 
+    let mut occupied_labels = Vec::<(f64, f64, f64, f64)>::new();
     // Bound markers give the cutoff. In area mode that cutoff is the answer.
     if shade != "None" && (!area_mode || show_answers) {
         let marks: Vec<f64> = match region {
@@ -510,12 +511,12 @@ fn render(p: &Params) -> String {
                 previous_label = Some((left, right, ly));
             }
             label(&mut d, lx, ly, size, anchor, &text);
+            occupied_labels.push((left - 2.0, right + 2.0, ly - size - 2.0, ly + 3.0));
         }
     }
 
     if p.s("section_percent") == "Empirical rule" {
         let percentages = ["34%", "13.5%", "2.35%", "0.15%"];
-        let mut levels = Vec::new();
         let size = fs * 0.86;
         for (distance, text) in percentages.iter().enumerate() {
             for side in [-1.0, 1.0] {
@@ -523,12 +524,20 @@ fn render(p: &Params) -> String {
                 let x = f.px(z);
                 let peak_height = f.bottom() - f.py(pdf(z));
                 let width = label_width(text, size);
-                let depth = axis_label_level(&mut levels, x, width);
+                let left = x - width / 2.0 - 2.0;
+                let right = x + width / 2.0 + 2.0;
                 let mut y = f.bottom() - (0.29 * peak_height).max(fs);
                 if peak_height < size * 4.0 {
                     y = y.min(closest_curve_y(x - width / 2.0, x + width / 2.0) - 4.0);
                 }
-                y -= depth as f64 * (size + 3.0);
+                // Lift an annotation clear of previously drawn cutoff or percentage labels.
+                while let Some(top) = occupied_labels.iter()
+                    .filter(|&&(lo, hi, top, bottom)| left < hi && lo < right && y - size - 2.0 < bottom && top < y + 3.0)
+                    .map(|&(_, _, top, _)| top).min_by(f64::total_cmp)
+                {
+                    y = top - 4.0;
+                }
+                occupied_labels.push((left, right, y - size - 2.0, y + 3.0));
                 // A light outline keeps the value readable over shaded and hatched regions.
                 d.raw(&format!(
                     r##"<text x="{x:.2}" y="{y:.2}" font-size="{size}" text-anchor="middle" font-family="Noto Sans, Liberation Sans, DejaVu Sans, Arial, sans-serif" fill="{ink}" stroke="#fff" stroke-width="2.2" paint-order="stroke">{text}</text>"##
@@ -772,6 +781,24 @@ mod tests {
         }
         p.set_s("section_percent", "Off");
         assert!(!render(&p).contains(">34%</text>"));
+    }
+
+    #[test]
+    fn empirical_percentages_clear_nearby_shading_cutoff_labels() {
+        let mut p = defaults();
+        p.set_s("region", "Above");
+        p.set_s("section_percent", "Empirical rule");
+        for (cutoff, text, percent) in [(135.0, "135", "2.35%"), (149.0, "149", "0.15%")] {
+            p.set_f("a", cutoff);
+            // Seed the inactive bound above the cutoff to isolate label placement.
+            p.set_f("b", cutoff + 10.0);
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let matching: Vec<_> = xml.descendants().filter(|n| n.has_tag_name("text") && n.text() == Some(percent)).collect();
+            let cutoff_label = xml.descendants().find(|n| n.has_tag_name("text") && n.text() == Some(text)).unwrap();
+            let y = |node: roxmltree::Node<'_, '_>| node.attribute("y").unwrap().parse::<f64>().unwrap();
+            assert!(y(matching[1]) < y(cutoff_label) - 14.0);
+        }
     }
 
     #[test]

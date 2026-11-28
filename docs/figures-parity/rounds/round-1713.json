@@ -1,0 +1,35 @@
+{
+ "round": 1713,
+ "figure": "normal-curve",
+ "capability": "cap-03c",
+ "hypothesis": "Reserve the drawn cutoff-label space and place any overlapping empirical label above it. The band percentages should stay attached to their sections while cutoff labels remain readable.",
+ "started_at": "2026-11-28T01:09:18",
+ "git": "d24f8117",
+ "before": {
+  "figure": 69.2,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:25:47",
+ "after": {
+  "figure": 72.0,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:section_percent=Empirical rule",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/9d572387b8cb0388.png"
+   }
+  ]
+ },
+ "checker": "pass: The Empirical rule control adds all eight section percentages and keeps the checked cutoff labels legible.",
+ "result": "hit",
+ "evidence": "26 focused figtest tests and the SVG census passed, zero changed census IDs. Strict scoped probe passed. Task: reference 2 actions, app 3 to 3. Checker verified the empirical numbers and seeded cutoff labels. A separate existing one-sided bound issue remains.",
+ "next": "Owner decision on cap-04a and cap-04b one-sided bounds, then normal-curve cap-03d."
+}

@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T09:09:18+00:00 · probe: 2026-11-28T01:09:18
+Generated: 2026-11-28T09:24:35+00:00 · probe: 2026-11-28T01:24:35
 
 **Pooled 93.2** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -69,13 +69,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `normal-curve`: 69 (74/107)
-  - cap-03c [control 3] Write the percent in each section by the empirical rule (34%, 13.5%, 2.35% …) — no evidence
+- `normal-curve`: 72 (77/107)
   - cap-03d [control 3] Write the exact percent in each section — no evidence
   - cap-04g [control 3] Shade up to four regions on one curve — no evidence
   - cap-04i [control 3] Write a region's area as a percent — no evidence
   - cap-04j [version 3] Leave a region's area as a blank line for students — no evidence
   - cap-05a [control 3] Mark a value with a dotted line up to the curve, labelled with the value — no evidence
+  - cap-05b [control 3] Label a marked value with its z-score — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
