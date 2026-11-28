@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:27:52+00:00",
-  "src_mtime": 1795883201.7965896,
-  "git": "d5117ed5+dirty",
+  "built_at": "2026-11-28T17:00:48+00:00",
+  "src_mtime": 1795885158.6671495,
+  "git": "df19f22f+dirty",
   "figures": 213
  },
  "figures": {
@@ -18437,6 +18437,48 @@
       "Schematic (not to scale)"
      ],
      "default": "Logarithmic"
+    },
+    {
+     "key": "x_from",
+     "label": "Temperature from",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_to",
+     "label": "Temperature to",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_step",
+     "label": "Temperature grid interval",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_from",
+     "label": "Pressure from",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_to",
+     "label": "Pressure to",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_step",
+     "label": "Pressure grid interval",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "tt",

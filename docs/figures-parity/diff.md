@@ -91,7 +91,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
-| phase-diagram | `phase-diagram` | 46 | 3 | 7 | — | 87 |
+| phase-diagram | `phase-diagram` | 52 | 3 | 7 | — | 91 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
 | rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T16:27:59+00:00 · probe: 2026-11-28T08:27:59
+Generated: 2026-11-28T17:00:54+00:00 · probe: 2026-11-28T09:00:54
 
-**Pooled 93.4** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.5** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -198,15 +198,14 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `phase-diagram`: 87 (61/70)
-  - cap-07f [control 3] Type the axis ranges on the to-scale grid — no evidence
-  - cap-07g [control 3] Choose which lines on each axis are numbered — no evidence
-  - cap-08 [control 3] Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead — no evidence
 - `roller-coaster`: 88 (61/69)
   - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
 - `electrochemical-cells`: 88 (23/26)
   - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
+- `phase-diagram`: 91 (64/70)
+  - cap-07g [control 3] Choose which lines on each axis are numbered — no evidence
+  - cap-08 [control 3] Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead — no evidence
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence

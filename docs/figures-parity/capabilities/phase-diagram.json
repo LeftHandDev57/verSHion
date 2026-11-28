@@ -133,7 +133,7 @@
    "id": "cap-07f",
    "text": "Type the axis ranges on the to-scale grid",
    "class": "control",
-   "evidence": "",
+   "evidence": "param:x_from + param:x_to + param:x_step + param:y_from + param:y_to + param:y_step + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"500\",\"x_step\":\"100\",\"y_from\":\"10\",\"y_to\":\"260\",\"y_step\":\"50\"}",
    "note": ""
   },
   {

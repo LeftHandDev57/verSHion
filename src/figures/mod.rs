@@ -846,6 +846,7 @@ pub fn param_relevant(id: &str, key: &str, p: &Params) -> bool {
         "electrochemical-cells" if key == "give_reading" => p.s("meter") != "Coil of wire",
         chemistry::phasediagram::ID if matches!(key, "normal_melt" | "normal_boil") => p.s("substance") == "Custom",
         chemistry::phasediagram::ID if key == "isobar_labels" => chemistry::phasediagram::normal_crossing_labels_relevant(p),
+        chemistry::phasediagram::ID if chemistry::phasediagram::RANGE_FIELDS.contains(&key) => p.s("paxis") == "Linear",
         chemistry::phasediagram::ID if key == "letter_seed" => chemistry::phasediagram::can_shuffle_letters(p),
         chemistry::equilibrium::ID => chemistry::equilibrium::relevant(key, p),
         "pulley" => physics::pulley_relevant(key, p),

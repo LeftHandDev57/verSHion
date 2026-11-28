@@ -2289,6 +2289,97 @@ fn axis_titles_follow_independent_modes_and_the_selected_units() {
 }
 
 #[test]
+fn typed_linear_ranges_set_both_scales_and_crop_the_diagram() {
+    let fields = [
+        s("paxis", "Linear"), s("unit", CELSIUS),
+        s("x_from", "-150"), s("x_to", "500"), s("x_step", "100"),
+        s("y_from", "10"), s("y_to", "260"), s("y_step", "50"),
+        b("isotherm", true), f("t_line", 750.0), i("n_points", 1), f("a_t", -200.0),
+    ];
+    let p = with(&fields);
+    let (svg, rep) = build(&p);
+    let fr = rep.frame;
+    assert_eq!((fr.x0, fr.x1, fr.y0, fr.y1), (-150.0, 550.0, 10.0, 260.0));
+    let geo = geo(&svg);
+    assert_eq!(geo.marks.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["cp"]);
+    assert!(rep.isobar.is_none() && rep.isotherm.is_none() && rep.points.is_empty());
+    let handles = handles(ID, &p, (fr.w, fr.h)).unwrap();
+    assert_eq!(handles.len(), 1);
+    assert_eq!(handles[0].pos, rep.cp);
+    assert_eq!(geo.strokes.iter().filter(|(kind, _, _)| kind == "grid").count(), 12);
+    for (t, pressure, region) in [
+        (-100.0, 100.0, "reg:solid"),
+        (100.0, 100.0, "reg:liquid"),
+        (300.0, 20.0, "reg:gas"),
+        (500.0, 240.0, "reg:super"),
+    ] {
+        let pos = (fr.px(t), fr.py(pressure));
+        let under_point: Vec<_> = geo.polys.iter().filter(|(_, poly)| inside(poly, pos)).map(|(name, _)| name.as_str()).collect();
+        assert_eq!(under_point, [region]);
+    }
+}
+
+#[test]
+fn typed_ranges_use_the_display_units_and_recover_from_invalid_values() {
+    let mut p = with(&[
+        s("paxis", "Linear"), s("pressure_unit", "kPa"),
+        s("y_from", "1013.25"), s("y_to", "26344.5"), s("y_step", "5066.25"),
+        s("x_from", "NaN"), s("x_to", "100"), s("x_step", "0"),
+    ]);
+    let (_, rep) = build(&p);
+    assert!((rep.frame.y0 - 10.0).abs() < 1e-10 && (rep.frame.y1 - 260.0).abs() < 1e-10);
+    assert!(rep.notes.iter().any(|note| note.starts_with("Temperature range was fitted")));
+    p.set_s("x_from", "250");
+    p.set_s("x_to", "850");
+    let (_, rep) = build(&p);
+    assert!(rep.notes.iter().any(|note| note.starts_with("Temperature grid interval was fitted")));
+    p.set_s("paxis", SCHEMATIC);
+    for key in RANGE_FIELDS { assert!(!crate::figures::param_relevant(ID, key, &p)); }
+    let (_, rep) = build(&p);
+    assert_eq!((rep.frame.x0, rep.frame.x1, rep.frame.y0, rep.frame.y1), (0.0, 1.0, 0.0, 1.0));
+
+    let tiny = svg_of(&[
+        s("paxis", "Linear"), s("y_from", "0.000001"), s("y_to", "0.00000106"), s("y_step", "0.00000001"),
+    ]);
+    let pressure_ticks: Vec<_> = texts(&tiny).into_iter()
+        .filter(|tick| tick.kind == "axis" && tick.text.starts_with("0.000"))
+        .map(|tick| tick.text).collect();
+    assert_eq!(pressure_ticks, ["0.000001", "0.00000101", "0.00000102", "0.00000103", "0.00000104", "0.00000105", "0.00000106"]);
+}
+
+#[test]
+fn cropped_worksheets_ask_only_about_visible_features() {
+    let mut p = with(&[
+        s("paxis", "Linear"), s("unit", CELSIUS), s("y_from", "10"),
+        s("lab_curves", BLANKLAB), s("lab_special", BLANKLAB), b("values", false),
+        i("n_points", 1), f("a_t", 850.0), f("a_p", 1.0),
+    ]);
+    let (key, report) = build(&p);
+    let working = report.readout.join("\n");
+    assert!(!working.contains("Heating along the isobar") && !working.contains("Phase at A"));
+    assert!(working.contains("Critical point") && !working.contains("Sublimation"));
+    assert!(!geo(&key).marks.iter().any(|mark| mark.0 == "tp"));
+    p.set_b(SHOW_ANSWERS, false);
+    let (_, report) = build(&p);
+    let working = report.readout.join("\n");
+    assert!(!working.contains("Isobar at") && !working.contains("Phase at A"));
+    assert_eq!(report.readout.iter().filter(|line| line.contains("T = ______")).count(), 1);
+    assert_eq!(report.readout.iter().filter(|line| line.ends_with(". ______")).count(), 3);
+
+    let mut partial = with(&[
+        s("paxis", "Linear"), s("unit", CELSIUS), s("x_from", "50"), s("x_to", "150"),
+        s("y_to", "2"), s("isobar_labels", "Letters"),
+    ]);
+    let (_, report) = build(&partial);
+    let working = report.readout.join("\n");
+    assert!(working.contains("liquid → gas at 100 °C") && working.contains("B = Boiling point"));
+    assert!(!working.contains("Melting point"));
+    partial.set_b(SHOW_ANSWERS, false);
+    let (_, report) = build(&partial);
+    assert!(report.readout.iter().any(|line| line.contains("phase changes in the plotted range, if any")));
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);
