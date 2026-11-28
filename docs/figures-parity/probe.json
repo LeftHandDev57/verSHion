@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-27T18:01:48",
- "ours_built_at": "2026-11-28T02:01:34+00:00",
- "git": "ecdfe4e+dirty",
+ "checked_at": "2026-11-27T19:40:23",
+ "ours_built_at": "2026-11-28T03:40:17+00:00",
+ "git": "90f806db+dirty",
  "figures": {
   "motion-map": {
    "caps": {
@@ -3341,8 +3341,8 @@
      "renders": [
       {
        "token": "changes:first=H 1/2, T 1/2",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/74191d7b9a2191c7.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/7788a1ce4a73dfd1.png"
       }
      ]
     },
@@ -3353,16 +3353,22 @@
      "renders": [
       {
        "token": "changes:third=Win 0.2, Lose 0.8",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/4e5281809706db8d.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/75f736facaf23a97.png"
       }
      ]
     },
     "cap-01c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"third\":\"H 1/2, T 1/2\",\"fourth\":\"H 1/2, T 1/2\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/5e5944e3c6dc22bc.png"
+      }
+     ]
     },
     "cap-01d": {
      "pass": false,
@@ -3377,8 +3383,8 @@
      "renders": [
       {
        "token": "changes:second=Late 0.2, On time 0.8",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/2ced783b73ada9bb.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/f90a097c03afe105.png"
       }
      ]
     },
@@ -3389,8 +3395,8 @@
      "renders": [
       {
        "token": "changes:{\"second\": \"Late 0.5, On time 0.5\\nLate 0.2, On time 0.8\"}",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/76ee0252cf01a4e7.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/18b7abeaff48009a.png"
       }
      ]
     },
@@ -3401,8 +3407,8 @@
      "renders": [
       {
        "token": "changes:first=Rain 3/10, Dry 7/10",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/a848e6a8209d974c.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/d4ea90cff7acd1b6.png"
       }
      ]
     },
@@ -3425,8 +3431,8 @@
      "renders": [
       {
        "token": "changes:products=false",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/770d332e29a6ec4f.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/d16a449d96d9f36e.png"
       }
      ]
     },
@@ -3443,8 +3449,8 @@
      "renders": [
       {
        "token": "changes:products=false",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/770d332e29a6ec4f.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/d16a449d96d9f36e.png"
       }
      ]
     },
@@ -3467,8 +3473,8 @@
      "renders": [
       {
        "token": "changes:{\"show_answers\": false, \"blank_probs\": true}",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/61b44159fe8982c1.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/527ee9703dee9606.png"
       }
      ]
     },
@@ -3485,8 +3491,8 @@
      "renders": [
       {
        "token": "changes:show_answers=false",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/d225c63a577f72e4.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/c3514ebee50c9636.png"
       }
      ]
     },
@@ -3521,8 +3527,8 @@
      "renders": [
       {
        "token": "changes:label_size=Large",
-       "opening": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/opening.png",
-       "override": "/home/shuff57/.t3/worktrees/verSHion/parity-math-figures-18f093f1ef25e6b0/.figures-parity/renders/probability-tree/fac8bd7c4849550b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/614fc59528953d25.png"
       }
      ]
     }

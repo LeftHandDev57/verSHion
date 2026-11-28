@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T02:01:48+00:00",
- "spec_generated_at": "2026-11-28T02:01:15+00:00",
+ "generated_at": "2026-11-28T03:40:23+00:00",
+ "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
    "site": "math",
@@ -2972,6 +2972,7 @@
     "first",
     "second",
     "third",
+    "fourth",
     "products",
     "blank_probs",
     "title",
@@ -2979,7 +2980,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 9,
+   "param_count": 10,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

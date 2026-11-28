@@ -21,7 +21,7 @@
    "id": "cap-01c",
    "text": "Add a fourth stage",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"third\":\"H 1/2, T 1/2\",\"fourth\":\"H 1/2, T 1/2\"} + param:fourth",
    "note": "MAX three stages"
   },
   {

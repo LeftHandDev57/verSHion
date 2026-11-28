@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T02:01:34+00:00",
-  "src_mtime": 1795829400.7903674,
-  "git": "ecdfe4e+dirty",
+  "built_at": "2026-11-28T03:40:17+00:00",
+  "src_mtime": 1795835553.8816228,
+  "git": "90f806db+dirty",
   "figures": 213
  },
  "figures": {
@@ -37162,7 +37162,7 @@
   "probability-tree": {
    "id": "probability-tree",
    "title": "Probability tree",
-   "blurb": "A probability tree of up to three stages with the probability on each branch and the probability of every whole path worked out, or left blank for students.",
+   "blurb": "A probability tree of up to four stages with the probability on each branch and the probability of every whole path worked out, or left blank for students.",
    "params": [
     {
      "key": "first",
@@ -37181,6 +37181,13 @@
     {
      "key": "third",
      "label": "Third stage (after every second-stage outcome)",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "fourth",
+     "label": "Fourth stage (after every third-stage outcome)",
      "kind": "text",
      "options": [],
      "default": ""
