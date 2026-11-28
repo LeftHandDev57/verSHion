@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T21:29:12+00:00",
-  "src_mtime": 1795901069.645779,
-  "git": "2ce4d0ad+dirty",
+  "built_at": "2026-11-28T21:38:10+00:00",
+  "src_mtime": 1795901639.3879461,
+  "git": "f0eff4ea+dirty",
   "figures": 213
  },
  "figures": {
@@ -35715,6 +35715,16 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "object_shape",
+     "label": "Shape",
+     "kind": "choice",
+     "options": [
+      "Ball",
+      "Block"
+     ],
+     "default": "Ball"
     },
     {
      "key": "dec",

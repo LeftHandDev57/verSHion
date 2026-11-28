@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T21:29:14+00:00",
+ "generated_at": "2026-11-28T21:38:13+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -3425,12 +3425,13 @@
     "first_angle_lab_mode",
     "first_angle_lab",
     "position_letters",
+    "object_shape",
     "dec",
     "show_answers",
     "style",
     "label_size"
    ],
-   "param_count": 54,
+   "param_count": 55,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

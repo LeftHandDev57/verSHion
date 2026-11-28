@@ -19,6 +19,8 @@ const LABEL_TEXT: &str = "Text";
 const LABEL_BLANK: &str = "Blank line";
 const LABEL_NONE: &str = "None";
 const LABEL_MODES: &[&str] = &[LABEL_TEXT, LABEL_BLANK, LABEL_NONE];
+const BALL: &str = "Ball";
+const BLOCK: &str = "Block";
 const RADIUS: &str = "Radius";
 const DIAMETER: &str = "Diameter";
 pub(crate) const RADIUS_CHOICES: &[&str] = &[LABEL_NONE, RADIUS];
@@ -134,6 +136,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("first_angle_lab", "First-position angle label text", "")
             .hint("Leave the text empty for θ."),
         ParamDef::bool("position_letters", "Letter positions", false),
+        ParamDef::choice("object_shape", "Shape", &[BALL, BLOCK], BALL),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -282,6 +285,7 @@ fn contact_message(p: &Params) -> &'static str {
     match p.s("vertical_surface") {
         HILL => HILL_CONTACT,
         LOOP => LOOP_CONTACT,
+        _ if p.s("object_shape") == BLOCK => "At the top the string goes slack. The block leaves the circular path.",
         _ => SLACK,
     }
 }
@@ -307,6 +311,23 @@ fn text_markup(x: f64, y: f64, size: f64, anchor: &str, fill: &str, markup: &str
 fn letter_position(d: &mut Doc, (x, y): (f64, f64), index: usize, font: f64, ink: &str) {
     let letter = char::from(b'A' + index as u8);
     d.raw(&text_el(x, y + 0.34 * font, font, "middle", ink, &letter.to_string()));
+}
+
+fn draw_object(
+    d: &mut Doc,
+    p: &Params,
+    (x, y): (f64, f64),
+    radius: f64,
+    angle: f64,
+    (fill, ink, stroke): (&str, &str, f64),
+) {
+    if p.s("object_shape") == BLOCK {
+        d.raw(&format!(r#"<g transform="translate({x:.2},{y:.2}) rotate({angle:.2})">"#));
+        d.rect(-radius, -radius, 2.0 * radius, 2.0 * radius, "#fff", ink, stroke.max(1.5));
+        d.raw("</g>");
+    } else {
+        d.circle(x, y, radius, fill, ink, stroke);
+    }
 }
 
 fn circulation(d: &mut Doc, center: (f64, f64), radius: f64, mid: f64, sweep: f64, direction: f64, ink: &str) {
@@ -605,7 +626,7 @@ pub fn build(p: &Params) -> (String, Report) {
                     }
                 }
             }
-            d.circle(point.0, point.1, 5.0, ink, ink, 0.0);
+            draw_object(&mut d, p, point, 5.0, 90.0 - th.to_degrees(), (ink, ink, 0.0));
         }
         if lettered {
             let r = R + 36.0;
@@ -747,6 +768,8 @@ fn render_vertical(p: &Params) -> String {
         _ => {
             let description = if draw_side {
                 "A vertical circle with a side position. Gravity points down and tension points toward the pivot when the string is taut."
+            } else if p.s("object_shape") == BLOCK {
+                "A block shown at the top or bottom of a vertical circle. Gravity points down and tension, when present, points toward the pivot."
             } else {
                 "A ball shown at the top or bottom of a vertical circle. Gravity points down and tension, when present, points toward the pivot."
             };
@@ -847,7 +870,7 @@ fn render_vertical(p: &Params) -> String {
                 }
             }
         }
-        d.circle(x, y, 11.0, "#fff", INK, 2.0);
+        draw_object(&mut d, p, (x, y), 11.0, 0.0, ("#fff", INK, 2.0));
         if lettered {
             let index = if at_top { 0 } else { usize::from(draw_top) + usize::from(draw_side && clockwise) };
             let point = match (at_top, hill) {
@@ -906,7 +929,7 @@ fn render_vertical(p: &Params) -> String {
                 d.raw(&text_markup(x - 55.0, ay - 8.0, size, "middle", acc, markup));
             }
         }
-        d.circle(x, y, 11.0, "#fff", INK, 2.0);
+        draw_object(&mut d, p, (x, y), 11.0, 0.0, ("#fff", INK, 2.0));
         if lettered {
             let index = usize::from(draw_top) + usize::from(draw_bottom && !clockwise);
             letter_position(&mut d, (x + 24.0, y), index, fs, INK);
@@ -1171,7 +1194,7 @@ fn render_conical(p: &Params) -> String {
             d.raw(&text_markup(x, bob.1 + 37.0 + fs, size, anchor, acc, &markup));
         }
     }
-    d.circle(bob.0, bob.1, bob_radius, "#fff", INK, 2.0);
+    draw_object(&mut d, p, bob, bob_radius, 0.0, ("#fff", INK, 2.0));
 
     let answer = |value| if p.b(SHOW_ANSWERS) { q(value, dec) } else { BLANK.into() };
     let speed = (radius * G * sin / cos).sqrt();

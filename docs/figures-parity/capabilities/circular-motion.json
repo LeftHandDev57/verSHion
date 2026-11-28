@@ -175,7 +175,7 @@
    "id": "cap-09a",
    "text": "Draw a block instead of a ball",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"object_shape\":\"Block\"} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_shape\":\"Block\"} + changes:{\"setup\":\"Conical pendulum\",\"object_shape\":\"Block\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"object_shape\":\"Block\"}",
    "note": ""
   },
   {
