@@ -1,6 +1,6 @@
 # Figures parity diff
 
-Reference scraped 2026-11-27T21:30:07+00:00 · local `docs/figures-parity/ours.json`
+Reference scraped 2026-11-27T21:30:07+00:00 · local `/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/main-score-gt1iMj/ours.json`
 
 The click/drag column is a keyword hint. The ledger and the round's task run are the authority.
 
@@ -40,7 +40,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | table-of-values | `table-of-values` | 23 | 10 | 6 | — | 100 |
 | transformations | `transformations` | 52 | 5 | 5 | — | 98 |
 | trapezoid | `trapezoid` | 70 | 11 | 7 | — | 100 |
-| tree-diagram | `probability-tree` | 9 | 0 | 5 | reference mentions click/drag; ours has no handles | 53 |
+| tree-diagram | `probability-tree` | 10 | 0 | 5 | reference mentions click/drag; ours has no handles | 65 |
 | triangle | `triangle` | 48 | 9 | 6 | — | 100 |
 | two-way-table | `two-way-table` | 21 | 12 | 6 | — | 100 |
 | venn-diagram | `venn-diagram` | 21 | 3 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T05:07:48+00:00 · probe: 2026-11-27T21:07:48
+Generated: 2026-11-28T06:10:34+00:00 · probe: 2026-11-27T21:07:48
 
-**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.0** · mean 92.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -193,13 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-03d [control 3] Apply up to three stresses on one graph — no evidence
   - cap-04 [control 3] Write the page's own words over each stress line, your own words, or nothing — no evidence
   - cap-05a [control 3] Write each line's formula beside it, or hide the formulas — no evidence
-- `probability-tree`: 53 (40/75)
-  - cap-01c [control 3] Add a fourth stage — no evidence
-  - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
-  - cap-02d [control 3] Write a probability as a letter such as x — no evidence
+- `probability-tree`: 65 (49/75)
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
+  - cap-04a [version 3] Show, blank (for students) or hide the outcomes, set on its own — no evidence
+  - cap-04c [version 3] Show, blank (for students) or hide the path names, set on its own — no evidence
+  - cap-05a [control 3] Grow the tree top to bottom instead of left to right — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
