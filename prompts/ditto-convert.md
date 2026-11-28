@@ -130,7 +130,10 @@ Directions printed on this page always win. Never invent directions.
   Matrices retain their original rows and columns as editable mathematical matrices. Use
   matrix notation such as \begin{bmatrix}a&b\\c&d\end{bmatrix} inside the math span, escaping
   backslashes in JSON. Keep every cell, sign, operator and surrounding grouping exactly;
-  never compute a matrix operation or flatten its rows into a horizontal list.
+  never compute a matrix operation or flatten its rows into a horizontal list. Printed row and
+  column labels (vertex letters beside an adjacency matrix, row names over a table matrix) are part
+  of the matrix: keep them, for example as a labelled first row and column or a sentence naming the
+  order, in every option that prints them.
   Escape a literal currency dollar as `\\$` in a JSON string, so it cannot open a math span.
 - If the page prints a mark for a question (`[2]`, `(3 pts)`), set `points` to that whole number.
 
@@ -179,6 +182,10 @@ as `bank.name`.
 A printed condition for the whole page or section, such as "No Calculator Allowed" or
 "Calculators may be used", is a direction for every question under it: put it in that section's
 `instructions` (after any other printed directions), exactly as printed. Never drop it.
+A general Instructions box printed at the top of a worksheet ("Answer all questions. Show complete
+working.") governs every question below it, including later sections that print a heading but no
+directions of their own (a "Multiple Choice" section): put it in each such section's
+`instructions`, before that section's own heading text.
 A printed lead-in paragraph above numbered questions that sets up a scenario, defines terms or
 notation, or gives data those questions use ("Consider the graph G of friendships ...",
 "A coloring of a graph is ... The chromatic number χ(G) is ...") is part of their task: put it,
