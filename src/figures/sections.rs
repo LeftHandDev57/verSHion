@@ -1318,7 +1318,7 @@ static VSEPR_SHAPES: [RefSection; 5] = [
     s("Labels", &["shape_name", "electron_geometry", "axe_notation", "angles", "angle_label",
         "axial_angle_label", "equatorial_angle_label", "apex_angle_label", "base_angle_label",
         "labels", "label_size"], ""),
-    s("Question", &["show_answers"], ""),
+    s("Question", &["show_answers", "title_style", "title"], ""),
 ];
 
 pub fn reference(id: &str) -> Option<&'static [RefSection]> {

@@ -1,6 +1,6 @@
 # Figures parity score
 
-Generated: 2026-11-28T10:42:48+00:00 · probe: 2026-11-28T02:42:48
+Generated: 2026-11-28T11:24:50+00:00 · probe: 2026-11-28T03:24:50
 
 **Pooled 93.1** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
@@ -79,9 +79,6 @@ Comparable with the frozen baseline: **yes**
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
 - `electrochemical-cells`: 88 (23/26)
   - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
-- `vsepr-shapes`: 90 (44/49)
-  - cap-06b [control 3] Write a chart title — no evidence
-  - cap-03b [interaction 2] Turn the model by dragging it — no evidence
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
@@ -89,6 +86,8 @@ Comparable with the frozen baseline: **yes**
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
+- `vsepr-shapes`: 96 (47/49)
+  - cap-03b [interaction 2] Turn the model by dragging it — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)

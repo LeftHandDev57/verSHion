@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T10:42:47+00:00",
-  "src_mtime": 1795862032.2533717,
-  "git": "28ba87e7+dirty",
+  "built_at": "2026-11-28T11:24:49+00:00",
+  "src_mtime": 1795864670.2411149,
+  "git": "394a64ea+dirty",
   "figures": 213
  },
  "figures": {
@@ -20138,6 +20138,23 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "title_style",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Text"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "title",
+     "label": "Heading text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "style",

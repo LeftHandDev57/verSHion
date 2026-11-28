@@ -1,0 +1,35 @@
+{
+ "round": 1408,
+ "figure": "vsepr-shapes",
+ "capability": "cap-06b",
+ "hypothesis": "An optional chart title gives teachers a heading on both copies without changing an existing sheet by default. Evidence uses a typed title; expected vsepr-shapes +6.1.",
+ "started_at": "2026-11-28T02:45:36",
+ "git": "394a64ea",
+ "before": {
+  "figure": 89.8,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T03:27:27",
+ "after": {
+  "figure": 95.9,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"title_style\":\"Text\",\"title\":\"VSEPR worksheet\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/fc248e441c5cb72b.png"
+   }
+  ]
+ },
+ "checker": "pass: The teacher can enter, hide, and restore a chart title, and it appears in both copies and in grayscale Print.",
+ "result": "hit",
+ "evidence": "52 focused figtest tests pass, including Unicode and wide-symbol title renders; full census passes with zero changed IDs; strict probe passes; Framework Xvfb student and grayscale Print checked; reference 3 actions, ours incomplete to 5. Titles use the existing 500-character text field limit.",
+ "next": "vsepr-shapes cap-03b"
+}

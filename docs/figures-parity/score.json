@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T10:42:48+00:00",
- "probe_checked_at": "2026-11-28T02:42:48",
+ "generated_at": "2026-11-28T11:24:50+00:00",
+ "probe_checked_at": "2026-11-28T03:24:50",
  "comparable": true,
  "drift": [],
  "pooled": 93.1,
@@ -1711,18 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 89.8,
-   "got": 44.0,
+   "score": 95.9,
+   "got": 47.0,
    "total": 49.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a chart title",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03b",
      "class": "interaction",

@@ -1136,6 +1136,63 @@ fn custom_angle_text_preserves_the_geometry_and_blanks_the_worksheet() {
 }
 
 #[test]
+fn chart_title_is_optional_and_stays_with_both_copies() {
+    let ammonia = s("molecule", "NH3");
+    let mode = s("title_style", "Text");
+    let label = s("title", "Ammonia & bonds");
+    let old = svg_of(&[ammonia.clone()]);
+    assert_eq!(old, svg_of(&[ammonia.clone(), label.clone()]));
+    assert_eq!(old, svg_of(&[ammonia.clone(), mode.clone(), s("title", "   ")]));
+    let with_title = [ammonia.clone(), mode.clone(), label.clone()];
+    let (svg, report) = build_of(&with_title);
+    assert!(svg.contains("<title>Ammonia &amp; bonds</title>"));
+    let lines = texts(&svg);
+    let heading = lines.iter().find(|t| t.kind == "chart-title").unwrap();
+    assert_eq!(heading.text, "Ammonia & bonds");
+    assert_eq!(heading.anchor, "middle");
+    for (a, b) in key(&[ammonia.clone()]).atoms.iter().zip(&report.atoms) {
+        assert_eq!(a.p.0, b.p.0);
+        assert!(b.p.1 > a.p.1);
+    }
+    let worksheet = svg_of(&[ammonia.clone(), mode.clone(), label, b(SHOW_ANSWERS, false)]);
+    assert!(worksheet.contains("<title>Ammonia &amp; bonds</title>"));
+    assert!(!worksheet.contains("Trigonal pyramidal"));
+
+    let long = "Compare these idealized bond angles ".repeat(10);
+    let wrapped = svg_of(&[ammonia, mode, s("title", &long), s("label_size", "Large")]);
+    let body = texts(&wrapped);
+    let headings: Vec<_> = body.iter().filter(|t| t.kind == "chart-title").collect();
+    assert!(headings.len() > 1);
+    let first_fact = body.iter().find(|t| t.kind == "panel").unwrap();
+    for t in headings {
+        let (left, right, top, bottom) = est_box(t.x, t.y, t.fs, "middle", &t.text);
+        assert!(left >= 0.0 && right <= 760.0 && top >= 0.0 && bottom < first_fact.y);
+    }
+    for text in [
+        "四氯化碳分子模型的结构与键角：观察、比较并说明空间构型",
+        "Étude du modèle de l’ammoniac",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+        "&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&",
+    ] {
+        let svg = svg_of(&[
+            s("title_style", "Text"), s("title", text), s("label_size", "Large"),
+        ]);
+        let body = texts(&svg);
+        let last = body.iter().filter(|t| t.kind == "chart-title").last().unwrap();
+        let title_bottom = (last.y + 0.28 * last.fs).ceil() as u32;
+        let png = to_png(&svg, 1.0).unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
+        let ink = |x, y| {
+            let [r, g, b, a] = img.get_pixel(x, y).0;
+            a > 0 && r.min(g).min(b) < 200
+        };
+        assert!((0..img.width()).all(|x| (0..6).all(|y| !ink(x, y))), "{text}");
+        assert!((0..title_bottom).all(|y| (0..6).all(|x| !ink(x, y) && !ink(img.width() - 1 - x, y))), "{text}");
+    }
+}
+
+#[test]
 fn the_student_copy_blanks_the_geometry_and_the_angle_without_leaking() {
     let angle_words = ["180°", "120°", "109.5°", "107°", "104.5°", "90°", "102°", "~102°"];
     let shape_words = ["linear", "trigonal", "planar", "tetrahedral", "pyramidal", "bent", "bipyramidal", "octahedral", "square", "see-saw"];

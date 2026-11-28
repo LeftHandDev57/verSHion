@@ -578,6 +578,7 @@ pub(crate) fn is_angle_label(key: &str) -> bool {
 }
 
 pub(crate) fn relevant(key: &str, p: &Params) -> bool {
+    if key == "title" { return p.s("title_style") == "Text"; }
     if !is_angle_label(key) { return true; }
     let (st, _) = read(p);
     st.angles && selected_molecule(p, st.mol).is_ok_and(|(i, model)| {
@@ -683,6 +684,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("tilt", "Tilt (pitch, °)", TILT_LO, TILT_HI, 1.0, TILT_DEFAULT)
             .hint("Tip the model toward or away from you, -90 to 90°, relative to the molecule's opening view"),
         answers_param().hint("Off leaves the answers blank. A custom angle label becomes a blank on its arc."),
+        ParamDef::choice("title_style", "Chart title", &["None", "Text"], "None"),
+        ParamDef::text("title", "Heading text", ""),
         svg::style_param(),
         svg::label_size_param(),
     ]
@@ -799,6 +802,42 @@ fn text_el_weighted(d: &mut Doc, x: f64, y: f64, fs: f64, anchor: &str, fill: &s
         r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs:.2}" font-weight="{weight}" text-anchor="{anchor}" font-family="{FONT}" fill="{fill}" data-o="{kind}" data-f="{feat}">{}</text>"##,
         svg::esc(s)
     ));
+}
+
+fn wrap_title(title: &str, fs: f64, max_width: f64) -> Vec<String> {
+    // Leave room for heavier letters, full-width symbols and fallback fonts.
+    let width = |c: char| fs * match c {
+        ' ' => 0.42,
+        'i' | 'j' | 'l' | 'I' => 0.58,
+        'M' | 'W' | 'm' | 'w' => 1.22,
+        c if c.is_ascii_alphanumeric() => 0.96,
+        _ => 1.22,
+    };
+    let mut lines = Vec::new();
+    let mut line = String::new();
+    let mut used = 0.0;
+    for word in title.split_whitespace() {
+        if !line.is_empty() && used + width(' ') + word.chars().map(width).sum::<f64>() > max_width {
+            lines.push(std::mem::take(&mut line));
+            used = 0.0;
+        }
+        if !line.is_empty() {
+            line.push(' ');
+            used += width(' ');
+        }
+        for c in word.chars() {
+            let advance = width(c);
+            let accent = matches!(c, '\u{0300}'..='\u{036F}' | '\u{1AB0}'..='\u{1AFF}' | '\u{1DC0}'..='\u{1DFF}');
+            if !line.is_empty() && used + advance > max_width && !accent {
+                lines.push(std::mem::take(&mut line));
+                used = 0.0;
+            }
+            line.push(c);
+            used += advance;
+        }
+    }
+    if !line.is_empty() { lines.push(line); }
+    lines
 }
 
 fn text_halo(d: &mut Doc, x: f64, y: f64, fs: f64, anchor: &str, s: &str, kind: &str, feat: &str) {
@@ -1201,9 +1240,20 @@ pub fn build(p: &Params) -> (String, Report) {
     let mol = &molecule;
     let angle_labels = angle_labels(mol, p);
     let custom_angles = st.angles && angle_labels.iter().any(|label| label.custom);
+    let title = if p.s("title_style") == "Text" {
+        p.s("title").chars().take(500)
+            .map(|c| if c.is_control() { ' ' } else { c }).collect::<String>()
+    } else {
+        String::new()
+    };
+    let title = title.trim();
+    let title_fs = 23.0 * lab;
+    let title_y = 12.0 + 1.15 * title_fs;
+    let title_line_h = 1.42 * title_fs;
+    let title_lines = wrap_title(title, title_fs, w - 48.0);
     // the model and the facts start this far down the sheet: a 64 px top margin left a wide blank
     // band between the preview's toolbar and the molecule
-    const TOP_Y: f64 = 30.0;
+    let top_y = if title_lines.is_empty() { 30.0 } else { title_y + title_lines.len() as f64 * title_line_h };
     // The model is drawn larger and starts at the panel's top, so the drawing, the facts and the
     // caption fill the sheet together (the old 118 px model left a white band under the facts).
     let cx = 250.0;
@@ -1219,7 +1269,7 @@ pub fn build(p: &Params) -> (String, Report) {
         (u.max(-dy), d.max(dy))
     });
     let (up, down) = (up.max(0.25 * scale), down.max(0.25 * scale));
-    let cy = (TOP_Y + up + r_atom + 8.0).round();
+    let cy = (top_y + up + r_atom + 8.0).round();
     let fs_atom = 17.0 * lab;
     let fs_angle = 16.5 * lab;
     let fs_panel = 16.5 * lab;
@@ -1769,7 +1819,7 @@ pub fn build(p: &Params) -> (String, Report) {
         .sum();
 
     // ---- height
-    let panel_top = TOP_Y;
+    let panel_top = top_y;
     let panel_h = (fact_lines + panel_notes.len()) as f64 * line_h + panel_gap + 0.8 * fs_panel + why_reserved as f64 * line_h;
     let panel_bottom = panel_top + panel_h;
     let mol_bottom = cy + down + r_atom + 24.0;
@@ -1794,7 +1844,8 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut d = Doc::new(w, h);
     let labels_drawn = st.labels && atom_report.iter().any(|a| a.labelled);
     let angles_drawn = !angles.is_empty();
-    d.describe("VSEPR Shapes", &describe(wedge, !lone.is_empty(), !outer_marks.is_empty(), labels_drawn, angles_drawn));
+    d.describe(if title.is_empty() { "VSEPR Shapes" } else { title },
+        &describe(wedge, !lone.is_empty(), !outer_marks.is_empty(), labels_drawn, angles_drawn));
     d.defs(&fills.defs());
     for l in lone.iter().filter(|_| lobes) {
         // Only atoms in front of this lobe occlude its shading.
@@ -1809,10 +1860,15 @@ pub fn build(p: &Params) -> (String, Report) {
         d.defs(&mask);
     }
 
+    for (i, line) in title_lines.iter().enumerate() {
+        let y = title_y + i as f64 * title_line_h;
+        text_el_weighted(&mut d, w / 2.0, y, title_fs, "middle", ink, "600", line, "chart-title", &format!("t{i}"));
+    }
+
     if let Some(charge) = custom.as_ref().map(|m| m.charge).filter(|&q| q != 0) {
         let sign = if charge < 0 { '−' } else { '+' };
         let text = if charge.abs() == 1 { sign.to_string() } else { format!("{}{sign}", charge.abs()) };
-        text_el_weighted(&mut d, 413.0, TOP_Y + 3.0, 18.0 * lab, "end", ink, "600", &text, "charge", "ion");
+        text_el_weighted(&mut d, 413.0, top_y + 3.0, 18.0 * lab, "end", ink, "600", &text, "charge", "ion");
     }
 
     // the panel rule

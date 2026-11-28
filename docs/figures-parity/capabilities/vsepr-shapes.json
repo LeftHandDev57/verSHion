@@ -105,7 +105,7 @@
    "id": "cap-06b",
    "text": "Write a chart title",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"title_style\":\"Text\",\"title\":\"VSEPR worksheet\"}",
    "note": ""
   },
   {
