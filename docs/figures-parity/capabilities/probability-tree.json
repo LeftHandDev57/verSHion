@@ -140,7 +140,7 @@
    "id": "cap-05b",
    "text": "Write a label at the start of the tree",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:start_label=Start here",
    "note": "the root is a dot"
   },
   {

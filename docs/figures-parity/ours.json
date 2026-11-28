@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:41:45+00:00",
-  "src_mtime": 1795887323.7064044,
-  "git": "d1f0530f+dirty",
+  "built_at": "2026-11-28T17:50:15+00:00",
+  "src_mtime": 1795887894.4750679,
+  "git": "f4b73c59+dirty",
   "figures": 213
  },
  "figures": {
@@ -37245,6 +37245,13 @@
     {
      "key": "title",
      "label": "Title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "start_label",
+     "label": "Start label",
      "kind": "text",
      "options": [],
      "default": ""

@@ -80,6 +80,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("path_names", "Path names", LABEL_MODES, "Show"),
         ParamDef::bool("compact_paths", "Join path names without commas", false),
         ParamDef::text("title", "Title", ""),
+        ParamDef::text("start_label", "Start label", ""),
         ParamDef::choice("direction", "Direction", &["Left to right", "Top to bottom"], "Left to right"),
         svg::style_param(),
         svg::label_size_param(),
@@ -245,6 +246,8 @@ fn render(p: &Params) -> String {
     let k = svg::label_factor(p.s("label_size"));
     let fs = 15.0 * k;
     let title = p.s("title").trim();
+    let start_label = p.s("start_label").trim();
+    let start_width = start_label.chars().count() as f64 * fs;
     let top = if title.is_empty() { 16.0 } else { 38.0 + fs * 1.3 };
     let vertical = p.s("direction") == "Top to bottom";
     let n = t.nodes.len();
@@ -281,7 +284,11 @@ fn render(p: &Params) -> String {
     }).collect();
     let gap = if vertical { (fs * 7.0).max(100.0) } else { 130.0 };
     let mut xs = vec![0.0f64; max_depth + 1];
-    let mut x = if vertical { top + 8.0 } else { 24.0 };
+    let mut x = if vertical {
+        top + 8.0 + if start_label.is_empty() { 0.0 } else { fs * 1.65 }
+    } else {
+        24.0 + if start_label.is_empty() { 0.0 } else { start_width + 14.0 }
+    };
     for dp in 0..=max_depth {
         xs[dp] = x;
         x += if vertical { gap } else { label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 } };
@@ -341,7 +348,7 @@ fn render(p: &Params) -> String {
         let warning_width = t.warnings.iter()
             .map(|message| (message.chars().count() + "Check: ".len()) as f64 * fs * 0.9 + 48.0)
             .fold(0.0, f64::max);
-        let w = (row * next + 32.0).max(320.0)
+        let w = (row * next + 32.0 + start_width).max(320.0)
             .max(title.chars().count() as f64 * fs * 1.3 + 32.0)
             .max(warning_width);
         let result_rows = if !prod_on { 0.0 } else if path_names == LabelMode::Hide { 1.0 } else { 2.0 };
@@ -404,6 +411,13 @@ fn render(p: &Params) -> String {
     }
     let root = point(xs[0] + 2.0, breadth_at(0));
     d.circle(root.0, root.1, 4.5, ink, ink, 1.0);
+    if !start_label.is_empty() {
+        if vertical {
+            draw_text(&mut d, root.0, root.1 - fs * 0.85, fs, "middle", start_label);
+        } else {
+            draw_text(&mut d, root.0 - 12.0, root.1 + fs * 0.35, fs, "end", start_label);
+        }
+    }
     let anchor = if vertical { "middle" } else { "start" };
     for (i, nd) in t.nodes.iter().enumerate().skip(1) {
         let (x, y) = point(xs[nd.depth], breadth_at(i));
@@ -500,6 +514,18 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn start_label_precedes_the_tree_in_both_directions() {
+        let mut p = defaults();
+        p.set_s("start_label", "Start here");
+        for (direction, anchor, product) in [("Left to right", "end", ">= 0.12<"), ("Top to bottom", "middle", ">0.12<")] {
+            p.set_s("direction", direction);
+            let svg = render(&p);
+            assert!(svg.split("<text ").any(|text| text.contains(&format!("text-anchor=\"{anchor}\"")) && text.contains(">Start here</text>")));
+            assert!(svg.contains(product));
+        }
     }
 
     #[test]
