@@ -7,6 +7,7 @@
 use egui::{Button, DragValue, Id, TextEdit, Ui};
 
 use crate::figures::data::{self, Dist};
+use crate::figures::stats::scatter;
 use crate::figures::{ParamDef, Params, Value};
 use crate::theme;
 
@@ -45,12 +46,19 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
     let mut text = p.s(pd.key).to_string();
     let mut set: Option<String> = None;
 
-    let table = fig == "scatterplot" && pd.key == "pts" && scatter_data::table_selected(ui, id);
+    let scatter_points = fig == "scatterplot" && pd.key == "pts";
+    let table = scatter_points && scatter_data::table_selected(ui, id);
     let mut has_table_draft = false;
     if table {
         (set, has_table_draft) = scatter_data::edit(ui, id, &text);
     } else {
-        let hint = if columns <= 1 { "Type or paste numbers" } else { "Paste two columns (x, y)" };
+        let hint = if scatter_points {
+            "Type x, y rows or pairs like (-2, 4), (6, 9)"
+        } else if columns <= 1 {
+            "Type or paste numbers"
+        } else {
+            "Paste two columns (x, y)"
+        };
         // The box scrolls inside a fixed height so generated rows do not stretch the panel.
         let r = egui::ScrollArea::vertical()
             .id_salt(id.with("scroll"))
@@ -60,8 +68,9 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
         if r.changed() {
             set = Some(text.clone());
         }
-        // Tidy a spreadsheet paste when the box is left so typing is never rewritten under the cursor.
+        // Tidy a spreadsheet paste on blur and keep explicitly parenthesized input as written.
         if r.lost_focus()
+            && !(scatter_points && matches!(scatter::point_rows(&text), std::borrow::Cow::Owned(_)))
             && let Some(c) = data::canonical(&text, columns)
             && c != text
         {
@@ -71,7 +80,12 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
 
     let note_id = id.with("note");
     let note: String = ctx.data(|d| d.get_temp(note_id)).unwrap_or_default();
-    let count = data::summary(set.as_deref().unwrap_or(&text), columns);
+    let current = set.as_deref().unwrap_or(&text);
+    let count = if scatter_points {
+        data::summary(&scatter::point_rows(current), columns)
+    } else {
+        data::summary(current, columns)
+    };
     let skin = theme::chem_skin();
     ui.label(theme::muted(if note.is_empty() { count } else { format!("{count} · {note}") }).size(if skin { 13.0 } else { 11.5 }));
 

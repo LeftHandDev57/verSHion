@@ -1,0 +1,35 @@
+{
+ "round": 1501,
+ "figure": "scatterplot",
+ "capability": "cap-01d",
+ "hypothesis": "Accept parenthesized coordinate pairs in the scatterplot list so a teacher can type (3, 72), (5, 80) directly. Evidence changes:pts=(3, 72), (5, 80); expected scatterplot +3.9.",
+ "started_at": "2026-11-27T18:25:00",
+ "git": "4c250dc8",
+ "before": {
+  "figure": 40.8,
+  "pooled": 92.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T18:59:16",
+ "after": {
+  "figure": 44.7,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:pts=(3, 72), (5, 80)",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1501/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1501/probe/scatterplot/368abfe4450c7015.png"
+   }
+  ]
+ },
+ "checker": "pass: The Pairs list accepts `(3, 72), (5, 80)` and plots both observations correctly.",
+ "result": "hit",
+ "evidence": "figtest passed 33 scatterplot tests and 6 data-entry tests. Census hashes match. Strict probe passed. Reference and updated app both take 2 actions.",
+ "next": "scatterplot cap-01e"
+}

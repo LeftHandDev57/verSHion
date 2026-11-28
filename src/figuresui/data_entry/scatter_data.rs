@@ -2,6 +2,7 @@
 use egui::{Id, TextEdit, Ui};
 
 use crate::figures::data;
+use crate::figures::stats::scatter;
 
 #[derive(Clone, Default)]
 struct Table {
@@ -44,7 +45,7 @@ pub(super) fn edit(ui: &mut Ui, id: Id, text: &str) -> (Option<String>, bool) {
     if table.source != text {
         table.source = text.to_owned();
         // f64's shortest representation round-trips, including small values from existing data.
-        table.rows = data::pairs(text)
+        table.rows = data::pairs(&scatter::point_rows(text))
             .into_iter()
             .map(|(x, y)| [x.to_string(), y.to_string()])
             .collect();

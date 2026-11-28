@@ -1,6 +1,8 @@
 //! Scatterplot of (x, y) pairs with an optional least-squares line, its equation and r. The
 //! points are what a student is given; the line, equation and r are the answers, so the student
 //! copy (Show answers off) keeps the points and hides them.
+use std::borrow::Cow;
+
 use crate::figures::chart::{self, AxesOpts, Frame, INK};
 use crate::figures::data;
 use crate::figures::svg::{self, Doc, Fills};
@@ -173,6 +175,31 @@ pub fn axis_range(lo: f64, hi: f64) -> (f64, f64, f64) {
     chart::axis_range(lo, hi, 6.0)
 }
 
+/// Expand parenthesized point lists into the rows understood by the data reader.
+pub(crate) fn point_rows(text: &str) -> Cow<'_, str> {
+    if !text.lines().any(|line| line.trim_start().starts_with('(')) {
+        return Cow::Borrowed(text);
+    }
+    let mut rows = String::with_capacity(text.len());
+    for line in text.lines() {
+        if !line.trim_start().starts_with('(') {
+            rows.push_str(line);
+            rows.push('\n');
+            continue;
+        }
+        for item in line.split_inclusive(')') {
+            let item = item.trim().trim_start_matches(',').trim_start();
+            let row = item.strip_prefix('(').and_then(|tuple| tuple.strip_suffix(')'));
+            rows.push_str(match row {
+                Some(pair) if pair.split(',').count() == 2 => pair,
+                _ => item,
+            });
+            rows.push('\n');
+        }
+    }
+    Cow::Owned(rows)
+}
+
 /// The part of the line y = m x + b inside the box, if any (Liang-Barsky on y).
 pub fn clip(m: f64, b: f64, x0: f64, x1: f64, y0: f64, y1: f64) -> Option<((f64, f64), (f64, f64))> {
     let (ya, yb) = (m * x0 + b, m * x1 + b);
@@ -209,7 +236,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         let report = if capture { diagnostics::unavailable(&svg, reason) } else { serde_json::Value::Null };
         (svg, report)
     };
-    let pts = data::pairs(p.s("pts"));
+    let pts = data::pairs(&point_rows(p.s("pts")));
     let manual=p.s("axes_mode")=="Manual";
     if pts.is_empty() && !manual {
         return message("empty_automatic_data", "Enter some (x, y) pairs");
@@ -554,6 +581,21 @@ mod tests {
         let svg = render(&p);
         assert_eq!(svg.matches("<circle").count(), data::pairs(p.s("pts")).len());
         assert!(svg.contains("stroke-width=\"2.6\""), "the line of best fit");
+    }
+
+    #[test]
+    fn parenthesized_pairs_match_ordinary_rows_and_keep_input_precision() {
+        let mut p = defaults();
+        p.set_s("pts", "3, 72\n5, 80");
+        let ordinary = render(&p);
+        p.set_s("pts", "(3, 72), (5, 80)");
+        assert_eq!(render(&p), ordinary);
+
+        let mixed = "x,y\n(-0.125, 1e-8), (2, 4, 6), (3, 7)\n8\t9\n(1, 2";
+        assert_eq!(
+            data::pairs(&point_rows(mixed)),
+            vec![(-0.125, 1e-8), (3.0, 7.0), (8.0, 9.0)]
+        );
     }
 
     #[test]

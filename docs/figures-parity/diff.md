@@ -33,7 +33,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | pyramid | `pyramid` | 38 | 6 | 7 | — | 100 |
 | rectangle | `rectangle` | 55 | 9 | 6 | — | 100 |
 | regular-polygon | `regular-polygon` | 33 | 8 | 6 | — | 100 |
-| scatter-plot | `scatterplot` | 45 | 0 | 7 | — | 41 |
+| scatter-plot | `scatterplot` | 45 | 0 | 7 | — | 45 |
 | segment-addition | `segment-addition` | 62 | 0 | 6 | — | 100 |
 | sphere | `sphere` | 17 | 2 | 6 | — | 100 |
 | stem-and-leaf | `stem-and-leaf` | 23 | 0 | 8 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T02:20:31+00:00 · probe: 2026-11-27T18:20:30
+Generated: 2026-11-28T02:57:44+00:00 · probe: 2026-11-27T18:57:44
 
-**Pooled 92.7** · mean 91.9 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -165,13 +165,6 @@ Comparable with the frozen baseline: **yes**
   - cap-04b [control 3] Show the lone pairs on the outer atoms — no evidence
   - cap-05a [control 3] Write the shape's name — no evidence
   - cap-05b [control 3] Write the electron geometry — no evidence
-- `scatterplot`: 41 (31/76)
-  - cap-01d [control 3] Write the points as (3, 72), (5, 80) — no evidence
-  - cap-01e [version 3] Leave the data empty for blank axes for students to plot on — no evidence
-  - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
-  - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
-  - cap-04a [control 3] Write the line's equation — no evidence
-  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
 - `dot-plot`: 42 (20/48)
   - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
   - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
@@ -186,6 +179,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
+- `scatterplot`: 45 (34/76)
+  - cap-01e [version 3] Leave the data empty for blank axes for students to plot on — no evidence
+  - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
+  - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
+  - cap-04a [control 3] Write the line's equation — no evidence
+  - cap-04b [version 3] Leave the line's equation as a blank line for students — no evidence
+  - cap-04c [control 3] Write the correlation coefficient r — no evidence
 - `equilibrium-graphs`: 45 (34/75)
   - cap-01a [core 5] Pick one of six real reversible reactions — no evidence
   - cap-01c [control 3] Make the forward reaction exothermic or endothermic — no evidence

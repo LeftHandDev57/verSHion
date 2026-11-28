@@ -28,7 +28,7 @@
    "id": "cap-01d",
    "text": "Write the points as (3, 72), (5, 80)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:pts=(3, 72), (5, 80)",
    "note": "parenthesised pairs are skipped as words"
   },
   {
