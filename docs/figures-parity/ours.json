@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:49:32+00:00",
-  "src_mtime": 1795837551.144377,
-  "git": "407eb68a+dirty",
+  "built_at": "2026-11-28T04:44:16+00:00",
+  "src_mtime": 1795838886.436904,
+  "git": "6fd6a042+dirty",
   "figures": 213
  },
  "figures": {
@@ -18266,6 +18266,24 @@
      "kind": "float",
      "options": [],
      "default": "1.0"
+    },
+    {
+     "key": "time_series",
+     "label": "Plot marks",
+     "kind": "choice",
+     "options": [
+      "Curve",
+      "Data points",
+      "Curve and data points"
+     ],
+     "default": "Curve"
+    },
+    {
+     "key": "point_count",
+     "label": "Data point count",
+     "kind": "int",
+     "options": [],
+     "default": "8"
     },
     {
      "key": "tmax",

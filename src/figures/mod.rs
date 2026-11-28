@@ -872,6 +872,7 @@ pub fn param_relevant(id: &str, key: &str, p: &Params) -> bool {
         "enzyme-kinetics" => biology::enzyme::relevant(key, p),
         // only the chosen setup's controls: two or three steps' valleys, the catalysed path's, the typed axis range
         "reaction-energy-diagram" => chemistry::reactionenergy::relevant(key, p),
+        chemistry::ratesgraph::ID => chemistry::ratesgraph::relevant(key, p),
         chemistry::bond_energy::ID => chemistry::bond_energy::relevant(key, p),
         // only the chosen instrument's controls: the ruler's, the caliper's or the micrometer's
         "length-reading" => chemistry::length_relevant(key, p) && cards::relevant(id, key, p),

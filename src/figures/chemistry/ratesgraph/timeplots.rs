@@ -81,6 +81,7 @@ pub(super) fn draw_transform(
     lab: f64,
     print: bool,
     transform: Transform,
+    data: &[Pt],
 ) {
     let xa = &setup.xa;
     let ya = transform.axis(setup);
@@ -108,9 +109,11 @@ pub(super) fn draw_transform(
         }
     }
 
-    let points = transform.points(setup, frame, &ya);
-    let color = if print { "#000000" } else { "#1f5fbf" };
-    doc.path(&path_d(&points), "none", color, 2.6);
+    if setup.series.curve() {
+        let points = transform.points(setup, frame, &ya);
+        let color = if print { "#000000" } else { "#1f5fbf" };
+        doc.path(&path_d(&points), "none", color, 2.6);
+    }
 
     doc.line(left, top, left, bottom, ink, 1.6);
     doc.line(left, bottom, right, bottom, ink, 1.6);
@@ -134,4 +137,16 @@ pub(super) fn draw_transform(
     doc.raw(&format!(
         r#"<text x="{tx:.2}" y="{ty:.2}" font-size="{title_size:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{y_title}</text>"#,
     ));
+    draw_data_points(doc, frame, data, Some(transform), print);
+}
+
+pub(super) fn draw_data_points(doc: &mut Doc, frame: Frame, data: &[Pt], transform: Option<Transform>, print: bool) {
+    let ink = if print { "#000000" } else { "#132441" };
+    for &(time, concentration) in data {
+        let value = transform.map_or(concentration, |transform| transform.value(concentration));
+        let (x, y) = (frame.px(time), frame.py(value));
+        doc.raw(&format!(
+            r##"<circle cx="{x:.3}" cy="{y:.3}" r="4" fill="{ink}" stroke="#ffffff" stroke-width="1" data-o="mark" data-f="sample"/>"##,
+        ));
+    }
 }

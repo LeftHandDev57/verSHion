@@ -218,6 +218,77 @@ fn standalone_time_plot_student_copy_and_print() {
     assert_eq!(edited.s("order"), "Second");
 }
 
+#[test]
+fn time_plots_support_each_point_count_and_curve_visibility() {
+    for mode in [CONC, LOG_PLOT, RECIPROCAL_PLOT, LIN, COMPARE] {
+        let panels = if mode == COMPARE { 3 } else { 1 };
+        for count in 5..=10 {
+            for (series, curves, point_count) in [
+                (TIME_SERIES[0], panels, 0),
+                (TIME_SERIES[1], 0, count * panels),
+                (TIME_SERIES[2], panels, count * panels),
+            ] {
+                let svg = svg_of(&[
+                    s("mode", mode),
+                    s("time_series", series),
+                    i("point_count", count as i64),
+                    b("half_lives", false),
+                ]);
+                let plot = geo(&svg);
+                assert_eq!(plot.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").count(), curves);
+                assert_eq!(plot.marks.iter().filter(|mark| mark.0 == "sample").count(), point_count);
+            }
+        }
+    }
+    assert_eq!(svg_of(&[s("mode", RATE)]), svg_of(&[s("mode", RATE), s("time_series", TIME_SERIES[2])]));
+}
+
+#[test]
+fn data_markers_follow_the_reaction_and_survive_print_and_student_copy() {
+    let cases = [
+        (CONC, (-1.5f64).exp()),
+        (LOG_PLOT, -1.5),
+        (RECIPROCAL_PLOT, 1.5f64.exp()),
+    ];
+    for (mode, expected) in cases {
+        let p = with(&[
+            s("mode", mode),
+            s("time_series", TIME_SERIES[1]),
+            i("point_count", 5),
+            s("style", "Print"),
+            s("given", CURVE_GIVEN),
+            b(SHOW_ANSWERS, false),
+        ]);
+        let (svg, report) = build(&p);
+        let plot = geo(&svg);
+        assert!(plot.marks.iter().all(|(name, _)| !name.starts_with("hl")));
+        let data: Vec<Pt> = plot.marks.into_iter()
+            .filter_map(|(name, (x, y, _))| (name == "sample").then_some((x, y)))
+            .collect();
+        assert_eq!(data.len(), 5);
+        let (time, value) = to_data(&data, &report.frame)[2];
+        assert!((time - 15.0).abs() < 1e-4);
+        assert!((value - expected).abs() < 1e-4);
+        assert!(!notes_text(&svg).contains("first order"));
+        assert_eq!(svg.matches(r##"r="4" fill="#000000" stroke="#ffffff""##).count(), 5);
+    }
+
+    let p = with(&[
+        s("mode", COMPARE),
+        s("order", "Zero"),
+        s("time_series", TIME_SERIES[1]),
+        i("point_count", 10),
+    ]);
+    let (svg, _) = build(&p);
+    let data: Vec<_> = geo(&svg).marks.into_iter().filter(|mark| mark.0 == "sample").collect();
+    assert_eq!(data.len(), 30);
+    assert!(data.iter().all(|(_, (x, y, _))| x.is_finite() && y.is_finite()));
+    let setup = setup(&p);
+    let samples = setup.data_points();
+    assert_eq!(samples.len(), 10);
+    assert!(samples.iter().all(|&(time, concentration)| time < setup.kin.t_end().unwrap() && concentration > 0.0));
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

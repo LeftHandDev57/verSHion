@@ -33,7 +33,7 @@ use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
 mod timeplots;
-use timeplots::draw_transform;
+use timeplots::{draw_data_points, draw_transform};
 pub use timeplots::Transform;
 
 pub const ID: &str = "reaction-rate-graph";
@@ -57,6 +57,8 @@ pub const MODES: [&str; 6] = [
 ];
 pub const ORDERS: [&str; 3] = ["Zero", "First", "Second"];
 pub const GIVENS: [&str; 2] = ["Order and k given", "Curve given"];
+const TIME_SERIES: [&str; 3] = ["Curve", "Data points", "Curve and data points"];
+const POINT_COUNT: i64 = 8;
 const K_LO: f64 = 1e-9;
 const K_HI: f64 = 1e6;
 const A_LO: f64 = 1e-6;
@@ -84,6 +86,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("given", "The student copy gives", &GIVENS, GIVENS[0]).hint("Order and k given: students find the half-life and the rates. Curve given: the order and k are printed on the key only, and students find them from the graph"),
         ParamDef::float("k", "Rate constant k", 0.0, K_HI, 0.001, K_DEFAULT).hint("In M/s for zero order, 1/s for first order, 1/(M s) for second order; kept to 4 significant figures"),
         ParamDef::float("a0", "Initial concentration [A]₀ (M)", 0.0, A_HI, 0.01, A_DEFAULT),
+        ParamDef::choice("time_series", "Plot marks", &TIME_SERIES, TIME_SERIES[0]),
+        ParamDef::int("point_count", "Data point count", 5, 10, POINT_COUNT),
         ParamDef::float("tmax", "Time shown (s)", 0.0, T_HI, 1.0, 0.0).hint("0 for automatic: four half-lives (first order), past the end of the reaction (zero order), three half-lives (second order)"),
         ParamDef::bool("half_lives", "Half-life markers", true).hint("Dotted lines at [A]₀/2, [A]₀/4 (and [A]₀/8) out to the curve; the key drops them to the time axis and labels the times"),
         ParamDef::bool("tangent", "Tangent at a time", false).hint("Its slope is −rate at that time"),
@@ -115,6 +119,45 @@ impl Order {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode { Conc, Linear, Rate, Transformed(Transform) }
+
+impl Mode {
+    fn data_transform(self, order: Order) -> Option<Transform> {
+        match (self, order) {
+            (Self::Transformed(transform), _) => Some(transform),
+            (Self::Linear, Order::First) => Some(Transform::Log),
+            (Self::Linear, Order::Second) => Some(Transform::Reciprocal),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TimeSeries {
+    Curve,
+    Points,
+    Both,
+}
+
+impl TimeSeries {
+    fn curve(self) -> bool { self != Self::Points }
+    fn data(self) -> bool { self != Self::Curve }
+}
+
+fn time_series(p: &Params) -> TimeSeries {
+    match choice_or(p, "time_series", &TIME_SERIES, TIME_SERIES[0]) {
+        "Data points" => TimeSeries::Points,
+        "Curve and data points" => TimeSeries::Both,
+        _ => TimeSeries::Curve,
+    }
+}
+
+pub fn relevant(key: &str, p: &Params) -> bool {
+    match key {
+        "time_series" => p.s("mode") != MODES[2],
+        "point_count" => p.s("mode") != MODES[2] && time_series(p).data(),
+        _ => true,
+    }
+}
 
 /// A → products with rate = k[A]ⁿ.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -322,6 +365,28 @@ pub struct Setup {
     pub grid: bool,
     pub readout: bool,
     pub dec: usize,
+    series: TimeSeries,
+    point_count: usize,
+}
+
+impl Setup {
+    /// The same positive concentration samples feed each time plot.
+    fn data_points(&self) -> Vec<Pt> {
+        if !self.series.data() || self.mode == Mode::Rate {
+            return Vec::new();
+        }
+        // Leave the last eighth of a zero-order reaction to the curve, so every
+        // measured concentration is positive and both transforms fit their axes.
+        let last = if self.kin.order == Order::Zero {
+            self.x1.min(self.kin.t_frac(3))
+        } else {
+            self.x1
+        };
+        samples(0.0, last, self.point_count - 1, &[])
+            .into_iter()
+            .map(|time| (time, self.kin.conc(time)))
+            .collect()
+    }
 }
 
 /// A positive given (k or [A]₀): refused at or below 0, held to [lo, hi], kept to 4 significant figures.
@@ -423,6 +488,11 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         auto_ar
     };
     let dec = match p.0.get("dec") { Some(Value::I(i)) => (*i).clamp(1, 4) as usize, Some(Value::F(v)) if v.is_finite() => v.round().clamp(1.0, 4.0) as usize, _ => 2 };
+    let point_count = match p.0.get("point_count") {
+        Some(Value::I(count)) => (*count).clamp(5, 10),
+        Some(Value::F(count)) if count.is_finite() => count.round().clamp(5.0, 10.0) as i64,
+        _ => POINT_COUNT,
+    } as usize;
     let st = Setup {
         kin,
         mode,
@@ -438,6 +508,8 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         grid: bo(p, "grid", true),
         readout: bo(p, "readout", true),
         dec,
+        series: time_series(p),
+        point_count,
     };
     (st, n)
 }
@@ -751,6 +823,7 @@ fn clip_line(t0: f64, y0: f64, m: f64, span: f64, x0: f64, x1: f64, ylo: f64, yh
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
     let compare = p.s("mode") == COMPARE;
+    let data_points = st.data_points();
     let kin = st.kin;
     let order = kin.order;
     let lab = svg::label_factor(p.s("label_size"));
@@ -894,7 +967,9 @@ pub fn build(p: &Params) -> (String, Report) {
                     let (xc, yc) = (px(t), py(c));
                     strokes.push(Stroke { pts: vec![(left, yc), (xc, yc)], sty: s_g, kind: "guide", feat: format!("hl{n}h") });
                     if ans { strokes.push(Stroke { pts: vec![(xc, yc), (xc, bottom)], sty: s_g, kind: "guide", feat: format!("hl{n}v") }); }
-                    marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
+                    if !st.series.data() {
+                        marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
+                    }
                     anns.push(('y', yc, format!("[A]₀/{}", 1u32 << n), format!("hl{n}h")));
                     if ans { anns.push(('x', xc, xs(t), format!("hl{n}v"))); }
                     rep_halves.push((t, c));
@@ -906,13 +981,15 @@ pub fn build(p: &Params) -> (String, Report) {
             let mut extra: Vec<f64> = halves.iter().map(|h| h.1).collect();
             extra.extend(t_end);
             if st.tangent { extra.push(st.t_tan); }
-            let ts = samples(0.0, x1, 320, &extra);
+            let ts = if st.series.curve() { samples(0.0, x1, 320, &extra) } else { Vec::new() };
             let yof = |t: f64| if st.mode == Mode::Conc { kin.conc(t) } else { kin.lin(t) };
             let pts: Vec<Pt> = ts.iter().map(|t| (px(*t), py(yof(*t)))).collect();
-            let feat = if st.mode == Mode::Conc { "curveA" } else { "line" };
-            strokes.push(Stroke { pts: pts.clone(), sty: s_a, kind: "curve", feat: feat.into() });
+            if st.series.curve() {
+                let feat = if st.mode == Mode::Conc { "curveA" } else { "line" };
+                strokes.push(Stroke { pts: pts.clone(), sty: s_a, kind: "curve", feat: feat.into() });
+            }
             start = Some((left, py(yof(0.0))));
-            if st.mode == Mode::Conc && st.product {
+            if st.series.curve() && st.mode == Mode::Conc && st.product {
                 let pp: Vec<Pt> = ts.iter().map(|t| (px(*t), py(a0 - kin.conc(*t)))).collect();
                 strokes.push(Stroke { pts: pp.clone(), sty: s_p, kind: "curve", feat: "curveP".into() });
                 legend.push((s_a, "[A]".into(), false));
@@ -940,7 +1017,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 if ans && !end_fits { notes.push("The end of the reaction is too close to the first half-life on this time axis for its time to be written at the axis; it is in the working.".into()); }
                 drawn.end_shown = true;
             }
-            if st.mode == Mode::Conc {
+            if st.series.curve() && st.mode == Mode::Conc {
                 // ---- the tangent at t
                 if st.tangent {
                     let tt = st.t_tan;
@@ -996,7 +1073,7 @@ pub fn build(p: &Params) -> (String, Report) {
                         }
                     }
                 }
-            } else if ans {
+            } else if st.series.curve() && st.mode == Mode::Linear && ans {
                 // ---- the straight line's intercept and a slope triangle (key only)
                 let y0v = kin.intercept();
                 let (xi, yi) = (left, py(y0v));
@@ -1015,8 +1092,10 @@ pub fn build(p: &Params) -> (String, Report) {
             }
         }
         Mode::Transformed(transform) => {
-            let points = transform.points(&st, fr, &ya);
-            strokes.push(Stroke { pts: points, sty: s_a, kind: "curve", feat: "transform".into() });
+            if st.series.curve() {
+                let points = transform.points(&st, fr, &ya);
+                strokes.push(Stroke { pts: points, sty: s_a, kind: "curve", feat: "transform".into() });
+            }
             start = Some((left, py(transform.value(a0))));
         }
         Mode::Rate => {
@@ -1190,11 +1269,12 @@ pub fn build(p: &Params) -> (String, Report) {
             d.raw(&halo_el(c.0, c.2 + k as f64 * lh, fs_lab, c.1, jb.color, line, &jb.own, gi));
         }
     }
+    draw_data_points(&mut d, fr, &data_points, st.mode.data_transform(order), print);
     if compare {
         for (index, transform) in [Transform::Log, Transform::Reciprocal].into_iter().enumerate() {
             let offset = w * (index + 1) as f64;
             d.raw(&format!(r#"<g transform="translate({offset} 0)">"#));
-            draw_transform(&mut d, &st, fr, lab, print, transform);
+            draw_transform(&mut d, &st, fr, lab, print, transform, &data_points);
             d.raw("</g>");
         }
     }
@@ -1241,7 +1321,7 @@ fn describe(st: &Setup, ans: bool, drawn: &Drawn, legend: &[(Sty, String, bool)]
     if drawn.halves > 0 { parts.push("half-life markers"); }
     if legend.iter().any(|l| l.1.starts_with("Tangent")) { parts.push("a tangent"); }
     if legend.iter().any(|l| l.1.starts_with("Initial")) { parts.push("the initial-rate tangent"); }
-    if st.product && st.mode == Mode::Conc { parts.push("the product concentration"); }
+    if st.series.curve() && st.product && st.mode == Mode::Conc { parts.push("the product concentration"); }
     if drawn.end_shown && named { parts.push("the end of the reaction"); }
     if st.mode == Mode::Rate { parts.push("one marked point"); }
     match parts.len() {

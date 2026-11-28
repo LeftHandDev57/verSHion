@@ -94,7 +94,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 17 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
-| rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 41 |
+| rate-law-graphs | `reaction-rate-graph` | 20 | 2 | 7 | — | 41 |
 | structure-editor | `organic-structure` | 9 | 0 | 4 | reference mentions click/drag; ours has no handles | 100 |
 | temperature-reading | `temperature-reading` | 10 | 1 | 5 | — | 100 |
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T03:49:37+00:00 · probe: 2026-11-27T19:49:37
+Generated: 2026-11-28T04:46:30+00:00 · probe: 2026-11-27T20:46:30
 
 **Pooled 92.8** · mean 92.0 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 

@@ -4314,7 +4314,7 @@ const REACTION_RATE_GRAPH: &[Faq] = &[
     },
     Faq {
         q: "How can students compare all three rate-law plots?",
-        a: "Choose Compare rate-law plots to see [A], ln [A], and 1/[A] for the same reaction over the same time range. The straight plot identifies the order. To show a single plot for any order, choose Concentration vs time, ln [A] vs time, or 1/[A] vs time. The transformed plots omit the region where [A] is zero because neither transform is defined there.",
+        a: "Choose Compare rate-law plots to see [A], ln [A], and 1/[A] for the same reaction over the same time range. The straight plot identifies the order. To show a single plot for any order, choose Concentration vs time, ln [A] vs time, or 1/[A] vs time. Plot marks shows the curve, 5 to 10 evenly spaced data points, or both. Both transforms need positive concentrations, so zero-order data points stop before the reaction ends.",
     },
     Faq {
         q: "Is the half-life always constant?",
