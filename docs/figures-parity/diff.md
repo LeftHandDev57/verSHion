@@ -24,7 +24,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 17 | 0 | 7 | — | 61 |
+| normal-curve | `normal-curve` | 18 | 0 | 7 | — | 61 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -124,7 +124,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T08:05:49+00:00 · probe: 2026-11-28T00:05:49
+Generated: 2026-11-28T08:21:25+00:00 · probe: 2026-11-28T00:21:25
 
 **Pooled 93.0** · mean 92.1 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 

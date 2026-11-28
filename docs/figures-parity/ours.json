@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:05:47+00:00",
-  "src_mtime": 1795852730.3579104,
-  "git": "08c08050+dirty",
+  "built_at": "2026-11-28T08:19:03+00:00",
+  "src_mtime": 1795853436.7796166,
+  "git": "28a65f09+dirty",
   "figures": 213
  },
  "figures": {
@@ -37350,6 +37350,13 @@
       "Blank lines"
      ],
      "default": "Automatic"
+    },
+    {
+     "key": "extra_ticks",
+     "label": "Additional ticks",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "tick_direction",

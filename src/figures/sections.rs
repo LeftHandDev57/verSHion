@@ -550,7 +550,7 @@ static SCATTERPLOT: [RefSection; 4] = [
 static NORMAL_CURVE: [RefSection; 4] = [
     s("Distribution", &["mean", "sd"], ""),
     s("Shaded region", &["region", "by", "area", "a", "b", "show_prob", "show_answers"], "Turn off Show answers to hide the result. The shaded region stays."),
-    s("Labels and text", &["tick_extent", "ticks", "second_ticks", "title", "x_title"], ""),
+    s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "title", "x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),
 ];
 

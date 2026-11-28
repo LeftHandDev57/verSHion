@@ -63,6 +63,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Mean and SD", "Values and z-scores", "Blank lines", "None"], "Values"),
         ParamDef::choice("second_ticks", "Second axis row", &["Automatic", "None", "Values", "z-scores", "Mean and SD", "Blank lines"], "Automatic")
             .hint("Automatic adds a z-score row for Values and z-scores. An explicit choice sets the second row independently."),
+        ParamDef::text("extra_ticks", "Additional ticks", "")
+            .hint("Enter x values separated by commas. Decimals and fractions are accepted."),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
         ParamDef::text("x_title", "Horizontal axis title", ""),
@@ -121,17 +123,21 @@ pub fn cdf(z: f64) -> f64 {
     0.5 * (1.0 + erf(z / std::f64::consts::SQRT_2))
 }
 
+fn parse_number(text: &str) -> Option<f64> {
+    if let Some((numerator, denominator)) = text.split_once('/') {
+        Some(numerator.trim().parse::<f64>().ok()? / denominator.trim().parse::<f64>().ok()?)
+    } else {
+        text.trim().parse().ok()
+    }
+}
+
 fn parse_area(text: &str) -> Option<f64> {
     let text = text.trim();
     let (number, scale) = match text.strip_suffix('%') {
         Some(percent) => (percent.trim(), 100.0),
         None => (text, 1.0),
     };
-    let area = if let Some((numerator, denominator)) = number.split_once('/') {
-        numerator.trim().parse::<f64>().ok()? / denominator.trim().parse::<f64>().ok()? / scale
-    } else {
-        number.parse::<f64>().ok()? / scale
-    };
+    let area = parse_number(number)? / scale;
     (area > 0.0 && area < 1.0).then_some(area)
 }
 
@@ -247,6 +253,20 @@ fn symbolic_tick(tick: i32) -> String {
     }
 }
 
+/// Assign a separate line to a label when its horizontal span is already occupied.
+fn axis_label_level(levels: &mut Vec<Vec<(f64, f64)>>, x: f64, width: f64) -> usize {
+    let left = x - width / 2.0 - 2.0;
+    let right = x + width / 2.0 + 2.0;
+    for (level, spans) in levels.iter_mut().enumerate() {
+        if spans.iter().all(|&(lo, hi)| right <= lo || left >= hi) {
+            spans.push((left, right));
+            return level;
+        }
+    }
+    levels.push(vec![(left, right)]);
+    levels.len() - 1
+}
+
 #[cfg(test)]
 #[test]
 fn unlabelled_source_bell_curve_keeps_seven_upward_ticks_without_answers() {
@@ -331,12 +351,61 @@ fn render(p: &Params) -> String {
             }
         }
     }
+    let mut extra_ticks = Vec::<(f64, String)>::new();
+    for value in p.s("extra_ticks").split([',', ';', '\n']).filter_map(parse_number) {
+        let z = (value - mean) / sd;
+        if z.is_finite() && z.abs() <= 1e15 && !extra_ticks.iter().any(|(old, _)| (z - old).abs() < 1e-9) {
+            let text = chart::fmt(value);
+            tick_width = tick_width.max(label_width(&text, fs));
+            extra_ticks.push((z, text));
+        }
+    }
+    let mut plot_lo = -range_sd;
+    let mut plot_hi = range_sd;
+    for &(z, _) in &extra_ticks {
+        if z < -range_sd {
+            plot_lo = plot_lo.min(z - 0.35);
+        } else if z > range_sd {
+            plot_hi = plot_hi.max(z + 0.35);
+        }
+    }
     let margin = (tick_width / 2.0 + 8.0).max(28.0);
     let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
-    let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 };
+    let x_px = |z| margin + (z - plot_lo) / (plot_hi - plot_lo) * (w - 2.0 * margin);
+
+    let mut primary_levels = Vec::new();
+    let mut secondary_levels = Vec::new();
+    let mut axis_labels = Vec::new();
+    let blank_width = |size: f64| size * 3.25;
+    for (z, text) in &extra_ticks {
+        let x = x_px(*z);
+        let depth = axis_label_level(&mut primary_levels, x, label_width(text, fs));
+        axis_labels.push((x, 0, depth, false, text.clone()));
+    }
+    if !extra_ticks.is_empty() {
+        for tick in -tick_extent..=tick_extent {
+            let z = f64::from(tick);
+            let x = x_px(z);
+            let custom = extra_ticks.iter().any(|(extra_z, _)| (z - extra_z).abs() < 1e-9);
+            for (row, &mode) in rows.iter().enumerate() {
+                if custom && row == 0 {
+                    continue;
+                }
+                let size = row_size(row);
+                let blank = mode == "Blank lines";
+                let text = if blank { String::new() } else { tick_label(tick, mode) };
+                let width = if blank { blank_width(size) } else { label_width(&text, size) };
+                let levels = if row == 0 { &mut primary_levels } else { &mut secondary_levels };
+                let depth = axis_label_level(levels, x, width);
+                axis_labels.push((x, row, depth, blank, text));
+            }
+        }
+    }
+    let extra_height = (primary_levels.len().saturating_sub(1) + secondary_levels.len().saturating_sub(1)) as f64 * fs * 1.2;
+    let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 } + extra_height;
     let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout { fs * 2.2 } else { 0.0 };
-    let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 };
-    let f = chart::Frame { w, h, l: margin, r: margin, t: top, b: bottom, x0: -range_sd, x1: range_sd, y0: 0.0, y1: pdf(0.0) * 1.12 };
+    let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 } + extra_height;
+    let f = chart::Frame { w, h, l: margin, r: margin, t: top, b: bottom, x0: plot_lo, x1: plot_hi, y0: 0.0, y1: pdf(0.0) * 1.12 };
 
     let mut d = Doc::new(w, h);
     d.defs(&fills.defs());
@@ -345,23 +414,36 @@ fn render(p: &Params) -> String {
     }
 
     let region_fill = fills.series(usize::from(fills.is_print()));
-    // shaded regions under the curve (z on the x axis internally)
-    let shade = if invalid_area { "None" } else { region };
-    for (lo, hi) in intervals(shade, za, zb, -range_sd, range_sd) {
-        let steps = (((hi - lo) / (2.0 * range_sd)) * 160.0).ceil().max(2.0) as usize;
-        let mut pts = vec![(f.px(lo), f.bottom())];
-        for i in 0..=steps {
-            let z = lo + (hi - lo) * i as f64 / steps as f64;
-            pts.push((f.px(z), f.py(pdf(z))));
+    // Keep sampling near the mean even when a custom tick is far into a tail.
+    let curve_points = |lo: f64, hi: f64| {
+        let point = |z| (f.px(z), f.py(pdf(z)));
+        let inside_lo = lo.max(-range_sd);
+        let inside_hi = hi.min(range_sd);
+        if inside_lo >= inside_hi {
+            return vec![point(lo), point(hi)];
         }
-        pts.push((f.px(hi), f.bottom()));
-        d.poly(&pts, &region_fill, "none", 0.0);
+        let steps = (((inside_hi - inside_lo) / (2.0 * range_sd)) * 160.0).ceil().max(2.0) as usize;
+        let mut points = Vec::with_capacity(steps + 3);
+        if lo < inside_lo {
+            points.push(point(lo));
+        }
+        for i in 0..=steps {
+            let z = inside_lo + (inside_hi - inside_lo) * i as f64 / steps as f64;
+            points.push(point(z));
+        }
+        if hi > inside_hi {
+            points.push(point(hi));
+        }
+        points
+    };
+    let shade = if invalid_area { "None" } else { region };
+    for (lo, hi) in intervals(shade, za, zb, plot_lo, plot_hi) {
+        let mut points = vec![(f.px(lo), f.bottom())];
+        points.extend(curve_points(lo, hi));
+        points.push((f.px(hi), f.bottom()));
+        d.poly(&points, &region_fill, "none", 0.0);
     }
-    // the curve itself, and the baseline
-    let curve: Vec<(f64, f64)> = (0..=160).map(|i| {
-        let z = -range_sd + 2.0 * range_sd * i as f64 / 160.0;
-        (f.px(z), f.py(pdf(z)))
-    }).collect();
+    let curve = curve_points(plot_lo, plot_hi);
     d.polyline(&curve, ink, 2.6);
     d.line(f.left() - 8.0, f.bottom(), f.right() + 8.0, f.bottom(), ink, 2.2);
 
@@ -375,7 +457,7 @@ fn render(p: &Params) -> String {
         let paired = tick_extent == 4 && marks.len() == 2;
         let mut previous_label: Option<(f64, f64, f64)> = None;
         for (index, z) in marks.into_iter().enumerate() {
-            if z.abs() > range_sd {
+            if z < plot_lo || z > plot_hi {
                 continue;
             }
             let (x, y) = (f.px(z), f.py(pdf(z)));
@@ -387,14 +469,14 @@ fn render(p: &Params) -> String {
             // Put a pair on opposite sides so close bounds can both be read.
             let prefer_left = if paired { index == 0 } else { z < 0.0 };
             let outside = if prefer_left { x - 7.0 - width < 8.0 } else { x + 7.0 + width > w - 8.0 };
-            let to_left = prefer_left != (tick_extent == 4 && outside);
+            let to_left = prefer_left != ((tick_extent == 4 || !extra_ticks.is_empty()) && outside);
             let (lx, anchor) = if to_left { (x - 7.0, "end") } else { (x + 7.0, "start") };
             let (left, right) = if to_left { (lx - width, lx) } else { (lx, lx + width) };
             let mut ly = y - 7.0;
-            if tick_extent == 4 {
+            if tick_extent == 4 || !extra_ticks.is_empty() {
                 // The point nearest the mean is the highest curve point under the label.
                 let nearest = f.px(0.0).clamp(left, right);
-                let nearest_z = (nearest - f.left()) / (f.right() - f.left()) * (2.0 * range_sd) - range_sd;
+                let nearest_z = (nearest - f.left()) / (f.right() - f.left()) * (plot_hi - plot_lo) + plot_lo;
                 ly = ly.min(f.py(pdf(nearest_z)) - 7.0);
                 if let Some((old_left, old_right, old_y)) = previous_label {
                     if left < old_right && old_left < right && (ly - old_y).abs() < size + 4.0 {
@@ -408,9 +490,13 @@ fn render(p: &Params) -> String {
     }
 
     // axis ticks at the mean and each standard deviation
+    let tick_end = f.bottom() + if p.s("tick_direction") == "Above" { -7.0 } else { 7.0 };
     for kk in -tick_extent..=tick_extent {
-        let x = f.px(kk as f64);
-        d.line(x, f.bottom(), x, f.bottom() + if p.s("tick_direction")=="Above"{-7.0}else{7.0}, ink, 1.8);
+        let x = f.px(f64::from(kk));
+        d.line(x, f.bottom(), x, tick_end, ink, 1.8);
+        if !extra_ticks.is_empty() {
+            continue;
+        }
         for (row, &mode) in rows.iter().enumerate() {
             let size = row_size(row);
             let label_y = f.bottom() + 10.0 + if row == 0 { fs } else { fs * 2.2 };
@@ -420,6 +506,24 @@ fn render(p: &Params) -> String {
             } else {
                 label(&mut d, x, label_y, size, "middle", &tick_label(kk, mode));
             }
+        }
+    }
+    for &(z, _) in &extra_ticks {
+        let near_regular = (z - z.round()).abs() < 1e-9 && z.round().abs() <= f64::from(tick_extent);
+        if !near_regular {
+            let x = f.px(z);
+            d.line(x, f.bottom(), x, tick_end, ink, 1.8);
+        }
+    }
+    for (x, row, depth, blank, text) in axis_labels {
+        let size = row_size(row);
+        let other_rows = if row == 0 { 0 } else { primary_levels.len() };
+        let y = f.bottom() + 10.0 + fs + (other_rows + depth) as f64 * fs * 1.2;
+        if blank {
+            let half_width = blank_width(size) / 2.0;
+            d.line(x - half_width, y, x + half_width, y, ink, 1.1);
+        } else {
+            label(&mut d, x, y, size, "middle", &text);
         }
     }
     if !x_title.is_empty() {
@@ -582,6 +686,22 @@ mod tests {
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
         assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn additional_ticks_accept_fractions_extend_the_axis_and_merge_duplicates() {
+        let mut p = defaults();
+        p.set_s("region", "None");
+        p.set_s("extra_ticks", "62.5, 55, 330/2, 62.5");
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let ticks = xml.descendants().filter(|n| {
+            n.has_tag_name("line") && n.attribute("stroke-width") == Some("1.8")
+        });
+        assert_eq!(ticks.count(), 9);
+        for number in ["62.5", "55", "165"] {
+            assert_eq!(xml.descendants().filter(|n| n.has_tag_name("text") && n.text() == Some(number)).count(), 1);
+        }
     }
 
     #[test]
