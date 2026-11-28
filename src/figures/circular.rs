@@ -4,6 +4,7 @@ use super::svg::{self, Doc};
 use super::*;
 
 pub const ID: &str = "circular-motion";
+const RADIAL_ACCELERATION: &str = r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#;
 const INK: &str = "#111111";
 const PATH: &str = "#8a8f99";
 const PATH_PRINT: &str = "#777777";
@@ -91,6 +92,10 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("velocity_lab_mode", "Velocity label", LABEL_MODES, LABEL_TEXT),
         ParamDef::text("velocity_lab", "Velocity label text", "v"),
         ParamDef::choice("pend_velocity_direction", "Velocity direction", &[OUT_OF_PAGE, INTO_PAGE], OUT_OF_PAGE),
+        ParamDef::bool("show_acceleration", "Centripetal acceleration", true),
+        ParamDef::choice("acceleration_lab_mode", "Acceleration label", LABEL_MODES, LABEL_TEXT),
+        ParamDef::text("acceleration_lab", "Acceleration label text", "")
+            .hint("Leave the text empty for the standard acceleration symbol."),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param(),
         svg::style_param(),
@@ -118,6 +123,8 @@ pub(super) fn relevant(key: &str, p: &Params) -> bool {
         "pend_velocity_direction" => p.s("setup") == CONICAL && velocity_visible(p),
         "velocity_lab_mode" => velocity_visible(p),
         "velocity_lab" => velocity_visible(p) && p.s("velocity_lab_mode") == LABEL_TEXT,
+        "acceleration_lab_mode" => acceleration_visible(p),
+        "acceleration_lab" => acceleration_visible(p) && p.s("acceleration_lab_mode") == LABEL_TEXT,
         "pend_angle_lab" => p.s("setup") == CONICAL && p.s("pend_angle_lab_mode") == LABEL_TEXT,
         "pend_length_lab" => p.s("setup") == CONICAL && p.s("pend_length_lab_mode") == LABEL_TEXT,
         "speed" => p.s("setup") != CONICAL && !on_hill(p),
@@ -272,6 +279,7 @@ pub fn build(p: &Params) -> (String, Report) {
 
     let show_velocity = velocity_visible(p);
     let velocity_text = velocity_label(p);
+    let acceleration = acceleration_label(p, "a");
     let first_angle = p.f("angle").clamp(0.0, 360.0).to_radians();
     let first_body = (CX + R * first_angle.cos(), CY - R * first_angle.sin());
     let step = std::f64::consts::TAU / positions as f64;
@@ -344,11 +352,27 @@ pub fn build(p: &Params) -> (String, Report) {
                 }
             }
 
-            d.arrow(point.0, point.1, point.0 - ux * alen, point.1 - uy * alen, acc, 2.2);
-            if show_labels {
-                let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
-                let mid = (point.0 - ux * label_distance, point.1 - uy * label_distance);
-                d.raw(&text_markup(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, &label("a")));
+            if acceleration_visible(p) {
+                d.arrow(point.0, point.1, point.0 - ux * alen, point.1 - uy * alen, acc, 2.2);
+                if let Some(markup) = acceleration.as_deref().filter(|_| show_labels) {
+                    let markup = if markup == BLANK { markup.into() } else { label(markup) };
+                    if !p.s("acceleration_lab").trim().is_empty() && markup != BLANK {
+                        let x = point.0 - ux * alen * 0.45;
+                        let y = point.1 - uy * alen * 0.45;
+                        let degrees = (-th.to_degrees() + 90.0).rem_euclid(180.0) - 90.0;
+                        let fs = (12.0 * lab).min((alen + 18.0) / (p.s("acceleration_lab").chars().count().min(14) as f64 * 0.65 + 1.0));
+                        d.raw(&format!(r#"<g transform="translate({x:.2},{y:.2}) rotate({degrees:.2})">"#));
+                        let (label_sin, label_cos) = degrees.to_radians().sin_cos();
+                        let velocity_below = -label_sin * tx + label_cos * ty > 0.0;
+                        let baseline = if velocity_below { -6.0 } else { fs + 6.0 };
+                        d.raw(&text_markup(0.0, baseline, fs, "middle", acc, &markup));
+                        d.raw("</g>");
+                    } else {
+                        let label_distance = if second_body && object == 0 { alen * 0.65 } else { alen + 12.0 };
+                        let mid = (point.0 - ux * label_distance, point.1 - uy * label_distance);
+                        d.raw(&text_markup(mid.0 + tx * 11.0, mid.1 + ty * 11.0 + 4.0, 12.0 * lab, "middle", acc, &markup));
+                    }
+                }
             }
             d.circle(point.0, point.1, 5.0, ink, ink, 0.0);
         }
@@ -389,6 +413,7 @@ fn render_vertical(p: &Params) -> String {
     let hill = surface == HILL;
     let show_velocity = velocity_visible(p);
     let velocity_text = velocity_label(p);
+    let acceleration = acceleration_label(p, RADIAL_ACCELERATION);
     let clockwise = p.s("direction") == CW;
     let print = p.s("style") == "Print";
     let answers = p.b(SHOW_ANSWERS);
@@ -514,12 +539,18 @@ fn render_vertical(p: &Params) -> String {
                     d.raw(&text_el(x + 16.0, label_y, fs, "start", tension, "T"));
                 }
             }
-            let ax = x + inward * if hill { 106.0 } else { 58.0 };
-            let ay = y + inward * 30.0;
-            d.arrow_with(ax, ay, ax, ay + inward * 42.0, acc, 2.2, "6 3", false);
-            let anchor = if at_top { "start" } else { "end" };
-            d.raw(&text_markup(ax + inward * 8.0, ay + inward * 21.0 + fs * 0.32, fs, anchor, acc,
-                r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));
+            if acceleration_visible(p) {
+                let ax = x + inward * if hill { 106.0 } else { 58.0 };
+                let ay = y + inward * 30.0;
+                d.arrow_with(ax, ay, ax, ay + inward * 42.0, acc, 2.2, "6 3", false);
+                if let Some(markup) = &acceleration {
+                    let anchor = if at_top { "start" } else { "end" };
+                    let x = ax + inward * 8.0;
+                    let room = if at_top { 2.0 * half_width - x } else { x };
+                    let size = acceleration_label_size(p, fs, room - 10.0);
+                    d.raw(&text_markup(x, ay + inward * 21.0 + size * 0.32, size, anchor, acc, markup));
+                }
+            }
         }
         d.circle(x, y, 11.0, "#fff", INK, 2.0);
         d.raw("</g>");
@@ -555,10 +586,14 @@ fn render_vertical(p: &Params) -> String {
         let label = if on_track { r#"F<tspan font-size="75%" baseline-shift="sub">N</tspan>"# } else { "T" };
         d.raw(&text_markup((x - 12.0 + tip) / 2.0, y - 8.0, fs, "middle", tension, label));
 
-        let ay = y + 45.0;
-        d.arrow_with(x - 34.0, ay, x - 76.0, ay, acc, 2.2, "6 3", false);
-        d.raw(&text_markup(x - 55.0, ay - 8.0, fs, "middle", acc,
-            r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));
+        if acceleration_visible(p) {
+            let ay = y + 45.0;
+            d.arrow_with(x - 34.0, ay, x - 76.0, ay, acc, 2.2, "6 3", false);
+            if let Some(markup) = &acceleration {
+                let size = acceleration_label_size(p, fs, 46.0);
+                d.raw(&text_markup(x - 55.0, ay - 8.0, size, "middle", acc, markup));
+            }
+        }
         d.circle(x, y, 11.0, "#fff", INK, 2.0);
         d.raw("</g>");
     }
@@ -591,6 +626,28 @@ fn velocity_label(p: &Params) -> Option<String> {
     let mode = p.s("velocity_lab_mode");
     let text = p.0.get("velocity_lab").map_or("v", |_| p.s("velocity_lab"));
     diagram_label(if mode.is_empty() { LABEL_TEXT } else { mode }, text)
+}
+
+fn acceleration_visible(p: &Params) -> bool {
+    !matches!(p.0.get("show_acceleration"), Some(Value::B(false)))
+}
+
+fn acceleration_label_size(p: &Params, font: f64, room: f64) -> f64 {
+    if p.s("acceleration_lab_mode") == LABEL_TEXT && !p.s("acceleration_lab").trim().is_empty() {
+        let characters = p.s("acceleration_lab").trim().chars().count().min(15) as f64;
+        font.min(room / (0.82 * characters + 1.0))
+    } else {
+        font
+    }
+}
+
+fn acceleration_label(p: &Params, standard: &str) -> Option<String> {
+    match p.s("acceleration_lab_mode") {
+        LABEL_NONE => None,
+        LABEL_BLANK => Some(BLANK.into()),
+        _ if p.s("acceleration_lab").trim().is_empty() => Some(standard.into()),
+        _ => diagram_label(LABEL_TEXT, p.s("acceleration_lab")).map(|text| svg::esc(&text)),
+    }
 }
 
 fn custom_velocity_text(text: &str) -> bool {
@@ -681,9 +738,15 @@ fn render_conical(p: &Params) -> String {
             d.raw(&text_el(velocity_x + 13.0, bob.1 + fs * 0.32, fs, "start", vel, &text));
         }
     }
-    d.arrow_with(bob.0 + 68.0, bob.1 + 31.0, bob.0 + 16.0, bob.1 + 31.0, acc, 2.2, "6 3", false);
-    d.raw(&text_markup(bob.0 + 42.0, bob.1 + 37.0 + fs, fs, "middle", acc,
-        r#"a<tspan font-size="75%" baseline-shift="sub">c</tspan>"#));
+    if acceleration_visible(p) {
+        d.arrow_with(bob.0 + 68.0, bob.1 + 31.0, bob.0 + 16.0, bob.1 + 31.0, acc, 2.2, "6 3", false);
+        if let Some(markup) = acceleration_label(p, RADIAL_ACCELERATION) {
+            let custom = p.s("acceleration_lab_mode") == LABEL_TEXT && !p.s("acceleration_lab").trim().is_empty();
+            let (x, anchor) = if custom { (bob.0 + 15.0, "start") } else { (bob.0 + 42.0, "middle") };
+            let size = acceleration_label_size(p, fs, width - x - 10.0);
+            d.raw(&text_markup(x, bob.1 + 37.0 + fs, size, anchor, acc, &markup));
+        }
+    }
     d.circle(bob.0, bob.1, 9.0, "#fff", INK, 2.0);
 
     let answer = |value| if p.b(SHOW_ANSWERS) { q(value, dec) } else { BLANK.into() };

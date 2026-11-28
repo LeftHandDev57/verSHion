@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:53:09+00:00",
-  "src_mtime": 1795884418.6927934,
-  "git": "6989fcc4+dirty",
+  "built_at": "2026-11-28T17:22:23+00:00",
+  "src_mtime": 1795886147.3822925,
+  "git": "f84bc9aa+dirty",
   "figures": 213
  },
  "figures": {
@@ -35475,6 +35475,31 @@
       "Into the page"
      ],
      "default": "Out of the page"
+    },
+    {
+     "key": "show_acceleration",
+     "label": "Centripetal acceleration",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "acceleration_lab_mode",
+     "label": "Acceleration label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "acceleration_lab",
+     "label": "Acceleration label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "dec",

@@ -105,7 +105,7 @@
    "id": "cap-06b",
    "text": "Centripetal acceleration arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"show_acceleration\":false} + changes:{\"acceleration_lab\":\"Radial\"} + changes:{\"acceleration_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"show_acceleration\":false} + changes:{\"setup\":\"Conical pendulum\",\"show_acceleration\":false}",
    "note": "always drawn, labelled a or a_c"
   },
   {

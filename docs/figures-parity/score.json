@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T16:53:11+00:00",
- "probe_checked_at": "2026-11-28T08:53:11",
+ "generated_at": "2026-11-28T17:22:25+00:00",
+ "probe_checked_at": "2026-11-28T09:22:25",
  "comparable": true,
  "drift": [],
- "pooled": 93.2,
- "mean": 92.3,
+ "pooled": 93.3,
+ "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 57.6,
-   "got": 53.0,
+   "score": 60.9,
+   "got": 56.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Centripetal acceleration arrow on or off, with its own label",
-     "why": "no evidence"
-    },
     {
      "id": "cap-06c",
      "class": "control",
