@@ -168,7 +168,7 @@
    "id": "cap-05b",
    "text": "Label a marked value with its z-score",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"z-score\"}",
    "note": ""
   },
   {

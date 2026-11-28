@@ -24,7 +24,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 53 | 0 | 7 | — | 86 |
+| normal-curve | `normal-curve` | 59 | 0 | 7 | — | 89 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T16:50:12+00:00 · probe: 2026-11-28T08:50:11
+Generated: 2026-11-28T17:02:06+00:00 · probe: 2026-11-28T09:02:06
 
-**Pooled 93.4** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.5** · mean 92.4 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -198,17 +198,16 @@ Comparable with the frozen baseline: **yes**
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
-- `normal-curve`: 86 (92/107)
-  - cap-05b [control 3] Label a marked value with its z-score — no evidence
-  - cap-05c [control 3] Label a marked value with its percentile rank — no evidence
-  - cap-05d [control 3] Label a marked value with your own text — no evidence
-  - cap-06b [control 3] Show a density axis — no evidence
-  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `roller-coaster`: 88 (61/69)
   - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
 - `electrochemical-cells`: 88 (23/26)
   - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
+- `normal-curve`: 89 (95/107)
+  - cap-05c [control 3] Label a marked value with its percentile rank — no evidence
+  - cap-05d [control 3] Label a marked value with your own text — no evidence
+  - cap-06b [control 3] Show a density axis — no evidence
+  - cap-07c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
 - `spring`: 91 (64/70)
   - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
   - cap-07c [control 3] Draw a dashed equilibrium line — no evidence

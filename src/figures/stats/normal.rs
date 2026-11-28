@@ -35,13 +35,19 @@ const REGION_KEYS: [RegionKeys; 4] = [
     RegionKeys { shape: "region_4", by: "by_4", area: "area_4", lower: "a_4", upper: "b_4", show_prob: "show_prob_4", area_display: "area_display_4", blank_area: "blank_area_4" },
 ];
 
-const MARK_VALUES: [(&str, &str); 6] = [
-    ("mark_1", "Value 1"),
-    ("mark_2", "Value 2"),
-    ("mark_3", "Value 3"),
-    ("mark_4", "Value 4"),
-    ("mark_5", "Value 5"),
-    ("mark_6", "Value 6"),
+struct MarkKeys {
+    value: &'static str,
+    display: &'static str,
+    name: &'static str,
+}
+
+const MARK_KEYS: [MarkKeys; 6] = [
+    MarkKeys { value: "mark_1", display: "mark_display_1", name: "Value 1" },
+    MarkKeys { value: "mark_2", display: "mark_display_2", name: "Value 2" },
+    MarkKeys { value: "mark_3", display: "mark_display_3", name: "Value 3" },
+    MarkKeys { value: "mark_4", display: "mark_display_4", name: "Value 4" },
+    MarkKeys { value: "mark_5", display: "mark_display_5", name: "Value 5" },
+    MarkKeys { value: "mark_6", display: "mark_display_6", name: "Value 6" },
 ];
 const MARK_LIMIT_SD: f64 = 6.0;
 
@@ -52,8 +58,13 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     if key == "sd_guide_style" {
         return p.b("sd_guides");
     }
-    if let Some(slot) = MARK_VALUES.iter().position(|&(mark, _)| mark == key) {
-        return slot == 0 || !p.s(key).trim().is_empty() || !p.s(MARK_VALUES[slot - 1].0).trim().is_empty();
+    for (slot, keys) in MARK_KEYS.iter().enumerate() {
+        if key == keys.value {
+            return slot == 0 || !p.s(key).trim().is_empty() || !p.s(MARK_KEYS[slot - 1].value).trim().is_empty();
+        }
+        if key == keys.display {
+            return !p.s(keys.value).trim().is_empty();
+        }
     }
     for keys in REGION_KEYS {
         let shape = p.s(keys.shape);
@@ -122,8 +133,11 @@ fn params() -> Vec<ParamDef> {
             ParamDef::bool(keys.blank_area, "Blank area in student copy", false),
         ]);
     }
-    for (key, label) in MARK_VALUES {
-        defs.push(ParamDef::text(key, label, ""));
+    for keys in MARK_KEYS {
+        defs.extend([
+            ParamDef::text(keys.value, keys.name, ""),
+            ParamDef::choice(keys.display, "Mark label", &["Value", "z-score"], "Value"),
+        ]);
     }
     defs.extend([
         ParamDef::bool("sd_guides", "Show standard-deviation guides", false),
@@ -579,11 +593,16 @@ fn render(p: &Params) -> String {
         }
     }
     let mut marked_values = Vec::new();
-    for (key, _) in MARK_VALUES {
-        let Some(value) = parse_number(p.s(key)) else { continue };
+    for keys in MARK_KEYS {
+        let Some(value) = parse_number(p.s(keys.value)) else { continue };
         let z = (value - mean) / sd;
         if z.abs() <= MARK_LIMIT_SD {
-            let text = mark_value_text(value);
+            let text = if p.s(keys.display) == "z-score" {
+                let score = (100.0 * z + 0.5).floor() / 100.0;
+                format!("z = {}", mark_value_text(score))
+            } else {
+                mark_value_text(value)
+            };
             if marked_values.iter().any(|(other, label)| *other == z && *label == text) {
                 continue;
             }
@@ -1206,8 +1225,8 @@ mod tests {
         assert!(svg.contains(">107.5</text>"));
         assert!(!svg.contains("<polygon"));
 
-        for (slot, &(key, _)) in MARK_VALUES.iter().enumerate().skip(1) {
-            p.set_s(key, &(107.5 + 0.01 * slot as f64).to_string());
+        for (slot, keys) in MARK_KEYS.iter().enumerate().skip(1) {
+            p.set_s(keys.value, &(107.5 + 0.01 * slot as f64).to_string());
         }
         p.set_s("mark_6", "175");
         let svg = render(&p);
@@ -1240,6 +1259,31 @@ mod tests {
         let svg = render(&p);
         assert!(svg.contains(">4e−7</text>"));
         assert!(svg.contains(">0.1234567</text>"));
+    }
+
+    #[test]
+    fn mark_z_score_is_calculated_for_each_value_without_moving_its_guide() {
+        let mut p = defaults();
+        assert!(!relevant("normal-curve", "mark_display_1", &p));
+        p.set_s("mark_1", "107.5");
+        p.set_s("mark_2", "98.125");
+        p.set_s("mark_display_2", "z-score");
+        assert!(relevant("normal-curve", "mark_display_1", &p));
+        let before = render(&p);
+        assert!(before.contains(">107.5</text>"));
+        assert!(before.contains(">z = −0.12</text>"));
+        p.set_s("mark_display_1", "z-score");
+        let (student, key) = crate::figures::answer_pair(&def(), &p).unwrap();
+        assert!(key.contains(">z = 0.5</text>"));
+        assert!(key.contains(">z = −0.12</text>"));
+        assert!(!key.contains(">107.5</text>"));
+        assert!(student.contains(">z = 0.5</text>"));
+        let guide_positions = |svg: &str| {
+            let xml = roxmltree::Document::parse(svg).unwrap();
+            xml.descendants().filter(|node| node.attribute("stroke-dasharray") == Some("1 4"))
+                .map(|node| node.attribute("x1").unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        assert_eq!(guide_positions(&before), guide_positions(&key));
     }
 
     #[test]

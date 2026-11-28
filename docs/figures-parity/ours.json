@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:50:10+00:00",
-  "src_mtime": 1795884177.8950164,
-  "git": "0ecfb025+dirty",
+  "built_at": "2026-11-28T17:02:01+00:00",
+  "src_mtime": 1795884839.0323157,
+  "git": "025a7438+dirty",
   "figures": 213
  },
  "figures": {
@@ -37545,11 +37545,31 @@
      "default": ""
     },
     {
+     "key": "mark_display_1",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score"
+     ],
+     "default": "Value"
+    },
+    {
      "key": "mark_2",
      "label": "Value 2",
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "mark_display_2",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score"
+     ],
+     "default": "Value"
     },
     {
      "key": "mark_3",
@@ -37559,11 +37579,31 @@
      "default": ""
     },
     {
+     "key": "mark_display_3",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score"
+     ],
+     "default": "Value"
+    },
+    {
      "key": "mark_4",
      "label": "Value 4",
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "mark_display_4",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score"
+     ],
+     "default": "Value"
     },
     {
      "key": "mark_5",
@@ -37573,11 +37613,31 @@
      "default": ""
     },
     {
+     "key": "mark_display_5",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score"
+     ],
+     "default": "Value"
+    },
+    {
      "key": "mark_6",
      "label": "Value 6",
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "mark_display_6",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score"
+     ],
+     "default": "Value"
     },
     {
      "key": "sd_guides",

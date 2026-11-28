@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T16:50:12+00:00",
- "probe_checked_at": "2026-11-28T08:50:11",
+ "generated_at": "2026-11-28T17:02:06+00:00",
+ "probe_checked_at": "2026-11-28T09:02:06",
  "comparable": true,
  "drift": [],
- "pooled": 93.4,
+ "pooled": 93.5,
  "mean": 92.4,
  "figures_scored": 91,
  "figures_built": 92,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 86.0,
-   "got": 92.0,
+   "score": 88.8,
+   "got": 95.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with its z-score",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05c",
      "class": "control",
