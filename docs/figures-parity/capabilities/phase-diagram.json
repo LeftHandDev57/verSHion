@@ -112,7 +112,7 @@
    "id": "cap-07c",
    "text": "Choose the curve's color",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:curve_color=Green + changes:curve_color=Black",
    "note": ""
   },
   {

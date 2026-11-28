@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T07:31:08",
- "ours_built_at": "2026-11-28T15:31:02+00:00",
- "git": "18e73df8+dirty",
+ "checked_at": "2026-11-28T07:47:18",
+ "ours_built_at": "2026-11-28T15:47:13+00:00",
+ "git": "376466e8+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -1458,33 +1458,33 @@
      "renders": [
       {
        "token": "changes:substance=Carbon dioxide",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/83c6c1207218e126.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/a2f0c0790d21be7e.png"
       },
       {
        "token": "changes:substance=Nitrogen",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/3f7e1ad1bc571b40.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/cccb4cf54a281f88.png"
       },
       {
        "token": "changes:substance=Oxygen",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/565c106c100a5a51.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/a00284884b8ca3ae.png"
       },
       {
        "token": "changes:substance=Argon",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/fcaaa22a87a82704.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/894df4c7db09d4e0.png"
       },
       {
        "token": "changes:substance=Methane",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/1ffe90e5a01723c9.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/f23065eeb65ea9af.png"
       },
       {
        "token": "changes:substance=Ammonia",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/b8f6a9da48b16a20.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/85b37f507652ad51.png"
       }
      ]
     },
@@ -1495,13 +1495,13 @@
      "renders": [
       {
        "token": "changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/2248df117ec065c7.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/53dec5b2828444a9.png"
       },
       {
        "token": "changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\",\"normal_boil\":\"120\"}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/253e50b5121f8722.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/78916ad888ff3529.png"
       }
      ]
     },
@@ -1512,8 +1512,8 @@
      "renders": [
       {
        "token": "changes:paxis=Schematic (not to scale)",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/353a2740f16e64ba.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/dd34fea996c3eb64.png"
       }
      ]
     },
@@ -1524,8 +1524,8 @@
      "renders": [
       {
        "token": "changes:{\"substance\":\"Custom\",\"tc\":500.0}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/9894f594ccbd537c.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/2068a6bd5ebf708c.png"
       }
      ]
     },
@@ -1536,8 +1536,8 @@
      "renders": [
       {
        "token": "changes:unit=Celsius (°C)",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/d11a5f73cb94564b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/79efc25aa58f3342.png"
       }
      ]
     },
@@ -1548,8 +1548,8 @@
      "renders": [
       {
        "token": "changes:pressure_unit=kPa",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/d3efa9a820772d31.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/4cf77b1886ab2f8b.png"
       }
      ]
     },
@@ -1560,18 +1560,18 @@
      "renders": [
       {
        "token": "changes:lab_regions=Letters",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/480841abf5aa1a68.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/aa794108636c002a.png"
       },
       {
        "token": "changes:{\"lab_regions\":\"Blank for students\",\"show_answers\":false}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/ebfe12277c7e4238.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/699dd296bf3e8bef.png"
       },
       {
        "token": "changes:lab_regions=Off",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/fd1a2584f78da3d3.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/e5fabde02574df56.png"
       }
      ]
     },
@@ -1582,18 +1582,18 @@
      "renders": [
       {
        "token": "changes:lab_special=Letters",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/47491203c7fdd189.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/53baa2e0d78cb3ef.png"
       },
       {
        "token": "changes:{\"lab_special\":\"Blank for students\",\"show_answers\":false}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/97557b52a800d773.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/cee09a9cff4b3520.png"
       },
       {
        "token": "changes:lab_special=Off",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/890134cd7591ed6b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/1830b81111ed4b94.png"
       }
      ]
     },
@@ -1604,18 +1604,18 @@
      "renders": [
       {
        "token": "changes:lab_curves=Letters",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/20a76f57411055e5.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/b4c589dfeee9127c.png"
       },
       {
        "token": "changes:{\"lab_curves\":\"Blank for students\",\"show_answers\":false}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/bd1b2ad46b02f72e.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/8c3639315ef820c9.png"
       },
       {
        "token": "changes:lab_curves=Off",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/d925e60b17f53952.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/a27710b5f97f916a.png"
       }
      ]
     },
@@ -1626,8 +1626,8 @@
      "renders": [
       {
        "token": "changes:landmark_guides=true",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/35bb312ccf9df2a7.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/3ea708eb4ade5b0b.png"
       }
      ]
     },
@@ -1638,13 +1638,13 @@
      "renders": [
       {
        "token": "changes:landmark_axis_labels=Values",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/d827a1f34eaba526.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/93647edaabdf28c1.png"
       },
       {
        "token": "changes:landmark_axis_labels=Blank lines",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/e01a1e18eaf4630f.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/4baad21ebadd0287.png"
       }
      ]
     },
@@ -1655,8 +1655,8 @@
      "renders": [
       {
        "token": "changes:isobar=false",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/d721857db632d442.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/0edbf006f35e8502.png"
       }
      ]
     },
@@ -1667,23 +1667,23 @@
      "renders": [
       {
        "token": "changes:isobar_labels=Temperatures",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/bfea7ac00b5742ab.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/366d3d4519a85d3f.png"
       },
       {
        "token": "changes:isobar_labels=Names",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/4fe3ea8e7995d2ed.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/649512fb3389646a.png"
       },
       {
        "token": "changes:isobar_labels=Letters",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/1a4a9bc99a110611.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/d76cd5544c6fe67a.png"
       },
       {
        "token": "changes:isobar_labels=Blank lines",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/90e4475b22100928.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/2823af81fb6fd5b7.png"
       }
      ]
     },
@@ -1694,13 +1694,13 @@
      "renders": [
       {
        "token": "changes:supercritical=Outline",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/86bbd3d970cd900b.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/be888bf68f7eca8d.png"
       },
       {
        "token": "changes:supercritical=Hidden",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/160df691e51d1808.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/787f431be476fded.png"
       }
      ]
     },
@@ -1711,16 +1711,27 @@
      "renders": [
       {
        "token": "changes:{\"lab_regions\":\"Letters\",\"lab_curves\":\"Letters\",\"lab_special\":\"Letters\",\"letter_seed\":1}",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/e65be08de3dee48f.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/97dec1ad5eb2fdd1.png"
       }
      ]
     },
     "cap-07c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:curve_color=Green",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/e269274955819022.png"
+      },
+      {
+       "token": "changes:curve_color=Black",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/eeeb9ca30d6982e1.png"
+      }
+     ]
     },
     "cap-07d": {
      "pass": false,
@@ -1753,8 +1764,8 @@
      "renders": [
       {
        "token": "changes:label_size=Large",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/69aad16cc87e6441.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/131956771a74bff3.png"
       }
      ]
     },

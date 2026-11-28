@@ -52,6 +52,8 @@ const LETTER_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
 const LANDMARK_AXIS_LABELS: [&str; 4] = ["Automatic", "Values", "Blank lines", "Hidden"];
 const ISOBAR_LABELS: [&str; 5] = ["Automatic", "Temperatures", "Names", "Letters", "Blank lines"];
 const SUPERCRITICAL_MODES: [&str; 3] = ["Shaded", "Outline", "Hidden"];
+// The six named options follow the shared chemistry curve palette.
+const CURVE_COLOR_NAMES: [&str; 7] = ["By boundary", "Blue", "Red", "Green", "Purple", "Orange", "Black"];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
@@ -115,6 +117,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("lab_regions", "Region labels", &LETTER_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
         ParamDef::choice("supercritical", "Supercritical region", &SUPERCRITICAL_MODES, "Shaded")
             .hint("Outline shows the dashed boundaries and uses the selected region label style."),
+        ParamDef::choice("curve_color", "Curve color", &CURVE_COLOR_NAMES, CURVE_COLOR_NAMES[0]),
         ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::int("letter_seed", "Shuffle letters", 0, LETTER_SEED_COUNT - 1, 0),
@@ -1549,9 +1552,12 @@ pub fn build(p: &Params) -> (String, Report) {
     let guide_c = "#8c8c8c";
     let grid_c = if print { "#d9d9d9" } else { "#e4e7ec" };
     // in Print every line is grey, so the width and the dash tell them apart
-    let s_sub = Sty { c: if print { "#000000" } else { "#8e44ad" }, w: 2.8, dash: if print { "2.5 3.5" } else { "" } };
-    let s_melt = Sty { c: if print { "#000000" } else { "#1f5fbf" }, w: if print { 3.2 } else { 2.6 }, dash: if print { "16 5" } else { "" } };
-    let s_vap = Sty { c: if print { "#000000" } else { "#d35400" }, w: 2.6, dash: "" };
+    let selected_color = CURVE_COLOR_NAMES[1..].iter().position(|name| *name == p.s("curve_color"))
+        .map(|index| super::CURVE_COLORS[index]);
+    let curve_color = |original| if print { "#000000" } else { selected_color.unwrap_or(original) };
+    let s_sub = Sty { c: curve_color("#8e44ad"), w: 2.8, dash: if print { "2.5 3.5" } else { "" } };
+    let s_melt = Sty { c: curve_color("#1f5fbf"), w: if print { 3.2 } else { 2.6 }, dash: if print { "16 5" } else { "" } };
+    let s_vap = Sty { c: curve_color("#d35400"), w: 2.6, dash: "" };
     let s_ib = Sty { c: if print { "#333333" } else { "#b03a2e" }, w: if print { 1.4 } else { 1.6 }, dash: if print { "4 3" } else { "6 3" } };
     let s_it = Sty { c: if print { "#333333" } else { "#2e7d32" }, w: 1.6, dash: "6 3 1.5 3" };
     let s_g = Sty { c: guide_c, w: 1.0, dash: "1.5 3" };

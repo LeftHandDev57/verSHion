@@ -91,7 +91,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
-| phase-diagram | `phase-diagram` | 39 | 3 | 7 | — | 74 |
+| phase-diagram | `phase-diagram` | 40 | 3 | 7 | — | 79 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
 | rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T15:31:08+00:00 · probe: 2026-11-28T07:31:08
+Generated: 2026-11-28T15:47:18+00:00 · probe: 2026-11-28T07:47:18
 
-**Pooled 93.3** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.3** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -193,8 +193,7 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `phase-diagram`: 74 (52/70)
-  - cap-07c [control 3] Choose the curve's color — no evidence
+- `phase-diagram`: 79 (55/70)
   - cap-07d [control 3] Give the chart a title as text, a blank line, or none — no evidence
   - cap-07e [control 3] Give each axis title as text, a blank line, or none — no evidence
   - cap-07f [control 3] Type the axis ranges on the to-scale grid — no evidence

@@ -2192,6 +2192,27 @@ fn shuffling_uses_one_saved_order_for_the_student_and_key() {
 }
 
 #[test]
+fn a_single_curve_color_recolors_only_boundaries_and_respects_print() {
+    let base = geo(&svg_of(&[]));
+    let base_print = svg_of(&[s("style", "Print")]);
+    for (name, ink) in CURVE_COLOR_NAMES[1..].iter().zip(super::super::CURVE_COLORS) {
+        let svg = svg_of(&[s("curve_color", name)]);
+        let colored = geo(&svg);
+        assert_eq!(base.paths.len(), colored.paths.len());
+        for (old, new) in base.paths.iter().zip(&colored.paths) {
+            if old.0 == "curve" {
+                assert_eq!((&old.0, &old.1, &old.2), (&new.0, &new.1, &new.2));
+                assert_eq!(new.3.split('|').next(), Some(ink));
+            } else {
+                assert_eq!(old, new);
+            }
+        }
+        assert_eq!(base.marks, colored.marks);
+        assert_eq!(svg_of(&[s("curve_color", name), s("style", "Print")]), base_print);
+    }
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

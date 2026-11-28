@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:31:02+00:00",
-  "src_mtime": 1795879818.2103343,
-  "git": "18e73df8+dirty",
+  "built_at": "2026-11-28T15:47:13+00:00",
+  "src_mtime": 1795880777.6030786,
+  "git": "376466e8+dirty",
   "figures": 213
  },
  "figures": {
@@ -18624,6 +18624,21 @@
       "Hidden"
      ],
      "default": "Shaded"
+    },
+    {
+     "key": "curve_color",
+     "label": "Curve color",
+     "kind": "choice",
+     "options": [
+      "By boundary",
+      "Blue",
+      "Red",
+      "Green",
+      "Purple",
+      "Orange",
+      "Black"
+     ],
+     "default": "By boundary"
     },
     {
      "key": "lab_curves",

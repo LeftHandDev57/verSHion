@@ -1309,7 +1309,7 @@ const PHASE_DIAGRAM: &[RefSection] = &[
         "d_t", "d_p", "lab_regions", "lab_curves", "lab_special", "letter_seed",
     ], ""),
     s("Axes and range", &["paxis", "landmark_guides", "landmark_axis_labels"], ""),
-    s("Appearance", &["unit", "pressure_unit", "dec", "supercritical", "style", "label_size"], ""),
+    s("Appearance", &["unit", "pressure_unit", "dec", "supercritical", "curve_color", "style", "label_size"], ""),
     s("Show and hide", &["isobar", "isotherm", "path", "values", "grid", "show_answers"], ""),
 ];
 
