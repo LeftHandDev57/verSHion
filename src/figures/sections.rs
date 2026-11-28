@@ -540,13 +540,14 @@ static HISTOGRAM: [RefSection; 8] = [
     s("Appearance", &["style", "label_size"], ""),
 ];
 
-static SCATTERPLOT: [RefSection; 6] = [
+static SCATTERPLOT: [RefSection; 7] = [
     s("Data", &["pts"], "Enter coordinates in the table, paste pairs into the list, open a CSV, or generate sample data."),
     s("Line of best fit", &["fit", "fit_source", "fit_equation", "answer_decimals", "eq_blank", "eq", "eq_position", "rval", "r_statistic", "r_position", "show_answers"], "Turn off Show answers for a student copy. The points stay and the written answers and fit are hidden."),
     s("Labels and text", &["title_blank", "title", "x_title_blank", "x_title", "y_title_blank", "y_title"], ""),
     s("Horizontal axis", &["x_from", "x_to", "x_count_by", "x_numbers"], "Leave a field blank to follow the data."),
     s("Vertical axis", &["y_from", "y_to", "y_count_by", "y_numbers"], "Leave a field blank to follow the data."),
-    s("Appearance", &["point_mark", "point_size", "style", "label_size", "grid"], ""),
+    s("Grid", &["grid", "grid_weight"], ""),
+    s("Appearance", &["point_mark", "point_size", "style", "label_size"], ""),
 ];
 
 static NORMAL_CURVE: [RefSection; 4] = [

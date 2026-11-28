@@ -161,7 +161,7 @@
    "id": "cap-07b",
    "text": "Choose light, standard or bold gridlines",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"grid_weight\":\"Light\"} + changes:{\"grid_weight\":\"Bold\"}",
    "note": "one weight"
   },
   {

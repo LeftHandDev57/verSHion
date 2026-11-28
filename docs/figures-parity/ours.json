@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T06:42:32+00:00",
-  "src_mtime": 1795847903.9495971,
-  "git": "727e5a37+dirty",
+  "built_at": "2026-11-28T06:51:22+00:00",
+  "src_mtime": 1795848426.6033714,
+  "git": "8a624ed4+dirty",
   "figures": 213
  },
  "figures": {
@@ -36910,6 +36910,17 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "grid_weight",
+     "label": "Gridline weight",
+     "kind": "choice",
+     "options": [
+      "Light",
+      "Standard",
+      "Bold"
+     ],
+     "default": "Standard"
     },
     {
      "key": "axes_mode",

@@ -45,6 +45,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "x_from" | "x_to" | "y_from" | "y_to" | "x_count_by" | "y_count_by") => {
             p.s("axes_mode") != "Manual"
         },
+        ("scatterplot", "grid_weight") => p.b("grid"),
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -95,6 +96,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("point_radius", "Custom point radius", 0.0, 64.0, 0.1, 0.0)
             .hint("Zero uses the Point size preset. A positive radius is in drawing units, preserving source marker size relative to grid spacing, touching and overlaps without moving the supplied data. Use Square plot area when the source grid is square."),
         ParamDef::bool("grid", "Gridlines", true),
+        ParamDef::choice("grid_weight", "Gridline weight", &["Light", "Standard", "Bold"], "Standard"),
         ParamDef::choice("axes_mode", "Axis ranges", &["Automatic", "Manual"], "Automatic"),
         ParamDef::text("x_from", "From", ""),
         ParamDef::text("x_to", "To", ""),
@@ -817,20 +819,47 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
     } else if !title.is_empty() {
         chart::text(&mut d, w / 2.0, 14.0 + fs * 1.4, fs * 1.3, "middle", title);
     }
-    let custom=manual||edited_x_step||edited_y_step||rotate_x_numbers||y_tick_size!=fs||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
+    let grid_weight = if p.b("grid") { p.s("grid_weight") } else { "Standard" };
+    let (grid_width, grid_shade) = match (grid_weight, fills.is_print()) {
+        ("Light", false) => (0.7, Some("#e9ecf1")),
+        ("Light", true) => (0.7, Some("#ececec")),
+        ("Bold", false) => (1.8, Some("#949cab")),
+        ("Bold", true) => (1.8, Some("#666666")),
+        _ => (1.0, None),
+    };
+    let custom=manual||edited_x_step||edited_y_step||rotate_x_numbers||y_tick_size!=fs||grid_shade.is_some()||explicit_grid||xext>0.0||yext>0.0||p.i("x_major_every")>1||p.i("y_major_every")>1||p.s("grid_directions")=="Both"||p.s("grid_color")!="#dfe3ea"||p.s("axis_style")!="Left and bottom"||p.f("axis_width")!=2.0||!p.b("tick_marks")||!p.b("zero_labels")||!p.s("x_ticks").trim().is_empty()||!p.s("y_ticks").trim().is_empty()||arrows||!x_end.is_empty()||!y_end.is_empty()||y_above;
     if !custom {
         let from = d.len();
         chart::axes(&mut d, &frame, &AxesOpts { xticks: &xticks, yticks: &yticks, grid: p.b("grid"), x_title: xt, y_title: yt, fs });
         if let Some(c) = &mut captured { c.legacy_axes(d.fragment(from), if p.b("grid") { yticks.len() } else { 0 }); }
     }
     else {
-        let major_colour = grid_paint(p.s("grid_color"), fills.is_print());
-        let minor_colour = grid_paint(p.s("minor_grid_color"), fills.is_print());
+        let grid_paint_for = |key| {
+            let colour = p.s(key);
+            if let Some(shade) = grid_shade && colour == chart::GRID {
+                Cow::Borrowed(shade)
+            } else {
+                grid_paint(colour, fills.is_print())
+            }
+        };
+        let major_colour = grid_paint_for("grid_color");
+        let minor_colour = grid_paint_for("minor_grid_color");
         let grid_colour = |v: f64, step: f64, key: &str| {
             if ((v / step).round() as i64).rem_euclid(p.i(key).max(1)) == 0 { major_colour.as_ref() } else { minor_colour.as_ref() }
         };
         let from = d.len();
-        if p.b("grid") {for(v,_)in &ygrid{d.line(px(gx0),py(*v),px(gx1),py(*v),grid_colour(*v,ys,"y_major_every"),1.0);}if p.s("grid_directions")=="Both"{for(v,_)in &xgrid{d.line(px(*v),py(gy1),px(*v),py(gy0),grid_colour(*v,xs,"x_major_every"),1.0);}}}
+        if p.b("grid") {
+            for (v, _) in &ygrid {
+                let y = py(*v);
+                d.line(px(gx0), y, px(gx1), y, grid_colour(*v, ys, "y_major_every"), grid_width);
+            }
+            if p.s("grid_directions") == "Both" {
+                for (v, _) in &xgrid {
+                    let x = px(*v);
+                    d.line(x, py(gy1), x, py(gy0), grid_colour(*v, xs, "x_major_every"), grid_width);
+                }
+            }
+        }
         if let Some(c) = &mut captured { c.grid(d.fragment(from)); }
         let from = d.len();
         if p.s("axis_style")!="None" {
@@ -1379,6 +1408,39 @@ mod tests {
         let svg = render(&p);
         assert!(svg.contains(">0.2</text>") && svg.contains(">0.8</text>"));
         assert!(!svg.contains(">0.6</text>"));
+    }
+
+    #[test]
+    fn grid_weight_changes_only_the_grid_paint() {
+        let mut p = defaults();
+        p.set_s("grid_directions", "Both");
+        let lines = |svg: &str, stroke: &str, width: &str| {
+            let doc = roxmltree::Document::parse(svg).unwrap();
+            doc.descendants().filter(|n| n.has_tag_name("line")
+                && n.attribute("stroke") == Some(stroke)
+                && n.attribute("stroke-width") == Some(width))
+                .map(|n| ["x1", "y1", "x2", "y2"].map(|key| n.attribute(key).unwrap().to_string()))
+                .collect::<Vec<_>>()
+        };
+        let standard = render(&p);
+        let positions = lines(&standard, chart::GRID, "1");
+        assert!(!positions.is_empty());
+        let shapes = |svg: &str| {
+            svg.split('<').filter(|tag| tag.starts_with("circle ") || tag.contains(r#"stroke-width="2.6""#))
+                .map(str::to_string).collect::<Vec<_>>()
+        };
+        for (weight, colour, width) in [("Light", "#e9ecf1", "0.7"), ("Bold", "#949cab", "1.8")] {
+            p.set_s("grid_weight", weight);
+            let svg = render(&p);
+            assert_eq!(lines(&svg, colour, width), positions);
+            assert_eq!(shapes(&svg), shapes(&standard));
+        }
+        p.set_s("style", "Print");
+        assert_eq!(lines(&render(&p), "#666666", "1.8"), positions);
+        p.set_b("grid", false);
+        let hidden = render(&p);
+        p.set_s("grid_weight", "Light");
+        assert_eq!(render(&p), hidden);
     }
 
     #[test]

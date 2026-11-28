@@ -1,0 +1,40 @@
+{
+ "round": 1514,
+ "figure": "scatterplot",
+ "capability": "cap-07b",
+ "hypothesis": "A gridline weight control switches from the existing standard grid to a lighter writing grid or a heavier photocopy grid. Evidence changes:{\"grid_weight\":\"Light\"} + changes:{\"grid_weight\":\"Bold\"}. Expected scatterplot +4.0.",
+ "started_at": "2026-11-27T22:45:20",
+ "git": "8a624ed4",
+ "before": {
+  "figure": 92.1,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T22:53:32",
+ "after": {
+  "figure": 96.1,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"grid_weight\":\"Light\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1514/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1514/probe/scatterplot/fa61e343ba12c037.png"
+   },
+   {
+    "token": "changes:{\"grid_weight\":\"Bold\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1514/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1514/probe/scatterplot/e8b6dfe44d014763.png"
+   }
+  ]
+ },
+ "checker": "pass: Scatterplot offers Light, Standard, and Bold gridlines in the Grid panel, with stable plot geometry and grey-only Print output.",
+ "result": "hit",
+ "evidence": "49 scatterplot tests passed, 1 ignored. Census unchanged. Strict probe passed. Task reference 3 actions, desktop unavailable to 4 actions. Student and all three Print weights checked.",
+ "next": "scatterplot cap-07c"
+}

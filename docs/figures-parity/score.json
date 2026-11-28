@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T06:42:34+00:00",
- "probe_checked_at": "2026-11-27T22:42:34",
+ "generated_at": "2026-11-28T06:51:24+00:00",
+ "probe_checked_at": "2026-11-27T22:51:24",
  "comparable": true,
  "drift": [],
- "pooled": 93.3,
+ "pooled": 93.4,
  "mean": 92.5,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1434,18 +1434,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 92.1,
-   "got": 70.0,
+   "score": 96.1,
+   "got": 73.0,
    "total": 76.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-07b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose light, standard or bold gridlines",
-     "why": "no evidence"
-    },
     {
      "id": "cap-07c",
      "class": "control",
