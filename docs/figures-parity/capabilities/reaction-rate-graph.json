@@ -63,7 +63,7 @@
    "id": "cap-04a",
    "text": "Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:data_table=Time and concentration + changes:data_table=Include transforms",
    "note": ""
   },
   {

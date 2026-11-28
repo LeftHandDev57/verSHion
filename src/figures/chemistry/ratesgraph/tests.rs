@@ -450,6 +450,47 @@ fn resampling_changes_only_scattered_measurements_and_keeps_the_seed() {
     assert_eq!(setup(&params).data_points(), exact.data_points());
 }
 
+#[test]
+fn table_shows_shared_measurements_with_or_without_visible_points() {
+    let mut params = with(&[
+        s("mode", COMPARE), s("data_scatter", "5%"), i("point_count", 5), i(SAMPLE_SEED, 2),
+        s("given", CURVE_GIVEN), b(SHOW_ANSWERS, false),
+    ]);
+    assert!(!relevant("data_scatter", &params));
+    let table_cells = |svg: &str| {
+        texts(svg).into_iter().filter(|cell| cell.kind == "data-table").map(|cell| cell.text).collect::<Vec<_>>()
+    };
+    assert!(table_cells(&build(&params).0).is_empty());
+
+    params.set_s(table::KEY, table::OPTIONS[1]);
+    assert!(relevant("data_scatter", &params));
+    let samples = setup(&params).data_points();
+    let (curve, _) = build(&params);
+    assert!(!curve.contains(r#"data-f="sample""#));
+    let short = table_cells(&curve);
+    assert_eq!(&short[..2], &["Time (s)", "[A] (M)"]);
+    assert_eq!(short.len(), 2 * (1 + samples.len()));
+    assert_eq!(&short[2..4], &[given_fmt(samples[0].0), given_fmt(samples[0].1)]);
+
+    params.set_s(table::KEY, table::OPTIONS[2]);
+    params.set_s("time_series", TIME_SERIES[2]);
+    let (svg, _) = build(&params);
+    assert_eq!(svg.matches(r#"data-f="sample""#).count(), 3 * samples.len());
+    let full = table_cells(&svg);
+    assert_eq!(&full[..4], &["Time (s)", "[A] (M)", "ln [A]", "1/[A] (1/M)"]);
+    assert_eq!(full.len(), 4 * (1 + samples.len()));
+    for (cells, &(time, concentration)) in full[4..].chunks_exact(4).zip(&samples) {
+        assert_eq!(
+            cells,
+            &[time, concentration, concentration.ln(), concentration.recip()].map(given_fmt)
+        );
+    }
+
+    params.set_s("mode", RATE);
+    assert!(!relevant(table::KEY, &params));
+    assert!(table_cells(&build(&params).0).is_empty());
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

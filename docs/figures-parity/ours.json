@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:17:58+00:00",
-  "src_mtime": 1795885671.602722,
-  "git": "0f1f9fc8+dirty",
+  "built_at": "2026-11-28T17:30:59+00:00",
+  "src_mtime": 1795886620.5083194,
+  "git": "2201b979+dirty",
   "figures": 213
  },
  "figures": {
@@ -18294,6 +18294,17 @@
       "Curve and data points"
      ],
      "default": "Curve"
+    },
+    {
+     "key": "data_table",
+     "label": "Data table",
+     "kind": "choice",
+     "options": [
+      "Hidden",
+      "Time and concentration",
+      "Include transforms"
+     ],
+     "default": "Hidden"
     },
     {
      "key": "point_count",

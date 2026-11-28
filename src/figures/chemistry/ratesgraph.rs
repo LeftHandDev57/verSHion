@@ -32,7 +32,9 @@ use crate::figures::interact::Handle;
 use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
+mod table;
 mod timeplots;
+use table::DataTable;
 use timeplots::{draw_data_points, draw_transform, fit_data};
 pub use timeplots::Transform;
 
@@ -98,6 +100,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice(RATE_INPUT, "Set the rate by", &RATE_INPUTS, RATE_INPUTS[0])
             .hint("First half-life captures the graph's current first half-life and recalculates k when the reaction order changes"),
         ParamDef::choice("time_series", "Plot marks", &TIME_SERIES, TIME_SERIES[0]),
+        ParamDef::choice(table::KEY, "Data table", &table::OPTIONS, table::OPTIONS[0]),
         ParamDef::int("point_count", "Data point count", 5, 10, POINT_COUNT),
         ParamDef::choice("data_scatter", "Data scatter", &SCATTER_LABELS, SCATTER_LABELS[0])
             .hint("Vary the sampled concentration by up to the selected percentage. Each plot uses the same samples."),
@@ -187,12 +190,14 @@ pub(crate) fn resample(p: &mut Params) {
 }
 
 pub fn relevant(key: &str, p: &Params) -> bool {
+    let is_time_plot = p.s("mode") != MODES[2];
+    let shows_measurements = || is_time_plot && (time_series(p).data() || DataTable::from_params(p).visible());
     match key {
         "k" => !holds_first_half_life(p),
         HALF_LIFE_KEY => holds_first_half_life(p),
-        "time_series" => p.s("mode") != MODES[2],
-        "point_count" | "data_scatter" => p.s("mode") != MODES[2] && time_series(p).data(),
-        SAMPLE_SEED => p.s("mode") != MODES[2] && time_series(p).data() && scatter_fraction(p) > 0.0,
+        "time_series" | table::KEY => is_time_plot,
+        "point_count" | "data_scatter" => shows_measurements(),
+        SAMPLE_SEED => shows_measurements() && scatter_fraction(p) > 0.0,
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
@@ -419,12 +424,13 @@ pub struct Setup {
     point_count: usize,
     scatter: f64,
     sample_seed: u64,
+    table: DataTable,
 }
 
 impl Setup {
-    /// The same positive concentration samples feed each time plot.
+    /// The same positive concentration samples feed each time plot and its table.
     fn data_points(&self) -> Vec<Pt> {
-        if !self.series.data() || self.mode == Mode::Rate {
+        if self.mode == Mode::Rate || !(self.series.data() || self.table.visible()) {
             return Vec::new();
         }
         // Leave the last eighth of a zero-order reaction to the curve, so every
@@ -573,6 +579,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         point_count,
         scatter: scatter_fraction(p),
         sample_seed: sample_seed(p) as u64,
+        table: DataTable::from_params(p),
     };
     (st, n)
 }
@@ -886,7 +893,8 @@ fn clip_line(t0: f64, y0: f64, m: f64, span: f64, x0: f64, x1: f64, ylo: f64, yh
 pub fn build(p: &Params) -> (String, Report) {
     let (st, mut notes) = read(p);
     let compare = p.s("mode") == COMPARE;
-    let data_points = st.data_points();
+    let measurements = st.data_points();
+    let data_points = if st.series.data() { measurements.as_slice() } else { &[] };
     let kin = st.kin;
     let order = kin.order;
     let lab = svg::label_factor(p.s("label_size"));
@@ -943,7 +951,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 Order::Second => (axis(0.0, (1.0 / a0 + kin.k * x1) * 1.04, 6.0), "1/[A]", "1/M"),
             };
             let ya = if st.scatter > 0.0 {
-                fit_data(ya, &data_points, st.mode.data_transform(order), 6.0)
+                fit_data(ya, data_points, st.mode.data_transform(order), 6.0)
             } else {
                 ya
             };
@@ -951,7 +959,7 @@ pub fn build(p: &Params) -> (String, Report) {
             (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
         }
         Mode::Transformed(transform) => {
-            let ya = transform.axis(&st, &data_points);
+            let ya = transform.axis(&st, data_points);
             let (name, unit) = transform.title();
             let t = ax_title(name, unit, ya.exp);
             (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
@@ -1275,7 +1283,8 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut wrapped: Vec<String> = Vec::new();
     for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, canvas_width - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
-    let h = (ph + legend_h + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
+    let table_h = st.table.height(measurements.len(), fs_ro);
+    let h = (ph + table_h + legend_h + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
 
     let mut d = Doc::new(canvas_width, h);
     if compare {
@@ -1352,16 +1361,17 @@ pub fn build(p: &Params) -> (String, Report) {
             d.raw(&halo_el(c.0, c.2 + k as f64 * lh, fs_lab, c.1, jb.color, line, &jb.own, gi));
         }
     }
-    draw_data_points(&mut d, fr, &data_points, st.mode.data_transform(order), print);
+    draw_data_points(&mut d, fr, data_points, st.mode.data_transform(order), print);
     if compare {
         for (index, transform) in [Transform::Log, Transform::Reciprocal].into_iter().enumerate() {
             let offset = w * (index + 1) as f64;
             d.raw(&format!(r#"<g transform="translate({offset} 0)">"#));
-            draw_transform(&mut d, &st, fr, lab, print, transform, &data_points);
+            draw_transform(&mut d, &st, fr, lab, print, transform, data_points);
             d.raw("</g>");
         }
     }
-    let mut y = ph;
+    st.table.draw(&mut d, &measurements, canvas_width, ph, fs_ro);
+    let mut y = ph + table_h;
     if !rows.is_empty() {
         y += 6.0;
         for row in &rows {

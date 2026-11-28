@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T17:18:01+00:00",
- "probe_checked_at": "2026-11-28T09:18:01",
+ "generated_at": "2026-11-28T17:31:03+00:00",
+ "probe_checked_at": "2026-11-28T09:31:03",
  "comparable": true,
  "drift": [],
- "pooled": 93.0,
+ "pooled": 93.1,
  "mean": 92.3,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 60.6,
-   "got": 43.0,
+   "score": 64.8,
+   "got": 46.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-04a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too",
-     "why": "no evidence"
-    },
     {
      "id": "cap-05a",
      "class": "control",
