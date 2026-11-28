@@ -1,0 +1,35 @@
+{
+ "round": 1901,
+ "figure": "probability-tree",
+ "capability": "cap-01d",
+ "hypothesis": "Raising the outcome and path bounds lets a teacher show two six-sided dice rolls with all 36 ordered paths. Evidence changes:first and second with six equiprobable outcomes each. Expected probability-tree +4.0.",
+ "started_at": "2026-11-27T19:41:56",
+ "git": "14be8127",
+ "before": {
+  "figure": 57.3,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:11:22",
+ "after": {
+  "figure": 61.3,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"first\":\"1 1/6, 2 1/6, 3 1/6, 4 1/6, 5 1/6, 6 1/6\",\"second\":\"1 1/6, 2 1/6, 3 1/6, 4 1/6, 5 1/6, 6 1/6\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1901/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1901/probability-tree/06f8e6908c98ee9b.png"
+   }
+  ]
+ },
+ "checker": "pass: The stage controls produce all 36 ordered die-roll paths with the correct probabilities.",
+ "result": "hit",
+ "evidence": "Probability-tree tests 9/9 and all-figure census pass with four test threads under figtest with a local verSHion opt-level=1 override. No census hashes changed. Task: reference 18 actions, verSHion stopped after 2 before and finished in 2 after.",
+ "next": "probability-tree cap-02d"
+}

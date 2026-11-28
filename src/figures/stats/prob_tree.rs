@@ -6,8 +6,8 @@ use crate::figures::chart::{self, INK};
 use crate::figures::svg::{self, Doc};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
-const MAX_BRANCHES: usize = 5;
-const MAX_LEAVES: usize = 30;
+const MAX_BRANCHES: usize = 6;
+const MAX_LEAVES: usize = 36;
 
 pub fn def() -> FigureDef {
     FigureDef {
@@ -375,13 +375,27 @@ mod tests {
     }
 
     #[test]
+    fn two_die_rolls_show_all_thirty_six_paths() {
+        let mut p = defaults();
+        let die = "1 1/6, 2 1/6, 3 1/6, 4 1/6, 5 1/6, 6 1/6";
+        p.set_s("first", die);
+        p.set_s("second", die);
+        let svg = render(&p);
+        assert_eq!(svg.matches(">= 0.0278<").count(), 36);
+        assert!(svg.contains(">1, 1<") && svg.contains(">6, 6<"));
+        assert!(!svg.contains("Check:"));
+        p.set_s("third", "H 1/2, T 1/2");
+        assert!(render(&p).contains("That makes 72 paths; the figure is limited to 36"));
+    }
+
+    #[test]
     fn mistakes_are_explained_and_sums_are_checked() {
         for (first, second, needle) in [
             ("", "", "at least one"),
             ("Rain", "", "needs an outcome and a probability"),
             ("Rain 2", "", "not a probability"),
             ("A 1/2, B 1/2", "x 1/2\ny 1/2\nz 1/2", "one second-stage line"),
-            ("A 0.5, B 0.5, C 0, D 0, E 0, F 0", "", "more than 5"),
+            ("A 0.5, B 0.5, C 0, D 0, E 0, F 0, G 0", "", "more than 6"),
             ("averyveryverylongname 1", "", "longer than 14"),
         ] {
             let mut p = defaults();
@@ -395,7 +409,7 @@ mod tests {
         p.set_s("first", "A 1/5, B 1/5, C 1/5, D 1/5, E 1/5");
         p.set_s("second", "x 1/5, y 1/5, z 1/5, u 1/5, v 1/5");
         p.set_s("third", "p 1/2, q 1/2");
-        assert!(render(&p).contains("limited to 30"));
+        assert!(render(&p).contains("limited to 36"));
     }
 
     #[test]

@@ -2833,7 +2833,7 @@ const PROBABILITY_TREE: &[Faq] = &[
     },
     Faq {
         q: "How big can the tree be?",
-        a: "Up to five outcomes per stage, four stages, and 30 paths in all.",
+        a: "Up to six outcomes per stage, four stages, and 36 paths in all.",
     },
 ];
 
