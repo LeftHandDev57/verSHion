@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T15:16:16+00:00",
+ "generated_at": "2026-11-28T15:31:08+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6512,6 +6512,7 @@
     "supercritical",
     "lab_curves",
     "lab_special",
+    "letter_seed",
     "values",
     "landmark_guides",
     "landmark_axis_labels",
@@ -6521,7 +6522,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 38,
+   "param_count": 39,
    "handles": 3,
    "label_drag": false,
    "show_answers": true,

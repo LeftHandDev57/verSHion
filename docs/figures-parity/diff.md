@@ -91,7 +91,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
-| phase-diagram | `phase-diagram` | 38 | 3 | 7 | — | 70 |
+| phase-diagram | `phase-diagram` | 39 | 3 | 7 | — | 74 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
 | rate-law-graphs | `reaction-rate-graph` | 18 | 2 | 7 | — | 27 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-28T15:16:16+00:00 · probe: 2026-11-28T07:16:16
+Generated: 2026-11-28T15:31:08+00:00 · probe: 2026-11-28T07:31:08
 
-**Pooled 93.2** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.3** · mean 92.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -193,13 +193,13 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `phase-diagram`: 70 (49/70)
-  - cap-07b [version 3] Shuffle the letters — no evidence
+- `phase-diagram`: 74 (52/70)
   - cap-07c [control 3] Choose the curve's color — no evidence
   - cap-07d [control 3] Give the chart a title as text, a blank line, or none — no evidence
   - cap-07e [control 3] Give each axis title as text, a blank line, or none — no evidence
   - cap-07f [control 3] Type the axis ranges on the to-scale grid — no evidence
   - cap-07g [control 3] Choose which lines on each axis are numbered — no evidence
+  - cap-08 [control 3] Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence

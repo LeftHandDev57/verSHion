@@ -3982,7 +3982,9 @@ fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) ->
     let mut parts: Vec<String> = Vec::new();
     for &i in items {
         let d = &defs[i];
-        if is_hidden(defs, p, d) || d.key == figures::labels::KEY {
+        if is_hidden(defs, p, d) || d.key == figures::labels::KEY
+            || (fig == figures::chemistry::phasediagram::ID && d.key == "letter_seed")
+        {
             continue;
         }
         let part = match (&d.kind, p.0.get(d.key)) {
@@ -4336,6 +4338,17 @@ fn math_unit_dec(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params, label: &
 }
 
 fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    if fig == figures::chemistry::phasediagram::ID && pd.key == "letter_seed" {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(pd.label).clicked() {
+                figures::chemistry::phasediagram::shuffle_letters(p);
+            }
+            if p.i(pd.key) != 0 && ui.button("In order").clicked() {
+                p.set_i(pd.key, 0);
+            }
+        });
+        return;
+    }
     let tight: f32 = if fig == "population-growth" && theme::chem_skin() {
         match pd.key {
             "growth" | "organism" => 2.0,

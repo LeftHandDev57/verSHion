@@ -2148,6 +2148,50 @@ fn supercritical_outline_and_hidden_modes_follow_the_region_label_style() {
 }
 
 #[test]
+fn shuffling_uses_one_saved_order_for_the_student_and_key() {
+    let def = def();
+    let opening = crate::figures::start_params(&def);
+    assert!(!can_shuffle_letters(&opening));
+    let mut p = with(&[
+        s("lab_regions", "Letters"), s("lab_curves", "Letters"), s("lab_special", "Letters"),
+        s("isobar_labels", "Letters"), i("n_points", 1),
+    ]);
+    assert!(can_shuffle_letters(&p));
+    let ordered = build(&p).0;
+    shuffle_letters(&mut p);
+    let st = setup(&p);
+    let range = automatic_letter_range(&st);
+    let key = build(&p).0;
+    assert_eq!(labels_of(&key, "ptA"), ["A"]);
+    assert_ne!(st.feature_letters, FEATURE_LETTERS);
+    let mut sorted = st.feature_letters[range.clone()].to_vec();
+    sorted.sort_unstable();
+    assert_eq!(sorted, FEATURE_LETTERS[range]);
+    let region = st.feature_letters[first_region_letter(&st)];
+    assert!(notes_text(&key).contains(&format!("{region} = Solid")));
+    let boundary = st.feature_letters[first_boundary_letter(&st)];
+    assert!(notes_text(&key).contains(&format!("{boundary} = Melting")));
+    let crossing = normal_point_letter(&st, 0);
+    assert!(notes_text(&key).contains(&format!("{crossing} = Melting point")));
+    p.set_b(SHOW_ANSWERS, false);
+    let student = build(&p).0;
+    assert_eq!(labels_of(&student, "reg:solid"), [region]);
+    assert_eq!(labels_of(&student, "melt"), [boundary]);
+    assert!(!notes_text(&student).contains("Region key"));
+
+    let link = crate::figures::share::encode(ID, &p, &opening);
+    let (id, changed) = crate::figures::share::decode(&link).unwrap();
+    let restored = crate::figures::share::link_params(&def, changed, crate::figures::share::version(&link));
+    assert_eq!(id, ID);
+    assert_eq!(build(&restored).0, student);
+    shuffle_letters(&mut p);
+    assert_ne!(setup(&p).feature_letters, st.feature_letters);
+    p.set_i("letter_seed", 0);
+    p.set_b(SHOW_ANSWERS, true);
+    assert_eq!(build(&p).0, ordered);
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

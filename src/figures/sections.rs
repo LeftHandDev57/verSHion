@@ -1306,7 +1306,7 @@ const PHASE_DIAGRAM: &[RefSection] = &[
     s("Values", &[
         "substance", "tt", "pt", "tc", "pc", "melt_slope", "normal_melt", "normal_boil",
         "p_line", "isobar_labels", "t_line", "n_points", "a_t", "a_p", "b_t", "b_p", "c_t", "c_p",
-        "d_t", "d_p", "lab_regions", "lab_curves", "lab_special",
+        "d_t", "d_p", "lab_regions", "lab_curves", "lab_special", "letter_seed",
     ], ""),
     s("Axes and range", &["paxis", "landmark_guides", "landmark_axis_labels"], ""),
     s("Appearance", &["unit", "pressure_unit", "dec", "supercritical", "style", "label_size"], ""),

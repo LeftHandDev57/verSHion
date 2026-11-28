@@ -105,7 +105,7 @@
    "id": "cap-07b",
    "text": "Shuffle the letters",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"lab_regions\":\"Letters\",\"lab_curves\":\"Letters\",\"lab_special\":\"Letters\",\"letter_seed\":1}",
    "note": ""
   },
   {

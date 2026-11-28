@@ -60,6 +60,9 @@ const K0: f64 = 273.15;
 const BLANK: &str = "______";
 const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
 const FEATURE_LETTERS: [&str; 15] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"];
+// Up to eleven automatic labels can be lettered together. Every smaller permutation count divides 11!.
+const LETTER_SEED_COUNT: i64 = 39_916_800;
+const REGION_NAMES: [(&str, &str); 4] = [("reg:solid", "Solid"), ("reg:liquid", "Liquid"), ("reg:gas", "Gas"), ("reg:super", "Supercritical fluid")];
 const BOUNDARY_NAMES: [(&str, &str); 3] = [("melt", "Melting"), ("vap", "Vaporisation"), ("sub", "Sublimation")];
 const PT_KEYS: [(&str, &str); 4] = [("a_t", "a_p"), ("b_t", "b_p"), ("c_t", "c_p"), ("d_t", "d_p")];
 const PT_DEFAULTS: [(f64, f64); 4] = [(250.0, 100.0), (300.0, 20.0), (500.0, 0.1), (700.0, 400.0)];
@@ -114,6 +117,7 @@ fn params() -> Vec<ParamDef> {
             .hint("Outline shows the dashed boundaries and uses the selected region label style."),
         ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
+        ParamDef::int("letter_seed", "Shuffle letters", 0, LETTER_SEED_COUNT - 1, 0),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
         ParamDef::bool("landmark_guides", "Landmark guides to the axes", false).hint("Draw dashed lines from the triple and critical points to both axes."),
         ParamDef::choice("landmark_axis_labels", "Landmark labels at the axes", &LANDMARK_AXIS_LABELS, LANDMARK_AXIS_LABELS[0])
@@ -714,6 +718,8 @@ pub struct Setup {
     supercritical: &'static str,
     pub lab_cur: Lab,
     pub lab_spec: Lab,
+    letter_seed: i64,
+    feature_letters: [&'static str; FEATURE_LETTERS.len()],
     pub values: bool,
     landmark_guides: bool,
     axis_labels: AxisLabels,
@@ -906,15 +912,20 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     }
     let dec = match p.0.get("dec") { Some(Value::I(i)) => (*i).clamp(0, 2) as usize, Some(Value::F(v)) if v.is_finite() => v.round().clamp(0.0, 2.0) as usize, _ => 0 };
     let axes = choice_or(p, "paxis", &PAXES, PAXES[0]);
-    let st = Setup {
+    let mut st = Setup {
         sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar,
         isobar_labels: IsobarLabels::read(p), isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
+        letter_seed: p.i("letter_seed").clamp(0, LETTER_SEED_COUNT - 1), feature_letters: FEATURE_LETTERS,
         supercritical: choice_or(p, "supercritical", &SUPERCRITICAL_MODES, "Shaded"),
         values: bo(p, "values", true), landmark_guides: bo(p, "landmark_guides", false),
         axis_labels: AxisLabels::read(p),
         path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
     };
+    if st.letter_seed != 0 {
+        let range = automatic_letter_range(&st);
+        shuffle_letter_order(&mut st.feature_letters[range], st.letter_seed);
+    }
     (st, n)
 }
 
@@ -1186,22 +1197,56 @@ fn first_landmark_letter(st: &Setup) -> usize {
     first_boundary_letter(st) + if st.lab_cur == Lab::Letters { BOUNDARY_NAMES.len() } else { 0 }
 }
 
+fn first_normal_point_letter(st: &Setup) -> usize {
+    first_landmark_letter(st) + if st.lab_spec == Lab::Letters { 2 } else { 0 }
+}
+
+fn automatic_letter_range(st: &Setup) -> std::ops::Range<usize> {
+    let crossings = match st.isobar {
+        Some(p) if st.isobar_labels == IsobarLabels::Letters && has_normal_crossings(Some(p), st.sub.pt) => {
+            if p > st.sub.pt && p < st.sub.pc && !eq(p, st.sub.pc) { 2 } else { 1 }
+        }
+        _ => 0,
+    };
+    first_region_letter(st)..first_normal_point_letter(st) + crossings
+}
+
+pub fn can_shuffle_letters(p: &Params) -> bool {
+    automatic_letter_range(&setup(p)).len() > 1
+}
+
+pub fn shuffle_letters(p: &mut Params) {
+    p.set_i("letter_seed", (p.i("letter_seed").clamp(0, LETTER_SEED_COUNT - 1) + 1) % LETTER_SEED_COUNT);
+}
+
+fn shuffle_letter_order(letters: &mut [&str], seed: i64) {
+    // Use the saved seed as a permutation rank. The prime stride visits every rank without repeating adjacent orders.
+    let count = letters.len();
+    let mut permutations: u64 = (2..=count as u64).product();
+    let mut rank = seed as u64 * 65_537 % permutations;
+    for i in 0..count {
+        permutations /= (count - i) as u64;
+        let offset = (rank / permutations) as usize;
+        letters[i..=i + offset].rotate_right(1);
+        rank %= permutations;
+    }
+}
+
 fn landmark_labels(st: &Setup) -> [&'static str; 2] {
     if st.lab_spec != Lab::Letters { return ["Triple point", "Critical point"]; }
     let start = first_landmark_letter(st);
-    [FEATURE_LETTERS[start], FEATURE_LETTERS[start + 1]]
+    [st.feature_letters[start], st.feature_letters[start + 1]]
 }
 
 fn normal_point_letter(st: &Setup, index: usize) -> &'static str {
-    let start = first_landmark_letter(st) + if st.lab_spec == Lab::Letters { 2 } else { 0 };
-    FEATURE_LETTERS[start + index]
+    st.feature_letters[first_normal_point_letter(st) + index]
 }
 
 /// The labels that are blank on the student copy, numbered in a fixed order (regions, curves, special points) so
 /// that the blanks on the plot, the answer lines in the working and the key's names all use the same numbers.
 fn numbered(st: &Setup) -> Vec<(&'static str, &'static str, usize)> {
     let groups: [(Lab, [(&'static str, &'static str); 4]); 3] = [
-        (st.lab_reg, [("reg:solid", "Solid"), ("reg:liquid", "Liquid"), ("reg:gas", "Gas"), ("reg:super", "Supercritical fluid")]),
+        (st.lab_reg, REGION_NAMES),
         (st.lab_cur, [("sub", "Sublimation"), ("melt", "Melting"), ("vap", "Vaporisation"), ("", "")]),
         (st.lab_spec, [("tp", "Triple point"), ("cp", "Critical point"), ("", ""), ("", "")]),
     ];
@@ -1845,7 +1890,7 @@ pub fn build(p: &Params) -> (String, Report) {
     // Keep the existing placement priority while assigning letters in fusion, vaporisation, sublimation order.
     for index in [1, 0, 2] {
         let (feat, name) = BOUNDARY_NAMES[index];
-        let label = if st.lab_cur == Lab::Letters { FEATURE_LETTERS[first_boundary_letter(&st) + index] } else { name };
+        let label = if st.lab_cur == Lab::Letters { st.feature_letters[first_boundary_letter(&st) + index] } else { name };
         let Some(text) = lab_text(st.lab_cur, ans, label, tag_of(feat)) else { continue };
         let all: Vec<Pt> = curve_pieces.iter().find(|c| c.0 == feat).map(|c| c.1.iter().flatten().copied().collect()).unwrap_or_default();
         if all.len() < 2 { continue; }
@@ -1906,7 +1951,7 @@ pub fn build(p: &Params) -> (String, Report) {
     // Points already use A to D. Keep their names distinct from the regions.
     let put_region = |ri: usize, boxes: &mut Vec<Bx>, labels: &mut Vec<(String, usize, Vec<String>, Cand, bool)>, notes: &mut Vec<String>, hard: &[Chunk], soft: &[Chunk], rl: &mut Vec<(String, (Pt, Pt))>| {
         let (feat, poly, _, name, variants) = &regions[ri];
-        let label = if st.lab_reg == Lab::Letters { FEATURE_LETTERS[first_region_letter(&st) + ri] } else { *name };
+        let label = if st.lab_reg == Lab::Letters { st.feature_letters[first_region_letter(&st) + ri] } else { *name };
         let Some(text) = lab_text(st.lab_reg, ans, label, tag_of(feat)) else { return };
         let vars: Vec<Vec<String>> = if text == *name { variants.clone() } else { vec![vec![text.clone()]] };
         match place_region(poly, &vars, hard, soft, boxes, bounds, fs_lab, lh, lab) {
@@ -2448,10 +2493,16 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
         let head = format!("Phase at {} (T = {} {u}, P = {}) = ", LETTERS[q.i], gfmt(q.t_u), pressure.given(q.p));
         v.push(if ans { format!("{head}{}", wh.text()) } else { format!("{head}{BLANK}") });
     }
+    if ans && st.lab_reg == Lab::Letters && st.letter_seed != 0 {
+        let start = first_region_letter(st);
+        let labels: Vec<_> = REGION_NAMES.iter().enumerate().filter(|(_, (feat, _))| placed.contains(feat))
+            .map(|(index, (_, name))| format!("{} = {name}", st.feature_letters[start + index])).collect();
+        if !labels.is_empty() { v.push(format!("Region key — {}.", labels.join(", "))); }
+    }
     if ans && st.lab_cur == Lab::Letters {
         let start = first_boundary_letter(st);
         let labels: Vec<_> = BOUNDARY_NAMES.iter().enumerate().filter(|(_, (feat, _))| placed.contains(feat))
-            .map(|(index, (_, name))| format!("{} = {name}", FEATURE_LETTERS[start + index])).collect();
+            .map(|(index, (_, name))| format!("{} = {name}", st.feature_letters[start + index])).collect();
         if !labels.is_empty() { v.push(format!("Phase boundaries: {}.", labels.join(", "))); }
     }
     if ans && st.isobar_labels == IsobarLabels::Letters && has_normal_crossings(st.isobar, sub.pt) {

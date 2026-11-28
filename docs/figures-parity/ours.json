@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T15:16:12+00:00",
-  "src_mtime": 1795878919.8381863,
-  "git": "f9e70516+dirty",
+  "built_at": "2026-11-28T15:31:02+00:00",
+  "src_mtime": 1795879818.2103343,
+  "git": "18e73df8+dirty",
   "figures": 213
  },
  "figures": {
@@ -18648,6 +18648,13 @@
       "Off"
      ],
      "default": "Labelled"
+    },
+    {
+     "key": "letter_seed",
+     "label": "Shuffle letters",
+     "kind": "int",
+     "options": [],
+     "default": "0"
     },
     {
      "key": "values",

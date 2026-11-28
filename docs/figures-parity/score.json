@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T15:16:16+00:00",
- "probe_checked_at": "2026-11-28T07:16:16",
+ "generated_at": "2026-11-28T15:31:08+00:00",
+ "probe_checked_at": "2026-11-28T07:31:08",
  "comparable": true,
  "drift": [],
- "pooled": 93.2,
+ "pooled": 93.3,
  "mean": 92.5,
  "figures_scored": 91,
  "figures_built": 92,
@@ -961,18 +961,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 70.0,
-   "got": 49.0,
+   "score": 74.3,
+   "got": 52.0,
    "total": 70.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-07b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Shuffle the letters",
-     "why": "no evidence"
-    },
     {
      "id": "cap-07c",
      "class": "control",
