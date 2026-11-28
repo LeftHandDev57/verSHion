@@ -1,0 +1,35 @@
+{
+ "round": 1509,
+ "figure": "scatterplot",
+ "capability": "cap-04e",
+ "hypothesis": "Add a decimal places control that rounds the equation and the Pearson correlation caption together. Keep the prior three-place default. Evidence changes:{\"eq\":true,\"rval\":true,\"answer_decimals\":1}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:59:47",
+ "git": "9f66f724",
+ "before": {
+  "figure": 72.4,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:16:47",
+ "after": {
+  "figure": 76.3,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"eq\":true,\"eq_position\":\"Below plot\",\"rval\":true,\"r_position\":\"Below plot\",\"answer_decimals\":1}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1509/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1509/probe/scatterplot/dbfae230ca133ee1.png"
+   }
+  ]
+ },
+ "checker": "pass: One Decimal places control correctly rounds both scatterplot captions and preserves the student and Print views.",
+ "result": "hit",
+ "evidence": "40 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 2 actions and desktop unavailable to 4 actions.",
+ "next": "scatterplot cap-05d"
+}

@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T03:57:26+00:00",
+ "generated_at": "2026-11-28T04:15:05+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -2315,6 +2315,7 @@
     "fit",
     "fit_source",
     "fit_equation",
+    "answer_decimals",
     "eq_blank",
     "eq",
     "eq_position",
@@ -2364,7 +2365,7 @@
     "label_size",
     "show_answers"
    ],
-   "param_count": 52,
+   "param_count": 53,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

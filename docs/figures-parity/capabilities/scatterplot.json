@@ -91,7 +91,7 @@
    "id": "cap-04e",
    "text": "Choose how many places the equation and r are rounded to",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"eq\":true,\"eq_position\":\"Below plot\",\"rval\":true,\"r_position\":\"Below plot\",\"answer_decimals\":1}",
    "note": "fixed at three places"
   },
   {

@@ -10,6 +10,8 @@ use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subjec
 
 mod diagnostics;
 
+const DEFAULT_DECIMAL_PLACES: i64 = 3;
+
 pub fn def() -> FigureDef {
     FigureDef {
         id: "scatterplot",
@@ -28,6 +30,9 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
         ("scatterplot", "fit_equation") => p.b("fit") && p.s("fit_source") == "Typed equation",
         ("scatterplot", "eq_position") => p.b("fit") && p.b("eq") && !p.b("eq_blank"),
         ("scatterplot", "r_position" | "r_statistic") => p.b("rval"),
+        ("scatterplot", "answer_decimals") => {
+            p.b("rval") || (p.b("fit") && p.b("eq") && !p.b("eq_blank"))
+        },
         ("scatterplot", "grid_xmin" | "grid_xmax" | "grid_ymin" | "grid_ymax") => p.s("grid_bounds_mode") == "Explicit",
         ("scatterplot", "minor_grid_color") => p.i("x_major_every") > 1 || p.i("y_major_every") > 1,
         ("scatterplot", "axis_x_extension" | "axis_y_extension" | "axis_arrows" | "x_end_label" | "y_end_label") => p.s("axis_style") != "None",
@@ -65,6 +70,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("fit_source", "Line source", &["Least squares", "Typed equation"], "Least squares"),
         ParamDef::text("fit_equation", "Line equation", "")
             .hint("Use slope-intercept form, for example y = 4x - 3."),
+        ParamDef::int("answer_decimals", "Decimal places", 0, 4, DEFAULT_DECIMAL_PLACES)
+            .hint("Rounds the written equation and correlation."),
         ParamDef::bool("eq_blank", "Blank equation line", false),
         ParamDef::bool("eq", "Write its equation", false),
         ParamDef::choice("eq_position", "Equation position", &["Inside plot", "Below plot"], "Inside plot"),
@@ -196,11 +203,15 @@ fn typed_line(input: &str) -> Option<Fit> {
     Some(Fit { slope, intercept, r: None })
 }
 
-/// "y = 2.5x + 4" (the sign and spacing written out, coefficients to three decimals).
-pub fn equation(f: &Fit) -> String {
-    let round = |v: f64| (v * 1000.0).round() / 1000.0;
-    let m = round(f.slope);
-    let b = round(f.intercept);
+fn rounded(value: f64, scale: f64) -> f64 {
+    let scaled = value * scale;
+    if scaled.is_finite() { scaled.round() / scale } else { value }
+}
+
+/// "y = 2.5x + 4" with coefficients rounded to the given power of ten.
+fn equation(f: &Fit, scale: f64) -> String {
+    let m = rounded(f.slope, scale);
+    let b = rounded(f.intercept, scale);
     let mut s = String::from("y = ");
     if m == 0.0 {
         return s + &chart::fmt(b);
@@ -365,8 +376,14 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
         f
     };
     let eq_blank = p.b("fit") && p.b("eq_blank");
+    let decimals = if p.0.contains_key("answer_decimals") {
+        p.i("answer_decimals").clamp(0, 4)
+    } else {
+        DEFAULT_DECIMAL_PLACES
+    };
+    let scale = 10.0_f64.powi(decimals as i32);
     let eq_text = if answers && p.b("fit") && p.b("eq") && !eq_blank {
-        line.as_ref().map(equation)
+        line.as_ref().map(|line| equation(line, scale))
     } else {
         None
     };
@@ -382,7 +399,7 @@ fn render_impl(p: &Params, capture: bool) -> (String, serde_json::Value) {
             } else {
                 ("r", r)
             };
-            format!("{label} = {}", chart::fmt((value * 1000.0).round() / 1000.0))
+            format!("{label} = {}", chart::fmt(rounded(value, scale)))
         })
     } else {
         None
@@ -697,7 +714,7 @@ mod tests {
 
     #[test]
     fn equations_read_naturally() {
-        let eq = |m, b| equation(&Fit { slope: m, intercept: b, r: None });
+        let eq = |m, b| equation(&Fit { slope: m, intercept: b, r: None }, 1000.0);
         assert_eq!(eq(2.0, 1.0), "y = 2x + 1");
         assert_eq!(eq(1.0, -3.5), "y = x \u{2212} 3.5");
         assert_eq!(eq(-1.0, 0.0), "y = \u{2212}x");
@@ -938,6 +955,24 @@ mod tests {
         assert!(render(&p).contains("r\u{b2} = 1"));
         p.set_b(SHOW_ANSWERS, false);
         assert!(!render(&p).contains("r\u{b2} = "));
+    }
+
+    #[test]
+    fn decimal_places_applies_to_both_written_annotations() {
+        let mut p = defaults();
+        p.set_b("eq", true);
+        p.set_b("rval", true);
+        let original = render(&p);
+        assert!(original.contains("y = 5.234x + 46.066") && original.contains("r = 0.991"));
+        p.0.remove("answer_decimals");
+        assert_eq!(render(&p), original);
+        p.set_i("answer_decimals", 1);
+        let shortened = render(&p);
+        assert!(shortened.contains("y = 5.2x + 46.1") && shortened.contains(">r = 1</text>"));
+        p.set_i("answer_decimals", 0);
+        assert!(render(&p).contains("y = 5x + 46"));
+        p.set_i("answer_decimals", 4);
+        assert!(render(&p).contains("y = 5.2343x + 46.0662"));
     }
 
     #[test]

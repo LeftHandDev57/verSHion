@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T03:57:25+00:00",
-  "src_mtime": 1795838048.233555,
-  "git": "bff8f7b9+dirty",
+  "built_at": "2026-11-28T04:15:03+00:00",
+  "src_mtime": 1795838555.2396333,
+  "git": "9f66f724+dirty",
   "figures": 213
  },
  "figures": {
@@ -36817,6 +36817,13 @@
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "answer_decimals",
+     "label": "Decimal places",
+     "kind": "int",
+     "options": [],
+     "default": "3"
     },
     {
      "key": "eq_blank",
