@@ -21,6 +21,10 @@ const ROWS_Y0: f64 = 300.0;
 const ROW_H: f64 = 18.0;
 const ROW_FS: f64 = 15.0;
 const TOP_VIEW: &str = "Top view";
+const OPEN_ORBIT: &str = "Open orbit";
+const STRING: &str = "String";
+const TURNTABLE: &str = "Turntable";
+const ROAD: &str = "Road";
 const VERTICAL: &str = "Vertical circle";
 const CONICAL: &str = "Conical pendulum";
 const PENDULUM_ANGLE_MIN: i64 = 15;
@@ -48,6 +52,7 @@ pub fn defs() -> Vec<FigureDef> {
 fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("setup", "Setup", &[TOP_VIEW, VERTICAL, CONICAL], TOP_VIEW),
+        ParamDef::choice("surroundings", "Surroundings", &[OPEN_ORBIT, STRING, TURNTABLE, ROAD], OPEN_ORBIT),
         ParamDef::choice("position", "Drawn at", &[TOP, BOTTOM, BOTH], BOTH),
         ParamDef::choice("direction", "Going round", &[CCW, CW], CCW),
         ParamDef::float("mass", "Mass (kg)", 0.1, 20.0, 0.1, 2.0),
@@ -76,7 +81,7 @@ fn vertical(p: &Params) -> bool { p.s("setup") == VERTICAL }
 pub(super) fn relevant(key: &str, p: &Params) -> bool {
     match key {
         "position" | "direction" => vertical(p),
-        "angle" => p.s("setup") == TOP_VIEW,
+        "angle" | "surroundings" => p.s("setup") == TOP_VIEW,
         "pendulum_angle" => p.s("setup") == CONICAL,
         "speed" => p.s("setup") != CONICAL,
         _ => true,
@@ -161,13 +166,32 @@ pub fn build(p: &Params) -> (String, Report) {
         if print { ACC_PRINT } else { ACC },
     );
 
-    let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0;
+    let surroundings = p.s("surroundings");
+    let readout_clearance = if surroundings == TURNTABLE { 16.0 } else { 0.0 };
+    let rows_y0 = ROWS_Y0 + (lab - 1.0) * 26.0 + readout_clearance;
     let w = (W * (1.0 + 1.1 * (lab - 1.0))).max(W);
     let mut d = Doc::new(w, rows_y0 + 3.0 * ROW_H * lab + 8.0);
     d.describe("Circular motion", "A body on a circle with its tangential velocity and its centripetal acceleration");
 
-    // the circle and the centre
-    d.circle(CX, CY, R, "none", path, 1.6);
+    // Draw the surface behind the orbit and the motion vectors.
+    let surface = if print { "#e9e9e9" } else { "#e7edf4" };
+    match surroundings {
+        TURNTABLE => {
+            d.circle(CX, CY, R + 24.0, surface, ink, 1.6);
+        }
+        ROAD => {
+            let half_width = 16.0;
+            d.circle(CX, CY, R, "none", surface, 2.0 * half_width);
+            d.circle(CX, CY, R + half_width, "none", ink, 1.4);
+            d.circle(CX, CY, R - half_width, "none", ink, 1.4);
+        }
+        _ => {}
+    }
+    if matches!(surroundings, STRING | TURNTABLE | ROAD) {
+        d.raw(&format!(r#"<circle cx="{CX:.2}" cy="{CY:.2}" r="{R:.2}" fill="none" stroke="{path}" stroke-width="1.6" stroke-dasharray="6 4"/>"#));
+    } else {
+        d.circle(CX, CY, R, "none", path, 1.6);
+    }
     d.circle(CX, CY, 2.5, ink, ink, 0.0);
 
     // where the body is
@@ -178,9 +202,15 @@ pub fn build(p: &Params) -> (String, Report) {
     let (tx, ty) = (-uy, ux);
     let (vlen, alen) = (62.0, 54.0);
 
-    // the radius, dashed and stopped where the acceleration arrow begins, so it cannot be read as that vector
-    let rad_end = (body.0 - ux * alen, body.1 - uy * alen);
-    d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
+    match surroundings {
+        STRING => { d.line(CX, CY, body.0, body.1, ink, 1.5); }
+        TURNTABLE | ROAD => {}
+        _ => {
+            // Stop the dashed radius at the arrowhead so it reads separately from acceleration.
+            let rad_end = (body.0 - ux * alen, body.1 - uy * alen);
+            d.raw(&format!(r##"<line x1="{CX:.2}" y1="{CY:.2}" x2="{:.2}" y2="{:.2}" stroke="{path}" stroke-width="1.2" stroke-dasharray="6 4"/>"##, rad_end.0, rad_end.1));
+        }
+    }
 
     // the velocity is tangent; its label sits past the tip and off to the side, so it never rides on the head
     let tip = (body.0 + tx * vlen, body.1 + ty * vlen);
@@ -509,16 +539,10 @@ mod tests {
 
     #[test]
     fn print_is_neutral_grey_only() {
-        let svg = render_of(&[s("style", "Print"), b(SHOW_ANSWERS, true)]);
-        for attr in ["stroke=\"#", "fill=\"#"] {
-            for line in svg.lines().filter(|l| l.contains(attr)) {
-                for part in line.split(attr).skip(1) {
-                    let hex = &part[..6.min(part.len())];
-                    if hex.len() < 6 || !hex.chars().all(|c| c.is_ascii_hexdigit()) { continue; }
-                    let (r, g, b) = (u8::from_str_radix(&hex[0..2], 16).unwrap(), u8::from_str_radix(&hex[2..4], 16).unwrap(), u8::from_str_radix(&hex[4..6], 16).unwrap());
-                    assert!(r == g && g == b, "Print draws a hue: {hex} in {line}");
-                }
-            }
+        for surroundings in [OPEN_ORBIT, STRING, TURNTABLE, ROAD] {
+            let svg = render_of(&[s("style", "Print"), b(SHOW_ANSWERS, true), s("surroundings", surroundings)]);
+            let paints = super::super::census::non_grey_paints_within(&svg, 0);
+            assert!(paints.is_empty(), "Print draws a hue for {surroundings}: {paints:?}");
         }
     }
 

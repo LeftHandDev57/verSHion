@@ -28,7 +28,7 @@
    "id": "cap-02a",
    "text": "From above: put a string, a turntable or a road around the object",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:surroundings=String + changes:surroundings=Turntable + changes:surroundings=Road",
    "note": "nothing around it only"
   },
   {

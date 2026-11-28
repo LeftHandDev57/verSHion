@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T04:00:59+00:00",
-  "src_mtime": 1795838122.5650816,
-  "git": "27cb172f+dirty",
+  "built_at": "2026-11-28T04:34:41+00:00",
+  "src_mtime": 1795839764.8196352,
+  "git": "c6161dad+dirty",
   "figures": 213
  },
  "figures": {
@@ -35291,6 +35291,18 @@
       "Conical pendulum"
      ],
      "default": "Top view"
+    },
+    {
+     "key": "surroundings",
+     "label": "Surroundings",
+     "kind": "choice",
+     "options": [
+      "Open orbit",
+      "String",
+      "Turntable",
+      "Road"
+     ],
+     "default": "Open orbit"
     },
     {
      "key": "position",

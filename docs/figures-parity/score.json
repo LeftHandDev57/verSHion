@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T04:01:01+00:00",
- "probe_checked_at": "2026-11-27T20:01:01",
+ "generated_at": "2026-11-28T04:34:44+00:00",
+ "probe_checked_at": "2026-11-27T20:34:44",
  "comparable": true,
  "drift": [],
- "pooled": 92.8,
+ "pooled": 92.9,
  "mean": 92.0,
  "figures_scored": 91,
  "figures_built": 92,
@@ -114,18 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 28.3,
-   "got": 26.0,
+   "score": 31.5,
+   "got": 29.0,
    "total": 92.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-02a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "From above: put a string, a turntable or a road around the object",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02b",
      "class": "control",

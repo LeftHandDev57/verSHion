@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T04:01:01+00:00",
+ "generated_at": "2026-11-28T04:34:44+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -3376,6 +3376,7 @@
    "text_sha256": "07d63d6d5fdadb64e777b5022987fbcaea5056c70c3a9f0e7f89f149544b0d64",
    "params": [
     "setup",
+    "surroundings",
     "position",
     "direction",
     "mass",
@@ -3388,7 +3389,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 12,
+   "param_count": 13,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,
