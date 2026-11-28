@@ -28,7 +28,7 @@
    "id": "cap-01d",
    "text": "Give a stage six outcomes (a die roll), up to 36 paths in all",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"first\":\"1 1/6, 2 1/6, 3 1/6, 4 1/6, 5 1/6, 6 1/6\",\"second\":\"1 1/6, 2 1/6, 3 1/6, 4 1/6, 5 1/6, 6 1/6\"}",
    "note": "MAX_BRANCHES is 5 and MAX_LEAVES 30, so a die cannot be drawn"
   },
   {
