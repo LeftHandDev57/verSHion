@@ -118,6 +118,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("supercritical", "Supercritical region", &SUPERCRITICAL_MODES, "Shaded")
             .hint("Outline shows the dashed boundaries and uses the selected region label style."),
         ParamDef::choice("curve_color", "Curve color", &CURVE_COLOR_NAMES, CURVE_COLOR_NAMES[0]),
+        ParamDef::choice("chart_title_mode", "Chart title", &super::TITLE3, "None"),
+        ParamDef::text("chart_title", "Chart title text", ""),
         ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::int("letter_seed", "Shuffle letters", 0, LETTER_SEED_COUNT - 1, 0),
@@ -1266,6 +1268,10 @@ fn numbered(st: &Setup) -> Vec<(&'static str, &'static str, usize)> {
 
 /// Greedy word wrap to `max_w` px; a unit stays with its number, a power of ten with its mantissa.
 fn wrap_ro(s: &str, fs: f64, max_w: f64) -> Vec<String> {
+    wrap_measured(s, max_w, |line| text_w(line, fs))
+}
+
+fn wrap_measured(s: &str, max_w: f64, width: impl Fn(&str) -> f64) -> Vec<String> {
     let all: Vec<&str> = s.split(' ').filter(|w| !w.is_empty()).collect();
     let mut words: Vec<String> = Vec::new();
     let sup_ten = |w: &str| w.starts_with("10") && w.chars().any(|c| "\u{207b}\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}".contains(c));
@@ -1280,17 +1286,23 @@ fn wrap_ro(s: &str, fs: f64, max_w: f64) -> Vec<String> {
     let mut cur = String::new();
     for word in &words {
         let trial = if cur.is_empty() { word.clone() } else { format!("{cur} {word}") };
-        if text_w(&trial, fs) <= max_w { cur = trial; continue; }
+        if width(&trial) <= max_w { cur = trial; continue; }
         if !cur.is_empty() { lines.push(std::mem::take(&mut cur)); }
         let mut piece = String::new();
         for ch in word.chars() {
-            if text_w(&format!("{piece}{ch}"), fs) > max_w && !piece.is_empty() { lines.push(std::mem::take(&mut piece)); }
+            if width(&format!("{piece}{ch}")) > max_w && !piece.is_empty() { lines.push(std::mem::take(&mut piece)); }
             piece.push(ch);
         }
         cur = piece;
     }
     if !cur.is_empty() { lines.push(cur); }
     lines
+}
+
+fn title_width(s: &str, fs: f64) -> f64 {
+    // Allow for bold type and full-width fallback glyphs in user-entered text.
+    let wide = s.chars().filter(|c| !c.is_ascii() || matches!(c, '@' | '%' | '&')).count();
+    1.10 * text_w(s, fs) + 0.65 * fs * wide as f64
 }
 
 /// Places beside a horizontal line from `x0` to `x1` at `y`, over it then under it, from its right end along: the
@@ -1569,9 +1581,26 @@ pub fn build(p: &Params) -> (String, Report) {
     let fs_ro = 13.0 * lab;
     let lh = 1.2 * fs_lab;
     let w = (640.0 * (1.0 + 0.45 * (lab - 1.0))).round();
+    let chart_title_mode = choice_or(p, "chart_title_mode", &super::TITLE3, "None");
+    let chart_title = p.s("chart_title").trim();
+    let heading_size = 18.0 * lab;
+    let heading_pitch = 1.26 * heading_size;
+    let heading_width = 0.90 * w;
+    let heading_lines = if chart_title_mode == "Text" {
+        wrap_measured(chart_title, heading_width, |line| title_width(line, heading_size))
+    } else {
+        Vec::new()
+    };
+    let heading_band = if chart_title_mode == "Blank line" {
+        (2.0 * heading_size).round()
+    } else if !heading_lines.is_empty() {
+        (heading_pitch * heading_lines.len() as f64 + 9.0 * lab).ceil()
+    } else {
+        0.0
+    };
     let explicit_normal_labels = st.isobar_labels != IsobarLabels::Automatic && has_normal_crossings(st.isobar, sub.pt);
     let normal_label_height = if explicit_normal_labels { (2.0 * fs_ax).round() } else { 0.0 };
-    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round() + normal_label_height;
+    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round() + normal_label_height + heading_band;
 
     // ---- the axes
     let heat = st.isobar.map(|pl| sub.heating(pl));
@@ -1697,7 +1726,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let l = (18.0 + 1.12 * fs_t + ytw + landmark_width).round();
     let last_xt = ta.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
     let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
-    let t = (14.0 * lab).round();
+    let t = (14.0 * lab).round() + heading_band;
     let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round() + normal_label_height;
     let (x0, x1, y0, y1) = if st.schematic { (0.0, 1.0, 0.0, 1.0) } else { (ta.x0, ta.x1, y0, y1) };
     let fr = Frame { w, h: ph, l, r, t, b: bm, x0, x1, y0, y1 };
@@ -2217,7 +2246,15 @@ pub fn build(p: &Params) -> (String, Report) {
     let h = (ph + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
 
     let mut d = Doc::new(w, h);
-    d.describe("Phase diagram", &describe(&st, &an, ans));
+    let accessible_name = if heading_lines.is_empty() { "Phase diagram" } else { chart_title };
+    d.describe(accessible_name, &describe(&st, &an, ans));
+    if chart_title_mode == "Blank line" {
+        let y = 0.75 * heading_band;
+        d.line(0.28 * w, y, 0.72 * w, y, ink_c, 1.4);
+    }
+    for (index, line) in heading_lines.iter().enumerate() {
+        super::tx(&mut d, w / 2.0, heading_pitch * (index as f64 + 1.0), heading_size, "middle", ink_c, true, line);
+    }
     // region tints, grid, guides, curves and lines, arrows, markers, axes, labels
     for (feat, poly, fill, _, _) in &regions {
         if poly.len() < 3 || (*feat == "reg:super" && st.supercritical == "Hidden") { continue; }

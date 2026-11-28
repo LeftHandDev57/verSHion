@@ -2213,6 +2213,46 @@ fn a_single_curve_color_recolors_only_boundaries_and_respects_print() {
 }
 
 #[test]
+fn chart_title_modes_add_a_heading_or_line_and_keep_handles_on_the_curve() {
+    let text = "Water < ice & steam";
+    let base = svg_of(&[]);
+    assert_eq!(svg_of(&[s("chart_title", text), s("chart_title_mode", "None")]), base);
+    assert_eq!(svg_of(&[s("chart_title_mode", "Text")]), base);
+
+    let title = with(&[s("chart_title", text), s("chart_title_mode", "Text")]);
+    let (titled, report) = build(&title);
+    assert!(all_text(&titled).contains(text));
+    assert_eq!(title_of(&titled), text);
+    let handles = crate::figures::chemistry::handles(ID, &title, crate::figures::svg_size(&titled)).unwrap();
+    assert!(handles.iter().any(|handle| handle.pos == report.tp));
+    let ordinary = rep_of(&[]);
+    assert_eq!(report.tp.0, ordinary.tp.0);
+    assert!((report.tp.1 - report.frame.top() - (ordinary.tp.1 - ordinary.frame.top())).abs() < 1e-9);
+
+    let blank = svg_of(&[s("chart_title", text), s("chart_title_mode", "Blank line")]);
+    assert!(!all_text(&blank).contains(text));
+    assert!(geo(&blank).strokes.iter().any(|(kind, _, (start, end))| {
+        kind.is_empty() && start.1 == end.1 && start.1 < report.frame.top() && end.0 - start.0 > 100.0
+    }));
+}
+
+#[test]
+fn full_width_chart_title_stays_inside_the_export() {
+    let title = "水的三相圖與相變化：探討不同溫度與壓力下的固態液態氣態與超臨界流體的特徵";
+    let (svg, report) = build(&with(&[s("chart_title", title), s("chart_title_mode", "Text")]));
+    assert_eq!(title_of(&svg), title);
+    assert!(report.frame.top() > 60.0);
+    let pixels = image::load_from_memory(&to_png(&svg, 1.0).unwrap()).unwrap().to_rgb8();
+    let mut title_ink = 0;
+    for (x, y, pixel) in pixels.enumerate_pixels() {
+        if f64::from(y) >= report.frame.top() - 14.0 || pixel.0[0] >= 240 { continue; }
+        assert!(x >= 8 && x + 8 < pixels.width());
+        title_ink += 1;
+    }
+    assert!(title_ink > 100);
+}
+
+#[test]
 fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
     let named = svg_of(&[b("isobar", false)]);
     let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);

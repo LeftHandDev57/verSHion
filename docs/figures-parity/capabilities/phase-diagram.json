@@ -119,7 +119,7 @@
    "id": "cap-07d",
    "text": "Give the chart a title as text, a blank line, or none",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"chart_title_mode\":\"Text\",\"chart_title\":\"Water phase changes\"} + changes:chart_title_mode=Blank line + param-choice:chart_title_mode=None",
    "note": ""
   },
   {

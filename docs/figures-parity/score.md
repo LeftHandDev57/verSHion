@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-28T15:47:18+00:00 · probe: 2026-11-28T07:47:18
+Generated: 2026-11-28T16:11:27+00:00 · probe: 2026-11-28T08:11:27
 
-**Pooled 93.3** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.4** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -69,17 +69,16 @@ Comparable with the frozen baseline: **yes**
   - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
   - cap-03b [control 3] Write path names run together (HT) — no evidence
   - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `phase-diagram`: 79 (55/70)
-  - cap-07d [control 3] Give the chart a title as text, a blank line, or none — no evidence
-  - cap-07e [control 3] Give each axis title as text, a blank line, or none — no evidence
-  - cap-07f [control 3] Type the axis ranges on the to-scale grid — no evidence
-  - cap-07g [control 3] Choose which lines on each axis are numbered — no evidence
-  - cap-08 [control 3] Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
   - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
   - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
+- `phase-diagram`: 83 (58/70)
+  - cap-07e [control 3] Give each axis title as text, a blank line, or none — no evidence
+  - cap-07f [control 3] Type the axis ranges on the to-scale grid — no evidence
+  - cap-07g [control 3] Choose which lines on each axis are numbered — no evidence
+  - cap-08 [control 3] Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead — no evidence
 - `roller-coaster`: 88 (61/69)
   - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
   - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
