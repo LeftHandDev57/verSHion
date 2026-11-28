@@ -47,7 +47,7 @@ pub fn examples(id: &str) -> Option<Vec<Example>> {
 
 fn params() -> Vec<ParamDef> {
     vec![
-        ParamDef::text("first", "First stage", "Rain 0.3, Dry 0.7").hint("Outcome and probability, separated by commas: Rain 0.3, Dry 0.7. Probabilities may be 0.3, 30% or 3/10"),
+        ParamDef::text("first", "First stage", "Rain 0.3, Dry 0.7").hint("Separate outcomes with commas. Give a decimal, percent, fraction, or a single letter for an unknown probability, as in Rain x, Dry 0.7."),
         ParamDef::long("second", "Second stage", "Late 0.4, On time 0.6\nLate 0.1, On time 0.9").hint("One line is used after every first-stage outcome; give one line per outcome, in order, when they differ"),
         ParamDef::text("third", "Third stage (after every second-stage outcome)", "").hint("Optional"),
         ParamDef::text("fourth", "Fourth stage (after every third-stage outcome)", "").hint("Optional"),
@@ -63,7 +63,7 @@ fn params() -> Vec<ParamDef> {
 struct Branch {
     name: String,
     text: String,
-    p: f64,
+    p: Option<f64>,
 }
 
 fn prob(t: &str) -> Option<f64> {
@@ -84,7 +84,12 @@ fn branches(line: &str, what: &str) -> Result<Vec<Branch>, String> {
     let mut out = Vec::new();
     for item in line.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let (name, p) = item.rsplit_once(char::is_whitespace).ok_or_else(|| format!("{what}: \u{201c}{item}\u{201d} needs an outcome and a probability, like Rain 0.3"))?;
-        let value = prob(p).ok_or_else(|| format!("{what}: \u{201c}{p}\u{201d} is not a probability between 0 and 1"))?;
+        let value = prob(p);
+        let mut chars = p.chars();
+        let is_letter = chars.next().is_some_and(char::is_alphabetic) && chars.next().is_none();
+        if value.is_none() && !is_letter {
+            return Err(format!("{what}: use 0 to 1 or one letter"));
+        }
         let name = name.trim();
         if name.chars().count() > 14 {
             return Err(format!("{what}: \u{201c}{name}\u{201d} is longer than 14 characters"));
@@ -102,7 +107,7 @@ fn branches(line: &str, what: &str) -> Result<Vec<Branch>, String> {
 
 struct Node {
     label: String,
-    p: Option<(String, f64)>,
+    p: Option<(String, Option<f64>)>,
     kids: Vec<usize>,
     depth: usize,
 }
@@ -113,7 +118,7 @@ struct Tree {
 }
 
 fn check_sum(bs: &[Branch], where_: &str, w: &mut Vec<String>) {
-    let sum: f64 = bs.iter().map(|b| b.p).sum();
+    let Some(sum) = bs.iter().map(|b| b.p).sum::<Option<f64>>() else { return; };
     if (sum - 1.0).abs() > 1e-6 {
         let msg = format!("The probabilities {where_} add to {}, not 1", chart::fmt((sum * 10000.0).round() / 10000.0));
         if !w.contains(&msg) {
@@ -243,13 +248,13 @@ fn render(p: &Params) -> String {
         x += label_w[dp] + gap + if dp == 0 { 0.0 } else { 14.0 };
     }
     let prod_on = p.b("products");
-    let path_text = |leaf: usize| -> (String, f64) {
+    let path_text = |leaf: usize| -> (String, Option<f64>) {
         let mut names = Vec::new();
-        let mut prod = 1.0;
+        let mut prod = Some(1.0);
         let mut cur = leaf;
         loop {
             if let Some((_, pp)) = &t.nodes[cur].p {
-                prod *= pp;
+                prod = prod.zip(*pp).map(|(a, b)| a * b);
                 names.push(t.nodes[cur].label.clone());
             }
             match (0..n).find(|i| t.nodes[*i].kids.contains(&cur)) {
@@ -260,7 +265,15 @@ fn render(p: &Params) -> String {
         names.reverse();
         (names.join(", "), prod)
     };
-    let prod_w = if prod_on { leaves.iter().map(|l| tw(&path_text(*l).0) + tw(&format!(" = {}", fmt4(path_text(*l).1)))).fold(80.0, f64::max) + 20.0 } else { 0.0 };
+    let prod_w = if prod_on {
+        leaves.iter().map(|l| {
+            let (names, product) = path_text(*l);
+            let result_w = product.map_or(fs * 5.0, |value| tw(&format!(" = {}", fmt4(value))));
+            tw(&names) + result_w
+        }).fold(80.0, f64::max) + 20.0
+    } else {
+        0.0
+    };
     let tree_right = xs[max_depth] + label_w[max_depth] + 16.0;
     let w = (tree_right + prod_w + 24.0).max(320.0);
     let top = if title.is_empty() { 16.0 } else { 38.0 + fs * 1.3 };
@@ -299,8 +312,8 @@ fn render(p: &Params) -> String {
             let yy = py(*l) + fs * 0.35;
             draw_text(&mut d, px, yy, fs * 0.95, "start", &names);
             let after = px + tw(&names) + fs * 0.4;
-            if answers {
-                draw_text(&mut d, after, yy, fs * 0.95, "start", &format!("= {}", fmt4(prod)));
+            if let Some(value) = prod.filter(|_| answers) {
+                draw_text(&mut d, after, yy, fs * 0.95, "start", &format!("= {}", fmt4(value)));
             } else {
                 draw_text(&mut d, after, yy, fs * 0.95, "start", "=");
                 d.line(after + fs, yy + 2.0, after + fs * 4.6, yy + 2.0, ink, 1.0);
@@ -340,6 +353,18 @@ mod tests {
         }
         assert!(svg.contains(">Rain, Late<") && svg.contains(">Dry, On time<"));
         assert!(!svg.contains("Check:"), "the defaults add to one");
+    }
+
+    #[test]
+    fn a_letter_leaves_only_its_path_products_blank() {
+        let mut p = defaults();
+        p.set_s("first", "Rain x, Dry 0.7");
+        let svg = render(&p);
+        assert!(svg.contains(">x<"));
+        assert!(svg.contains(">Rain, Late<") && svg.contains(">Rain, On time<"));
+        assert_eq!(svg.matches(">=<").count(), 2);
+        assert!(svg.contains(">= 0.07<") && svg.contains(">= 0.63<"));
+        assert!(!svg.contains("Check:"));
     }
 
     #[test]
@@ -393,7 +418,7 @@ mod tests {
         for (first, second, needle) in [
             ("", "", "at least one"),
             ("Rain", "", "needs an outcome and a probability"),
-            ("Rain 2", "", "not a probability"),
+            ("Rain 2", "", "use 0 to 1 or one letter"),
             ("A 1/2, B 1/2", "x 1/2\ny 1/2\nz 1/2", "one second-stage line"),
             ("A 0.5, B 0.5, C 0, D 0, E 0, F 0, G 0", "", "more than 6"),
             ("averyveryverylongname 1", "", "longer than 14"),
