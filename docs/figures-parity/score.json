@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T07:25:41+00:00",
- "probe_checked_at": "2026-11-27T23:25:41",
+ "generated_at": "2026-11-28T07:35:52+00:00",
+ "probe_checked_at": "2026-11-27T23:35:52",
  "comparable": true,
  "drift": [],
- "pooled": 92.8,
+ "pooled": 92.9,
  "mean": 92.0,
  "figures_scored": 91,
  "figures_built": 92,
@@ -713,18 +713,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 46.7,
-   "got": 50.0,
+   "score": 49.5,
+   "got": 53.0,
    "total": 107.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-01b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Tick the axis out to 4 standard deviations either side instead of 3",
-     "why": "no evidence"
-    },
     {
      "id": "cap-02b",
      "class": "control",

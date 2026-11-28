@@ -14,7 +14,7 @@
    "id": "cap-01b",
    "text": "Tick the axis out to 4 standard deviations either side instead of 3",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:tick_extent=4 SD",
    "note": "ticks at -3 to 3 SD only"
   },
   {

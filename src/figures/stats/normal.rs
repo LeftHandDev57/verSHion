@@ -287,10 +287,25 @@ fn render(p: &Params) -> String {
     let tick_extent = if p.s("tick_extent") == "4 SD" { 4 } else { 3 };
     let range_sd = if tick_extent == 4 { RANGE_SD + 0.25 } else { RANGE_SD };
 
-    let (w, h) = (640.0, 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 });
+    // Use a conservative width for digits, signs and punctuation in numeric labels.
+    let label_width = |text: &str, size: f64| text.chars().count() as f64 * size * 0.67;
+    let mut tick_width = 0.0_f64;
+    if tick_extent == 4 && p.s("ticks") != "None" {
+        for tick in -tick_extent..=tick_extent {
+            let z = f64::from(tick);
+            let value = if p.s("ticks") == "z-scores" { z } else { mean + z * sd };
+            tick_width = tick_width.max(label_width(&chart::fmt(value), fs));
+            if two_line {
+                tick_width = tick_width.max(label_width(&format!("z = {}", chart::fmt(z)), fs * 0.9));
+            }
+        }
+    }
+    let margin = (tick_width / 2.0 + 8.0).max(28.0);
+    let w = (2.0 * range_sd * (tick_width + 6.0) + 2.0 * margin).max(640.0);
+    let h = 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 };
     let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout { fs * 2.2 } else { 0.0 };
     let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 };
-    let f = chart::Frame { w, h, l: 28.0, r: 28.0, t: top, b: bottom, x0: -range_sd, x1: range_sd, y0: 0.0, y1: pdf(0.0) * 1.12 };
+    let f = chart::Frame { w, h, l: margin, r: margin, t: top, b: bottom, x0: -range_sd, x1: range_sd, y0: 0.0, y1: pdf(0.0) * 1.12 };
 
     let mut d = Doc::new(w, h);
     d.defs(&fills.defs());
@@ -326,7 +341,9 @@ fn render(p: &Params) -> String {
             "Above" => vec![za],
             _ => vec![za, zb],
         };
-        for z in marks {
+        let paired = tick_extent == 4 && marks.len() == 2;
+        let mut previous_label: Option<(f64, f64, f64)> = None;
+        for (index, z) in marks.into_iter().enumerate() {
             if z.abs() > range_sd {
                 continue;
             }
@@ -334,13 +351,28 @@ fn render(p: &Params) -> String {
             d.raw(&format!(r#"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{y:.2}" stroke="{ink}" stroke-width="1.6" stroke-dasharray="5 4"/>"#, f.bottom()));
             let value = if by_z { z } else { mean + z * sd };
             let text = if by_z { format!("z = {}", chart::fmt((value * 1000.0).round() / 1000.0)) } else { chart::fmt((value * 1000.0).round() / 1000.0) };
-            // up and outward from the curve point: the curve falls away on both sides of the
-            // mean, so the corner above and away from the middle is clear of it
-            if z < 0.0 {
-                label(&mut d, x - 7.0, y - 7.0, fs * 0.95, "end", &text);
-            } else {
-                label(&mut d, x + 7.0, y - 7.0, fs * 0.95, "start", &text);
+            let size = fs * 0.95;
+            let width = label_width(&text, size);
+            // Put a pair on opposite sides so close bounds can both be read.
+            let prefer_left = if paired { index == 0 } else { z < 0.0 };
+            let outside = if prefer_left { x - 7.0 - width < 8.0 } else { x + 7.0 + width > w - 8.0 };
+            let to_left = prefer_left != (tick_extent == 4 && outside);
+            let (lx, anchor) = if to_left { (x - 7.0, "end") } else { (x + 7.0, "start") };
+            let (left, right) = if to_left { (lx - width, lx) } else { (lx, lx + width) };
+            let mut ly = y - 7.0;
+            if tick_extent == 4 {
+                // The point nearest the mean is the highest curve point under the label.
+                let nearest = f.px(0.0).clamp(left, right);
+                let nearest_z = (nearest - f.left()) / (f.right() - f.left()) * (2.0 * range_sd) - range_sd;
+                ly = ly.min(f.py(pdf(nearest_z)) - 7.0);
+                if let Some((old_left, old_right, old_y)) = previous_label {
+                    if left < old_right && old_left < right && (ly - old_y).abs() < size + 4.0 {
+                        ly = old_y - size - 4.0;
+                    }
+                }
+                previous_label = Some((left, right, ly));
             }
+            label(&mut d, lx, ly, size, anchor, &text);
         }
     }
 
@@ -538,6 +570,37 @@ mod tests {
             for endpoint in [left, right] {
                 assert!(xml.descendants().any(|n| n.has_tag_name("text") && n.text() == Some(endpoint)));
             }
+        }
+    }
+
+    #[test]
+    fn four_sd_layout_fits_wide_ticks_and_tail_cutoffs() {
+        let mut p = defaults();
+        p.set_s("tick_extent", "4 SD");
+        p.set_s("region", "Above");
+        p.set_s("by", "z-scores");
+        p.set_f("a", -4.1);
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let cutoff = xml.descendants().find(|n| n.has_tag_name("text") && n.text() == Some("z = −4.1")).unwrap();
+        assert_eq!(cutoff.attribute("text-anchor"), Some("start"));
+
+        p.set_f("mean", -1000.12);
+        p.set_f("sd", 2500.015);
+        p.set_s("label_size", "Large");
+        p.set_s("region", "Between");
+        p.set_s("by", "x values");
+        p.set_f("a", 85.0);
+        let svg = render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let width: f64 = xml.root_element().attribute("width").unwrap().parse().unwrap();
+        assert!(width > 640.0);
+        let endpoint = xml.descendants().find(|n| n.has_tag_name("text") && n.text() == Some("−11000.18")).unwrap();
+        let left_x: f64 = endpoint.attribute("x").unwrap().parse().unwrap();
+        assert!(left_x > 50.0);
+        for (value, anchor) in [("85", "end"), ("115", "start")] {
+            let label = xml.descendants().find(|n| n.has_tag_name("text") && n.text() == Some(value)).unwrap();
+            assert_eq!(label.attribute("text-anchor"), Some(anchor));
         }
     }
 
