@@ -1311,10 +1311,11 @@ static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
     s("Appearance", &["grid", "style", "label_size"], ""),
 ];
 
-static CLADOGRAM: [RefSection; 4] = [
+static CLADOGRAM: [RefSection; 5] = [
     s("Data", &["tree", "root_trait"], ""),
     s("Worksheet", &["taxon_labels", "blank_taxon", "trait_marks"], ""),
     s("Appearance", &["shape", "number_nodes", "style", "label_size"], ""),
+    s("Chart title", &["chart_title"], ""),
     s("Show and hide", &["clade_traits"], ""),
 ];
 

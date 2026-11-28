@@ -70,7 +70,7 @@
    "id": "cap-07b",
    "text": "Write a chart title",
    "class": "control",
-   "evidence": "",
+   "evidence": "param:chart_title + changes:chart_title=Vertebrate relationships",
    "note": ""
   },
   {

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T10:04:22+00:00",
-  "src_mtime": 1795859986.7869558,
-  "git": "7c603a5a+dirty",
+  "built_at": "2026-11-28T10:13:26+00:00",
+  "src_mtime": 1795860557.3381019,
+  "git": "a1e5e4d8+dirty",
   "figures": 213
  },
  "figures": {
@@ -9451,6 +9451,13 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "chart_title",
+     "label": "Title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "style",

@@ -44,6 +44,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("trait_marks", "Trait marks", &["Names", "Blank lines", "Ticks only", "Off"], "Names"),
         ParamDef::choice("shape", "Shape", &["rectangular", "slanted", "diagonal"], "rectangular"),
         ParamDef::bool("number_nodes", "Number branching points", false),
+        ParamDef::text("chart_title", "Title text", ""),
         svg::style_param(),
         svg::label_size_param(),
     ]
@@ -419,6 +420,37 @@ fn wrap_w(s: &str, max: f64, size: f64) -> Vec<String> {
     }
     if !cur.is_empty() { out.push(cur); }
     out
+}
+
+fn caption_lines(text: &str, max: f64, size: f64) -> Vec<String> {
+    let width = |s: &str| safe_w(s, size).max(real_w(s, size)).max(name_w(s, size));
+    let mut lines = Vec::new();
+    let mut row = String::new();
+    for word in text.split_whitespace() {
+        let word_width = width(word);
+        if !row.is_empty() && width(&row) + width(" ") + word_width > max {
+            lines.push(std::mem::take(&mut row));
+        }
+        let mut start = 0;
+        if word_width > max {
+            // An unbroken word can exceed the canvas. Keep combining marks
+            // and joined characters with the glyph they belong to.
+            let mut previous = None;
+            for (i, c) in word.char_indices() {
+                if i > start && !joins_previous(c) && previous != Some('\u{200d}')
+                    && width(&word[start..i + c.len_utf8()]) > max
+                {
+                    lines.push(word[start..i].to_string());
+                    start = i;
+                }
+                previous = Some(c);
+            }
+        }
+        if !row.is_empty() { row.push(' '); }
+        row.push_str(&word[start..]);
+    }
+    if !row.is_empty() { lines.push(row); }
+    lines
 }
 
 /// The leaf order as printed under the picture, wrapped to `max` px: the first line carries "Left to right: " and the
@@ -820,6 +852,7 @@ pub fn build(p: &Params) -> String {
     let maxd = node.as_ref().map(height).unwrap_or(0);
     let mut placed = node.as_ref().ok().map(place);
     let node_numbers = p.b("number_nodes");
+    let chart_title = p.s("chart_title").trim();
     let node_forks = placed.as_ref().filter(|_| node_numbers).map(numbered_forks).unwrap_or_default();
     let node_radius = if node_forks.len() > 99 { 10.0 * lab } else { 8.0 * lab };
     let node_box = |(x, y): Point| segment_bounds((x, y, x, y), node_radius + 1.0);
@@ -1032,7 +1065,11 @@ pub fn build(p: &Params) -> String {
         Ok(_) => order_lines.len().max(1),
         Err(e) => wrap_w(e, err_max, 13.0 * lab).len() + if too_long { 0 } else { wrap_w(NO_TREE, err_max, 12.0 * lab).len() },
     };
-    let mut d = Doc::new(w, h + (14.0 + below as f64 * 18.0).max(62.0) * lab);
+    let title_size = 17.0 * lab;
+    let title_lines = caption_lines(chart_title, w - 48.0, title_size);
+    let title_height = if title_lines.is_empty() { 0.0 } else { (22.0 * title_lines.len() as f64 + 8.0) * lab };
+    let mut d = Doc::new(w, h + title_height + (14.0 + below as f64 * 18.0).max(62.0) * lab);
+    let accessible_title = if chart_title.is_empty() { "Cladogram" } else { chart_title };
     let description = if blank_taxa {
         "A branching tree with a writing line for each taxon"
     } else if blank_index.is_some() {
@@ -1041,9 +1078,15 @@ pub fn build(p: &Params) -> String {
         "A branching tree of the names typed, with the leaves in the order they were written"
     };
     if node_forks.is_empty() {
-        d.describe("Cladogram", description);
+        d.describe(accessible_title, description);
     } else {
-        d.describe("Cladogram", &format!("{description}. Branching points numbered from the root."));
+        d.describe(accessible_title, &format!("{description}. Branching points numbered from the root."));
+    }
+    if title_height > 0.0 {
+        for (i, line) in title_lines.iter().enumerate() {
+            d.raw(&label_el(w / 2.0, (22.0 + 22.0 * i as f64) * lab, title_size, "middle", ink, line, false));
+        }
+        d.raw(&format!(r#"<g transform="translate(0 {title_height:.2})">"#));
     }
 
     match &node {
@@ -1319,6 +1362,7 @@ pub fn build(p: &Params) -> String {
         }
     }
 
+    if title_height > 0.0 { d.raw("</g>"); }
     d.finish()
 }
 
@@ -1581,6 +1625,31 @@ mod tests {
         let (x, y, radius) = node_circles(&svg)[1];
         assert_eq!(branches.len(), placed.edges.len());
         assert!(distance_to_segment((x, y), branches[tip_edge]) > radius + 1.6);
+    }
+
+    #[test]
+    fn chart_title_wraps_above_the_tree_and_leaves_the_blank_default_unchanged() {
+        let long_title = "W".repeat(480);
+        for shape in ["rectangular", "slanted", "diagonal"] {
+            let plain = render_of(&[s("shape", shape)]);
+            assert_eq!(plain, render_of(&[s("shape", shape), s("chart_title", "   ")]));
+            let titled = render_of(&[s("shape", shape), s("chart_title", &long_title)]);
+            let (heading, diagram) = titled.split_once(r#"<g transform="translate(0 "#).expect("heading reserves space");
+            let offset = diagram.split('"').next().unwrap().trim_end_matches(')').parse::<f64>().unwrap();
+            let headings = boxes(heading);
+            assert!(headings.len() > 1);
+            let max_x = canvas_w(&titled);
+            let mut reassembled = String::new();
+            for (x, y, size, anchor, text) in headings {
+                assert_eq!(anchor, "middle");
+                assert!((x - max_x / 2.0).abs() < 0.02);
+                assert!(real_w(&text, size) <= max_x - 46.0);
+                assert!(y + size * 0.25 < offset);
+                reassembled.push_str(&text);
+            }
+            assert_eq!(reassembled, long_title);
+            assert_eq!(lines(&titled), lines(&plain));
+        }
     }
 
     #[test]
