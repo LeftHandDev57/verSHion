@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T17:46:14+00:00",
-  "src_mtime": 1795887714.91501,
-  "git": "58b384a6+dirty",
+  "built_at": "2026-11-28T17:59:06+00:00",
+  "src_mtime": 1795888508.224371,
+  "git": "a782bf18+dirty",
   "figures": 213
  },
  "figures": {
@@ -18357,6 +18357,19 @@
       "3"
      ],
      "default": "Automatic"
+    },
+    {
+     "key": "guide_labels",
+     "label": "Guide labels",
+     "kind": "choice",
+     "options": [
+      "Standard",
+      "Times",
+      "Half-life count",
+      "Blank lines",
+      "None"
+     ],
+     "default": "Standard"
     },
     {
      "key": "tangent",

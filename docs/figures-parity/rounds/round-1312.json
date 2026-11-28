@@ -1,0 +1,29 @@
+{
+ "round": 1312,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-05b",
+ "hypothesis": "Add a guide annotation choice for time, half-life number, blank line, or none while retaining the existing labels by default. Check all four variants with fixed guides and keep computed times off the student copy.",
+ "started_at": "2026-11-28T09:47:55",
+ "git": "a782bf18",
+ "before": {
+  "figure": 69.0,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:01:41",
+ "after": {
+  "figure": 69.0,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "version",
+  "renders": []
+ },
+ "checker": "fail: The comparison view draws three guides but omits the “2 half-lives” label at default settings.",
+ "result": "miss",
+ "evidence": "35 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 13 actions, verSHion unavailable to 10 actions. The candidate strict probe passed at 73.2. Independent comparison review found the second ordinal caption missing; evidence withdrawn.",
+ "next": "reaction-rate-graph cap-05b"
+}

@@ -63,6 +63,7 @@ const TIME_SERIES: [&str; 3] = ["Curve", "Data points", "Curve and data points"]
 const SCATTER: [(&str, f64); 4] = [("None", 0.0), ("1%", 0.01), ("2%", 0.02), ("5%", 0.05)];
 const SCATTER_LABELS: [&str; 4] = [SCATTER[0].0, SCATTER[1].0, SCATTER[2].0, SCATTER[3].0];
 const GUIDE_COUNTS: [&str; 4] = ["Automatic", "1", "2", "3"];
+const GUIDE_LABELS: [&str; 5] = ["Standard", "Times", "Half-life count", "Blank lines", "None"];
 pub(crate) const SAMPLE_SEED: &str = "sample_seed";
 const MAX_SAMPLE_SEED: i64 = i32::MAX as i64;
 const POINT_COUNT: i64 = 8;
@@ -108,9 +109,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::int(SAMPLE_SEED, "Resample data", 0, MAX_SAMPLE_SEED, 0)
             .hint("Draw fresh concentrations at the same observation times"),
         ParamDef::float("tmax", "Time shown (s)", 0.0, T_HI, 1.0, 0.0).hint("0 for automatic: four half-lives (first order), past the end of the reaction (zero order), three half-lives (second order)"),
-        ParamDef::bool("half_lives", "Half-life markers", true).hint("Dotted lines at [A]₀/2, [A]₀/4 (and [A]₀/8) out to the curve; the key drops them to the time axis and labels the times"),
+        ParamDef::bool("half_lives", "Half-life markers", true).hint("Guides from [A]₀/2, [A]₀/4 and [A]₀/8 to the curve; the key extends them to the time axis"),
         ParamDef::choice("guide_count", "Guide count", &GUIDE_COUNTS, GUIDE_COUNTS[0])
             .hint("Choose how many successive half-lives to mark on the concentration plot"),
+        ParamDef::choice("guide_labels", "Guide labels", &GUIDE_LABELS, GUIDE_LABELS[0])
+            .hint("Choose guide annotations for the concentration plot. The student copy keeps computed times hidden."),
         ParamDef::bool("tangent", "Tangent at a time", false).hint("Its slope is −rate at that time"),
         ParamDef::float("t_tan", "Tangent at t (s)", 0.0, T_HI, 1.0, T_TAN_DEFAULT),
         ParamDef::bool("initial", "Initial-rate tangent", false),
@@ -167,6 +170,36 @@ enum TimeSeries {
     Both,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GuideLabels {
+    Standard,
+    Times,
+    Count,
+    Blanks,
+    None,
+}
+
+impl GuideLabels {
+    fn read(params: &Params) -> Self {
+        match params.s("guide_labels") {
+            "Times" => Self::Times,
+            "Half-life count" => Self::Count,
+            "Blank lines" => Self::Blanks,
+            "None" => Self::None,
+            _ => Self::Standard,
+        }
+    }
+
+    fn caption(self, n: u32, time: impl FnOnce() -> String, answers: bool) -> Option<String> {
+        match self {
+            Self::Times if answers => Some(time()),
+            Self::Count => Some(format!("{n} {}", if n == 1 { "half-life" } else { "half-lives" })),
+            Self::Blanks => Some(BLANK.into()),
+            _ => None,
+        }
+    }
+}
+
 impl TimeSeries {
     fn curve(self) -> bool { self != Self::Points }
     fn data(self) -> bool { self != Self::Curve }
@@ -202,7 +235,7 @@ pub fn relevant(key: &str, p: &Params) -> bool {
         "time_series" | table::KEY => is_time_plot,
         "point_count" | "data_scatter" => shows_measurements(),
         SAMPLE_SEED => shows_measurements() && scatter_fraction(p) > 0.0,
-        "guide_count" => (mode.is_empty() || mode == MODES[0] || mode == COMPARE) && bo(p, "half_lives", true),
+        "guide_count" | "guide_labels" => (mode.is_empty() || mode == MODES[0] || mode == COMPARE) && bo(p, "half_lives", true),
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
@@ -420,6 +453,7 @@ pub struct Setup {
     pub a_rate: f64,
     pub half: bool,
     guide_count: Option<u32>,
+    guide_labels: GuideLabels,
     pub tangent: bool,
     pub initial: bool,
     pub product: bool,
@@ -577,6 +611,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         half: bo(p, "half_lives", true),
         guide_count: GUIDE_COUNTS.iter().position(|choice| *choice == p.s("guide_count"))
             .filter(|count| *count > 0).map(|count| count as u32),
+        guide_labels: GuideLabels::read(p),
         tangent,
         initial: bo(p, "initial", false),
         product: bo(p, "product", false),
@@ -1023,6 +1058,7 @@ pub fn build(p: &Params) -> (String, Report) {
             let te_in = t_end.filter(|te| *te <= x1 * (1.0 + 1e-12));
             if st.half && st.mode == Mode::Conc {
                 let automatic = st.guide_count.is_none();
+                let standard_labels = st.guide_labels == GuideLabels::Standard;
                 let nmax = st.guide_count.unwrap_or(if order == Order::Zero { 2 } else { 3 });
                 // Automatic retains the saved figure's layout. An explicit count keeps
                 // the guides in range, even when their time labels need more room.
@@ -1063,21 +1099,42 @@ pub fn build(p: &Params) -> (String, Report) {
                     if halves.len() < nmax as usize {
                         notes.push("Only half-life guides within the displayed time range are shown.".into());
                     }
-                    if dropped && ans {
+                    if dropped && ans && standard_labels {
                         notes.push("There is limited room for half-life time labels. The dashed guides still mark those times.".into());
                     }
                 }
                 let guide_style = if automatic { s_g } else { Sty { dash: "5 3", ..s_g } };
+                let end_label_left = te_in.filter(|_| ans && end_fits)
+                    .map_or(f64::INFINITY, |time| cx(time) - wof(time) / 2.0);
+                let mut caption_right = f64::NEG_INFINITY;
+                let mut caption_omitted = false;
                 for &(n, t, c) in &halves {
                     let (xc, yc) = (px(t), py(c));
                     strokes.push(Stroke { pts: vec![(left, yc), (xc, yc)], sty: guide_style, kind: "guide", feat: format!("hl{n}h") });
                     if ans { strokes.push(Stroke { pts: vec![(xc, yc), (xc, bottom)], sty: guide_style, kind: "guide", feat: format!("hl{n}v") }); }
                     marks.push(Mark { x: xc, y: yc, r: 2.8, fill: ink_c, stroke: "none", feat: format!("hl{n}p") });
-                    anns.push(('y', yc, format!("[A]₀/{}", 1u32 << n), format!("hl{n}h")));
-                    if ans && show_times[n as usize - 1] {
-                        anns.push(('x', xc, xs(t), format!("hl{n}v")));
+                    if standard_labels {
+                        anns.push(('y', yc, format!("[A]₀/{}", 1u32 << n), format!("hl{n}h")));
+                        if ans && show_times[n as usize - 1] {
+                            anns.push(('x', xc, xs(t), format!("hl{n}v")));
+                        }
+                    } else if let Some(caption) = st.guide_labels.caption(n, || xs(t), ans) {
+                        let half_width = text_w(&caption, fs_ax) / 2.0;
+                        let center = xc.clamp(half_width + 3.0, w - half_width - 3.0);
+                        let gap = 8.0 * lab;
+                        if center - half_width >= caption_right + gap
+                            && center + half_width + gap <= end_label_left
+                        {
+                            caption_right = center + half_width;
+                            anns.push(('x', xc, caption, format!("hl{n}v")));
+                        } else {
+                            caption_omitted = true;
+                        }
                     }
                     rep_halves.push((t, c));
+                }
+                if caption_omitted {
+                    notes.push("Some guide labels need more room. A single concentration plot or smaller text can fit more labels.".into());
                 }
                 if let Some(&(_, t, c)) = halves.first() { half_pt = Some((px(t), py(c))); }
                 drawn.halves = halves.len();
