@@ -33,7 +33,7 @@ use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
 mod timeplots;
-use timeplots::{draw_data_points, draw_transform};
+use timeplots::{draw_data_points, draw_transform, fit_data};
 pub use timeplots::Transform;
 
 pub const ID: &str = "reaction-rate-graph";
@@ -58,6 +58,8 @@ pub const MODES: [&str; 6] = [
 pub const ORDERS: [&str; 3] = ["Zero", "First", "Second"];
 pub const GIVENS: [&str; 2] = ["Order and k given", "Curve given"];
 const TIME_SERIES: [&str; 3] = ["Curve", "Data points", "Curve and data points"];
+const SCATTER: [(&str, f64); 4] = [("None", 0.0), ("1%", 0.01), ("2%", 0.02), ("5%", 0.05)];
+const SCATTER_LABELS: [&str; 4] = [SCATTER[0].0, SCATTER[1].0, SCATTER[2].0, SCATTER[3].0];
 const POINT_COUNT: i64 = 8;
 const K_LO: f64 = 1e-9;
 const K_HI: f64 = 1e6;
@@ -95,6 +97,8 @@ fn params() -> Vec<ParamDef> {
             .hint("First half-life captures the graph's current first half-life and recalculates k when the reaction order changes"),
         ParamDef::choice("time_series", "Plot marks", &TIME_SERIES, TIME_SERIES[0]),
         ParamDef::int("point_count", "Data point count", 5, 10, POINT_COUNT),
+        ParamDef::choice("data_scatter", "Data scatter", &SCATTER_LABELS, SCATTER_LABELS[0])
+            .hint("Vary the sampled concentration by up to the selected percentage. Each plot uses the same samples."),
         ParamDef::float("tmax", "Time shown (s)", 0.0, T_HI, 1.0, 0.0).hint("0 for automatic: four half-lives (first order), past the end of the reaction (zero order), three half-lives (second order)"),
         ParamDef::bool("half_lives", "Half-life markers", true).hint("Dotted lines at [A]₀/2, [A]₀/4 (and [A]₀/8) out to the curve; the key drops them to the time axis and labels the times"),
         ParamDef::bool("tangent", "Tangent at a time", false).hint("Its slope is −rate at that time"),
@@ -171,7 +175,7 @@ pub fn relevant(key: &str, p: &Params) -> bool {
         "k" => !holds_first_half_life(p),
         HALF_LIFE_KEY => holds_first_half_life(p),
         "time_series" => p.s("mode") != MODES[2],
-        "point_count" => p.s("mode") != MODES[2] && time_series(p).data(),
+        "point_count" | "data_scatter" => p.s("mode") != MODES[2] && time_series(p).data(),
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         _ => true,
     }
@@ -396,6 +400,7 @@ pub struct Setup {
     pub dec: usize,
     series: TimeSeries,
     point_count: usize,
+    scatter: f64,
 }
 
 impl Setup {
@@ -411,9 +416,13 @@ impl Setup {
         } else {
             self.x1
         };
+        let mut rng = crate::figures::data::Rng::new(0);
         samples(0.0, last, self.point_count - 1, &[])
             .into_iter()
-            .map(|time| (time, self.kin.conc(time)))
+            .map(|time| {
+                let measured = self.kin.conc(time) * (1.0 + self.scatter * (2.0 * rng.unit() - 1.0));
+                (time, measured)
+            })
             .collect()
     }
 }
@@ -544,6 +553,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         dec,
         series: time_series(p),
         point_count,
+        scatter: SCATTER.iter().find(|(label, _)| *label == p.s("data_scatter")).map_or(0.0, |(_, fraction)| *fraction),
     };
     (st, n)
 }
@@ -913,11 +923,16 @@ pub fn build(p: &Params) -> (String, Report) {
                 }
                 Order::Second => (axis(0.0, (1.0 / a0 + kin.k * x1) * 1.04, 6.0), "1/[A]", "1/M"),
             };
+            let ya = if st.scatter > 0.0 {
+                fit_data(ya, &data_points, st.mode.data_transform(order), 6.0)
+            } else {
+                ya
+            };
             let t = ax_title(name, unit, ya.exp);
             (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
         }
         Mode::Transformed(transform) => {
-            let ya = transform.axis(&st);
+            let ya = transform.axis(&st, &data_points);
             let (name, unit) = transform.title();
             let t = ax_title(name, unit, ya.exp);
             (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)

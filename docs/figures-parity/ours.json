@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T16:53:43+00:00",
-  "src_mtime": 1795884520.3904898,
-  "git": "c55d6056+dirty",
+  "built_at": "2026-11-28T17:05:48+00:00",
+  "src_mtime": 1795885126.7946641,
+  "git": "223dadb8+dirty",
   "figures": 213
  },
  "figures": {
@@ -18301,6 +18301,18 @@
      "kind": "int",
      "options": [],
      "default": "8"
+    },
+    {
+     "key": "data_scatter",
+     "label": "Data scatter",
+     "kind": "choice",
+     "options": [
+      "None",
+      "1%",
+      "2%",
+      "5%"
+     ],
+     "default": "None"
     },
     {
      "key": "tmax",

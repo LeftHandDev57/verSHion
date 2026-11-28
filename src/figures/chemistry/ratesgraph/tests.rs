@@ -381,6 +381,47 @@ fn fixed_first_half_life_follows_order_changes_and_dragging() {
     assert_eq!(p.f("k"), K_DEFAULT);
 }
 
+#[test]
+fn scatter_moves_measurements_within_each_selected_percentage() {
+    for order in ORDERS {
+        let mut params = with(&[
+            s("order", order), s("time_series", TIME_SERIES[2]),
+            i("point_count", 10), f("tmax", 1.0),
+        ]);
+        let exact_setup = setup(&params);
+        let exact = exact_setup.data_points();
+        for (label, fraction) in SCATTER {
+            params.set_s("data_scatter", label);
+            let scattered = setup(&params);
+            let measured = scattered.data_points();
+            assert_eq!(scattered.kin, exact_setup.kin);
+            assert_eq!(measured, scattered.data_points());
+            assert_eq!(measured.len(), exact.len());
+            let mut largest = 0.0_f64;
+            for (&(t, y), &(exact_time, exact_y)) in measured.iter().zip(&exact) {
+                assert_eq!(t, exact_time);
+                assert!(y > 0.0);
+                largest = largest.max((y / exact_y - 1.0).abs());
+            }
+            assert!(largest <= fraction + 1e-12);
+            assert!(largest >= 0.7 * fraction);
+            if fraction == 0.0 { assert_eq!(measured, exact); }
+
+            for transform in [Transform::Log, Transform::Reciprocal] {
+                let axis = transform.axis(&scattered, &measured);
+                for &(_, concentration) in &measured {
+                    let y = transform.value(concentration);
+                    assert!(y >= axis.lo - 1e-9 && y <= axis.hi + 1e-9);
+                }
+            }
+        }
+    }
+    let log = Transform::Log;
+    let expanded = fit_data(axis(-0.4, 0.0, 5.0), &[(0.0, 1.05)], Some(log), 5.0);
+    assert!(expanded.hi >= log.value(1.05));
+    assert_eq!(svg_of(&[s("data_scatter", "5%")]), svg_of(&[]));
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

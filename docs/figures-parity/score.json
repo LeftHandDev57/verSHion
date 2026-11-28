@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-28T16:53:49+00:00",
- "probe_checked_at": "2026-11-28T08:53:49",
+ "generated_at": "2026-11-28T17:05:49+00:00",
+ "probe_checked_at": "2026-11-28T09:05:48",
  "comparable": true,
  "drift": [],
  "pooled": 93.0,
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 52.1,
-   "got": 37.0,
+   "score": 56.3,
+   "got": 40.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Scatter the data points by about 1, 2 or 5%, or not at all",
-     "why": "no evidence"
-    },
     {
      "id": "cap-03c",
      "class": "control",

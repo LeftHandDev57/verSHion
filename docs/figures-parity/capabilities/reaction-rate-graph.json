@@ -49,7 +49,7 @@
    "id": "cap-03b",
    "text": "Scatter the data points by about 1, 2 or 5%, or not at all",
    "class": "control",
-   "evidence": "",
+   "evidence": "param-choice:data_scatter=None + changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"1%\"} + changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"2%\"} + changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"5%\"}",
    "note": ""
   },
   {

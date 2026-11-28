@@ -35,7 +35,7 @@ impl Transform {
         matches!((self, order), (Self::Log, Order::First) | (Self::Reciprocal, Order::Second))
     }
 
-    pub(super) fn axis(self, setup: &Setup) -> Axis {
+    pub(super) fn axis(self, setup: &Setup, data: &[Pt]) -> Axis {
         let kin = setup.kin;
         // For zero order, set a readable scale before the transform diverges at depletion.
         let scale_end = if kin.t_end().is_some() {
@@ -45,13 +45,14 @@ impl Transform {
         };
         let start = self.value(kin.a0);
         let end = self.value(kin.conc(scale_end));
-        match self {
+        let range = match self {
             Self::Log => {
                 let pad = 0.06 * (start - end);
                 axis(end - pad, start + pad, 5.0)
             }
             Self::Reciprocal => axis(0.0, end * 1.04, 5.0),
-        }
+        };
+        if setup.scatter > 0.0 { fit_data(range, data, Some(self), 5.0) } else { range }
     }
 
     fn curve_end(self, setup: &Setup, axis: &Axis) -> f64 {
@@ -84,7 +85,7 @@ pub(super) fn draw_transform(
     data: &[Pt],
 ) {
     let xa = &setup.xa;
-    let ya = transform.axis(setup);
+    let ya = transform.axis(setup, data);
     let fs = 12.0 * lab;
     let title_size = 14.0 * lab;
     let tick_width = ya.ticks.iter().map(|(_, text)| text_w(text, fs)).fold(0.0, f64::max);
@@ -138,6 +139,14 @@ pub(super) fn draw_transform(
         r#"<text x="{tx:.2}" y="{ty:.2}" font-size="{title_size:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{y_title}</text>"#,
     ));
     draw_data_points(doc, frame, data, Some(transform), print);
+}
+
+pub(super) fn fit_data(range: Axis, data: &[Pt], transform: Option<Transform>, tick_target: f64) -> Axis {
+    let (lo, hi) = data.iter().fold((range.lo, range.hi), |(lo, hi), &(_, concentration)| {
+        let y = transform.map_or(concentration, |transform| transform.value(concentration));
+        (lo.min(y), hi.max(y))
+    });
+    if lo < range.lo || hi > range.hi { axis(lo, hi, tick_target) } else { range }
 }
 
 pub(super) fn draw_data_points(doc: &mut Doc, frame: Frame, data: &[Pt], transform: Option<Transform>, print: bool) {
