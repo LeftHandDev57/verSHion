@@ -204,8 +204,7 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   tight: include the whole drawing and its own labels, exclude the question text above it and
   the answer lines below it. The drawing's own labels include numbers or words printed beside its
   rows or parts, a line of text printed inside the drawing, and the numbered answer lines drawn at
-  the ends of its leader lines, and a numbered list of answer lines printed right under the drawing with one line
-  per callout number in it. `box` holds exactly four numbers written as a JSON array with commas and spaces, like
+  the ends of its leader lines. `box` holds exactly four numbers written as a JSON array with commas and spaces, like
   `[270, 420, 370, 620]`, never run together; `alt` is a separate key.
 - Never write a figure for typed text, a table (except the data tables below), an equation, an answer
   blank, or handwriting. One exception: a chemical symbol, formula or structure printed on its own as
