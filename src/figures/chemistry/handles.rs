@@ -3,7 +3,7 @@
 use crate::figures::interact::Handle;
 use crate::figures::Params;
 
-use super::{atoms, curves, dotcross, lewis, measure, phasediagram, ratesgraph, reactionenergy, solubilitycurves, spectra, gaslaws, equilibrium, buffercurves, halflife};
+use super::{atoms, curves, dotcross, lewis, measure, phasediagram, ratesgraph, reactionenergy, solubilitycurves, spectra, gaslaws, equilibrium, buffercurves, halflife, vsepr};
 
 pub fn handles(id: &str, p: &Params, size: (f64, f64)) -> Option<Vec<Handle>> {
     measure::handles(id, p, size)
@@ -20,6 +20,7 @@ pub fn handles(id: &str, p: &Params, size: (f64, f64)) -> Option<Vec<Handle>> {
         .or_else(|| buffercurves::handles(id, p, size))
         .or_else(|| halflife::handles(id, p, size))
         .or_else(|| dotcross::handles(id, p, size))
+        .or_else(|| (id == vsepr::ID).then(|| vsepr::handles(p, size)))
 }
 
 /// Set float `key` to `v` clamped into the effective range `[lo, hi]` the renderer uses. If that

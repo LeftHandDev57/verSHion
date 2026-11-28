@@ -1314,7 +1314,7 @@ static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
 static VSEPR_SHAPES: [RefSection; 5] = [
     s("Molecule", &["formula", "molecule"], ""),
     s("Appearance", &["bond_drawing", "lone_form", "lone", "outer_lone", "style"], ""),
-    s("View", &["turn", "tilt"], ""),
+    s("View", &["turn", "tilt"], "Drag the model to turn and tilt it."),
     s("Labels", &["shape_name", "electron_geometry", "axe_notation", "angles", "angle_label",
         "axial_angle_label", "equatorial_angle_label", "apex_angle_label", "base_angle_label",
         "labels", "label_size"], ""),

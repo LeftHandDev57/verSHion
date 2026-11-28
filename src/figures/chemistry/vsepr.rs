@@ -72,6 +72,7 @@ use std::f64::consts::PI;
 
 use crate::figures::chart::fmt;
 use crate::figures::chemistry::ratesgraph::{text_w, wrap, FONT};
+use crate::figures::interact::{Handle, Shape};
 use crate::figures::svg::{self, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
@@ -614,6 +615,29 @@ fn angle_labels(mol: &Mol<'_>, p: &Params) -> Vec<AngleLabel> {
 }
 
 pub fn warnings(p: &Params) -> Vec<String> { build(p).1.notes }
+
+pub(crate) fn handles(p: &Params, (width, height): Pt) -> Vec<Handle> {
+    let (st, _) = read(p);
+    if selected_molecule(p, st.mol).is_err() {
+        return Vec::new();
+    }
+    // Leave the facts column outside the model's drag target.
+    let centre = (0.28 * width, height / 2.0);
+    let mut handle = Handle::knob(centre, "Drag to rotate the molecule", move |p, (x, y)| {
+        const DEGREES_PER_POINT: f64 = 0.6;
+        let dx = x - centre.0;
+        let dy = y - centre.1;
+        if !dx.is_finite() || !dy.is_finite() {
+            return;
+        }
+        let turn = if dx == 0.0 { st.turn } else { (st.turn + dx * DEGREES_PER_POINT).rem_euclid(360.0) };
+        let tilt = (st.tilt - dy * DEGREES_PER_POINT).clamp(TILT_LO, TILT_HI);
+        p.set_f("turn", turn);
+        p.set_f("tilt", tilt);
+    }).with_half(centre.0, centre.1);
+    handle.shape = Shape::Zone;
+    vec![handle]
+}
 
 /// The accessible description, saying only what this copy actually draws (and no answer).
 fn describe(wedge: bool, lone: bool, outer: bool, labels: bool, angles: bool) -> String {

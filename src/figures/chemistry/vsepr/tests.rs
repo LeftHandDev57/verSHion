@@ -1136,6 +1136,28 @@ fn custom_angle_text_preserves_the_geometry_and_blanks_the_worksheet() {
 }
 
 #[test]
+fn drag_handle_drives_both_angles_from_the_starting_view() {
+    let p = with(&[s("molecule", "NH3")]);
+    let d = def();
+    let handles = d.handles(&p, svg_size(&d.svg(&p)));
+    assert_eq!(handles.len(), 1);
+    let h = &handles[0];
+    assert_eq!(h.shape, Shape::Zone);
+    let drag = h.drag.as_ref().unwrap();
+    let mut turned = p.clone();
+    drag(&mut turned, (h.pos.0 + 40.0, h.pos.1 + 20.0));
+    drag(&mut turned, (h.pos.0 + 80.0, h.pos.1 + 40.0));
+    assert_eq!((turned.f("turn"), turned.f("tilt")), (48.0, -24.0));
+    drag(&mut turned, h.pos);
+    assert_eq!((turned.f("turn"), turned.f("tilt")), (0.0, 0.0));
+
+    let mut edge = with(&[f("turn", 358.0), f("tilt", 88.0)]);
+    let h = d.handles(&edge, svg_size(&d.svg(&edge))).pop().unwrap();
+    (h.drag.unwrap())(&mut edge, (h.pos.0 + 10.0, h.pos.1 - 10.0));
+    assert_eq!((edge.f("turn"), edge.f("tilt")), (4.0, 90.0));
+}
+
+#[test]
 fn chart_title_is_optional_and_stays_with_both_copies() {
     let ammonia = s("molecule", "NH3");
     let mode = s("title_style", "Text");

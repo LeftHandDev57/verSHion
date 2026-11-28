@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T11:24:49+00:00",
-  "src_mtime": 1795864670.2411149,
-  "git": "394a64ea+dirty",
+  "built_at": "2026-11-28T11:43:52+00:00",
+  "src_mtime": 1795865969.7715185,
+  "git": "2b570b15+dirty",
   "figures": 213
  },
  "figures": {
@@ -20178,8 +20178,16 @@
      "default": "Medium"
     }
    ],
-   "handle_list": [],
-   "handles": false,
+   "handle_list": [
+    {
+     "actions": [
+      "drag"
+     ],
+     "edit": null,
+     "tip": "Drag to rotate the molecule"
+    }
+   ],
+   "handles": true,
    "label_drag": false,
    "show_answers": true,
    "style": true,

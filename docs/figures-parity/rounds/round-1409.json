@@ -1,0 +1,29 @@
+{
+ "round": 1409,
+ "figure": "vsepr-shapes",
+ "capability": "cap-03b",
+ "hypothesis": "A drag zone on the model turns and tilts it in one gesture, using the existing handle registry and the gesture start to drive both controls. Evidence handle:drag:Drag to rotate the molecule; expected vsepr-shapes +4.1.",
+ "started_at": "2026-11-28T03:27:40",
+ "git": "2b570b15",
+ "before": {
+  "figure": 95.9,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T04:28:11",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "interaction",
+  "renders": []
+ },
+ "checker": "pass: Dragging NH₃ rotates both axes, preserves the worksheet, and restores the opening view.",
+ "result": "hit",
+ "evidence": "cargo test --profile figtest --lib figures passed on this revision (3767 passed, 56 ignored); 53 focused VSEPR tests, handle coverage, and full census pass with zero changed IDs; strict probe 1887 passed and zero evidence failures; Framework desktop reference 1 drag, ours 1 no-turn drag to 1 successful drag. Student, grayscale Print, Undo, and Restore opening view verified.",
+ "next": "target reached"
+}

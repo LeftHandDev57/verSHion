@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T11:24:50+00:00",
- "probe_checked_at": "2026-11-28T03:24:50",
+ "generated_at": "2026-11-28T11:43:54+00:00",
+ "probe_checked_at": "2026-11-28T03:43:53",
  "comparable": true,
  "drift": [],
- "pooled": 93.1,
- "mean": 92.5,
+ "pooled": 93.2,
+ "mean": 92.6,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1711,19 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 95.9,
-   "got": 47.0,
+   "score": 100.0,
+   "got": 49.0,
    "total": 49.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-03b",
-     "class": "interaction",
-     "weight": 2.0,
-     "text": "Turn the model by dragging it",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "waves": {
    "score": 100.0,

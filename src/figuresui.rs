@@ -873,7 +873,8 @@ impl Workspace {
         // the drag knobs show on every figure but the physics ones, whose reference draws a bare
         // figure; the Handles chip toggles them. The dot-and-cross diagram's electrons, symbols and charges are
         // clicked straight away, as on the reference (its handles are invisible click areas, outlined on hover only)
-        self.hide_handles = matches!(reg()[i].subject, figures::Subject::Physics | figures::Subject::Chemistry) && reg()[i].id != figures::chemistry::dotcross::ID;
+        self.hide_handles = matches!(reg()[i].subject, figures::Subject::Physics | figures::Subject::Chemistry)
+            && !matches!(reg()[i].id, figures::chemistry::dotcross::ID | figures::chemistry::vsepr::ID);
         self.params = figures::start_params(&reg()[i]);
         // the composite shape opens on a blank canvas with its "Start with" screen, as the
         // reference does. Its opening state (share links, Reset all) keeps the arch, so links
@@ -2043,6 +2044,9 @@ impl Workspace {
             let sense = if h.drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
             let r = ui.interact(hit, UiId::new(("fig_handle", si, pos)), sense);
             let active = r.dragged();
+            let rotation = def.id == figures::chemistry::vsepr::ID;
+            let rotation_id = ui.make_persistent_id(("vsepr_rotation", si));
+            type RotationStart = (egui::Pos2, (f64, f64), figures::interact::DragFn);
             if r.hovered() || active {
                 ui.ctx().set_cursor_icon(if active {
                     egui::CursorIcon::Grabbing
@@ -2062,8 +2066,14 @@ impl Workspace {
             if r.drag_started()
                 && let Some(ptr) = ui.input(|i| i.pointer.press_origin()).or(r.interact_pointer_pos())
             {
-                let t = to_svg(ptr);
-                ui.data_mut(|d| d.insert_temp(UiId::new("fig_drag_off"), (t.0 - h.pos.0, t.1 - h.pos.1)));
+                if rotation && let Some(drag) = &h.drag {
+                    // Preserve the starting orientation even while the rendered
+                    // figure resizes or moves within its preview.
+                    ui.data_mut(|d| d.insert_temp(rotation_id, (ptr, h.pos, drag.clone())));
+                } else {
+                    let t = to_svg(ptr);
+                    ui.data_mut(|d| d.insert_temp(UiId::new("fig_drag_off"), (t.0 - h.pos.0, t.1 - h.pos.1)));
+                }
             }
             // a label being dragged holds the page as it was (no growing or shifting under the pointer); let go, the page
             // grows to take the label in, as the reference's frame does
@@ -2076,15 +2086,27 @@ impl Workspace {
                 self.live = true;
                 changed = true;
             }
-            if active
-                && let (Some(f), Some(ptr)) = (&h.drag, r.interact_pointer_pos())
+            if (active || (rotation && r.drag_stopped()))
+                && let (Some(f), Some(ptr)) = (&h.drag, r.interact_pointer_pos().or_else(|| {
+                    if rotation { ui.input(|i| i.pointer.latest_pos()) } else { None }
+                }))
             {
-                let off: (f64, f64) = ui.data(|d| d.get_temp(UiId::new("fig_drag_off"))).unwrap_or((0.0, 0.0));
-                let t = to_svg(ptr);
-                f(&mut self.params, (t.0 - off.0, t.1 - off.1));
+                if rotation {
+                    if let Some((origin, centre, rotate)) = ui.data(|d| d.get_temp::<RotationStart>(rotation_id)) {
+                        let delta = ptr - origin;
+                        rotate(&mut self.params, (centre.0 + f64::from(delta.x), centre.1 + f64::from(delta.y)));
+                    }
+                } else {
+                    let off: (f64, f64) = ui.data(|d| d.get_temp(UiId::new("fig_drag_off"))).unwrap_or((0.0, 0.0));
+                    let t = to_svg(ptr);
+                    f(&mut self.params, (t.0 - off.0, t.1 - off.1));
+                }
                 self.params.normalize(&pdefs, true);
                 self.live = true;
                 changed = true;
+            }
+            if rotation && r.drag_stopped() {
+                ui.data_mut(|d| d.remove::<RotationStart>(rotation_id));
             }
             let edit_here = match (&h.edit_at, r.double_clicked(), r.interact_pointer_pos()) {
                 // two quick clicks on two different parts are two clicks, not a double-click on the second
@@ -2145,7 +2167,7 @@ impl Workspace {
                 Shape::Zone => {
                     // an area that acts where it is clicked (a circle's ring and inside) shows its
                     // cursor and tip only: its box is not a thing on the figure
-                    if hot && h.click_at.is_none() {
+                    if hot && h.click_at.is_none() && !rotation {
                         // a zone over much of the figure (a plot area, a particle box) gets only a
                         // light outline: a fill there would wash the whole figure out
                         let (fill, stroke) = zone_hover_style(hit.area(), img.area(), acc);
@@ -2486,6 +2508,7 @@ impl Workspace {
                         let relevant: Vec<usize> = sec.items.iter().copied().filter(|&i| figures::param_relevant(def.id, pdefs[i].key, &self.params)).collect();
                         let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
                         let mut reset = false;
+                        let mut restore_view = false;
                         let (mut reset_labels, mut straighten) = (false, false);
                         let mut st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, if skin { (def.id == "population-growth" && sec.title == "Graphs") || (def.id == "gel-electrophoresis" && si_ == 1) || (si_ == 0 && def.subject != figures::Subject::Physics && def.id != "pedigree" && !((shell || def.subject == figures::Subject::Math) && (figures::measures_for(def.id).is_some() || figures::rows_for(def.id).is_some()))) || sec.title.to_lowercase().contains("reading") || (def.id == figures::nets::ID && si_ == 0) } else { si_ < open_sections(def.id) });
                         let mut body = |ui: &mut Ui| {
@@ -2664,6 +2687,10 @@ impl Workspace {
                                     let pop_adj = if page && def.id == "population-growth" { match pdefs[i].key { "growth" => 12.0, "organism" => 9.0, _ => 0.0 } } else if page && def.id == "predator-prey" { match pdefs[i].key { "pair" => 12.0, "source" => -2.0, _ => 0.0 } } else if page && def.id == "micropipette-reading" && pdefs[i].key == "volume" { -6.0 } else { 0.0 };
                                     ui.add_space(if chem_pg && pos + 1 == shown.len() && matches!(pdefs[i].kind, Kind::Choice(_)) { gap - 5.0 } else { gap + pop_adj });
                                 }
+                                if skin && def.id == figures::chemistry::vsepr::ID && sec.title == "View" {
+                                    let turned = self.params.f("turn") != 0.0 || self.params.f("tilt") != 0.0;
+                                    restore_view = chem_shell::shell_button(ui, "Restore opening view", turned).clicked();
+                                }
                                 ui.add_space(if chem_pg { 1.8 } else if page && def.id == "punnett-square" { 0.0 } else if page && def.subject == figures::Subject::Biology { -3.0 } else { 4.0 });
                             };
                         if skin && si_ == 0 && matches!((def.id, sec.title.as_str()), ("titration-curve", "Titration") | ("heating-cooling-curve", "Curve") | ("population-growth", "Population") | ("predator-prey", "Predator and prey")) {
@@ -2730,7 +2757,7 @@ impl Workspace {
                             p.set_f("rotate", 0.0);
                             self.set_params_with_history(p);
                         }
-                        if reset {
+                        if reset || restore_view {
                             let start = figures::start_params(def);
                             for &i in &sec.items {
                                 let k = pdefs[i].key;

@@ -42,7 +42,7 @@
    "id": "cap-03b",
    "text": "Turn the model by dragging it",
    "class": "interaction",
-   "evidence": "",
+   "evidence": "handle:drag:Drag to rotate the molecule",
    "note": "no handles; turned by typed angles only"
   },
   {
