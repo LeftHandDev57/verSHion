@@ -2817,7 +2817,7 @@ const VENN_DIAGRAM: &[Faq] = &[
 const PROBABILITY_TREE: &[Faq] = &[
     Faq {
         q: "How do I enter the branches?",
-        a: "Each stage is a list of outcomes with their probabilities, separated by commas: Rain 0.3, Dry 0.7. Probabilities can be decimals (0.3), percentages (30%) or fractions (3/10). The second stage is one line used after every first-stage outcome, or one line per first-stage outcome, in order, when the probabilities change (such as drawing without replacement). The third stage is one line used after every second-stage outcome.",
+        a: "Each stage is a list of outcomes with their probabilities, separated by commas: Rain 0.3, Dry 0.7. Probabilities can be decimals (0.3), percentages (30%) or fractions (3/10). The second stage is one line used after every first-stage outcome, or one line per first-stage outcome, in order, when the probabilities change (such as drawing without replacement). For the third and fourth stages, enter one line to use after every outcome of the preceding stage.",
     },
     Faq {
         q: "What does Work out each path show?",
@@ -2833,7 +2833,7 @@ const PROBABILITY_TREE: &[Faq] = &[
     },
     Faq {
         q: "How big can the tree be?",
-        a: "Up to five outcomes per stage, three stages, and 30 paths in all.",
+        a: "Up to five outcomes per stage, four stages, and 30 paths in all.",
     },
 ];
 

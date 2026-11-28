@@ -1,4 +1,4 @@
-//! Probability tree: up to three stages of branches with their probabilities, and the probability
+//! Probability tree: up to four stages of branches with their probabilities, and the probability
 //! of each whole path (the product along it) worked out on the right. The student copy (Show
 //! answers off) keeps the tree and leaves the path probabilities as blanks, and can leave the
 //! branch probabilities blank too.
@@ -14,7 +14,7 @@ pub fn def() -> FigureDef {
         id: "probability-tree",
         subject: Subject::Math,
         title: "Probability tree",
-        blurb: "A probability tree of up to three stages with the probability on each branch and the probability of every whole path worked out, or left blank for students.",
+        blurb: "A probability tree of up to four stages with the probability on each branch and the probability of every whole path worked out, or left blank for students.",
         params,
         render,
     }
@@ -24,6 +24,7 @@ pub fn relevant(fig: &str, key: &str, p: &Params) -> bool {
     match (fig, key) {
         ("probability-tree", "second") => true,
         ("probability-tree", "third") => !p.s("second").trim().is_empty(),
+        ("probability-tree", "fourth") => ["second", "third"].iter().all(|key| !p.s(key).trim().is_empty()),
         _ => true,
     }
 }
@@ -49,6 +50,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::text("first", "First stage", "Rain 0.3, Dry 0.7").hint("Outcome and probability, separated by commas: Rain 0.3, Dry 0.7. Probabilities may be 0.3, 30% or 3/10"),
         ParamDef::long("second", "Second stage", "Late 0.4, On time 0.6\nLate 0.1, On time 0.9").hint("One line is used after every first-stage outcome; give one line per outcome, in order, when they differ"),
         ParamDef::text("third", "Third stage (after every second-stage outcome)", "").hint("Optional"),
+        ParamDef::text("fourth", "Fourth stage (after every third-stage outcome)", "").hint("Optional"),
         ParamDef::bool("products", "Work out each path", true),
         ParamDef::bool("blank_probs", "Leave the branch probabilities blank in the student copy", false),
         ParamDef::text("title", "Title", ""),
@@ -145,9 +147,16 @@ fn build(p: &Params) -> Result<Tree, String> {
     if let Some(b) = &third {
         check_sum(b, "at the third stage", &mut t.warnings);
     }
-    let leaves = first.len() * second.first().map_or(1, |_| second.iter().map(Vec::len).sum::<usize>() / first.len().max(1)).max(1) * third.as_ref().map_or(1, Vec::len);
     let leaf_count = if second.is_empty() { first.len() } else { second.iter().map(|s| s.len() * third.as_ref().map_or(1, Vec::len)).sum() };
-    let _ = leaves;
+    let fourth_line = p.s("fourth").trim();
+    let fourth = if third.is_none() || fourth_line.is_empty() {
+        None
+    } else {
+        let branches = branches(fourth_line, "Fourth stage")?;
+        check_sum(&branches, "at the fourth stage", &mut t.warnings);
+        Some(branches)
+    };
+    let leaf_count = leaf_count * fourth.as_ref().map_or(1, Vec::len);
     if leaf_count > MAX_LEAVES {
         return Err(format!("That makes {leaf_count} paths; the figure is limited to {MAX_LEAVES}"));
     }
@@ -163,6 +172,11 @@ fn build(p: &Params) -> Result<Tree, String> {
                 t.nodes.push(Node { label: b3.name.clone(), p: Some((b3.text.clone(), b3.p)), kids: vec![], depth: 3 });
                 let e = t.nodes.len() - 1;
                 t.nodes[c].kids.push(e);
+                for b4 in fourth.iter().flatten() {
+                    let child = t.nodes.len();
+                    t.nodes.push(Node { label: b4.name.clone(), p: Some((b4.text.clone(), b4.p)), kids: vec![], depth: 4 });
+                    t.nodes[e].kids.push(child);
+                }
             }
         }
     }
@@ -176,11 +190,24 @@ fn fmt4(v: f64) -> String {
 }
 
 fn render(p: &Params) -> String {
+    let print = p.s("style") == "Print";
+    let ink = if print { "#000" } else { INK };
+    let draw_text = |d: &mut Doc, x, y, size, anchor: &str, label: &str| {
+        if print {
+            d.text(x, y, size, anchor, label);
+        } else {
+            chart::text(d, x, y, size, anchor, label);
+        }
+    };
     let t = match build(p) {
         Ok(t) => t,
+        Err(e) if print => {
+            let mut d = Doc::new(420.0, 120.0);
+            draw_text(&mut d, 210.0, 64.0, 15.0, "middle", &e);
+            return d.finish();
+        }
         Err(e) => return chart::message(&e),
     };
-    let print = p.s("style") == "Print";
     let answers = p.b(SHOW_ANSWERS);
     let k = svg::label_factor(p.s("label_size"));
     let fs = 15.0 * k;
@@ -241,7 +268,7 @@ fn render(p: &Params) -> String {
     let h = top + row * next.max(1.0) + warn_h + 10.0;
     let mut d = Doc::new(w, h);
     if !title.is_empty() {
-        chart::text(&mut d, w / 2.0, 14.0 + fs * 1.3, fs * 1.3, "middle", title);
+        draw_text(&mut d, w / 2.0, 14.0 + fs * 1.3, fs * 1.3, "middle", title);
     }
     let py = |i: usize| top + row * (y[i] + 0.5);
     let right_edge = |i: usize| if i == 0 { xs[0] + 4.0 } else { xs[t.nodes[i].depth] + label_w[t.nodes[i].depth] + 8.0 };
@@ -250,39 +277,39 @@ fn render(p: &Params) -> String {
     for (i, nd) in t.nodes.iter().enumerate() {
         for c in &nd.kids {
             let (a, b) = ((right_edge(i), py(i)), (left_edge(*c), py(*c)));
-            d.line(a.0, a.1, b.0, b.1, INK, 1.8);
+            d.line(a.0, a.1, b.0, b.1, ink, 1.8);
             if let Some((text, _)) = &t.nodes[*c].p {
                 let (mx, my) = (a.0 + (b.0 - a.0) * 0.52, a.1 + (b.1 - a.1) * 0.52);
                 let tw2 = tw(text).max(26.0) + 10.0;
-                d.rect(mx - tw2 / 2.0, my - fs * 0.7, tw2, fs * 1.4, "#fff", if hide_p { INK } else { "none" }, 1.2);
+                d.rect(mx - tw2 / 2.0, my - fs * 0.7, tw2, fs * 1.4, "#fff", if hide_p { ink } else { "none" }, 1.2);
                 if !hide_p {
-                    chart::text(&mut d, mx, my + fs * 0.35, fs * 0.95, "middle", text);
+                    draw_text(&mut d, mx, my + fs * 0.35, fs * 0.95, "middle", text);
                 }
             }
         }
     }
-    d.circle(xs[0] + 2.0, py(0), 4.5, INK, INK, 1.0);
+    d.circle(xs[0] + 2.0, py(0), 4.5, ink, ink, 1.0);
     for (i, nd) in t.nodes.iter().enumerate().skip(1) {
-        chart::text(&mut d, xs[nd.depth], py(i) + fs * 0.35, fs, "start", &nd.label);
+        draw_text(&mut d, xs[nd.depth], py(i) + fs * 0.35, fs, "start", &nd.label);
     }
     if prod_on {
         let px = tree_right + 8.0;
         for l in &leaves {
             let (names, prod) = path_text(*l);
             let yy = py(*l) + fs * 0.35;
-            chart::text(&mut d, px, yy, fs * 0.95, "start", &names);
+            draw_text(&mut d, px, yy, fs * 0.95, "start", &names);
             let after = px + tw(&names) + fs * 0.4;
             if answers {
-                chart::text(&mut d, after, yy, fs * 0.95, "start", &format!("= {}", fmt4(prod)));
+                draw_text(&mut d, after, yy, fs * 0.95, "start", &format!("= {}", fmt4(prod)));
             } else {
-                chart::text(&mut d, after, yy, fs * 0.95, "start", "=");
-                d.line(after + fs, yy + 2.0, after + fs * 4.6, yy + 2.0, INK, 1.0);
+                draw_text(&mut d, after, yy, fs * 0.95, "start", "=");
+                d.line(after + fs, yy + 2.0, after + fs * 4.6, yy + 2.0, ink, 1.0);
             }
         }
         d.line(tree_right + 2.0, top, tree_right + 2.0, top + row * next, if print { "#bdbdbd" } else { "#d1d5db" }, 1.0);
     }
     for (i, wmsg) in t.warnings.iter().enumerate() {
-        chart::text(&mut d, 24.0, top + row * next + fs * 1.4 * (i as f64 + 1.0), fs * 0.9, "start", &format!("Check: {wmsg}"));
+        draw_text(&mut d, 24.0, top + row * next + fs * 1.4 * (i as f64 + 1.0), fs * 0.9, "start", &format!("Check: {wmsg}"));
     }
     d.finish()
 }
@@ -329,6 +356,25 @@ mod tests {
     }
 
     #[test]
+    fn fourth_stage_extends_each_existing_path() {
+        let mut p = defaults();
+        p.set_s("first", "H 1/2, T 1/2");
+        p.set_s("second", "H 1/2, T 1/2");
+        p.set_s("fourth", "H 1/2, T 1/2");
+        assert!(!relevant(def().id, "fourth", &p));
+        assert_eq!(render(&p).matches(">= 0.25<").count(), 4);
+        p.set_s("third", "H 1/2, T 1/2");
+        assert!(relevant(def().id, "fourth", &p));
+        let svg = render(&p);
+        assert_eq!(svg.matches(">= 0.0625<").count(), 16);
+        assert!(svg.contains(">H, H, H, H<") && svg.contains(">T, T, T, T<"));
+        p.set_b(SHOW_ANSWERS, false);
+        let student = render(&p);
+        assert!(!student.contains("0.0625") && student.contains(">H, H, H, H<"));
+        assert_eq!(size_of(&student), size_of(&svg));
+    }
+
+    #[test]
     fn mistakes_are_explained_and_sums_are_checked() {
         for (first, second, needle) in [
             ("", "", "at least one"),
@@ -371,8 +417,7 @@ mod tests {
         p.set_s("style", "Print");
         let png = crate::figures::to_png(&render(&p), 1.0).unwrap();
         let img = image::load_from_memory(&png).unwrap().to_rgba8();
-        let hue = |px: &image::Rgba<u8>| px[0].max(px[1]).max(px[2]) - px[0].min(px[1]).min(px[2]);
-        assert!(img.pixels().all(|px| hue(px) <= 24));
+        assert!(img.pixels().all(|px| px[0] == px[1] && px[1] == px[2]));
     }
 
     #[test]

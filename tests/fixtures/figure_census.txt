@@ -286,8 +286,8 @@ predator-prey__defaults b7095ee385293232
 predator-prey__start b7095ee385293232
 prism__defaults 9c51db1909545eae
 prism__start 55fba86c6bac3ae8
-probability-tree__defaults ef4b1390d2e8deba
-probability-tree__start ef4b1390d2e8deba
+probability-tree__defaults 980b1124e827cc88
+probability-tree__start 980b1124e827cc88
 projectile-motion__defaults a802d25ea1e348f6
 projectile-motion__start a0b8d605cbb8c034
 protractor__defaults 649d7c7ca250cff9
