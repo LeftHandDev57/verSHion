@@ -2209,3 +2209,63 @@ fn dashed_landmark_guides_reach_both_axes_in_each_layout() {
         }
     }
 }
+
+#[test]
+fn landmark_axis_labels_show_values_blanks_or_nothing() {
+    let values = ["273.16 K", "647 K", "0.00603 atm", "218 atm"];
+    let labels = |svg: &str| texts(svg).into_iter().filter(|text| text.kind == "axis")
+        .map(|text| text.text).collect::<Vec<_>>();
+    for layout in PAXES {
+        let mut params = with(&[s("paxis", layout), b("landmark_guides", true), b("isobar", false)]);
+        let baseline = labels(&build(&params).0);
+        params.set_s("landmark_axis_labels", "Values");
+        let (shown, report) = build(&params);
+        let shown_axis = labels(&shown);
+        for value in values { assert!(shown_axis.iter().any(|label| label == value), "{layout}: {shown_axis:?}"); }
+        params.set_b(SHOW_ANSWERS, false);
+        params.set_b("values", false);
+        let withheld = labels(&build(&params).0);
+        assert_eq!(withheld.iter().filter(|label| *label == BLANK).count(), 4, "{layout}");
+        assert!(withheld.iter().all(|label| !values.contains(&label.as_str())));
+        params.set_b("values", true);
+        params.set_s("landmark_axis_labels", "Blank lines");
+        let (blank, blank_report) = build(&params);
+        let blank_axis = labels(&blank);
+        assert_eq!(blank_axis.iter().filter(|label| *label == BLANK).count(), 4, "{layout}");
+        assert!(blank_report.readout.iter().any(|line| line.starts_with("Triple point: T = ______")));
+        assert!(!notes_text(&blank).contains("273.16 K"));
+        params.set_s("landmark_axis_labels", "Hidden");
+        let (hidden, hidden_report) = build(&params);
+        let hidden_axis = labels(&hidden);
+        assert!(hidden_axis.iter().all(|label| label != BLANK && !values.contains(&label.as_str())));
+        assert!(geo(&hidden).paths.iter().any(|path| path.1 == "project-tp"));
+        if layout == SCHEMATIC {
+            assert_eq!((blank_report.tp, blank_report.cp), (report.tp, report.cp));
+            assert_eq!((hidden_report.tp, hidden_report.cp), (report.tp, report.cp));
+        } else {
+            assert_eq!(hidden_axis, baseline);
+            for ordinary in baseline {
+                assert!(shown_axis.contains(&ordinary), "{layout}: {ordinary} missing with values");
+                assert!(blank_axis.contains(&ordinary), "{layout}: {ordinary} missing with blanks");
+            }
+        }
+    }
+}
+
+#[test]
+fn close_landmark_axis_labels_keep_all_four_readings() {
+    let mut params = with(&[
+        s("substance", CUSTOM), s("paxis", LINEAR), f("pt", 0.5), f("pc", 2.0), f("p_line", 100.0),
+        b("landmark_guides", true), s("landmark_axis_labels", "Blank lines"), b(SHOW_ANSWERS, false),
+    ]);
+    for (isobar, isotherm) in [(true, false), (false, true)] {
+        params.set_b("isobar", isobar);
+        params.set_b("isotherm", isotherm);
+        params.set_f("t_line", 10000.0);
+        let svg = build(&params).0;
+        let blanks: Vec<_> = texts(&svg).into_iter().filter(|text| text.kind == "axis" && text.text == BLANK).collect();
+        assert_eq!(blanks.len(), 4, "isobar={isobar}, isotherm={isotherm}");
+        assert_eq!(blanks.iter().filter(|label| label.anchor == "end").count(), 2);
+        assert_eq!(blanks.iter().filter(|label| label.anchor == "middle").count(), 2);
+    }
+}

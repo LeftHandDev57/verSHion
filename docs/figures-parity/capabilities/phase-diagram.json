@@ -77,7 +77,7 @@
    "id": "cap-05b",
    "text": "Write the values, blank lines or nothing where those lines meet the axes",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:landmark_axis_labels=Values + changes:landmark_axis_labels=Blank lines + param-choice:landmark_axis_labels=Hidden",
    "note": ""
   },
   {

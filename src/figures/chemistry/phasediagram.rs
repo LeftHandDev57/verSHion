@@ -49,6 +49,7 @@ pub const PAXES: [&str; 3] = ["Logarithmic", "Linear", SCHEMATIC];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
 pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
 const LETTER_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
+const LANDMARK_AXIS_LABELS: [&str; 4] = ["Automatic", "Values", "Blank lines", "Hidden"];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
@@ -109,6 +110,8 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
         ParamDef::bool("landmark_guides", "Landmark guides to the axes", false).hint("Draw dashed lines from the triple and critical points to both axes."),
+        ParamDef::choice("landmark_axis_labels", "Landmark labels at the axes", &LANDMARK_AXIS_LABELS, LANDMARK_AXIS_LABELS[0])
+            .hint("Automatic keeps the usual labels for each layout. Use blank lines to make space for student readings."),
         ParamDef::bool("grid", "Grid lines", true),
         ParamDef::int("dec", "Decimal places for readings", 0, 2, 0).hint("Temperatures read from the diagram are rounded to this many places; pressures to 2 significant figures"),
         answers_param().hint("Off keeps every curve and line and turns the readings, the phases at A to D and the heating path into blanks"),
@@ -640,6 +643,20 @@ fn lab_of(p: &Params, key: &str) -> Lab {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AxisLabels { Automatic, Values, Blank, Hidden }
+
+impl AxisLabels {
+    fn read(p: &Params) -> Self {
+        match choice_or(p, "landmark_axis_labels", &LANDMARK_AXIS_LABELS, LANDMARK_AXIS_LABELS[0]) {
+            "Values" => Self::Values,
+            "Blank lines" => Self::Blank,
+            "Hidden" => Self::Hidden,
+            _ => Self::Automatic,
+        }
+    }
+}
+
 /// The triple and critical points as printed, in the unit chosen.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Giv { pub tt: f64, pub pt: f64, pub tc: f64, pub pc: f64 }
@@ -667,6 +684,7 @@ pub struct Setup {
     pub lab_spec: Lab,
     pub values: bool,
     landmark_guides: bool,
+    axis_labels: AxisLabels,
     pub path: bool,
     pub grid: bool,
     pub dec: usize,
@@ -860,6 +878,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar, isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
         values: bo(p, "values", true), landmark_guides: bo(p, "landmark_guides", false),
+        axis_labels: AxisLabels::read(p),
         path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
     };
     (st, n)
@@ -1055,7 +1074,32 @@ struct Mark { x: f64, y: f64, r: f64, fill: &'static str, stroke: &'static str, 
 struct Job { own: String, text: String, variants: Vec<Vec<String>>, anchor: Pt, cands: Box<dyn Fn(usize) -> Vec<Cand>>, color: &'static str, ans: bool, ess: bool, lead: Option<(Vec<Pt>, f64)> }
 
 /// A value written at an axis: ('x' or 'y', position in px along it, text, the feature it names).
-struct Ann { axis: char, pos: f64, text: String, feat: String }
+struct Ann { axis: char, pos: f64, label_pos: f64, text: String, feat: String }
+
+impl Ann {
+    fn is_landmark(&self) -> bool {
+        matches!(self.feat.as_str(), "project-tp" | "project-cp")
+    }
+}
+
+/// Separate close landmark labels along their axis, keeping the original positions for the ticks.
+fn stagger_landmark_annotations(anns: &mut [Ann], fs: f64, w: f64, top: f64, bottom: f64) {
+    for axis in ['x', 'y'] {
+        let mut matching = anns.iter_mut().filter(|a| a.axis == axis && a.is_landmark());
+        let (Some(a), Some(b)) = (matching.next(), matching.next()) else { continue; };
+        let (first, second) = if a.pos <= b.pos { (a, b) } else { (b, a) };
+        let (lo, hi, gap) = if axis == 'x' {
+            let first_half = text_w(&first.text, fs) / 2.0;
+            let second_half = text_w(&second.text, fs) / 2.0;
+            (first_half + 3.0, w - second_half - 3.0, first_half + second_half + 4.0)
+        } else {
+            (top, bottom, 1.16 * fs + 4.0)
+        };
+        if hi - lo < gap || second.pos.min(hi) - first.pos.max(lo) >= gap { continue; }
+        first.label_pos = ((first.pos + second.pos - gap) / 2.0).clamp(lo, hi - gap);
+        second.label_pos = first.label_pos + gap;
+    }
+}
 
 fn change_name(from: Phase, to: Phase) -> &'static str {
     match (from, to) {
@@ -1499,8 +1543,21 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     let an = Analysis { heat: heat.clone(), along: along.clone(), xsect, points };
 
-    // ---- the annotations written at the axes (key only; their room is kept on the student copy too)
+    // ---- the annotations written at the axes
     let y_ann_txt: Vec<String> = an.along.as_ref().map_or_else(Vec::new, |(cs, _)| cs.iter().filter(|c| matches!(c.curve, Curve::Sub | Curve::Melt | Curve::Vap)).map(|c| pressure.rounded(c.p)).collect());
+    let show_axis_values = match st.axis_labels {
+        AxisLabels::Automatic if st.schematic => Some(ans || st.values),
+        AxisLabels::Values => Some(ans || st.values),
+        AxisLabels::Blank => Some(false),
+        AxisLabels::Automatic | AxisLabels::Hidden => None,
+    };
+    let landmark_axis_text = show_axis_values.map(|show| {
+        let tick = |value, unit| if show { format!("{} {unit}", gfmt(value)) } else { BLANK.to_string() };
+        [
+            [tick(st.giv.tt, u), tick(st.giv.tc, u)],
+            [tick(pressure.display(st.giv.pt), pu), tick(pressure.display(st.giv.pc), pu)],
+        ]
+    });
     let schematic_axes = st.schematic.then(|| {
         let x = SchematicAxis {
             values: [ta.x0, sub.tt - off, sub.tc - off, ta.x1],
@@ -1510,24 +1567,30 @@ pub fn build(p: &Params) -> (String, Report) {
             values: [y0, sub.pt.log10(), sub.pc.log10(), y1],
             positions: [0.0, 0.24, 0.76, 1.0],
         };
-        let tick = |value, unit| {
-            if ans || st.values { format!("{} {unit}", gfmt(value)) } else { BLANK.to_string() }
-        };
-        ta.ticks = vec![(x.positions[1], tick(st.giv.tt, u)), (x.positions[2], tick(st.giv.tc, u))];
-        py_ticks = vec![(y.positions[1], tick(pressure.display(st.giv.pt), pu)), (y.positions[2], tick(pressure.display(st.giv.pc), pu))];
+        ta.ticks.clear();
+        py_ticks.clear();
+        if let Some([tx, py]) = &landmark_axis_text {
+            ta.ticks.extend(x.positions[1..3].iter().copied().zip(tx.iter().cloned()));
+            py_ticks.extend(y.positions[1..3].iter().copied().zip(py.iter().cloned()));
+        }
         (x, y)
     });
     let ytw = if st.schematic {
         // Use a fixed margin so changing the length of a value cannot move either landmark.
         9.0 * fs_ax
     } else {
-        py_ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_txt.iter().map(|s| text_w(s, fs_ax))).fold(0.0, f64::max)
+        py_ticks.iter().map(|t| &t.1).chain(y_ann_txt.iter()).map(|label| text_w(label, fs_ax)).fold(0.0, f64::max)
     };
-    let l = (18.0 + 1.12 * fs_t + ytw).round();
+    // Scaled plots keep their numbered scale. Landmark readings get a separate row and column.
+    let (landmark_width, landmark_height) = landmark_axis_text.as_ref().filter(|_| !st.schematic).map(|[_, py]| {
+        let width = py.iter().map(|text| text_w(text, fs_ax)).fold(0.0, f64::max);
+        (width + 12.0, 2.0 * fs_ax)
+    }).unwrap_or_default();
+    let l = (18.0 + 1.12 * fs_t + ytw + landmark_width).round();
     let last_xt = ta.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
     let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
     let t = (14.0 * lab).round();
-    let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0).round();
+    let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round();
     let (x0, x1, y0, y1) = if st.schematic { (0.0, 1.0, 0.0, 1.0) } else { (ta.x0, ta.x1, y0, y1) };
     let fr = Frame { w, h: ph, l, r, t, b: bm, x0, x1, y0, y1 };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
@@ -1572,6 +1635,18 @@ pub fn build(p: &Params) -> (String, Report) {
     }
     let melt_pts: Vec<Pt> = melt_pc.iter().map(|&pp| (px(sub.tm(pp)), py(pp))).collect();
     let (tp, cp) = ((px(sub.tt), py(sub.pt)), (px(sub.tc), py(sub.pc)));
+    if !st.schematic {
+        if let Some([tx, py]) = landmark_axis_text {
+            for (((x, y), feat), (temperature, pressure)) in [(tp, "project-tp"), (cp, "project-cp")]
+                .into_iter().zip(tx.into_iter().zip(py))
+            {
+                if (left..=right).contains(&x) && (top..=bottom).contains(&y) {
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: temperature, feat: feat.into() });
+                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure, feat: feat.into() });
+                }
+            }
+        }
+    }
     let mut curve_pieces: Vec<(&str, Vec<Vec<Pt>>)> = Vec::new();
     for (feat, pts, sty) in [("sub", &sub_pts, s_sub), ("melt", &melt_pts, s_melt), ("vap", &vap_pts, s_vap)] {
         let pieces = clip_polyline(pts, rect);
@@ -1638,7 +1713,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 if ans {
                     let g = format!("d{}", &feat[1..]);
                     strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'x', pos: x, text: tfmt(c.t - off, dec), feat: g });
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: tfmt(c.t - off, dec), feat: g });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -1670,7 +1745,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 if ans {
                     let g = format!("h{}", &feat[1..]);
                     strokes.push(Stroke { pts: vec![(left, y), (x, y)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'y', pos: y, text: pressure.rounded(c.p), feat: g });
+                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure.rounded(c.p), feat: g });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -2051,14 +2126,19 @@ pub fn build(p: &Params) -> (String, Report) {
     // the values written at the axes, and the tick numbers they would print on, which are left out
     let base_x = bottom + 7.0 + 0.76 * fs_ax;
     let base_a = base_x + 2.0;
+    let ann_baseline = |a: &Ann| if a.is_landmark() { base_a + landmark_height } else { base_a };
+    let ann_right_edge = |a: &Ann| if a.is_landmark() { left - 8.0 - ytw - 12.0 } else { left - 8.0 };
+    stagger_landmark_annotations(&mut anns, fs_ax, w, top, bottom);
     let ann_box = |a: &Ann| -> (Bx, f64) {
         let wa = text_w(&a.text, fs_ax);
         if a.axis == 'x' {
-            let x = a.pos.clamp(wa / 2.0 + 3.0, w - wa / 2.0 - 3.0);
-            ((x - wa / 2.0, x + wa / 2.0, base_a - 0.86 * fs_ax, base_a + 0.3 * fs_ax), x)
+            let x = a.label_pos.clamp(wa / 2.0 + 3.0, w - wa / 2.0 - 3.0);
+            let y = ann_baseline(a);
+            ((x - wa / 2.0, x + wa / 2.0, y - 0.86 * fs_ax, y + 0.3 * fs_ax), x)
         } else {
-            let yb = a.pos + 0.36 * fs_ax;
-            ((left - 8.0 - wa, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax), yb)
+            let yb = a.label_pos + 0.36 * fs_ax;
+            let x = ann_right_edge(a);
+            ((x - wa, x, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax), yb)
         }
     };
     // an annotation that would sit on another is left out (its reading is in the working)
@@ -2102,17 +2182,25 @@ pub fn build(p: &Params) -> (String, Report) {
     let ng = jobs.len();
     for (i, (a, (_, at))) in anns.iter().zip(&ann_boxes).enumerate() {
         if !keep_ann[i] { continue; }
-        let (x, y, anchor) = if a.axis == 'x' { (*at, base_a, "middle") } else { (left - 8.0, *at, "end") };
+        let (x, y, anchor) = if a.axis == 'x' { (*at, ann_baseline(a), "middle") } else { (ann_right_edge(a), *at, "end") };
         if a.axis == 'x' {
             d.raw(&format!(r##"<line x1="{:.2}" y1="{bottom:.2}" x2="{:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##, a.pos, a.pos, bottom + 4.0));
         } else {
             d.raw(&format!(r##"<line x1="{:.2}" y1="{:.2}" x2="{left:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##, left - 6.0, a.pos, a.pos));
         }
+        if (a.label_pos - a.pos).abs() > 0.01 {
+            let (start, end) = if a.axis == 'x' {
+                ((a.pos, base_a + 0.5 * fs_ax), (x, y - 0.91 * fs_ax))
+            } else {
+                ((x + 10.0, a.pos), (x + 2.0, a.label_pos))
+            };
+            d.raw(&format!(r##"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{guide_c}" stroke-width="1" data-o="axis"/>"##, start.0, start.1, end.0, end.1));
+        }
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="axis">{}</text>"##, esc(&a.text)));
     }
     let x_title = format!("Temperature ({u})");
     let y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t, fs_t, "middle", ink_c, &x_title, "axis"));
+    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height, fs_t, "middle", ink_c, &x_title, "axis"));
     {
         let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
         d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
@@ -2174,6 +2262,7 @@ fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     if st.isobar.is_some() { s.push_str(", an isobar"); }
     if st.isotherm.is_some() { s.push_str(", an isotherm"); }
     if st.landmark_guides { s.push_str(", dashed guides to the axes"); }
+    if st.axis_labels == AxisLabels::Blank { s.push_str(", blank lines for the landmark coordinates"); }
     if !an.points.is_empty() { s.push_str(", labelled points"); }
     if ans && st.isobar.is_some() && st.path { s.push_str(", heating arrows"); }
     if st.schematic { s.push_str(", not drawn to scale"); }
@@ -2207,7 +2296,7 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
         }
         _ => (triple.to_string(), critical.to_string()),
     };
-    if ans || st.values {
+    if ans || (st.values && st.axis_labels != AxisLabels::Blank) {
         v.push(format!("{triple}: T = {} {u}, P = {}. {critical}: T = {} {u}, P = {}.", gfmt(g.tt), pressure.given(g.pt), gfmt(g.tc), pressure.given(g.pc)));
     } else {
         v.push(format!("{triple}: T = {BLANK} {u}, P = {BLANK} {pu}"));

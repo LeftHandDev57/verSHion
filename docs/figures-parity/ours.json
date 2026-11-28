@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T08:13:32+00:00",
-  "src_mtime": 1795853549.920773,
-  "git": "fe0a0d42+dirty",
+  "built_at": "2026-11-28T08:47:27+00:00",
+  "src_mtime": 1795855547.8586385,
+  "git": "3fbb8b96+dirty",
   "figures": 213
  },
  "figures": {
@@ -18638,6 +18638,18 @@
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "landmark_axis_labels",
+     "label": "Landmark labels at the axes",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Values",
+      "Blank lines",
+      "Hidden"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "grid",
