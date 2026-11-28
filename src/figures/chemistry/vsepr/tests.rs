@@ -1073,6 +1073,69 @@ fn axe_notation_can_be_a_worksheet_row_or_be_hidden() {
 }
 
 #[test]
+fn custom_angle_text_preserves_the_geometry_and_blanks_the_worksheet() {
+    let ammonia = s("molecule", "NH3");
+    let custom = s("angle_label", "Angle A");
+    let original = key(&[ammonia.clone()]);
+    let (svg, labelled) = build_of(&[ammonia.clone(), custom.clone()]);
+    assert_eq!(labelled.angles.len(), 1);
+    assert_eq!(labelled.angles[0].angle, original.angles[0].angle);
+    assert_eq!(labelled.angles[0].text, "Angle A");
+    assert!(has(&labelled.panel, "Bond angle: Angle A"));
+    assert!(!svg.contains("107°"));
+
+    let (worksheet_svg, worksheet) =
+        build_of(&[ammonia.clone(), custom.clone(), b(SHOW_ANSWERS, false)]);
+    assert_eq!(worksheet.angles[0].text, BLANK);
+    assert!(has(&worksheet.panel, "Bond angle: ______"));
+    assert!(!worksheet_svg.contains("Angle A"));
+    let off = b("angles", false);
+    assert_eq!(svg_of(&[ammonia.clone(), off.clone()]), svg_of(&[ammonia, off, custom]));
+
+    let pyramidal = with(&[
+        s("formula", "XeOF4"), s("apex_angle_label", "Top angle"),
+        s("base_angle_label", "Base angle"),
+    ]);
+    assert!(relevant("apex_angle_label", &pyramidal) && relevant("base_angle_label", &pyramidal));
+    assert!(!relevant("angle_label", &pyramidal));
+    let (_, projected) = build(&pyramidal);
+    assert_eq!(projected.angles.len(), 2);
+    for (i, name) in ["Top angle", "Base angle"].iter().enumerate() {
+        let angle = &projected.angles[i];
+        assert_eq!((angle.angle, angle.text.as_str()), (90.0, *name));
+        assert_eq!(angle.b == 5, i == 0);
+        let bounds = pad(angle_label_box(angle.at, 16.5, &angle.lines), 2.0);
+        assert!(projected.angles.iter().flat_map(|a| a.arc.windows(2))
+            .all(|s| !seg_hits(s[0], s[1], bounds)));
+    }
+    let sector = |angle: &AngleReport| angle_sector(angle.vertex, angle.arc[0], *angle.arc.last().unwrap());
+    assert!(!sectors_overlap(sector(&projected.angles[0]), sector(&projected.angles[1])));
+    for (key, index) in [("apex_angle_label", 0), ("base_angle_label", 1)] {
+        let report = build_of(&[s("formula", "XeOF4"), s(key, "Model angle")]).1;
+        assert_eq!(report.angles.len(), 2);
+        assert_eq!(report.angles[index].text, "Model angle");
+        let automatic = &report.angles[1 - index];
+        let projected = sector(automatic).1.to_degrees();
+        assert_eq!(automatic.text, if (projected - 90.0).abs() > 0.4 { "90° (3-D)" } else { "90°" });
+    }
+    let crowded = key(&[
+        s("molecule", "PCl5"), s("label_size", "Large"),
+        s("equatorial_angle_label", "WWWWWWWWWWWW"), s("axial_angle_label", "MMMMMMMMMMMM"),
+    ]);
+    assert_eq!(crowded.angles.len(), 2);
+    assert_eq!(crowded.angles[0].lines.concat(), "WWWWWWWWWWWW");
+    assert_eq!(crowded.angles[1].lines.concat(), "MMMMMMMMMMMM");
+    let route = crowded.angles[0].leader.expect("wide equatorial label needs a leader");
+    assert!(route.windows(2).all(|s| crowded.atoms.iter().filter(|a| !a.hidden)
+        .all(|a| point_seg(a.p, s[0], s[1]) > a.r)));
+    let mixed = key(&[s("molecule", "PCl5"), s("axial_angle_label", "Axial angle")]);
+    assert_eq!(mixed.angles[0].text, "120° (3-D)");
+    assert_eq!(mixed.angles[1].text, "Axial angle");
+    let diatomic = with(&[s("formula", "N2")]);
+    assert!(!relevant("angle_label", &diatomic));
+}
+
+#[test]
 fn the_student_copy_blanks_the_geometry_and_the_angle_without_leaking() {
     let angle_words = ["180°", "120°", "109.5°", "107°", "104.5°", "90°", "102°", "~102°"];
     let shape_words = ["linear", "trigonal", "planar", "tetrahedral", "pyramidal", "bent", "bipyramidal", "octahedral", "square", "see-saw"];

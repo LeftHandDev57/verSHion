@@ -90,6 +90,28 @@ pub const DEFAULT_MOL: usize = 2;
 const BOND_DRAWINGS: [&str; 2] = ["Ball-and-stick", "Wedge-and-dash"];
 const LONE_DRAWINGS: [&str; 2] = ["Dots", "Lobes"];
 const AXE_DISPLAYS: [&str; 3] = ["With formula", "Separate row", "Hidden"];
+pub(crate) const ANGLE_LABEL_LIMIT: usize = 12;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AngleGroup {
+    Single,
+    Equatorial,
+    Axial,
+    Apex,
+    Base,
+}
+
+impl AngleGroup {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Single => "angle_label",
+            Self::Equatorial => "equatorial_angle_label",
+            Self::Axial => "axial_angle_label",
+            Self::Apex => "apex_angle_label",
+            Self::Base => "base_angle_label",
+        }
+    }
+}
 
 pub type Pt = (f64, f64);
 /// A box in canvas pixels: left, right, top, bottom.
@@ -115,6 +137,13 @@ pub struct AnglePair {
     /// The angle printed for this pair, in degrees.
     pub angle: f64,
     pub text: &'static str,
+}
+
+struct AngleLabel {
+    pair: AnglePair,
+    group: AngleGroup,
+    text: String,
+    custom: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -522,6 +551,67 @@ pub fn read(p: &Params) -> (Setup, Vec<String>) {
     (Setup { mol, lone, angles, labels, turn, tilt, answers }, n)
 }
 
+fn selected_molecule(p: &Params, preset: usize) -> Result<(usize, Option<formula::Model>), String> {
+    let formula = p.s("formula").trim();
+    if formula.is_empty() {
+        return Ok((preset, None));
+    }
+    let name = norm_name(formula);
+    if let Some(i) = NAMES.iter().position(|&candidate| candidate == name) {
+        return Ok((i, None));
+    }
+    formula::model(formula).map(|model| (preset, Some(model)))
+}
+
+fn angle_groups(mol: &Mol<'_>) -> &'static [AngleGroup] {
+    match (mol.shape, mol.pairs.len()) {
+        (_, 0) => &[],
+        ("Square pyramidal", _) => &[AngleGroup::Apex, AngleGroup::Base],
+        ("Trigonal bipyramidal" | "See-saw", 2) => &[AngleGroup::Equatorial, AngleGroup::Axial],
+        _ => &[AngleGroup::Single],
+    }
+}
+
+pub(crate) fn is_angle_label(key: &str) -> bool {
+    [AngleGroup::Single, AngleGroup::Equatorial, AngleGroup::Axial, AngleGroup::Apex, AngleGroup::Base]
+        .iter().any(|group| group.key() == key)
+}
+
+pub(crate) fn relevant(key: &str, p: &Params) -> bool {
+    if !is_angle_label(key) { return true; }
+    let (st, _) = read(p);
+    st.angles && selected_molecule(p, st.mol).is_ok_and(|(i, model)| {
+        let mol = model.as_ref().map_or(MOLECULES[i], formula::Model::molecule);
+        angle_groups(&mol).iter().any(|group| group.key() == key)
+    })
+}
+
+fn angle_labels(mol: &Mol<'_>, p: &Params) -> Vec<AngleLabel> {
+    let groups = angle_groups(mol);
+    let user_text = |group: AngleGroup| {
+        p.s(group.key()).trim().chars().take(ANGLE_LABEL_LIMIT)
+            .map(|c| if c.is_control() { ' ' } else { c }).collect::<String>()
+    };
+    let square = groups == [AngleGroup::Apex, AngleGroup::Base];
+    let square_pairs = [
+        AnglePair { a: 1, b: 5, angle: 90.0, text: "90°" },
+        AnglePair { a: 1, b: 3, angle: 90.0, text: "90°" },
+    ];
+    let (pairs, groups) = if square && groups.iter().any(|&group| !user_text(group).is_empty()) {
+        (&square_pairs[..], groups)
+    } else if square {
+        (mol.pairs, &[AngleGroup::Single][..])
+    } else {
+        (mol.pairs, groups)
+    };
+    pairs.iter().enumerate().map(|(i, &pair)| {
+        let group = groups.get(i).copied().unwrap_or(AngleGroup::Single);
+        let text = if square && group == AngleGroup::Single { String::new() } else { user_text(group) };
+        let custom = !text.is_empty();
+        AngleLabel { pair, group, text: if custom { text } else { pair.text.into() }, custom }
+    }).collect()
+}
+
 pub fn warnings(p: &Params) -> Vec<String> { build(p).1.notes }
 
 /// The accessible description, saying only what this copy actually draws (and no answer).
@@ -580,13 +670,19 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("axe_notation", "AXE display", &AXE_DISPLAYS, AXE_DISPLAYS[0])
             .hint("A separate row gives students a blank for the notation."),
         ParamDef::bool("angles", "Show bond angles", true)
-            .hint("An arc and the angle at the central atom, drawn only when the page shows the true 3-D angle; the number is an answer"),
+            .hint("Automatic labels follow the projection. Custom labels can mark 3-D angles in a rotated view."),
+        ParamDef::text(AngleGroup::Single.key(), "Bond angle label", "")
+            .hint("Leave empty for the automatic angle."),
+        ParamDef::text(AngleGroup::Axial.key(), "Axial–equatorial label", ""),
+        ParamDef::text(AngleGroup::Equatorial.key(), "Equatorial angle label", ""),
+        ParamDef::text(AngleGroup::Apex.key(), "Apex-to-base label", ""),
+        ParamDef::text(AngleGroup::Base.key(), "Base angle label", ""),
         ParamDef::bool("labels", "Show atom labels", true),
         ParamDef::float("turn", "Turn (yaw, °)", TURN_LO, TURN_HI, 1.0, TURN_DEFAULT)
             .hint("Rotate the model about the vertical axis, 0 to 360°, relative to the molecule's opening view"),
         ParamDef::float("tilt", "Tilt (pitch, °)", TILT_LO, TILT_HI, 1.0, TILT_DEFAULT)
             .hint("Tip the model toward or away from you, -90 to 90°, relative to the molecule's opening view"),
-        answers_param().hint("Off blanks the electron-domain geometry, the molecular shape and every bond angle, removes the angle arcs and omits the explanation"),
+        answers_param().hint("Off leaves the answers blank. A custom angle label becomes a blank on its arc."),
         svg::style_param(),
         svg::label_size_param(),
     ]
@@ -936,6 +1032,43 @@ pub struct AngleReport {
     pub at: Pt,
     pub arc: Vec<Pt>,
     pub text: String,
+    lines: Vec<String>,
+    leader: Option<[Pt; 4]>,
+}
+
+const ANGLE_LINE_SPACING: f64 = 1.12;
+
+fn angle_label_box(at: Pt, fs: f64, lines: &[String]) -> Bx {
+    let mut bounds = est_box(at.0, at.1, fs, "middle", lines.first().map_or("", String::as_str));
+    for (i, line) in lines.iter().enumerate().skip(1) {
+        let (left, right, _, bottom) = est_box(at.0, at.1 + i as f64 * ANGLE_LINE_SPACING * fs, fs, "middle", line);
+        bounds = (bounds.0.min(left), bounds.1.max(right), bounds.2, bottom);
+    }
+    bounds
+}
+
+fn angle_callout_leader(arc: &[Pt], dock: Pt, atoms: &[AtomReport], labels: &[Bx], lab: f64) -> [Pt; 4] {
+    let mut best = [arc[arc.len() / 2], dock, dock, dock];
+    let mut best_cost = (usize::MAX, f64::INFINITY);
+    // Search bend positions on both sides of the model. Start on the arc
+    // itself and keep the connector clear of atom circles and existing text.
+    for (i, &anchor) in arc.iter().enumerate().skip(2).take(arc.len() - 4) {
+        for x in std::iter::once(anchor.0).chain((20..=420).step_by(8).map(f64::from)) {
+            let route = [anchor, (x, anchor.1), (x, dock.1), dock];
+            let mut blocked = 0;
+            for s in route.windows(2) {
+                blocked += atoms.iter().filter(|a| !a.hidden && point_seg(a.p, s[0], s[1]) < a.r + 2.0 * lab).count();
+                blocked += labels.iter().filter(|&&b| seg_hits(s[0], s[1], b)).count();
+            }
+            let length = (anchor.0 - x).abs() + (x - dock.0).abs() + (anchor.1 - dock.1).abs();
+            let cost = (blocked, length + 3.0 * i.abs_diff(arc.len() / 2) as f64);
+            if cost < best_cost {
+                best = route;
+                best_cost = cost;
+            }
+        }
+    }
+    best
 }
 
 pub struct Report {
@@ -960,10 +1093,31 @@ impl Report {
     }
 }
 
-/// The atom pair used for an angle label: among all pairs whose 3-D angle matches the stated one,
-/// the one whose projected bonds are longest and most clearly separated. That keeps the arc and
-/// its label out of an edge-on view; the 180° pair has only one choice.
-fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden: &[bool]) -> Option<(usize, usize)> {
+fn angle_sector(c: Pt, a: Pt, b: Pt) -> (f64, f64) {
+    let direction = |p: Pt| (p.1 - c.1).atan2(p.0 - c.0);
+    let (a, b) = (direction(a), direction(b));
+    let extent = (b - a).rem_euclid(2.0 * PI);
+    if extent <= PI { (a, extent) } else { (b, 2.0 * PI - extent) }
+}
+
+fn sectors_overlap((a, extent_a): (f64, f64), (b, extent_b): (f64, f64)) -> bool {
+    [-2.0 * PI, 0.0, 2.0 * PI].iter().any(|shift| {
+        let b = b + shift;
+        (a + extent_a).min(b + extent_b) - a.max(b) > 6.0_f64.to_radians()
+    })
+}
+
+fn in_angle_sector(c: Pt, p: Pt, (start, extent): (f64, f64)) -> bool {
+    let direction = (p.1 - c.1).atan2(p.0 - c.0);
+    let margin = 6.0_f64.to_radians();
+    (direction - start + margin).rem_euclid(2.0 * PI) <= extent + 2.0 * margin
+}
+
+/// Choose a true 3-D bond pair with a legible projection. Custom labels can
+/// name an angle even when the projection foreshortens it.
+fn best_pair(mol: &Mol, label: &AngleLabel, view: &View, c: Pt, scale: f64, hidden: &[bool],
+             allow_projected: bool, previous_sectors: &[(f64, f64)]) -> Option<(usize, usize)> {
+    let pair = &label.pair;
     if pair.angle >= 179.5 {
         if hidden.get(pair.a).copied().unwrap_or(false) || hidden.get(pair.b).copied().unwrap_or(false) { return None; }
         let (pa, _) = view.screen(mol.atoms[pair.a].pos, c, scale);
@@ -973,9 +1127,12 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
     }
     let mut best: Option<(usize, usize)> = None;
     let mut best_score = -1.0;
+    let mut best_separate = false;
     for a in 1..mol.atoms.len() {
         for b in a + 1..mol.atoms.len() {
             if hidden.get(a).copied().unwrap_or(false) || hidden.get(b).copied().unwrap_or(false) { continue; }
+            let has_apex = b == mol.atoms.len() - 1;
+            if (label.group == AngleGroup::Apex && !has_apex) || (label.group == AngleGroup::Base && has_apex) { continue; }
             if (angle_between(mol.atoms[a].pos, mol.atoms[b].pos) - pair.angle).abs() > 1.0 { continue; }
             let (pa, _) = view.screen(mol.atoms[a].pos, c, scale);
             let (pb, _) = view.screen(mol.atoms[b].pos, c, scale);
@@ -985,14 +1142,16 @@ fn best_pair(mol: &Mol, pair: &AnglePair, view: &View, c: Pt, scale: f64, hidden
             let dot = va.0 * vb.0 + va.1 * vb.1;
             let la = (va.0 * va.0 + va.1 * va.1).sqrt();
             let lb = (vb.0 * vb.0 + vb.1 * vb.1).sqrt();
-            // The arc is drawn only when the page shows the same angle as the label. A 3-D
-            // projection can foreshorten a bond and change the angle between the sticks; then
-            // this pair is left off (the panel still names the angle) rather than mislabelled.
+            // Custom annotation mode can refer to the 3-D angle on a rotated view.
             let shown = cross.atan2(dot).to_degrees();
-            if (shown - pair.angle).abs() > 0.4 { continue; }
+            if allow_projected {
+                if la.min(lb) <= 0.12 * scale || !(6.0..=174.0).contains(&shown) { continue; }
+            } else if (shown - pair.angle).abs() > 0.4 { continue; }
             let score = cross * (0.25 + la.min(lb) / scale);
-            if score > best_score + 1e-9 {
+            let separate = previous_sectors.iter().all(|&sector| !sectors_overlap(angle_sector(c, pa, pb), sector));
+            if (separate && !best_separate) || (separate == best_separate && score > best_score + 1e-9) {
                 best_score = score;
+                best_separate = separate;
                 best = Some((a, b));
             }
         }
@@ -1018,37 +1177,30 @@ pub fn build(p: &Params) -> (String, Report) {
     let rule = if print { "#b0b0b0" } else { "#c9ced6" };
 
     let w = 760.0;
-    let formula = p.s("formula").trim();
-    let mut custom = None;
-    let mol_index = if formula.is_empty() {
-        st.mol
-    } else if let Some(i) = NAMES.iter().position(|name| *name == norm_name(formula)) {
-        i
-    } else {
-        match formula::model(formula) {
-            Ok(model) => custom = Some(model),
-            Err(error) => {
-                let fs = 17.0 * lab;
-                let lines = wrap(&error, fs, w - 48.0);
-                let mut d = Doc::new(w, 112.0 + lines.len() as f64 * 1.5 * fs);
-                d.describe("VSEPR Shapes", &error);
-                text_el(&mut d, 24.0, 44.0, 21.0 * lab, "start", ink, "No VSEPR model", "error", "heading");
-                for (i, line) in lines.iter().enumerate() {
-                    text_el(&mut d, 24.0, 44.0 + (i as f64 + 1.5) * 1.5 * fs, fs, "start", ink, line, "error", "detail");
-                }
-                notes.push(error);
-                let view = (st.turn, st.tilt);
-                return (d.finish(), Report {
-                    mol_index: st.mol, setup: st, view, atoms: vec![], bonds: vec![],
-                    lone: vec![], angles: vec![], panel: lines, view_notes: vec![],
-                    footer: vec![], notes, formula: None,
-                });
+    let (mol_index, custom) = match selected_molecule(p, st.mol) {
+        Ok(model) => model,
+        Err(error) => {
+            let fs = 17.0 * lab;
+            let lines = wrap(&error, fs, w - 48.0);
+            let mut d = Doc::new(w, 112.0 + lines.len() as f64 * 1.5 * fs);
+            d.describe("VSEPR Shapes", &error);
+            text_el(&mut d, 24.0, 44.0, 21.0 * lab, "start", ink, "No VSEPR model", "error", "heading");
+            for (i, line) in lines.iter().enumerate() {
+                text_el(&mut d, 24.0, 44.0 + (i as f64 + 1.5) * 1.5 * fs, fs, "start", ink, line, "error", "detail");
             }
+            notes.push(error);
+            let view = (st.turn, st.tilt);
+            return (d.finish(), Report {
+                mol_index: st.mol, setup: st, view, atoms: vec![], bonds: vec![],
+                lone: vec![], angles: vec![], panel: lines, view_notes: vec![],
+                footer: vec![], notes, formula: None,
+            });
         }
-        st.mol
     };
     let molecule = custom.as_ref().map_or(MOLECULES[mol_index], formula::Model::molecule);
     let mol = &molecule;
+    let angle_labels = angle_labels(mol, p);
+    let custom_angles = st.angles && angle_labels.iter().any(|label| label.custom);
     // the model and the facts start this far down the sheet: a 64 px top margin left a wide blank
     // band between the preview's toolbar and the molecule
     const TOP_Y: f64 = 30.0;
@@ -1271,11 +1423,16 @@ pub fn build(p: &Params) -> (String, Report) {
 
     // ---- the angle arcs and their labels
     let mut angles: Vec<AngleReport> = Vec::new();
-    if st.angles && key {
+    if st.angles && (key || custom_angles) {
     let mut placed: Vec<Bx> = Vec::new();
-    for (k, pair) in mol.pairs.iter().enumerate() {
-        let hidden: Vec<bool> = atom_report.iter().map(|a| a.hidden).collect();
-        let Some((ia, ib)) = best_pair(mol, pair, &view, (cx, cy), scale, &hidden) else { continue };
+    let mut sectors = Vec::new();
+    let mut projected = Vec::new();
+    let mut callout_bottom = cy + down + r_atom + 24.0;
+    let hidden: Vec<bool> = atom_report.iter().map(|a| a.hidden).collect();
+    let vertex = atom_report[0].p;
+    for (k, label) in angle_labels.iter().enumerate() {
+        let pair = &label.pair;
+        let Some((ia, ib)) = best_pair(mol, label, &view, (cx, cy), scale, &hidden, custom_angles, &sectors) else { continue };
         let u = norm3(mol.atoms[ia].pos);
         let v = norm3(mol.atoms[ib].pos);
         let arc_r = 0.30 + 0.02 * k as f64;
@@ -1299,7 +1456,6 @@ pub fn build(p: &Params) -> (String, Report) {
         }
         let mid = slerp(u, v, 0.5);
         let (mp, _) = view.screen(mid, (cx, cy), scale * 0.55);
-        let vertex = atom_report[0].p;
         let mut base = (mp.0 - vertex.0, mp.1 - vertex.1);
         let bl = (base.0 * base.0 + base.1 * base.1).sqrt();
         if bl < 0.12 * scale {
@@ -1317,69 +1473,84 @@ pub fn build(p: &Params) -> (String, Report) {
         } else {
             base = (base.0 / bl, base.1 / bl);
         }
-        // Try a few radii and small angular offsets, clear of the atoms and the other labels.
-        let text_half = text_w(pair.text, fs_angle) / 2.0;
-        let r0 = (r_atom + text_half + 7.0).max(0.30 * scale + 0.86 * fs_angle + 4.0).max(0.38 * scale);
-        let mut radii = vec![r0, r0 + 0.08 * scale, r0 + 0.16 * scale, r0 + 0.24 * scale];
-        let mut rr = r0 + 0.32 * scale;
-        while rr <= 0.82 * scale { radii.push(rr); rr += 0.06 * scale; }
-        let mut best: Option<(Pt, Bx)> = None;
-        let mut fallback = (vertex.0 + base.0 * r0, vertex.1 + base.1 * r0);
-        'outer: for &rad in &radii {
-            for &deg in &[0.0f64, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0, 48.0, -48.0] {
-                let a = deg.to_radians();
-                let d = (base.0 * a.cos() - base.1 * a.sin(), base.0 * a.sin() + base.1 * a.cos());
-                let p = (vertex.0 + d.0 * rad, vertex.1 + d.1 * rad);
-                fallback = p;
-                let text = pair.text.to_string();
-                let bx = if text.is_empty() {
-                    (p.0 - 2.0, p.0 + 2.0, p.1 - 2.0, p.1 + 2.0)
-                } else {
-                    pad(est_box(p.0, p.1, fs_angle, "middle", &text), 5.0)
-                };
-                if bx.0 < 0.0 || bx.1 > w || bx.2 < 0.0 { continue; }
-                let mut bad = false;
-                for a2 in &atom_report {
-                    if a2.hidden { continue; }
-                    if box_hits_disc(bx, a2.p, a2.r + 2.0) { bad = true; break; }
-                }
-                if !bad {
-                    for b in &accepted {
-                        if hits(bx, *b) { bad = true; break; }
-                    }
-                }
-                if !bad {
-                    for b in &placed {
-                        if hits(bx, *b) { bad = true; break; }
-                    }
-                }
-                if !bad {
-                    for l in &lone {
-                        let db = (l.p.0 - 8.0, l.p.0 + 8.0, l.p.1 - 8.0, l.p.1 + 8.0);
-                        if hits(bx, db) { bad = true; break; }
-                    }
-                }
-                if !bad {
-                    for b in &bonds {
-                        if b.drawn && seg_hits(b.a, b.b, bx) { bad = true; break; }
-                    }
-                }
-                // the number stays off its own arc (and every arc drawn before it), so the
-                // degree sign is not drawn across the curve it names
-                if !bad {
-                    bad = std::iter::once(&arc).chain(angles.iter().map(|a| &a.arc)).any(|c| c.windows(2).any(|sg| seg_hits(sg[0], sg[1], bx)));
-                }
-                if !bad { best = Some((p, bx)); break 'outer; }
-            }
+        let sector = angle_sector(vertex, arc[0], *arc.last().unwrap());
+        if custom_angles {
+            sectors.push(sector);
         }
-        let (at, bx, text) = match best {
-            Some((at, bx)) => (at, bx, pair.text.to_string()),
+        projected.push((k, ia, ib, arc, base, sector));
+    }
+    for (i, (k, ia, ib, arc, base, sector)) in projected.iter().enumerate() {
+        let label = &angle_labels[*k];
+        let pair = &label.pair;
+        let annotated = custom_angles;
+        let projected_number = key && annotated && !label.custom
+            && (sector.1.to_degrees() - pair.angle).abs() > 0.4;
+        let measured_in_model = projected_number.then(|| format!("{} (3-D)", label.text));
+        let text = if key {
+            measured_in_model.as_deref().unwrap_or(label.text.as_str())
+        } else {
+            BLANK
+        };
+        let arcs_to_avoid = if annotated { &projected[..] } else { &projected[..=i] };
+        let find_position = |lines: &[String]| {
+            let text_half = 0.5 * lines.iter().map(|line| text_w(line, fs_angle)).fold(0.0, f64::max);
+            let r0 = (r_atom + text_half + 7.0).max(0.30 * scale + 0.86 * fs_angle + 4.0).max(0.38 * scale);
+            let mut radii = vec![r0, r0 + 0.08 * scale, r0 + 0.16 * scale, r0 + 0.24 * scale];
+            let mut rr = r0 + 0.32 * scale;
+            while rr <= 0.82 * scale { radii.push(rr); rr += 0.06 * scale; }
+            let mut fallback = (vertex.0 + base.0 * r0, vertex.1 + base.1 * r0);
+            for rad in radii {
+                for deg in [0.0f64, 12.0, -12.0, 24.0, -24.0, 36.0, -36.0, 48.0, -48.0] {
+                    let a = deg.to_radians();
+                    let (sin, cos) = (a.sin(), a.cos());
+                    let d = (base.0 * cos - base.1 * sin, base.0 * sin + base.1 * cos);
+                    let p = (vertex.0 + d.0 * rad, vertex.1 + d.1 * rad);
+                    fallback = p;
+                    let bx = pad(angle_label_box(p, fs_angle, lines), 5.0);
+                    let right = if annotated { 430.0 } else { w };
+                    let blocked = bx.0 < 0.0 || bx.1 > right || bx.2 < 0.0
+                        || (annotated && projected.len() > 1 && !in_angle_sector(vertex, p, *sector))
+                        || atom_report.iter().any(|a| !a.hidden && box_hits_disc(bx, a.p, a.r + 2.0))
+                        || accepted.iter().chain(&placed).any(|&other| hits(bx, other))
+                        || lone.iter().any(|l| hits(bx, (l.p.0 - 8.0, l.p.0 + 8.0, l.p.1 - 8.0, l.p.1 + 8.0)))
+                        || bonds.iter().any(|b| b.drawn && seg_hits(b.a, b.b, bx))
+                        || arcs_to_avoid.iter().map(|(_, _, _, arc, _, _)| arc)
+                            .any(|c| c.windows(2).any(|sg| seg_hits(sg[0], sg[1], bx)))
+                        || angles.iter().filter_map(|a| a.leader.as_ref())
+                            .any(|route| route.windows(2).any(|s| seg_hits(s[0], s[1], bx)));
+                    if !blocked { return (Some((p, bx)), fallback); }
+                }
+            }
+            (None, fallback)
+        };
+        let mut lines = if annotated { wrap(text, fs_angle, 128.0 * lab) } else { vec![text.into()] };
+        let (mut fitted, fallback) = find_position(&lines);
+        if annotated && fitted.is_none() {
+            lines = wrap(text, fs_angle, 88.0 * lab);
+            (fitted, _) = find_position(&lines);
+        }
+        let mut leader = None;
+        let (at, bx, text, lines) = match fitted {
+            Some((at, bx)) => (at, bx, text.to_string(), lines),
+            None if annotated => {
+                // Reserve room below the model if no clear spot remains near the arc.
+                let anchor = arc[arc.len() / 2];
+                let lines = wrap(text, fs_angle, 320.0);
+                let half = 0.5 * lines.iter().map(|s| text_w(s, fs_angle)).fold(0.0, f64::max);
+                let at = (anchor.0.clamp(18.0 + half, 414.0 - half), callout_bottom + fs_angle);
+                let bx = pad(angle_label_box(at, fs_angle, &lines), 5.0);
+                leader = Some(angle_callout_leader(arc, (at.0, bx.2), &atom_report, &placed, lab));
+                callout_bottom = bx.3 + 12.0;
+                (at, bx, text.to_string(), lines)
+            }
             // A crowded view has no clear place for the number: keep the true arc and let the panel
             // carry the value rather than draw a label through a ball.
-            None => (fallback, (fallback.0 - 2.0, fallback.0 + 2.0, fallback.1 - 2.0, fallback.1 + 2.0), String::new()),
+            None => (fallback, (fallback.0 - 2.0, fallback.0 + 2.0, fallback.1 - 2.0, fallback.1 + 2.0), String::new(), Vec::new()),
         };
         placed.push(bx);
-        angles.push(AngleReport { pair: k, a: ia, b: ib, angle: pair.angle, vertex, at, arc, text });
+        angles.push(AngleReport {
+            pair: *k, a: *ia, b: *ib, angle: pair.angle, vertex, at, arc: arc.clone(), text, lines, leader,
+        });
     }
     }
 
@@ -1401,7 +1572,7 @@ pub fn build(p: &Params) -> (String, Report) {
                 && bonds.iter().all(|b| point_seg(p, b.a, b.b) >= dot_r + if wedge { 9.5 * lab } else { 3.0 * lab })
                 && lone.iter().flat_map(|l| &l.dots).chain(radical.iter()).all(|&q| dist(p, q) > 6.4 * lab)
                 && angles.iter().all(|a| {
-                    !box_hits_disc(est_box(a.at.0, a.at.1, fs_angle, "middle", &a.text), p, dot_r + 2.0)
+                    !box_hits_disc(angle_label_box(a.at, fs_angle, &a.lines), p, dot_r + 2.0)
                         && a.arc.windows(2).all(|s| point_seg(p, s[0], s[1]) > dot_r + 1.6 * lab)
                 })
         };
@@ -1491,8 +1662,14 @@ pub fn build(p: &Params) -> (String, Report) {
     // side: the label in the page's grey, the value in ink at 600 weight, so the panel reads as a
     // list of readings rather than one block of text. (The labels are short enough to stay on the
     // value's line: a mid-phrase wrap under a value reads as a broken row.)
-    let singular = mol.pairs.len() == 1;
-    let angle_key = if st.angles { mol.angle_text() } else { "not shown".into() };
+    let singular = if custom_angles { angle_labels.len() == 1 } else { mol.pairs.len() == 1 };
+    let angle_key = if custom_angles {
+        angle_labels.iter().map(|label| label.text.as_str()).collect::<Vec<_>>().join(" and ")
+    } else if st.angles {
+        mol.angle_text()
+    } else {
+        "not shown".into()
+    };
     let angle_student = if mol.pairs.is_empty() { "—".into() } else if singular { BLANK.to_string() } else { format!("{BLANK} and {BLANK}") };
     let lone_count = if custom.as_ref().is_some_and(|model| model.radical.is_some()) {
         format!("{} (+ 1 unpaired electron)", mol.lone_count())
@@ -1524,7 +1701,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let panel_notes: Vec<String> = view_notes.iter().flat_map(|n| wrap(n, fs_panel, panel_w)).collect();
     // Inferred formulas already use an explanation without a shape name.
     let omit_preset_shape = !shape_name && custom.is_none();
-    let why_key = wrap(mol.explanation(st.angles, omit_preset_shape), fs_panel, panel_w);
+    let why_key = wrap(mol.explanation(st.angles && !custom_angles, omit_preset_shape), fs_panel, panel_w);
     let prompt = match (shape_name, mol.pairs.is_empty(), electron_geometry) {
         (true, true, _) => "Explain the shape:",
         (true, false, _) => "Explain the shape and the angle:",
@@ -1602,6 +1779,13 @@ pub fn build(p: &Params) -> (String, Report) {
         mol_bottom
     };
     let mol_bottom = outer_marks.iter().map(|&(_, p)| p.1 + dot_r + 4.0).fold(mol_bottom, f64::max);
+    let mol_bottom = if custom_angles {
+        angles.iter().filter(|a| !a.lines.is_empty()).map(|a| {
+            angle_label_box(a.at, fs_angle, &a.lines).3 + 8.0
+        }).fold(mol_bottom, f64::max)
+    } else {
+        mol_bottom
+    };
     let body_bottom = panel_bottom.max(mol_bottom);
     let footer_top = body_bottom + 16.0;
     let h = (footer_top + footer.len() as f64 * 1.5 * fs_note + 14.0).ceil();
@@ -1609,7 +1793,7 @@ pub fn build(p: &Params) -> (String, Report) {
     // ---- draw
     let mut d = Doc::new(w, h);
     let labels_drawn = st.labels && atom_report.iter().any(|a| a.labelled);
-    let angles_drawn = key && !angles.is_empty();
+    let angles_drawn = !angles.is_empty();
     d.describe("VSEPR Shapes", &describe(wedge, !lone.is_empty(), !outer_marks.is_empty(), labels_drawn, angles_drawn));
     d.defs(&fills.defs());
     for l in lone.iter().filter(|_| lobes) {
@@ -1634,8 +1818,15 @@ pub fn build(p: &Params) -> (String, Report) {
     // the panel rule
     d.raw(&format!(r##"<line x1="434.00" y1="{:.2}" x2="434.00" y2="{:.2}" stroke="{rule}" stroke-width="1.0" data-o="rule"/>"##, panel_top - 6.0, body_bottom));
 
-    // angle arcs, behind the sticks
+    // angle arcs and their callouts, behind the sticks
     for a in angles.iter() {
+        if let Some(route) = a.leader {
+            let points: Vec<_> = route.iter().map(|(x, y)| format!("{x:.2},{y:.2}")).collect();
+            d.raw(&format!(
+                r#"<polyline points="{}" fill="none" stroke="{mute}" stroke-width="{:.2}" stroke-dasharray="2 3" data-o="angleleader" data-f="p{}"/>"#,
+                points.join(" "), 1.25 * lab, a.pair,
+            ));
+        }
         if a.arc.len() < 2 { continue; }
         let pts: Vec<String> = a.arc.iter().map(|p| format!("{:.2},{:.2}", p.0, p.1)).collect();
         d.raw(&format!(r##"<polyline points="{}" fill="none" stroke="{mute}" stroke-width="{:.2}" stroke-linejoin="round" stroke-linecap="round" data-o="anglearc" data-f="p{}"/>"##, pts.join(" "), 2.2 * lab, a.pair));
@@ -1763,11 +1954,12 @@ pub fn build(p: &Params) -> (String, Report) {
     }
 
     // angle labels, on top and with a white halo
-    if key {
-        for a in angles.iter() {
-            if a.text.is_empty() { continue; }
-            text_halo(&mut d, a.at.0, a.at.1, fs_angle, "middle", &a.text, "anglehalo", &format!("p{}", a.pair));
-            text_el(&mut d, a.at.0, a.at.1, fs_angle, "middle", ink, &a.text, "angle", &format!("p{}", a.pair));
+    for a in &angles {
+        let feature = format!("p{}", a.pair);
+        for (i, line) in a.lines.iter().enumerate() {
+            let y = a.at.1 + i as f64 * ANGLE_LINE_SPACING * fs_angle;
+            text_halo(&mut d, a.at.0, y, fs_angle, "middle", line, "anglehalo", &feature);
+            text_el(&mut d, a.at.0, y, fs_angle, "middle", ink, line, "angle", &feature);
         }
     }
 

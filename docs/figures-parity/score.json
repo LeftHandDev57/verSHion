@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T09:33:37+00:00",
- "probe_checked_at": "2026-11-28T01:33:37",
+ "generated_at": "2026-11-28T10:42:48+00:00",
+ "probe_checked_at": "2026-11-28T02:42:48",
  "comparable": true,
  "drift": [],
- "pooled": 93.0,
- "mean": 92.4,
+ "pooled": 93.1,
+ "mean": 92.5,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -1711,18 +1711,11 @@
    "gaps": []
   },
   "vsepr-shapes": {
-   "score": 83.7,
-   "got": 41.0,
+   "score": 89.8,
+   "got": 44.0,
    "total": 49.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-05e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write your own text on the angle labels",
-     "why": "no evidence"
-    },
     {
      "id": "cap-06b",
      "class": "control",

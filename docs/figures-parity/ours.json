@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T09:33:36+00:00",
-  "src_mtime": 1795858056.9738517,
-  "git": "6582ee72+dirty",
+  "built_at": "2026-11-28T10:42:47+00:00",
+  "src_mtime": 1795862032.2533717,
+  "git": "28ba87e7+dirty",
   "figures": 213
  },
  "figures": {
@@ -20075,6 +20075,41 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "angle_label",
+     "label": "Bond angle label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "axial_angle_label",
+     "label": "Axial–equatorial label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "equatorial_angle_label",
+     "label": "Equatorial angle label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "apex_angle_label",
+     "label": "Apex-to-base label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "base_angle_label",
+     "label": "Base angle label",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "labels",

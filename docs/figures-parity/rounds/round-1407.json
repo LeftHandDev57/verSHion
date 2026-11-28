@@ -1,0 +1,35 @@
+{
+ "round": 1407,
+ "figure": "vsepr-shapes",
+ "capability": "cap-05e",
+ "hypothesis": "Angle-label text fields let a teacher replace automatic bond-angle text while retaining the bond geometry. Evidence changes:angle_label=alpha; expected vsepr-shapes +6.1. Blank text keeps the automatic labels.",
+ "started_at": "2026-11-28T01:36:36",
+ "git": "28ba87e7",
+ "before": {
+  "figure": 83.7,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T02:45:27",
+ "after": {
+  "figure": 89.8,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:angle_label=Angle A",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/0eba62d5828ece7c.png"
+   }
+  ]
+ },
+ "checker": "pass: Custom angle labels work in the teacher preview, become blanks in the student copy, and print in grayscale.",
+ "result": "hit",
+ "evidence": "51 focused figtest tests pass; full census passes with zero changed IDs; strict probe passes; Framework Xvfb student and grayscale Print checked; reference 3 actions, ours incomplete to 5. Paired labels, both maximum-length fields, and qualified 3-D companion labels verified. Reference text SHA still matches frozen.",
+ "next": "vsepr-shapes cap-06b"
+}

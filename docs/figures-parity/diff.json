@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-28T09:33:37+00:00",
+ "generated_at": "2026-11-28T10:42:48+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -7188,6 +7188,11 @@
     "electron_geometry",
     "axe_notation",
     "angles",
+    "angle_label",
+    "axial_angle_label",
+    "equatorial_angle_label",
+    "apex_angle_label",
+    "base_angle_label",
     "labels",
     "turn",
     "tilt",
@@ -7195,7 +7200,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 16,
+   "param_count": 21,
    "handles": 0,
    "label_drag": false,
    "show_answers": true,

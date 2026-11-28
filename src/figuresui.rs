@@ -4720,6 +4720,9 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                     ui.fonts_mut(|f| f.layout_job(job))
                 };
             let mut te = TextEdit::singleline(&mut cur).desired_width(220.0);
+            if fig == figures::chemistry::vsepr::ID && figures::chemistry::vsepr::is_angle_label(pd.key) {
+                te = te.char_limit(figures::chemistry::vsepr::ANGLE_LABEL_LIMIT);
+            }
             if theme::chem_skin() {
                 // the reference's full-width 46 px field
                 te = te.desired_width(f32::INFINITY).margin(Margin::symmetric(if fig == "population-growth" && pd.key == "organism" { 11 } else { 14 }, if fig == "lewis-structures" || fig == "predator-prey" || (fig == "population-growth" && pd.key == "organism") { 10 } else { 12 })).font(egui::FontId::new(15.0, theme::sans_family()));

@@ -91,7 +91,7 @@
    "id": "cap-05e",
    "text": "Write your own text on the angle labels",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:angle_label=Angle A",
    "note": ""
   },
   {
