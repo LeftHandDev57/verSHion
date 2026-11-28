@@ -59,6 +59,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::float("a", "Lower bound", -10000.0, 10000.0, 0.5, 85.0),
         ParamDef::float("b", "Upper bound", -10000.0, 10000.0, 0.5, 115.0),
         ParamDef::bool("show_prob", "Write the area as a probability", true),
+        ParamDef::choice("tick_extent", "Tick extent", &["3 SD", "4 SD"], "3 SD"),
         ParamDef::choice("ticks", "Axis labels", &["Values", "z-scores", "Values and z-scores", "None"], "Values"),
         ParamDef::choice("tick_direction", "Tick direction", &["Below", "Above"], "Below"),
         ParamDef::text("title", "Title", ""),
@@ -283,11 +284,13 @@ fn render(p: &Params) -> String {
     let (title, x_title) = (p.s("title").trim(), p.s("x_title").trim());
     let two_line = p.s("ticks") == "Values and z-scores";
     let readout = region != "None" && (p.b("show_prob") || invalid_area);
+    let tick_extent = if p.s("tick_extent") == "4 SD" { 4 } else { 3 };
+    let range_sd = if tick_extent == 4 { RANGE_SD + 0.25 } else { RANGE_SD };
 
     let (w, h) = (640.0, 360.0 + (k - 1.0) * 50.0 + if two_line { fs * 1.2 } else { 0.0 });
     let top = if title.is_empty() { 22.0 } else { 32.0 + fs * 1.4 } + if readout { fs * 2.2 } else { 0.0 };
     let bottom = 26.0 + fs * if two_line { 3.2 } else { 2.0 } + if x_title.is_empty() { 0.0 } else { fs * 1.7 };
-    let f = chart::Frame { w, h, l: 28.0, r: 28.0, t: top, b: bottom, x0: -RANGE_SD, x1: RANGE_SD, y0: 0.0, y1: pdf(0.0) * 1.12 };
+    let f = chart::Frame { w, h, l: 28.0, r: 28.0, t: top, b: bottom, x0: -range_sd, x1: range_sd, y0: 0.0, y1: pdf(0.0) * 1.12 };
 
     let mut d = Doc::new(w, h);
     d.defs(&fills.defs());
@@ -296,10 +299,10 @@ fn render(p: &Params) -> String {
     }
 
     let region_fill = fills.series(usize::from(fills.is_print()));
-    // shaded regions under the curve (z on the x axis internally: -4 .. 4)
+    // shaded regions under the curve (z on the x axis internally)
     let shade = if invalid_area { "None" } else { region };
-    for (lo, hi) in intervals(shade, za, zb, -RANGE_SD, RANGE_SD) {
-        let steps = (((hi - lo) / (2.0 * RANGE_SD)) * 160.0).ceil().max(2.0) as usize;
+    for (lo, hi) in intervals(shade, za, zb, -range_sd, range_sd) {
+        let steps = (((hi - lo) / (2.0 * range_sd)) * 160.0).ceil().max(2.0) as usize;
         let mut pts = vec![(f.px(lo), f.bottom())];
         for i in 0..=steps {
             let z = lo + (hi - lo) * i as f64 / steps as f64;
@@ -310,7 +313,7 @@ fn render(p: &Params) -> String {
     }
     // the curve itself, and the baseline
     let curve: Vec<(f64, f64)> = (0..=160).map(|i| {
-        let z = -RANGE_SD + 2.0 * RANGE_SD * i as f64 / 160.0;
+        let z = -range_sd + 2.0 * range_sd * i as f64 / 160.0;
         (f.px(z), f.py(pdf(z)))
     }).collect();
     d.polyline(&curve, ink, 2.6);
@@ -324,7 +327,7 @@ fn render(p: &Params) -> String {
             _ => vec![za, zb],
         };
         for z in marks {
-            if z.abs() > RANGE_SD {
+            if z.abs() > range_sd {
                 continue;
             }
             let (x, y) = (f.px(z), f.py(pdf(z)));
@@ -342,7 +345,7 @@ fn render(p: &Params) -> String {
     }
 
     // axis ticks at the mean and each standard deviation
-    for kk in -3..=3 {
+    for kk in -tick_extent..=tick_extent {
         let x = f.px(kk as f64);
         d.line(x, f.bottom(), x, f.bottom() + if p.s("tick_direction")=="Above"{-7.0}else{7.0}, ink, 1.8);
         if p.s("ticks")=="None" {continue;}
@@ -518,6 +521,24 @@ mod tests {
         // the two copies are the same size, so they can be swapped in a document
         let size = |s: &str| s[s.find("viewBox").unwrap()..].split('"').nth(1).unwrap().to_string();
         assert_eq!(size(&student), size(&key));
+    }
+
+    #[test]
+    fn four_standard_deviations_add_both_outer_ticks() {
+        let mut p = defaults();
+        p.set_s("tick_extent", "4 SD");
+        for (labels, left, right) in [("Values", "40", "160"), ("z-scores", "−4", "4")] {
+            p.set_s("ticks", labels);
+            let svg = render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let tick_count = xml.descendants().filter(|n| {
+                n.has_tag_name("line") && n.attribute("stroke-width") == Some("1.8")
+            }).count();
+            assert_eq!(tick_count, 9);
+            for endpoint in [left, right] {
+                assert!(xml.descendants().any(|n| n.has_tag_name("text") && n.text() == Some(endpoint)));
+            }
+        }
     }
 
     #[test]

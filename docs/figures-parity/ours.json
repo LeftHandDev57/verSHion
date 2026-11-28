@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T06:20:50+00:00",
-  "src_mtime": 1795846439.6459463,
-  "git": "c43289b3+dirty",
+  "built_at": "2026-11-28T07:23:21+00:00",
+  "src_mtime": 1795849939.9465969,
+  "git": "482e32be+dirty",
   "figures": 213
  },
  "figures": {
@@ -37312,6 +37312,16 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "tick_extent",
+     "label": "Tick extent",
+     "kind": "choice",
+     "options": [
+      "3 SD",
+      "4 SD"
+     ],
+     "default": "3 SD"
     },
     {
      "key": "ticks",
