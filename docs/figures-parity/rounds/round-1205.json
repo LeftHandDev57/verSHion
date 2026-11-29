@@ -1,0 +1,35 @@
+{
+ "round": 1205,
+ "figure": "circular-motion",
+ "capability": "cap-03",
+ "hypothesis": "A turntable option for a second object halfway to the center lets a teacher illustrate that, at the same angular speed, an object at half the radius has half the tangential speed. Evidence: a Render with the second object on. Expected circular-motion +3.3.",
+ "started_at": "2026-11-27T21:14:52",
+ "git": "9c3eb99a",
+ "before": {
+  "figure": 38.0,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:26:48",
+ "after": {
+  "figure": 41.3,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"surroundings\":\"Turntable\",\"second_body\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1205-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1205-framework/probe/circular-motion/a11165a3488f276a.png"
+   }
+  ]
+ },
+ "checker": "pass: The Turntable checkbox adds an inner object at half the orbital radius with a velocity arrow half as long.",
+ "result": "hit",
+ "evidence": "Framework figtest: 24 focused tests passed. All 426 census hashes match. Strict probe passed. Task: reference 3 actions, verSHion 2 (stopped) to 3 (finished). Independently measured both radius and velocity ratios.",
+ "next": "circular-motion cap-04a"
+}

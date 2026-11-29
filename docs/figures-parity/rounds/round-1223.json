@@ -1,0 +1,65 @@
+{
+ "round": 1223,
+ "figure": "circular-motion",
+ "capability": "cap-09c",
+ "hypothesis": "Vector notation choices draw a miniature arrow above the vector labels or set their text in bold. Evidence: Arrow and Bold renders in the top view and with forces. Expected circular-motion +3.3 to 100.",
+ "started_at": "2026-11-28T14:08:37",
+ "git": "7b6ec576",
+ "before": {
+  "figure": 96.7,
+  "pooled": 93.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T14:28:48",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"vector_notation\":\"Arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/aea651a861fb67cd.png"
+   },
+   {
+    "token": "changes:{\"vector_notation\":\"Bold\",\"show_inward_force\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/96a39f2df62e2273.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"vertical_surface\":\"Loop\",\"vector_notation\":\"Arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/67ce90c43adecc2a.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/5bf37522225432c1.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Bold\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/60ca7c99d51d3e08.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"tension_lab\":\"Pull along rod\",\"pend_angle_lab_mode\":\"Text\",\"pend_length_lab_mode\":\"Text\",\"vector_notation\":\"Arrow\",\"label_size\":\"Large\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/d3a8c9c2e28f2d0f.png"
+   },
+   {
+    "token": "changes:{\"vector_notation\":\"Arrow\",\"angle\":315,\"label_size\":\"Large\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1223-framework/probe/circular-motion/7029db961f3cf565.png"
+   }
+  ]
+ },
+ "checker": "pass: Vector notation adds arrows or bold to visible vector labels and restores plain lettering with None.",
+ "result": "hit",
+ "evidence": "Framework: 29 focused figtests including saved figures, the all-figure share-link round trip, all 426 census hashes, and strict probe passed. Task: reference 4 actions, desktop 2 (stopped) to 5 (finished with a scroll). None restores the opening canvas pixel for pixel. The checker confirmed student blanks, grayscale Print, and preservation of scalars and vector subscripts.",
+ "next": "Target reached"
+}

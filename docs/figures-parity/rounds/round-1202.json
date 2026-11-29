@@ -1,0 +1,45 @@
+{
+ "round": 1202,
+ "figure": "circular-motion",
+ "capability": "cap-02a",
+ "hypothesis": "Adding a top-view setting for the surroundings lets a teacher draw the object on a string, a turntable, or a road. Evidence: individual renders for all three choices. Expected circular-motion +3.2.",
+ "started_at": "2026-11-27T20:03:01",
+ "git": "c6161dad",
+ "before": {
+  "figure": 28.3,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:37:15",
+ "after": {
+  "figure": 31.5,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:surroundings=String",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/67425925ddef96a8.png"
+   },
+   {
+    "token": "changes:surroundings=Turntable",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/ea62698f51196f6a.png"
+   },
+   {
+    "token": "changes:surroundings=Road",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1202-framework/probe/circular-motion/1d79f099b310b3aa.png"
+   }
+  ]
+ },
+ "checker": "pass: Setup offers all three top-view surroundings, and the turntable rim clears the givens at every text size checked.",
+ "result": "hit",
+ "evidence": "Framework figtest: 21 focused tests passed. All 426 census hashes match. Strict probe passed. The first review found a turntable readout overlap. Added vertical clearance and verified the same values in a fresh render and independent recheck. Task: reference 4 actions, verSHion 1 (stopped) to 4 (finished).",
+ "next": "circular-motion cap-02b"
+}

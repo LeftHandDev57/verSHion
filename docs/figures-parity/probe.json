@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T11:24:40",
- "ours_built_at": "2026-11-28T19:24:34+00:00",
- "git": "690d1f6f+dirty",
+ "checked_at": "2026-11-28T18:33:13",
+ "ours_built_at": "2026-11-29T02:33:08+00:00",
+ "git": "d376f2f1+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -12209,8 +12209,8 @@
      "renders": [
       {
        "token": "changes:angle=120",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/65ed49f4e8e59bc2.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/4ad4de489ab7f404.png"
       }
      ]
     },
@@ -12221,28 +12221,61 @@
      "renders": [
       {
        "token": "changes:setup=Vertical circle",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/651ebf422df24cba.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c34a774ca5d53f20.png"
       }
      ]
     },
     "cap-01c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "core",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:setup=Conical pendulum",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/e37c36cd64aff6e3.png"
+      }
+     ]
     },
     "cap-02a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:surroundings=String",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a105e6edfd45f244.png"
+      },
+      {
+       "token": "changes:surroundings=Turntable",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c8049131625b70d9.png"
+      },
+      {
+       "token": "changes:surroundings=Road",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/48bb60c5d07d0315.png"
+      }
+     ]
     },
     "cap-02b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:positions=2",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/2adeac4e1cfae6b0.png"
+      },
+      {
+       "token": "changes:positions=8",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/29494a3978fb3455.png"
+      }
+     ]
     },
     "cap-02c": {
      "pass": true,
@@ -12251,136 +12284,567 @@
      "renders": [
       {
        "token": "changes:angle=120",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/65ed49f4e8e59bc2.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/4ad4de489ab7f404.png"
       }
      ]
     },
     "cap-02d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:top_direction=Counterclockwise",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/2b3ae60bc3956db1.png"
+      }
+     ]
     },
     "cap-03": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"surroundings\":\"Turntable\",\"second_body\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a12fb7a348579194.png"
+      }
+     ]
     },
     "cap-04a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a4cb825c2753a7ba.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/95476a1cf0919e06.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/322222882124f29e.png"
+      }
+     ]
     },
     "cap-04b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"Side\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/6268a05655522919.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/8b1ae754f51f84da.png"
+      }
+     ]
     },
     "cap-05a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "core",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":15}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/b22393a0f79a0171.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a9d40800ec732d76.png"
+      }
+     ]
     },
     "cap-05b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Text\",\"pend_angle_lab\":\"Tilt\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/be57369af2f18bca.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_length_lab_mode\":\"Text\",\"pend_length_lab\":\"Length\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/bd37f9d6a5ee7321.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Blank line\",\"pend_length_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/e4fe13c9b0ad703e.png"
+      }
+     ]
     },
     "cap-05c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_velocity_direction\":\"Into the page\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/6b3bc28f1a856b5d.png"
+      }
+     ]
     },
     "cap-06a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"show_velocity\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a9a89fd901572008.png"
+      },
+      {
+       "token": "changes:{\"velocity_lab\":\"v tangent\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/18c5b3d5c47eb6ef.png"
+      },
+      {
+       "token": "changes:{\"velocity_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/49ed540a7de3de74.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"show_velocity\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/1b739bbe3103e7cd.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"show_velocity\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/2527f46ed6dba521.png"
+      }
+     ]
     },
     "cap-06b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"show_acceleration\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/e11a6762f2d77d98.png"
+      },
+      {
+       "token": "changes:{\"acceleration_lab\":\"Radial\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/8b862dbd2422520d.png"
+      },
+      {
+       "token": "changes:{\"acceleration_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/76ec63d9c180832e.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"show_acceleration\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/36f52bb269141640.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"show_acceleration\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/ac4ba58747e3d13f.png"
+      }
+     ]
     },
     "cap-06c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"show_inward_force\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/51d7e825b3a6f94e.png"
+      },
+      {
+       "token": "changes:{\"show_inward_force\":true,\"inward_force_lab\":\"Net force\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/9a7541279d584faa.png"
+      },
+      {
+       "token": "changes:{\"show_inward_force\":true,\"inward_force_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c6fa831158842bf5.png"
+      }
+     ]
     },
     "cap-06d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/d001b9d4cb09d2c5.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"gravity_lab\":\"Weight\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/302c55f391d91d3b.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"gravity_lab_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/e4fb015a40683f95.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c492bb63a0dfd6b1.png"
+      }
+     ]
     },
     "cap-06e": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"show_forces\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/d9ebd93b02ee9241.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"tension_lab\":\"Pull\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/97ca6677f22760a3.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"tension_lab_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/030b5586ccdd8d62.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a2a980a6949e4eb1.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c492bb63a0dfd6b1.png"
+      }
+     ]
     },
     "cap-06f": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"normal_lab\":\"Contact\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c80032fe7c6a56f2.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"normal_lab_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/3673957c34d78634.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\",\"normal_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/15ebea379e3897d2.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/d001b9d4cb09d2c5.png"
+      }
+     ]
     },
     "cap-07": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/5eaf18e4060cf7bc.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"tension_x_lab_mode\":\"Blank line\",\"tension_y_lab\":\"Upward\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/5fd99dd52639e626.png"
+      }
+     ]
     },
     "cap-08a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"radius_mark\":\"Radius\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/112cdbf634682933.png"
+      },
+      {
+       "token": "changes:{\"radius_mark\":\"Diameter\",\"radius_mark_lab\":\"Across\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/3642da8d49ed6218.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"radius_mark\":\"Radius\",\"radius_mark_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/dd0898d0e4af05eb.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"radius_mark\":\"Diameter\",\"radius_mark_lab_mode\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/d9c60771c9fd5cc8.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"position\":\"Side\",\"radius_mark\":\"Diameter\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c9b010b519f49984.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"radius_mark\":\"Radius\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/5819f63b1485e65f.png"
+      }
+     ]
     },
     "cap-08b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"angular_mark\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/ce373d055b9b39e9.png"
+      },
+      {
+       "token": "changes:{\"angular_mark\":true,\"angular_mark_lab_mode\":\"Blank line\",\"top_direction\":\"Counterclockwise\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/b934ea92e0b9fa22.png"
+      },
+      {
+       "token": "changes:{\"angular_mark\":true,\"angular_mark_lab\":\"Angular rate\",\"radius_mark\":\"Diameter\",\"positions\":4}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/35b9a296291f23a2.png"
+      },
+      {
+       "token": "changes:{\"angular_mark\":true,\"surroundings\":\"String\",\"positions\":6,\"radius_mark\":\"Diameter\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/4a970079f57900b7.png"
+      },
+      {
+       "token": "changes:{\"angular_mark\":true,\"surroundings\":\"Turntable\",\"second_body\":true,\"positions\":2,\"angle\":15,\"label_size\":\"Large\",\"acceleration_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/d1ad29b69bc18dbc.png"
+      }
+     ]
     },
     "cap-08c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"first_angle_mark\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/160875437ff2be4d.png"
+      },
+      {
+       "token": "changes:{\"first_angle_mark\":true,\"angle\":270,\"first_angle_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a4775fb78982719a.png"
+      },
+      {
+       "token": "changes:{\"first_angle_mark\":true,\"angle\":360,\"first_angle_lab\":\"Initial angle\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/af91364b85955df2.png"
+      },
+      {
+       "token": "changes:{\"first_angle_mark\":true,\"angle\":135,\"angular_mark\":true,\"radius_mark\":\"Diameter\",\"surroundings\":\"String\",\"positions\":6}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/eeb6ffff2482f3c4.png"
+      },
+      {
+       "token": "changes:{\"first_angle_mark\":true,\"angle\":360,\"surroundings\":\"Turntable\",\"second_body\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/2938aa9d5154f487.png"
+      },
+      {
+       "token": "changes:{\"first_angle_mark\":true,\"angle\":70,\"surroundings\":\"Turntable\",\"second_body\":true,\"angular_mark\":true,\"radius_mark\":\"Radius\",\"acceleration_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"label_size\":\"Large\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/18e0e3d461b2ff43.png"
+      },
+      {
+       "token": "changes:{\"first_angle_mark\":true,\"angle\":25,\"label_size\":\"Large\",\"first_angle_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"inward_force_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a3399c075bf2d248.png"
+      }
+     ]
     },
     "cap-08d": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"positions\":8,\"position_letters\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/2e0e65d1b801ac00.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"position_letters\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/4211ed616a43c5d5.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"direction\":\"Clockwise\",\"position_letters\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/1e61482436ddc043.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"position_letters\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/bf9a27ae49ea8f81.png"
+      }
+     ]
     },
     "cap-09a": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"object_shape\":\"Block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/839e88ea03b614c6.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_shape\":\"Block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/9489bdde1089fdbc.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"object_shape\":\"Block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/d725a734292e8143.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"object_shape\":\"Block\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/9895bcd106ad0470.png"
+      }
+     ]
     },
     "cap-09b": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "version",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/15893ac27ba91b8e.png"
+      },
+      {
+       "token": "changes:{\"object_lab_mode\":\"Blank line\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/73063eb18352b3b9.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/eb5a950136bfaa94.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"object_lab_mode\":\"Text\",\"object_lab\":\"Bob\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a2dba3667729f9c5.png"
+      },
+      {
+       "token": "changes:{\"surroundings\":\"Turntable\",\"positions\":3,\"second_body\":true,\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/a312d01edb90f9f6.png"
+      },
+      {
+       "token": "changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Accelerometer cart\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/1dabd499071fb364.png"
+      },
+      {
+       "token": "changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Gyroscope\",\"surroundings\":\"Turntable\",\"angle\":70}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/702db1390ed755b4.png"
+      },
+      {
+       "token": "changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"WWWWWWWWWWWWpg\",\"angle\":106}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/0e1269febe5ddcf8.png"
+      }
+     ]
     },
     "cap-09c": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"vector_notation\":\"Arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/dc0dd13cf459b4fb.png"
+      },
+      {
+       "token": "changes:{\"vector_notation\":\"Bold\",\"show_inward_force\":true}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/457dd333e2114bbf.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"vertical_surface\":\"Loop\",\"vector_notation\":\"Arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/4dafcbc3e03671be.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Arrow\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/67b0623df9360aaf.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Bold\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/5a68b1761f1f440d.png"
+      },
+      {
+       "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"tension_lab\":\"Pull along rod\",\"pend_angle_lab_mode\":\"Text\",\"pend_length_lab_mode\":\"Text\",\"vector_notation\":\"Arrow\",\"label_size\":\"Large\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/ecfefd6527df2ee9.png"
+      },
+      {
+       "token": "changes:{\"vector_notation\":\"Arrow\",\"angle\":315,\"label_size\":\"Large\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/c2163f6d98de29f0.png"
+      }
+     ]
     },
     "cap-09d": {
      "pass": true,
@@ -12389,8 +12853,8 @@
      "renders": [
       {
        "token": "changes:style=Print",
-       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figures-parity-rescrape-2a4bc25ea2a41258/.figures-parity/renders/circular-motion/a1173045253d4aea.png"
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/circular-main-merge/circular-motion/b709dbf6eafb3769.png"
       }
      ]
     }

@@ -1,0 +1,40 @@
+{
+ "round": 1201,
+ "figure": "circular-motion",
+ "capability": "cap-05a",
+ "hypothesis": "A conical-only angle control from 15 to 60 degrees lets a teacher change the string geometry, orbital speed, and tension. Evidence: two endpoint renders. Expected circular-motion +5.5.",
+ "started_at": "2026-11-27T19:37:39",
+ "git": "27cb172f",
+ "before": {
+  "figure": 22.8,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:03:00",
+ "after": {
+  "figure": 28.3,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":15}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1201-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1201-framework/probe/circular-motion/418ea38de973e863.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1201-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1201-framework/probe/circular-motion/f0693ebaa4d39a69.png"
+   }
+  ]
+ },
+ "checker": "pass: The Setup slider correctly changes the conical pendulum’s string tilt from 15° to 60° and updates the calculated values.",
+ "result": "hit",
+ "evidence": "Framework figtest: 21 focused tests passed, including both angle endpoints and saved figure/share-link round trips. All 426 census hashes match. The prior 30° render is byte-identical. Task: reference 3 actions, verSHion 2 (stopped) to 3 (finished).",
+ "next": "circular-motion cap-02a"
+}

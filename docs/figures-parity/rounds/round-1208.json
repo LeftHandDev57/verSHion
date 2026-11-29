@@ -1,0 +1,45 @@
+{
+ "round": 1208,
+ "figure": "circular-motion",
+ "capability": "cap-05b",
+ "hypothesis": "Separate angle and string-length labels let teachers annotate the pendulum, leave blanks, or omit labels. Evidence: configured labels and blanks. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T07:47:47",
+ "git": "42b07695",
+ "before": {
+  "figure": 47.8,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:00:09",
+ "after": {
+  "figure": 51.1,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Text\",\"pend_angle_lab\":\"Tilt\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1208-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1208-framework/probe/circular-motion/4240ebe24b1f8d1f.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_length_lab_mode\":\"Text\",\"pend_length_lab\":\"Length\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1208-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1208-framework/probe/circular-motion/df3408db790c9845.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Blank line\",\"pend_length_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1208-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1208-framework/probe/circular-motion/06632b4b105ffed5.png"
+   }
+  ]
+ },
+ "checker": "pass: Both pendulum labels independently support custom text, blank lines, and omission.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, and strict probe passed. Desktop task: reference 4 actions, verSHion 2 (stopped) to 5 (finished, one scroll). Independently checked the selected angle and both blanks.",
+ "next": "circular-motion cap-05c"
+}

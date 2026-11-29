@@ -1,0 +1,55 @@
+{
+ "round": 1218,
+ "figure": "circular-motion",
+ "capability": "cap-08b",
+ "hypothesis": "An optional angular speed mark shows the sense of circulation and labels the angular speed. Evidence: enabled mark render and label override. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T12:09:33",
+ "git": "f5232e3a",
+ "before": {
+  "figure": 80.4,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T12:38:43",
+ "after": {
+  "figure": 83.7,
+  "pooled": 93.6
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"angular_mark\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/acd8155b738a0cbc.png"
+   },
+   {
+    "token": "changes:{\"angular_mark\":true,\"angular_mark_lab_mode\":\"Blank line\",\"top_direction\":\"Counterclockwise\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/c69289e3d2866dbb.png"
+   },
+   {
+    "token": "changes:{\"angular_mark\":true,\"angular_mark_lab\":\"Angular rate\",\"radius_mark\":\"Diameter\",\"positions\":4}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/59bc9d1a015758bc.png"
+   },
+   {
+    "token": "changes:{\"angular_mark\":true,\"surroundings\":\"String\",\"positions\":6,\"radius_mark\":\"Diameter\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/3abc8876af193f69.png"
+   },
+   {
+    "token": "changes:{\"angular_mark\":true,\"surroundings\":\"Turntable\",\"second_body\":true,\"positions\":2,\"angle\":15,\"label_size\":\"Large\",\"acceleration_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1218-framework/probe/circular-motion/a33bb4eb0b0cb295.png"
+   }
+  ]
+ },
+ "checker": "pass: The angular-speed mark follows the selected orbit direction and supports the symbol, a blank line, custom text, and no label.",
+ "result": "hit",
+ "evidence": "Framework: 27 focused figtests and 426 census hashes passed. Strict probe passed. Task: reference 3 actions, desktop 1 (stopped) to 4 (finished, with a scroll). Independent review verified both directions plus clearance from String spokes and the inner turntable body markers.",
+ "next": "circular-motion cap-08c"
+}

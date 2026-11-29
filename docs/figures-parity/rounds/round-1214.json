@@ -1,0 +1,55 @@
+{
+ "round": 1214,
+ "figure": "circular-motion",
+ "capability": "cap-06e",
+ "hypothesis": "A separate tension label for String and Conical pendulum completes the tension capability using the existing shared force checkbox. Expected circular-motion +3.2.",
+ "started_at": "2026-11-28T10:12:12",
+ "git": "fac47ede",
+ "before": {
+  "figure": 67.4,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:31:28",
+ "after": {
+  "figure": 70.7,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"show_forces\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/1f8630ec7c805c48.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"tension_lab\":\"Pull\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/c940b2ffdb6e1a06.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"tension_lab_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/5b8a8d0cf300ff46.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"tension_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/2dd386b46400c6d5.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1214-framework/probe/circular-motion/324d2a02de7756ea.png"
+   }
+  ]
+ },
+ "checker": "pass: The shared force checkbox controls tension visibility, and its independent label matches the reference task while preserving the force arrows.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, strict probe, and desktop replay passed. The checkbox controls the applicable forces. The independent check verified the tension label options, default values, and grayscale Print.",
+ "next": "circular-motion cap-06f"
+}

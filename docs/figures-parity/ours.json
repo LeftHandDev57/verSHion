@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-28T19:24:34+00:00",
-  "src_mtime": 1795893442.5085988,
-  "git": "690d1f6f+dirty",
+  "built_at": "2026-11-29T02:33:08+00:00",
+  "src_mtime": 1795919477.0469944,
+  "git": "d376f2f1+dirty",
   "figures": 213
  },
  "figures": {
@@ -35864,7 +35864,7 @@
   "circular-motion": {
    "id": "circular-motion",
    "title": "Circular motion",
-   "blurb": "Draw tangent velocity and centripetal acceleration from above, or show gravity and tension on a string in a vertical circle.",
+   "blurb": "Draw circular motion from above, in a vertical circle, or as a conical pendulum.",
    "params": [
     {
      "key": "setup",
@@ -35872,9 +35872,48 @@
      "kind": "choice",
      "options": [
       "Top view",
-      "Vertical circle"
+      "Vertical circle",
+      "Conical pendulum"
      ],
      "default": "Top view"
+    },
+    {
+     "key": "surroundings",
+     "label": "Surroundings",
+     "kind": "choice",
+     "options": [
+      "Open orbit",
+      "String",
+      "Turntable",
+      "Road"
+     ],
+     "default": "Open orbit"
+    },
+    {
+     "key": "second_body",
+     "label": "Add an inner object",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "positions",
+     "label": "Positions on the orbit",
+     "kind": "int",
+     "options": [],
+     "default": "1"
+    },
+    {
+     "key": "vertical_surface",
+     "label": "Surface",
+     "kind": "choice",
+     "options": [
+      "String",
+      "Loop",
+      "Hill",
+      "Dip"
+     ],
+     "default": "String"
     },
     {
      "key": "position",
@@ -35883,7 +35922,9 @@
      "options": [
       "Top",
       "Bottom",
-      "Top and bottom"
+      "Side",
+      "Top and bottom",
+      "All three"
      ],
      "default": "Top and bottom"
     },
@@ -35896,6 +35937,16 @@
       "Clockwise"
      ],
      "default": "Counterclockwise"
+    },
+    {
+     "key": "top_direction",
+     "label": "Orbit direction",
+     "kind": "choice",
+     "options": [
+      "Counterclockwise",
+      "Clockwise"
+     ],
+     "default": "Clockwise"
     },
     {
      "key": "mass",
@@ -35919,11 +35970,375 @@
      "default": "6.0"
     },
     {
+     "key": "hill_speed",
+     "label": "Crest speed (m/s)",
+     "kind": "float",
+     "options": [],
+     "default": "3.0"
+    },
+    {
      "key": "angle",
      "label": "Where the body is (degrees)",
      "kind": "float",
      "options": [],
      "default": "40.0"
+    },
+    {
+     "key": "pendulum_angle",
+     "label": "String tilt from vertical (°)",
+     "kind": "int",
+     "options": [],
+     "default": "30"
+    },
+    {
+     "key": "pend_angle_lab_mode",
+     "label": "Angle label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "pend_angle_lab",
+     "label": "Angle label text",
+     "kind": "text",
+     "options": [],
+     "default": "θ"
+    },
+    {
+     "key": "pend_length_lab_mode",
+     "label": "String length label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "pend_length_lab",
+     "label": "String length label text",
+     "kind": "text",
+     "options": [],
+     "default": "L"
+    },
+    {
+     "key": "show_velocity",
+     "label": "Velocity",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "velocity_lab_mode",
+     "label": "Velocity label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "velocity_lab",
+     "label": "Velocity label text",
+     "kind": "text",
+     "options": [],
+     "default": "v"
+    },
+    {
+     "key": "pend_velocity_direction",
+     "label": "Velocity direction",
+     "kind": "choice",
+     "options": [
+      "Out of the page",
+      "Into the page"
+     ],
+     "default": "Out of the page"
+    },
+    {
+     "key": "show_acceleration",
+     "label": "Centripetal acceleration",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "acceleration_lab_mode",
+     "label": "Acceleration label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "acceleration_lab",
+     "label": "Acceleration label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "show_inward_force",
+     "label": "Inward force",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "inward_force_lab_mode",
+     "label": "Inward force label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "inward_force_lab",
+     "label": "Inward force label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "show_forces",
+     "label": "Forces on the object",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "gravity_lab_mode",
+     "label": "Gravity label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "gravity_lab",
+     "label": "Gravity label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "tension_lab_mode",
+     "label": "Tension label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "tension_lab",
+     "label": "Tension label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "normal_lab_mode",
+     "label": "Normal force label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "normal_lab",
+     "label": "Normal force label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "tension_components",
+     "label": "Tension components",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "tension_x_lab_mode",
+     "label": "Horizontal tension label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "tension_x_lab",
+     "label": "Horizontal tension label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "tension_y_lab_mode",
+     "label": "Vertical tension label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "tension_y_lab",
+     "label": "Vertical tension label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "radius_mark",
+     "label": "Radius or diameter",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Radius",
+      "Diameter"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "radius_mark_lab_mode",
+     "label": "Measure label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "radius_mark_lab",
+     "label": "Measure label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "angular_mark",
+     "label": "Angular speed",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "angular_mark_lab_mode",
+     "label": "Angular speed label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "angular_mark_lab",
+     "label": "Angular speed label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "first_angle_mark",
+     "label": "First-position angle",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "first_angle_lab_mode",
+     "label": "First-position angle label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "first_angle_lab",
+     "label": "First-position angle label text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "position_letters",
+     "label": "Letter positions",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "object_shape",
+     "label": "Shape",
+     "kind": "choice",
+     "options": [
+      "Ball",
+      "Block"
+     ],
+     "default": "Ball"
+    },
+    {
+     "key": "object_lab_mode",
+     "label": "Object label",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "object_lab",
+     "label": "Object label text",
+     "kind": "text",
+     "options": [],
+     "default": "m"
+    },
+    {
+     "key": "vector_notation",
+     "label": "Vector notation",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Arrow",
+      "Bold"
+     ],
+     "default": "None"
     },
     {
      "key": "dec",

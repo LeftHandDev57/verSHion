@@ -1,0 +1,40 @@
+{
+ "round": 1203,
+ "figure": "circular-motion",
+ "capability": "cap-02b",
+ "hypothesis": "A top-view position count from one to eight lets a teacher compare equally spaced snapshots and their motion vectors. Evidence: multiple position counts, including eight. Expected circular-motion +3.3.",
+ "started_at": "2026-11-27T20:37:15",
+ "git": "0607f677",
+ "before": {
+  "figure": 31.5,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:00:03",
+ "after": {
+  "figure": 34.8,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:positions=2",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/a8d42331b9869ea0.png"
+   },
+   {
+    "token": "changes:positions=8",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1203-framework/probe/circular-motion/82735fd4dd5021b6.png"
+   }
+  ]
+ },
+ "checker": "pass: The Setup slider draws one to eight evenly spaced positions, with vector labels at the first position when the count exceeds four.",
+ "result": "hit",
+ "evidence": "Framework figtest: 22 focused tests passed, including all eight counts. All 426 census hashes match. Strict probe passed. Task: reference 2 actions, verSHion 1 (stopped) to 2 (finished). Captured the after task in Xvfb with X11 forced.",
+ "next": "circular-motion cap-02d"
+}

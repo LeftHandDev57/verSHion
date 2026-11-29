@@ -2509,7 +2509,7 @@ impl Workspace {
                         let equilibrium_summary = if def.id == figures::chemistry::equilibrium::ID {
                             figures::chemistry::equilibrium::axis_range_summary(&sec.title, &self.params)
                         } else { None };
-                        let summary = equilibrium_summary.or_else(|| (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten()).or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
+                        let summary = equilibrium_summary.or_else(|| (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten()).or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(def.id, &pdefs, &self.params, &relevant));
                         let mut reset = false;
                         let mut restore_view = false;
                         let (mut reset_labels, mut straighten) = (false, false);
@@ -4008,7 +4008,7 @@ fn cover_partial_rows(ui: &Ui, viewport: egui::Rect, rows: &[(f32, f32)], say: b
 }
 
 /// A short live summary under a section header: the first few meaningful values.
-fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
+fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for &i in items {
         let d = &defs[i];
@@ -4022,6 +4022,9 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
                 "Off" => "Traits off",
                 _ => "Named traits",
             }.into()),
+            (Kind::Choice(_), _) if fig == figures::circular::ID && d.key == "radius_mark" => {
+                Some(figures::circular::radius_mark(p).into())
+            }
             (Kind::Choice(_), Some(Value::S(v))) if !v.is_empty() => Some(v.clone()),
             (Kind::Text, Some(Value::S(v))) if !v.trim().is_empty() => Some(v.chars().take(18).collect()),
             (Kind::Bool, Some(Value::B(true))) => {
@@ -4517,7 +4520,8 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         }
         Kind::Int { min, max } => {
             let mut v = p.i(pd.key);
-            if max - min <= 12 && theme::chem_skin() {
+            let stepper = max - min <= 12 && !(fig == figures::circular::ID && pd.key == "positions");
+            if stepper && theme::chem_skin() {
                 // the shell's label (with its note) sits above the stepper, as above every other box,
                 // so a long note cannot run under the buttons
                 param_label(ui, label, pd.hint);
@@ -4548,7 +4552,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 if v != p.i(pd.key) {
                     p.0.insert(pd.key.to_string(), Value::I(v.clamp(*min, *max)));
                 }
-            } else if max - min <= 12 {
+            } else if stepper {
                 ui.horizontal(|ui| {
                     param_label(ui, label, pd.hint);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -4653,11 +4657,16 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             }
         }
         Kind::Choice(opts) => {
+            let (opts, label, radius_selection) = if fig == figures::circular::ID && pd.key == "radius_mark" && figures::circular::radius_only(p) {
+                (figures::circular::RADIUS_CHOICES, "Radius", Some(figures::circular::radius_mark(p)))
+            } else {
+                (opts.as_slice(), label, None)
+            };
             // the reference's segmented switch (the instrument picker) stands without a label
             if !(theme::chem_skin() && opts.len() <= 3 && (label == "Instrument" || (fig == "predator-prey" && pd.key == "source"))) {
                 param_label(ui, label, pd.hint);
             }
-            let mut cur = p.s(pd.key).to_string();
+            let mut cur = radius_selection.unwrap_or_else(|| p.s(pd.key)).to_string();
             // the titration's "no common titration picked" reads "Choose one…", as the reference's
             // placeholder does
             let shown = |o: &str| {
@@ -4745,7 +4754,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                         });
                 });
             }
-            if cur != p.s(pd.key) {
+            if cur != radius_selection.unwrap_or_else(|| p.s(pd.key)) {
                 p.0.insert(pd.key.to_string(), Value::S(cur));
             }
             if theme::chem_skin() && fig == "lewis-structures" && pd.key == "preset" {
@@ -6768,7 +6777,7 @@ mod tests {
     }
 
     #[test]
-    fn circular_motion_editor_round_trips_vertical_and_legacy_figures() {
+    fn circular_motion_editor_round_trips_each_setup_and_legacy_figures() {
         let id = "circular-motion";
         let (ctx, mut ws) = open_tall(id);
         let (_, def) = find_def(id).unwrap();
@@ -6797,6 +6806,34 @@ mod tests {
         for restored in [from_saved, from_paste, from_link] {
             assert_eq!(restored.params.0, ws.params.0);
             assert_eq!(restored.output().unwrap().svg.unwrap(), bottom);
+        }
+
+        click_nth(&ctx, &mut ws, "Conical pendulum", 0);
+        assert_eq!(ws.params.s("setup"), "Conical pendulum");
+        assert_eq!(count_text(&ctx, &mut ws, "String tilt from vertical"), 1);
+        let defs = (def.params)();
+        let mark = defs.iter().position(|d| d.key == "radius_mark").unwrap();
+        let mut from_diameter = ws.params.clone();
+        from_diameter.0.insert("radius_mark".into(), Value::S("Diameter".into()));
+        assert_eq!(section_summary(id, &defs, &from_diameter, &[mark]), "Radius");
+        let default_conical = ws.output().unwrap().svg.unwrap();
+        assert!(default_conical.contains("Orbital speed  2.91 m/s"));
+        assert!(default_conical.contains("String tension  22.66 N"));
+
+        ws.params.set_i("pendulum_angle", 60);
+        ws.params.0.insert("object_lab_mode".into(), Value::S("Text".into()));
+        ws.params.0.insert("object_lab".into(), Value::S("Accelerometer cart".into()));
+        ws.params.0.insert("vector_notation".into(), Value::S("Arrow".into()));
+        let pendulum = ws.output().unwrap();
+        let svg = pendulum.svg.unwrap();
+        assert!(svg.contains("<ellipse") && svg.contains("Orbital speed  5.05 m/s"));
+        assert!(svg.contains("String tension  39.24 N"));
+        assert!(svg.contains("Accelerometer cart"));
+        let saved = Workspace::from_spec(&pendulum.spec.unwrap(), true).unwrap();
+        from_link = Workspace::new(false);
+        from_link.apply_link(&ws.share_link().unwrap()).unwrap();
+        for restored in [saved, from_link] {
+            assert_eq!(restored.output().unwrap().svg.unwrap(), svg);
         }
 
         let legacy = FigureSpec {

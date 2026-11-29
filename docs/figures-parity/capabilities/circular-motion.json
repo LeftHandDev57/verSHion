@@ -21,21 +21,21 @@
    "id": "cap-01c",
    "text": "Draw a conical pendulum",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:setup=Conical pendulum",
    "note": ""
   },
   {
    "id": "cap-02a",
    "text": "From above: put a string, a turntable or a road around the object",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:surroundings=String + changes:surroundings=Turntable + changes:surroundings=Road",
    "note": "nothing around it only"
   },
   {
    "id": "cap-02b",
    "text": "From above: show the object at 1 to 8 positions",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:positions=2 + changes:positions=8",
    "note": "one position only"
   },
   {
@@ -49,147 +49,147 @@
    "id": "cap-02d",
    "text": "From above: going clockwise or counterclockwise",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:top_direction=Counterclockwise + param-choice:top_direction=Clockwise",
    "note": "direction turns only the vertical circle; the top view renders the same either way"
   },
   {
    "id": "cap-03",
    "text": "Add a second object halfway out on a turntable, with a velocity arrow half as long",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"surroundings\":\"Turntable\",\"second_body\":true}",
    "note": ""
   },
   {
    "id": "cap-04a",
    "text": "Vertical circle: a string, a loop, a hill or a dip",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\"}",
    "note": "on a string only"
   },
   {
    "id": "cap-04b",
    "text": "Vertical circle: the object at the top, the bottom, the side, or several of these",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"position\":\"Side\"} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\"}",
    "note": "ours: top, bottom, or top and bottom; no side"
   },
   {
    "id": "cap-05a",
    "text": "Conical pendulum: the string's angle from the vertical, 15° to 60°",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":15} + changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60}",
    "note": ""
   },
   {
    "id": "cap-05b",
    "text": "Conical pendulum: label the angle and the string's length",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Text\",\"pend_angle_lab\":\"Tilt\"} + changes:{\"setup\":\"Conical pendulum\",\"pend_length_lab_mode\":\"Text\",\"pend_length_lab\":\"Length\"} + changes:{\"setup\":\"Conical pendulum\",\"pend_angle_lab_mode\":\"Blank line\",\"pend_length_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {
    "id": "cap-05c",
    "text": "Conical pendulum: the velocity into or out of the page",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"pend_velocity_direction\":\"Into the page\"} + param-choice:pend_velocity_direction=Out of the page",
    "note": ""
   },
   {
    "id": "cap-06a",
    "text": "Velocity arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"show_velocity\":false} + changes:{\"velocity_lab\":\"v tangent\"} + changes:{\"velocity_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"show_velocity\":false} + changes:{\"setup\":\"Conical pendulum\",\"show_velocity\":false}",
    "note": "always drawn, labelled v"
   },
   {
    "id": "cap-06b",
    "text": "Centripetal acceleration arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"show_acceleration\":false} + changes:{\"acceleration_lab\":\"Radial\"} + changes:{\"acceleration_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"show_acceleration\":false} + changes:{\"setup\":\"Conical pendulum\",\"show_acceleration\":false}",
    "note": "always drawn, labelled a or a_c"
   },
   {
    "id": "cap-06c",
    "text": "Inward force arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"show_inward_force\":true} + changes:{\"show_inward_force\":true,\"inward_force_lab\":\"Net force\"} + changes:{\"show_inward_force\":true,\"inward_force_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {
    "id": "cap-06d",
    "text": "Gravity arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false} + changes:{\"setup\":\"Vertical circle\",\"gravity_lab\":\"Weight\"} + changes:{\"setup\":\"Conical pendulum\",\"gravity_lab_mode\":\"None\"} + changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
    "note": "always drawn on the vertical circle, labelled F_g"
   },
   {
    "id": "cap-06e",
    "text": "Tension arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"show_forces\":false} + changes:{\"setup\":\"Vertical circle\",\"tension_lab\":\"Pull\"} + changes:{\"setup\":\"Vertical circle\",\"tension_lab_mode\":\"None\"} + changes:{\"setup\":\"Conical pendulum\",\"tension_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
    "note": "always drawn on the vertical circle, labelled T"
   },
   {
    "id": "cap-06f",
    "text": "Normal force arrow on or off, with its own label",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"normal_lab\":\"Contact\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"normal_lab_mode\":\"None\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\",\"normal_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false}",
    "note": ""
   },
   {
    "id": "cap-07",
    "text": "Conical pendulum: show the tension's horizontal and vertical components",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true} + changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"tension_x_lab_mode\":\"Blank line\",\"tension_y_lab\":\"Upward\"}",
    "note": ""
   },
   {
    "id": "cap-08a",
    "text": "Mark the radius or the diameter",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"radius_mark\":\"Radius\"} + changes:{\"radius_mark\":\"Diameter\",\"radius_mark_lab\":\"Across\"} + changes:{\"setup\":\"Conical pendulum\",\"radius_mark\":\"Radius\",\"radius_mark_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"radius_mark\":\"Diameter\",\"radius_mark_lab_mode\":\"None\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"position\":\"Side\",\"radius_mark\":\"Diameter\"} + changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"radius_mark\":\"Radius\"}",
    "note": "the top view draws an unlabelled dashed radius to the object; no choice"
   },
   {
    "id": "cap-08b",
    "text": "Mark the angular speed ω",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"angular_mark\":true} + changes:{\"angular_mark\":true,\"angular_mark_lab_mode\":\"Blank line\",\"top_direction\":\"Counterclockwise\"} + changes:{\"angular_mark\":true,\"angular_mark_lab\":\"Angular rate\",\"radius_mark\":\"Diameter\",\"positions\":4} + changes:{\"angular_mark\":true,\"surroundings\":\"String\",\"positions\":6,\"radius_mark\":\"Diameter\"} + changes:{\"angular_mark\":true,\"surroundings\":\"Turntable\",\"second_body\":true,\"positions\":2,\"angle\":15,\"label_size\":\"Large\",\"acceleration_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {
    "id": "cap-08c",
    "text": "Mark the angle of the first position",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"first_angle_mark\":true} + changes:{\"first_angle_mark\":true,\"angle\":270,\"first_angle_lab_mode\":\"Blank line\"} + changes:{\"first_angle_mark\":true,\"angle\":360,\"first_angle_lab\":\"Initial angle\"} + changes:{\"first_angle_mark\":true,\"angle\":135,\"angular_mark\":true,\"radius_mark\":\"Diameter\",\"surroundings\":\"String\",\"positions\":6} + changes:{\"first_angle_mark\":true,\"angle\":360,\"surroundings\":\"Turntable\",\"second_body\":true} + changes:{\"first_angle_mark\":true,\"angle\":70,\"surroundings\":\"Turntable\",\"second_body\":true,\"angular_mark\":true,\"radius_mark\":\"Radius\",\"acceleration_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"label_size\":\"Large\"} + changes:{\"first_angle_mark\":true,\"angle\":25,\"label_size\":\"Large\",\"first_angle_lab_mode\":\"Blank line\",\"show_inward_force\":true,\"inward_force_lab_mode\":\"Blank line\"}",
    "note": ""
   },
   {
    "id": "cap-08d",
    "text": "Letter the positions A, B, C…",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"positions\":8,\"position_letters\":true} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"position_letters\":true} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"direction\":\"Clockwise\",\"position_letters\":true} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"position_letters\":true}",
    "note": ""
   },
   {
    "id": "cap-09a",
    "text": "Draw a block instead of a ball",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"object_shape\":\"Block\"} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_shape\":\"Block\"} + changes:{\"setup\":\"Conical pendulum\",\"object_shape\":\"Block\"} + changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"object_shape\":\"Block\"}",
    "note": ""
   },
   {
    "id": "cap-09b",
    "text": "Label the object with your own text, a blank line, or nothing",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"} + changes:{\"object_lab_mode\":\"Blank line\"} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"} + changes:{\"setup\":\"Conical pendulum\",\"object_lab_mode\":\"Text\",\"object_lab\":\"Bob\"} + changes:{\"surroundings\":\"Turntable\",\"positions\":3,\"second_body\":true,\"object_lab_mode\":\"Text\",\"object_lab\":\"Cart\"} + changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Accelerometer cart\"} + changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"Gyroscope\",\"surroundings\":\"Turntable\",\"angle\":70} + changes:{\"object_lab_mode\":\"Text\",\"object_lab\":\"WWWWWWWWWWWWpg\",\"angle\":106}",
    "note": ""
   },
   {
    "id": "cap-09c",
    "text": "Write vectors with an arrow over each label, or in bold",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"vector_notation\":\"Arrow\"} + changes:{\"vector_notation\":\"Bold\",\"show_inward_force\":true} + changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"vertical_surface\":\"Loop\",\"vector_notation\":\"Arrow\"} + changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Arrow\"} + changes:{\"setup\":\"Conical pendulum\",\"tension_components\":true,\"vector_notation\":\"Bold\"} + changes:{\"setup\":\"Conical pendulum\",\"pendulum_angle\":60,\"tension_components\":true,\"tension_lab\":\"Pull along rod\",\"pend_angle_lab_mode\":\"Text\",\"pend_length_lab_mode\":\"Text\",\"vector_notation\":\"Arrow\",\"label_size\":\"Large\"} + changes:{\"vector_notation\":\"Arrow\",\"angle\":315,\"label_size\":\"Large\"}",
    "note": ""
   },
   {

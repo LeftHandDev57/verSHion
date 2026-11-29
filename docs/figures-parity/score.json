@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-28T19:24:40+00:00",
- "probe_checked_at": "2026-11-28T11:24:40",
+ "generated_at": "2026-11-29T02:33:14+00:00",
+ "probe_checked_at": "2026-11-28T18:33:13",
  "comparable": true,
  "drift": [],
- "pooled": 94.5,
- "mean": 94.4,
+ "pooled": 95.6,
+ "mean": 95.3,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -114,180 +114,11 @@
    "gaps": []
   },
   "circular-motion": {
-   "score": 17.4,
-   "got": 16.0,
+   "score": 100.0,
+   "got": 92.0,
    "total": 92.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-01c",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Draw a conical pendulum",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Conical pendulum: the string's angle from the vertical, 15° to 60°",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "From above: put a string, a turntable or a road around the object",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "From above: show the object at 1 to 8 positions",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "From above: going clockwise or counterclockwise",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add a second object halfway out on a turntable, with a velocity arrow half as long",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Vertical circle: a string, a loop, a hill or a dip",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Vertical circle: the object at the top, the bottom, the side, or several of these",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Conical pendulum: label the angle and the string's length",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Conical pendulum: the velocity into or out of the page",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Velocity arrow on or off, with its own label",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Centripetal acceleration arrow on or off, with its own label",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Inward force arrow on or off, with its own label",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Gravity arrow on or off, with its own label",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Tension arrow on or off, with its own label",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06f",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Normal force arrow on or off, with its own label",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Conical pendulum: show the tension's horizontal and vertical components",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-08a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark the radius or the diameter",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-08b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark the angular speed ω",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-08c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark the angle of the first position",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-08d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Letter the positions A, B, C…",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-09a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw a block instead of a ball",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-09b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Label the object with your own text, a blank line, or nothing",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-09c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write vectors with an arrow over each label, or in bold",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "cladogram": {
    "score": 100.0,

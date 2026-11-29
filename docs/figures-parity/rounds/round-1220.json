@@ -1,0 +1,50 @@
+{
+ "round": 1220,
+ "figure": "circular-motion",
+ "capability": "cap-08d",
+ "hypothesis": "An optional position lettering control lets teachers refer to orbital positions in sequence. Evidence: an eight-position render and a lettered vertical circle. Expected circular-motion +3.2.",
+ "started_at": "2026-11-28T13:22:14",
+ "git": "2ce4d0ad",
+ "before": {
+  "figure": 87.0,
+  "pooled": 93.6
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T13:31:36",
+ "after": {
+  "figure": 90.2,
+  "pooled": 93.7
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"positions\":8,\"position_letters\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/09b9ba2f6b9c810a.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"position_letters\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/6b09581802a73254.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"direction\":\"Clockwise\",\"position_letters\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/a2cdd011cff196a7.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"position_letters\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1220-framework/probe/circular-motion/424d4c4e02433c38.png"
+   }
+  ]
+ },
+ "checker": "pass: Marks letters the visible orbit positions in travel order and preserves student blanks and grayscale Print.",
+ "result": "hit",
+ "evidence": "Framework: 28 focused figtests, all 426 census hashes, and strict probe passed. Task: reference 4 actions, desktop 5 (stopped, one track click did not move the slider) to 6 (finished). Verified both directions, vertical position ordering, and the outer orbit on a two-body turntable.",
+ "next": "circular-motion cap-09a"
+}

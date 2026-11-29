@@ -1,0 +1,50 @@
+{
+ "round": 1215,
+ "figure": "circular-motion",
+ "capability": "cap-06f",
+ "hypothesis": "A separate normal-force label for Loop, Hill, and Dip completes the normal-force capability using the shared force checkbox. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T10:31:28",
+ "git": "871b3b75",
+ "before": {
+  "figure": 70.7,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:48:47",
+ "after": {
+  "figure": 73.9,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Loop\",\"normal_lab\":\"Contact\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/9ebb5187bae057ca.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"normal_lab_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/0c4b1481504465b8.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Dip\",\"normal_lab_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/b63861f0d339f73c.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1215-framework/probe/circular-motion/e89004c6405962b8.png"
+   }
+  ]
+ },
+ "checker": "pass: The shared checkbox controls force visibility, and the normal-force label independently supports custom text, a blank line, and no label.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, strict probe, and desktop replay passed. Loop, Hill, and Dip label behavior and grayscale Print passed independent review.",
+ "next": "circular-motion cap-07"
+}
