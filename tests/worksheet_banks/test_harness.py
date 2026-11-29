@@ -63,6 +63,42 @@ class SourceMapTests(unittest.TestCase):
         case={'source_id':'s','question_numbers':[101,102,201,202],'label_numbers':{'A1':101,'A2':102,'B1':201,'B2':202}}
         self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[101,102,201,202])
         self.assertEqual(h.parsed_source_map(case,dict(page,items=[dict(page['items'][0],label='C9')]),qs[:1])['numbers'],[None])
+    def test_dotted_labels_with_a_word_prefix_or_a_part_letter_key_by_their_last_part(self):
+        # Holdout v21: SJSU "Example 0.12" ... and CUNY "3.4a" ... "3.4d", "3.5".
+        labels=['Example 0.12','example 0.13','3.4a','3.4d','3.5'];qs=[{'stem':l} for l in labels]
+        page={'items':[{'number':None,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
+        case={'source_id':'s','question_numbers':[12,13,4,5],'dotted_labels':True}
+        self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[12,13,4,4,5])
+    def test_a_label_map_joins_a_section_letter_heading_to_the_printed_label(self):
+        # Holdout v25, Tutoring Hour: A1-A6, B1-B4 saved as labels 1-6 and 1-4 under headings "A)" and "B)".
+        items=[{'number':n,'label':str(n),'headings':[h],'question_index':k,'status':'saved'} for k,(h,n) in enumerate([('A)',1),('A)',2),('B)',1),('B)',2)])]
+        qs=[{'stem':str(k)} for k in range(4)]
+        case={'source_id':'s','question_numbers':[101,102,201,202],'label_numbers':{'A1':101,'A2':102,'B1':201,'B2':202}}
+        self.assertEqual(h.parsed_source_map(case,{'items':items},qs)['numbers'],[101,102,201,202])
+    def test_a_word_only_key_matches_a_label_that_starts_with_it(self):
+        # Holdout v26, Berkeley: the reference keys "Challenge"; the importer saved "Challenge problem".
+        labels=['1','2','Challenge problem'];qs=[{'stem':l} for l in labels]
+        page={'items':[{'number':None,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
+        case={'source_id':'s','question_numbers':[1,2,3],'label_numbers':{'1':1,'2':2,'Challenge':3}}
+        self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[1,2,3])
+    def test_unnumbered_items_saved_as_parts_of_one_question_each_map_to_it(self):
+        # Holdout v26, DadsWorksheets: ten unnumbered rows saved as one question of ten parts.
+        q={'stem':'Compare.','kind':{'Multipart':{'parts':[{'stem':str(k)} for k in range(10)]}}}
+        page={'items':[{'number':None,'label':None,'id':'q1','question_index':0,'status':'saved'}]}
+        case={'source_id':'s','question_numbers':list(range(1,11)),'ordinal_items':True}
+        got=h.parsed_source_map(case,page,[q])
+        self.assertEqual(sorted(got['by_number']),list(range(1,11)))
+        self.assertTrue(all(v is q for v in got['by_number'].values()))
+        self.assertEqual(len(got['numbers']),1)
+        # A part count that differs maps nothing.
+        q2={'stem':'x','kind':{'Multipart':{'parts':[{'stem':'a'}]}}}
+        self.assertEqual(h.parsed_source_map(case,page,[q2])['by_number'],{})
+    def test_roman_item_labels_map_even_with_an_importer_part_prefix(self):
+        # Holdout v21, WOU: items (i)-(vi) under "Part 1", saved as q1i ... q1vi.
+        labels=['q1i','q1ii','(iii)','1iv'];qs=[{'stem':l} for l in labels]
+        page={'items':[{'number':1,'label':l,'question_index':k,'status':'saved'} for k,l in enumerate(labels)]}
+        case={'source_id':'s','question_numbers':[1,2,3,4],'label_numbers':{'i':1,'ii':2,'iii':3,'iv':4}}
+        self.assertEqual(h.parsed_source_map(case,page,qs)['numbers'],[1,2,3,4])
     def test_full_dotted_numbers_keep_sections_apart(self):
         # Holdout v16, Williamwood: questions 5.3, 6.1, 6.2, 6.3, with 6.3 split into 6.3a and 6.3b.
         labels=['5.3','6.1','6.2','6.3a','6.3b'];qs=[{'stem':l} for l in labels]

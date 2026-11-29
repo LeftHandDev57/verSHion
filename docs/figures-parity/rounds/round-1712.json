@@ -1,0 +1,29 @@
+{
+ "round": 1712,
+ "figure": "normal-curve",
+ "capability": "cap-03c",
+ "hypothesis": "An optional empirical-rule annotation writes the approximate percentage of each standard-deviation section from the mean to the outer tails. Expected +2.8 points.",
+ "started_at": "2026-11-28T00:54:41",
+ "git": "9488a04a",
+ "before": {
+  "figure": 69.2,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:09:18",
+ "after": {
+  "figure": 69.2,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: With the upper shaded-region bound set to 135, enabling Empirical rule draws 2.35% over the cutoff label.",
+ "result": "miss",
+ "evidence": "25 focused figtest tests and census passed, zero changed census IDs. Strict probe passed and the provisional evidence was withdrawn after independent review. Task: reference 2 actions, app 2 before and 3 to finish after.",
+ "next": "Retry normal-curve cap-03c with collision-aware annotation placement."
+}

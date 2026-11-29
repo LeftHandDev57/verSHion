@@ -1,0 +1,40 @@
+{
+ "round": 1806,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-06a",
+ "hypothesis": "Title modes will let a teacher print a custom heading, reserve a blank line for a student heading, or use no title. Existing graphs keep no title by default. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T08:31:37",
+ "git": "ae22cfed",
+ "before": {
+  "figure": 72.0,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:43:21",
+ "after": {
+  "figure": 76.0,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"chart_title_mode\":\"Text\",\"chart_title\":\"Ammonia at equilibrium\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1806/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1806/equilibrium-graphs/363d1f9892bf262f.png"
+   },
+   {
+    "token": "changes:chart_title_mode=Blank line",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1806/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1806/equilibrium-graphs/5879954b0a06ee1d.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can add a text title, switch to a write-in line, and remove the title and its space.",
+ "result": "hit",
+ "evidence": "51 focused tests passed with legacy audit deferred, census unchanged, scoped strict probe passed; reference 5 actions, editor after 7; all three treatments visually checked.",
+ "next": "equilibrium-graphs cap-06b"
+}

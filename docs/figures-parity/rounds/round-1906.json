@@ -1,0 +1,40 @@
+{
+ "round": 1906,
+ "figure": "probability-tree",
+ "capability": "cap-04a",
+ "hypothesis": "Allow a teacher to show, blank, or hide only the branch outcomes. Keep the branch probabilities and path results visible. Evidence changes:outcome_labels=Blank + changes:outcome_labels=Hide. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T08:45:36",
+ "git": "081667e2",
+ "before": {
+  "figure": 77.3,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:59:37",
+ "after": {
+  "figure": 81.3,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:outcome_labels=Blank",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1906/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1906/probability-tree/4fd21fd659805e5f.png"
+   },
+   {
+    "token": "changes:outcome_labels=Hide",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1906/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1906/probability-tree/7402da5a6285d66c.png"
+   }
+  ]
+ },
+ "checker": "pass: Outcomes switches independently among Show, Blank, and Hide, with correct probabilities and clean student and Print renders.",
+ "result": "hit",
+ "evidence": "Focused figtest 14/14; all-figure census pass; zero census changes. Reference 4 actions, verSHion 1 before (stopped), 4 after (finished).",
+ "next": "probability-tree cap-04c"
+}

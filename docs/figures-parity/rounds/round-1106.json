@@ -1,0 +1,45 @@
+{
+ "round": 1106,
+ "figure": "phase-diagram",
+ "capability": "cap-04c",
+ "hypothesis": "Adding a Letters option for the phase boundaries lets teachers ask students to identify the three curves by letter alongside the existing names, blanks and bare choices. Evidence: all four plot modes and distinct curve letters. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-27T23:55:54",
+ "git": "67b7b0bd",
+ "before": {
+  "figure": 48.6,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:10:47",
+ "after": {
+  "figure": 52.9,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:lab_curves=Letters",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1106/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1106/phase-diagram/d4bd3c56c83ec141.png"
+   },
+   {
+    "token": "changes:{\"lab_curves\":\"Blank for students\",\"show_answers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1106/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1106/phase-diagram/bfb900a5c0d35ee6.png"
+   },
+   {
+    "token": "changes:lab_curves=Off",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1106/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1106/phase-diagram/6c9b2f85c705a280.png"
+   }
+  ]
+ },
+ "checker": "pass: Curve labels supports names, letters, numbered blanks and bare curves, with the answer mapping on the key and grayscale Print.",
+ "result": "hit",
+ "evidence": "51 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 3, verSHion 1 blocked to 3 complete.",
+ "next": "phase-diagram cap-05a"
+}

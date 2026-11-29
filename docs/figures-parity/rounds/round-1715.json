@@ -1,0 +1,29 @@
+{
+ "round": 1715,
+ "figure": "normal-curve",
+ "capability": "cap-04g",
+ "hypothesis": "Three optional region panels give the teacher four independently editable regions with distinct fills. An inactive slot leaves existing figures and exports unchanged.",
+ "started_at": "2026-11-28T07:29:45",
+ "git": "6629ec89",
+ "before": {
+  "figure": 74.8,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:46:06",
+ "after": {
+  "figure": 74.8,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: Closely spaced cutoff labels clip when four regions are shaded and probability labels are off.",
+ "result": "miss",
+ "evidence": "29 focused tests and the registry SVG census passed, zero changed census IDs. The strict probe passed and provisional evidence was withdrawn after independent review. Task: reference 9 actions, app 2 unsuccessful before and 12 actions after.",
+ "next": "Retry cap-04g with room for clustered bound labels."
+}

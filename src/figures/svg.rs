@@ -69,6 +69,32 @@ impl Doc {
     /// Arrow like [`Doc::arrow`] with options: a dash array for the shaft (empty = solid) and a
     /// second head at the start (`both`). With `""` and `false` the output equals `arrow`.
     /// Draws nothing for a non-finite coordinate.
+    /// Arrow like [`Doc::arrow_with`] with heads at least `min_head` long (a head drawn into a
+    /// corner of thicker edges otherwise sinks into their join).
+    #[allow(clippy::too_many_arguments)]
+    pub fn arrow_sized(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, color: &str, sw: f64, dash: &str, both: bool, min_head: f64) -> &mut Self {
+        let hl = (sw * 4.0).max(9.0);
+        if !(min_head > hl) || ![x1, y1, x2, y2, sw, min_head].iter().all(|v| v.is_finite()) {
+            return self.arrow_with(x1, y1, x2, y2, color, sw, dash, both);
+        }
+        let (dx, dy) = (x2 - x1, y2 - y1);
+        let len = (dx * dx + dy * dy).sqrt().max(1e-6);
+        let (ux, uy) = (dx / len, dy / len);
+        // Never longer than the shaft allows (both heads on a short segment).
+        let hl = min_head.min(len / if both { 2.0 } else { 1.0 } * 0.9).max(hl);
+        let (bx, by) = (x2 - ux * hl, y2 - uy * hl);
+        let (ax, ay) = if both { (x1 + ux * hl, y1 + uy * hl) } else { (x1, y1) };
+        if dash.is_empty() {
+            self.line(ax, ay, bx, by, color, sw);
+        } else {
+            let _ = write!(self.body, r#"<line x1="{ax:.2}" y1="{ay:.2}" x2="{bx:.2}" y2="{by:.2}" stroke="{color}" stroke-width="{sw}" stroke-dasharray="{dash}" stroke-linecap="round"/>"#);
+        }
+        self.poly(&[(x2, y2), (bx - uy * hl * 0.4, by + ux * hl * 0.4), (bx + uy * hl * 0.4, by - ux * hl * 0.4)], color, color, 0.5);
+        if both {
+            self.poly(&[(x1, y1), (ax + uy * hl * 0.4, ay - ux * hl * 0.4), (ax - uy * hl * 0.4, ay + ux * hl * 0.4)], color, color, 0.5);
+        }
+        self
+    }
     pub fn arrow_with(&mut self, x1: f64, y1: f64, x2: f64, y2: f64, color: &str, sw: f64, dash: &str, both: bool) -> &mut Self {
         if ![x1, y1, x2, y2, sw].iter().all(|v| v.is_finite()) { return self; }
         if dash.is_empty() && !both { return self.arrow(x1, y1, x2, y2, color, sw); }

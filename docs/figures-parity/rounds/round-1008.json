@@ -1,0 +1,35 @@
+{
+ "round": 1008,
+ "figure": "cladogram",
+ "capability": "cap-07b",
+ "hypothesis": "Add an optional chart title field that appears above any cladogram shape in preview and export. Evidence param:chart_title and changes:chart_title=Vertebrate relationships. Expected cladogram +8.1.",
+ "started_at": "2026-11-28T02:06:28",
+ "git": "a1e5e4d8",
+ "before": {
+  "figure": 83.8,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T02:16:37",
+ "after": {
+  "figure": 91.9,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:chart_title=Vertebrate relationships",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/1b6976f734ef6019.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can enter a chart title that appears above the cladogram in the preview, student copy, and grayscale Print output.",
+ "result": "hit",
+ "evidence": "44 cladogram tests and full default-render census pass; no census ids changed; strict probe passes; reference 3 actions, verSHion 3 unfinished to 4 finished.",
+ "next": "cladogram cap-07c"
+}

@@ -1,0 +1,154 @@
+{
+ "figure": "equilibrium-graphs",
+ "site": "chemistry",
+ "slug": "equilibrium-graph",
+ "capabilities": [
+  {
+   "id": "cap-01a",
+   "text": "Pick one of six real reversible reactions",
+   "class": "core",
+   "evidence": "changes:reaction=Ammonia synthesis + param-choice:reaction=Hydrogen iodide formation + changes:{\"reaction\":\"Dinitrogen tetroxide dissociation\",\"k\":0.2} + changes:reaction=Sulfur trioxide formation + changes:reaction=Phosphorus pentachloride dissociation + changes:reaction=Iron(III) thiocyanate formation",
+   "note": "ours has no list of reactions: the teacher types the species, coefficients and phases (all six render correctly that way, ions included), and no reaction carries its own ΔH"
+  },
+  {
+   "id": "cap-01b",
+   "text": "Use a made-up reaction A + B ⇌ C",
+   "class": "control",
+   "evidence": "changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1}",
+   "note": "typed into ours' general aA + bB ⇌ cC + dD"
+  },
+  {
+   "id": "cap-01c",
+   "text": "Make the forward reaction exothermic or endothermic",
+   "class": "control",
+   "evidence": "changes:reaction_heat=Exothermic + changes:reaction_heat=Endothermic + changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1,\"k\":5.0,\"init_b\":0.6,\"dist\":\"Change the temperature\",\"reaction_heat\":\"Exothermic\"} + changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1,\"k\":5.0,\"init_b\":0.6,\"dist\":\"Change the temperature\",\"reaction_heat\":\"Endothermic\"}",
+   "note": "ours types ΔH on each temperature stress, not on the reaction"
+  },
+  {
+   "id": "cap-02a",
+   "text": "Type each species' starting concentration in mol/L, starting from reactants, products or a mixture",
+   "class": "core",
+   "evidence": "changes:init_c=0.5",
+   "note": "also drag handles on each starting concentration"
+  },
+  {
+   "id": "cap-02b",
+   "text": "Type K",
+   "class": "core",
+   "evidence": "changes:k=5",
+   "note": ""
+  },
+  {
+   "id": "cap-02c",
+   "text": "Set the time at which equilibrium is first reached",
+   "class": "control",
+   "evidence": "changes:equilibrium_time=2 + changes:equilibrium_time=10",
+   "note": ""
+  },
+  {
+   "id": "cap-03a",
+   "text": "Add or remove a species as a stress, at a time you type",
+   "class": "core",
+   "evidence": "changes:dist=Add a species + changes:dist=Remove a species + changes:{\"dist\":\"Add a species\",\"dist_time\":4.0}",
+   "note": ""
+  },
+  {
+   "id": "cap-03b",
+   "text": "Change the volume as a stress",
+   "class": "core",
+   "evidence": "changes:dist=Change the volume",
+   "note": ""
+  },
+  {
+   "id": "cap-03c",
+   "text": "Raise or lower the temperature as a stress",
+   "class": "core",
+   "evidence": "changes:dist=Change the temperature + changes:{\"dist\":\"Change the temperature\",\"dist_t2\":250.0}",
+   "note": ""
+  },
+  {
+   "id": "cap-03d",
+   "text": "Apply up to three stresses on one graph",
+   "class": "control",
+   "evidence": "changes:{\"dist\":\"Add a species\",\"dist2\":\"Change the volume\",\"dist2_factor\":0.5,\"dist3\":\"Change the temperature\"}",
+   "note": "two stresses at most (dist, dist2)"
+  },
+  {
+   "id": "cap-04",
+   "text": "Write the page's own words over each stress line, your own words, or nothing",
+   "class": "control",
+   "evidence": "changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"Automatic\"} + changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"Custom\",\"dist_label_text\":\"Sample added\"} + changes:{\"dist\":\"Add a species\",\"dist_label_mode\":\"None\"}",
+   "note": "ours always writes its own words over the stress line"
+  },
+  {
+   "id": "cap-05a",
+   "text": "Write each line's formula beside it, or hide the formulas",
+   "class": "control",
+   "evidence": "changes:curve_labels=false",
+   "note": "ours always writes the formula and its value beside each line"
+  },
+  {
+   "id": "cap-05b",
+   "text": "Draw the lines in color, or in black told apart as solid, dashed and dotted",
+   "class": "control",
+   "evidence": "changes:style=Print",
+   "note": ""
+  },
+  {
+   "id": "cap-06a",
+   "text": "Give the chart a title as text, a blank line, or none",
+   "class": "control",
+   "evidence": "changes:{\"chart_title_mode\":\"Text\",\"chart_title\":\"Ammonia at equilibrium\"} + changes:chart_title_mode=Blank line + param-choice:chart_title_mode=None",
+   "note": ""
+  },
+  {
+   "id": "cap-06b",
+   "text": "Give each axis title as text, a blank line, or none",
+   "class": "control",
+   "evidence": "changes:{\"x_title\":\"Sample heading\"} + changes:{\"x_title_mode\":\"Blank line\"} + changes:{\"x_title_mode\":\"None\"} + changes:{\"y_title\":\"Sample heading\"} + changes:{\"y_title_mode\":\"Blank line\"} + changes:{\"y_title_mode\":\"None\"}",
+   "note": ""
+  },
+  {
+   "id": "cap-06c",
+   "text": "Type each axis's range and count-by, with a button to fit them to the graph",
+   "class": "control",
+   "evidence": "changes:{\"x_from\":1} + changes:{\"x_to\":10} + changes:{\"x_by\":2} + changes:{\"y_from\":0.25} + changes:{\"y_to\":3.5} + changes:{\"y_by\":0.25} + changes:{\"x_by\":0.2}",
+   "note": "axes are always fitted; no typed range"
+  },
+  {
+   "id": "cap-06d",
+   "text": "Number every line, every 2nd, 5th or 10th line, or no lines on each axis",
+   "class": "control",
+   "evidence": "changes:{\"x_num\":\"Every 2nd line\"} + changes:{\"x_num\":\"Every 5th line\"} + changes:{\"x_num\":\"Every 10th line\"} + changes:{\"x_num\":\"No numbers\"} + changes:{\"y_num\":\"Every 2nd line\"} + changes:{\"y_num\":\"Every 5th line\"} + changes:{\"y_num\":\"Every 10th line\"} + changes:{\"y_num\":\"No numbers\"}",
+   "note": ""
+  },
+  {
+   "id": "cap-06e",
+   "text": "Add minor gridlines, 2, 4 or 5 per block",
+   "class": "control",
+   "evidence": "changes:{\"minor_grid\":\"2 per block\"} + changes:{\"minor_grid\":\"4 per block\"} + changes:{\"minor_grid\":\"5 per block\"}",
+   "note": ""
+  },
+  {
+   "id": "cap-06f",
+   "text": "Choose the label size",
+   "class": "control",
+   "evidence": "changes:label_size=Large",
+   "note": ""
+  },
+  {
+   "id": "cap-07",
+   "text": "Write a label at the far end of each axis, as your own text or none",
+   "class": "control",
+   "evidence": "changes:{\"x_end_label_mode\":\"Text\",\"x_end_label\":\"Elapsed\"} + changes:{\"y_end_label_mode\":\"Text\",\"y_end_label\":\"Amount\"}",
+   "note": ""
+  },
+  {
+   "id": "cap-08",
+   "text": "Finish each end of each axis plainly or with an arrowhead",
+   "class": "control",
+   "evidence": "changes:{\"x_left_end\":\"Triangle arrow\"} + changes:{\"x_left_end\":\"Line arrow\"} + changes:{\"x_right_end\":\"Triangle arrow\"} + changes:{\"x_right_end\":\"Line arrow\"} + changes:{\"y_bottom_end\":\"Triangle arrow\"} + changes:{\"y_bottom_end\":\"Line arrow\"} + changes:{\"y_top_end\":\"Triangle arrow\"} + changes:{\"y_top_end\":\"Line arrow\"}",
+   "note": ""
+  }
+ ]
+}

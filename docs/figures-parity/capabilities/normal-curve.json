@@ -14,7 +14,7 @@
    "id": "cap-01b",
    "text": "Tick the axis out to 4 standard deviations either side instead of 3",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:tick_extent=4 SD",
    "note": "ticks at -3 to 3 SD only"
   },
   {
@@ -28,63 +28,63 @@
    "id": "cap-02b",
    "text": "Number the ticks as mu, mu ± sigma, mu ± 2 sigma …",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:ticks=Mean and SD",
    "note": ""
   },
   {
    "id": "cap-02c",
    "text": "Put blank lines under the ticks for students to fill in",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:ticks=Blank lines + changes:{\"ticks\":\"Blank lines\",\"show_answers\":false}",
    "note": ""
   },
   {
    "id": "cap-02d",
    "text": "Leave the ticks unnumbered",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:ticks=None",
    "note": ""
   },
   {
    "id": "cap-02e",
    "text": "Add a second row of numbers under the first",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:second_ticks=Values + changes:second_ticks=z-scores + changes:second_ticks=Mean and SD + changes:second_ticks=Blank lines",
    "note": "only values over z-scores; the reference's second row can also be mu ± sigma or blank lines; evidence cleared at round-0 review (owner: strict, credit only a full match): was changes:ticks=Values and z-scores"
   },
   {
    "id": "cap-02f",
    "text": "Add more ticks at values you type",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"extra_ticks\":\"62.5, 137.5, 330/2, 1/3\"}",
    "note": ""
   },
   {
    "id": "cap-03a",
    "text": "Draw a line up to the curve at each standard deviation",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:sd_guides=true",
    "note": "the only vertical lines are the shading-bound markers"
   },
   {
    "id": "cap-03b",
    "text": "Make the standard-deviation lines solid rather than dashed",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"sd_guides\":true,\"sd_guide_style\":\"Solid\"}",
    "note": ""
   },
   {
    "id": "cap-03c",
    "text": "Write the percent in each section by the empirical rule (34%, 13.5%, 2.35% …)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:section_percent=Empirical rule",
    "note": ""
   },
   {
    "id": "cap-03d",
    "text": "Write the exact percent in each section",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:section_percent=Exact + changes:{\"section_percent\":\"Exact\",\"tick_extent\":\"4 SD\"}",
    "note": ""
   },
   {
@@ -126,14 +126,14 @@
    "id": "cap-04f",
    "text": "Find a region's bound from its area, as invNorm does",
    "class": "core",
-   "evidence": "",
+   "evidence": "changes:{\"by\":\"Area\",\"region\":\"Above\",\"area\":\"0.1\"} + changes:{\"by\":\"Area\",\"region\":\"Below\",\"area\":\"10%\"} + changes:{\"by\":\"Area\",\"region\":\"Between\",\"area\":\"1/10\"} + changes:{\"by\":\"Area\",\"region\":\"Outside\",\"area\":\"0.1\"}",
    "note": ""
   },
   {
    "id": "cap-04g",
    "text": "Shade up to four regions on one curve",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"region\":\"Above\",\"region_2\":\"Above\",\"region_3\":\"Above\",\"region_4\":\"Above\"} + changes:{\"region\":\"Between\",\"a\":101,\"b\":102,\"show_prob\":false,\"region_2\":\"Between\",\"a_2\":103,\"b_2\":104,\"show_prob_2\":false,\"region_3\":\"Between\",\"a_3\":105,\"b_3\":106,\"show_prob_3\":false,\"region_4\":\"Between\",\"a_4\":107,\"b_4\":108,\"show_prob_4\":false}",
    "note": "one region (Outside is one two-tailed region)"
   },
   {
@@ -147,42 +147,42 @@
    "id": "cap-04i",
    "text": "Write a region's area as a percent",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:area_display=Percent",
    "note": ""
   },
   {
    "id": "cap-04j",
    "text": "Leave a region's area as a blank line for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"blank_area\":true,\"show_answers\":false}",
    "note": "the student copy (show_answers off) drops the whole P(...) line rather than writing it with a blank; left empty for the checker/owner to judge"
   },
   {
    "id": "cap-05a",
    "text": "Mark a value with a dotted line up to the curve, labelled with the value",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:mark_1=107.5 + changes:mark_1=85",
    "note": "dashed markers are drawn only at the shading bounds, not at a free marked value"
   },
   {
    "id": "cap-05b",
    "text": "Label a marked value with its z-score",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"z-score\"}",
    "note": ""
   },
   {
    "id": "cap-05c",
    "text": "Label a marked value with its percentile rank",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"Percentile\"}",
    "note": ""
   },
   {
    "id": "cap-05d",
    "text": "Label a marked value with your own text",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"Text\",\"mark_text_1\":\"Target score\"}",
    "note": ""
   },
   {
@@ -196,7 +196,7 @@
    "id": "cap-06b",
    "text": "Show a density axis",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:density_axis=true + changes:{\"mean\":0,\"sd\":1,\"region\":\"None\",\"mark_1\":\"-4\",\"mark_display_1\":\"Text\",\"mark_text_1\":\"Four SD below mean\",\"density_axis\":true}",
    "note": ""
   },
   {
@@ -217,7 +217,7 @@
    "id": "cap-07c",
    "text": "Put a blank line in place of the chart or axis title for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"title\":\"Class scores\",\"x_title\":\"Test points\",\"show_answers\":false,\"blank_title\":true} + changes:{\"title\":\"Class scores\",\"x_title\":\"Test points\",\"show_answers\":false,\"blank_x_title\":true}",
    "note": ""
   }
  ]

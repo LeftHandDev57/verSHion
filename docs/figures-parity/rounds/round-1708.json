@@ -1,0 +1,29 @@
+{
+ "round": 1708,
+ "figure": "normal-curve",
+ "capability": "cap-02f",
+ "hypothesis": "An explicit list of additional x values draws ticks at their measured positions on the axis. The unset list preserves the opening render. Expected +2.8 points.",
+ "started_at": "2026-11-28T00:07:41",
+ "git": "28a65f09",
+ "before": {
+  "figure": 60.7,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:21:26",
+ "after": {
+  "figure": 60.7,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: An out-of-range tick shifts the mean off center. The reference keeps the mean centered.",
+ "result": "miss",
+ "evidence": "22 focused figtest tests and SVG census passed, with zero changed census IDs. The strict probe passed before its evidence was withdrawn after independent review. Task: reference 2 actions, app 3 before and 5 to finish after.",
+ "next": "Retry normal-curve cap-02f with centered extent and the reference fraction precision."
+}

@@ -107,6 +107,10 @@ fn geo(svg: &str) -> Geo {
             g.paths.push((kind, feat, pts, style));
         } else if tag.starts_with("circle ") {
             g.marks.push((feat, (attr_f(tag, "cx").unwrap(), attr_f(tag, "cy").unwrap(), attr_f(tag, "r").unwrap())));
+        } else if tag.starts_with("polygon ") && feat == "sample" {
+            let vertices = path_pts(&attr(tag, "points").unwrap());
+            let (x, y) = (vertices[0].0, vertices[1].1);
+            g.marks.push((feat, (x, y, y - vertices[0].1)));
         }
     }
     g
@@ -114,6 +118,755 @@ fn geo(svg: &str) -> Geo {
 
 fn path_of(svg: &str, feat: &str) -> Vec<Pt> {
     geo(svg).paths.into_iter().find(|p| p.1 == feat).map(|p| p.2).unwrap_or_else(|| panic!("no {feat} path"))
+}
+
+#[test]
+fn comparison_uses_one_reaction_and_time_range() {
+    let params = with(&[s("mode", COMPARE), s("order", "Second"), f("a0", 2.0), f("k", 0.25), f("tmax", 4.0)]);
+    let (svg, report) = build(&params);
+    let plots = geo(&svg);
+    let concentration = path_of(&svg, "curveA");
+    let transformed: Vec<_> = plots.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").collect();
+    assert_eq!(transformed.len(), 3);
+    let concentrations = to_data(&concentration, &report.frame);
+    assert!((concentrations.last().unwrap().1 - 2.0 / 3.0).abs() < 1e-5);
+
+    let log = &transformed[1].2;
+    let reciprocal = &transformed[2].2;
+    for path in [log, reciprocal] {
+        assert!(path.first().unwrap().0 > 0.0);
+        assert!((path.last().unwrap().0 - report.frame.right()).abs() < 0.001);
+    }
+    // The reciprocal starts at 0.5 and ends at 1.5. With a y range of 0..2, those
+    // positions can be checked directly on the common panel height and baseline.
+    let height = report.frame.bottom() - report.frame.top();
+    let y = |value| report.frame.bottom() - height * value / 2.0;
+    assert!((reciprocal[0].1 - y(0.5)).abs() < 0.001);
+    assert!((reciprocal.last().unwrap().1 - y(1.5)).abs() < 0.001);
+    assert!((reciprocal[160].1 - y(1.0)).abs() < 0.001);
+    let log_y = |concentration: f64| report.frame.bottom() - height * (concentration.ln() + 0.5) / 1.5;
+    assert!((log[0].1 - log_y(2.0)).abs() < 0.001);
+    assert!((log.last().unwrap().1 - log_y(2.0 / 3.0)).abs() < 0.001);
+}
+
+#[test]
+fn zero_order_comparison_stops_transformed_curves_before_depletion() {
+    let (svg, report) = build(&with(&[s("mode", COMPARE), s("order", "Zero")]));
+    let plots = geo(&svg);
+    let transformed: Vec<_> = plots.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").collect();
+    assert_eq!(transformed.len(), 3);
+    for (_, _, path, _) in &transformed[1..] {
+        assert!(path.iter().all(|(x, y)| x.is_finite() && y.is_finite()));
+        assert!(path.last().unwrap().0 < report.frame.right());
+    }
+}
+
+#[test]
+fn standalone_time_plots_transform_the_selected_reaction() {
+    for (order, t, concentration) in [
+        ("Zero", 4.0, 1.0f64),
+        ("First", 2.0, 2.0 * (-0.5f64).exp()),
+        ("Second", 1.0, 4.0 / 3.0),
+    ] {
+        for (mode, axis_label, expected_y) in [
+            (CONC, "[A]", concentration),
+            (LOG_PLOT, "ln [A]", concentration.ln()),
+            (RECIPROCAL_PLOT, "1/[A]", concentration.recip()),
+        ] {
+            let params = with(&[
+                s("mode", mode),
+                s("order", order),
+                f("a0", 2.0),
+                f("k", 0.25),
+                f("tmax", 8.0),
+                b("half_lives", false),
+            ]);
+            let (svg, report) = build(&params);
+            let curve = if mode == CONC { "curveA" } else { "transform" };
+            let paths = geo(&svg);
+            assert_eq!(paths.paths.iter().filter(|path| path.0 == "curve").count(), 1);
+            assert!(texts(&svg).iter().any(|text| text.rot.is_some() && text.text.starts_with(axis_label)));
+            assert!(!desc_of(&svg).chars().any(|c| c.is_ascii_digit()));
+            let points = to_data(&path_of(&svg, curve), &report.frame);
+            // Interpolate the sampled polyline at the known time.
+            let segment = points.windows(2).find(|p| p[0].0 <= t && t <= p[1].0).unwrap();
+            let (a, b) = (segment[0], segment[1]);
+            let y = a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0);
+            assert!((y - expected_y).abs() < 1e-4, "{order} {mode}: {y}");
+            if order == "Zero" && mode != CONC {
+                assert!(points.last().unwrap().0 < 8.0);
+                assert!(points.iter().all(|&(x, y)| x.is_finite() && y.is_finite()));
+            }
+        }
+    }
+}
+
+#[test]
+fn standalone_time_plot_student_copy_and_print() {
+    let params = with(&[
+        s("mode", LOG_PLOT),
+        s("order", "Second"),
+        s("style", "Print"),
+        s("given", CURVE_GIVEN),
+        b(SHOW_ANSWERS, false),
+    ]);
+    let (svg, report) = build(&params);
+    assert!(notes_text(&svg).contains("Is this plot a straight line? ______"));
+    assert!(!notes_text(&svg).contains("second"));
+    assert!(!desc_of(&svg).contains("second"));
+    assert_eq!(geo(&svg).paths.into_iter().find(|path| path.1 == "transform").unwrap().3, "#000000|2.6|");
+    let handle = handles(ID, &params, (report.frame.w, report.frame.h)).unwrap().remove(0);
+    let mut edited = params.clone();
+    handle.drag.unwrap()(&mut edited, (report.frame.left(), report.frame.py(0.5f64.ln())));
+    assert_eq!(edited.f("a0"), 0.5);
+    assert_eq!(edited.s("order"), "Second");
+}
+
+#[test]
+fn time_plots_support_each_point_count_and_curve_visibility() {
+    for mode in [CONC, LOG_PLOT, RECIPROCAL_PLOT, LIN, COMPARE] {
+        let panels = if mode == COMPARE { 3 } else { 1 };
+        for count in 5..=10 {
+            for (series, curves, point_count) in [
+                (TIME_SERIES[0], panels, 0),
+                (TIME_SERIES[1], 0, count * panels),
+                (TIME_SERIES[2], panels, count * panels),
+            ] {
+                let svg = svg_of(&[
+                    s("mode", mode),
+                    s("time_series", series),
+                    i("point_count", count as i64),
+                    b("half_lives", false),
+                ]);
+                let plot = geo(&svg);
+                assert_eq!(plot.paths.iter().filter(|path| path.3 == "#1f5fbf|2.6|").count(), curves);
+                assert_eq!(plot.marks.iter().filter(|mark| mark.0 == "sample").count(), point_count);
+            }
+        }
+    }
+    assert_eq!(svg_of(&[s("mode", RATE)]), svg_of(&[s("mode", RATE), s("time_series", TIME_SERIES[2])]));
+}
+
+#[test]
+fn data_markers_follow_the_reaction_and_survive_print_and_student_copy() {
+    let cases = [
+        (CONC, (-1.5f64).exp()),
+        (LOG_PLOT, -1.5),
+        (RECIPROCAL_PLOT, 1.5f64.exp()),
+    ];
+    for (mode, expected) in cases {
+        let p = with(&[
+            s("mode", mode),
+            s("time_series", TIME_SERIES[1]),
+            i("point_count", 5),
+            s("style", "Print"),
+            s("given", CURVE_GIVEN),
+            b(SHOW_ANSWERS, false),
+        ]);
+        let (svg, report) = build(&p);
+        let plot = geo(&svg);
+        let data: Vec<Pt> = plot.marks.into_iter()
+            .filter_map(|(name, (x, y, _))| (name == "sample").then_some((x, y)))
+            .collect();
+        assert_eq!(data.len(), 5);
+        let (time, value) = to_data(&data, &report.frame)[2];
+        assert!((time - 15.0).abs() < 1e-4);
+        assert!((value - expected).abs() < 1e-4);
+        assert!(!notes_text(&svg).contains("first order"));
+        assert_eq!(svg.matches(r##"fill="#000000" stroke="#ffffff" stroke-width="1" data-o="mark" data-f="sample""##).count(), 5);
+    }
+
+    let p = with(&[
+        s("mode", COMPARE),
+        s("order", "Zero"),
+        s("time_series", TIME_SERIES[1]),
+        i("point_count", 10),
+    ]);
+    let (svg, _) = build(&p);
+    let data: Vec<_> = geo(&svg).marks.into_iter().filter(|mark| mark.0 == "sample").collect();
+    assert_eq!(data.len(), 30);
+    assert!(data.iter().all(|(_, (x, y, _))| x.is_finite() && y.is_finite()));
+    let setup = setup(&p);
+    let samples = setup.data_points();
+    assert_eq!(samples.len(), 10);
+    assert!(samples.iter().all(|&(time, concentration)| time < setup.kin.t_end().unwrap() && concentration > 0.0));
+}
+
+#[test]
+fn time_data_preserves_enabled_half_life_and_tangent_annotations() {
+    let baseline = svg_of(&[b("tangent", true)]);
+    let baseline_geo = geo(&baseline);
+    let guides: Vec<_> = baseline_geo.marks.iter().filter(|(name, _)| name.starts_with("hl")).collect();
+    assert_eq!(guides.len(), 3);
+    let tangent: Vec<_> = baseline_geo.strokes.iter().filter(|(kind, _, _)| kind == "tangent").collect();
+    assert!(!tangent.is_empty());
+    for series in [TIME_SERIES[1], TIME_SERIES[2]] {
+        let params = with(&[b("tangent", true), s("time_series", series)]);
+        let (svg, report) = build(&params);
+        let plot = geo(&svg);
+        assert_eq!(plot.marks.iter().filter(|(name, _)| name.starts_with("hl")).collect::<Vec<_>>(), guides);
+        assert_eq!(plot.strokes.iter().filter(|(kind, _, _)| kind == "tangent").collect::<Vec<_>>(), tangent);
+        assert!(report.readout.iter().any(|line| line.starts_with("Rate at t = 10 s")));
+        assert_eq!(crate::figures::param_relevant(ID, "product", &params), series == TIME_SERIES[2]);
+    }
+}
+
+#[test]
+fn zero_order_samples_keep_tangents_on_the_correct_side_of_depletion() {
+    for (time, initial, tangent, expected) in [
+        (2.5, false, true, &["tan"][..]),
+        (0.0, true, true, &["tan0"][..]),
+        (2.5, true, true, &["tan0"][..]),
+        (10.0, true, true, &["tan_flat", "tan0"][..]),
+        (12.0, true, true, &["tan_flat", "tan0"][..]),
+        (2.5, true, false, &["tan0"][..]),
+    ] {
+        let params = with(&[
+            s("order", "Zero"), s("time_series", TIME_SERIES[1]),
+            b("initial", initial), b("tangent", tangent), f("t_tan", time),
+        ]);
+        let (svg, report) = build(&params);
+        let plot = geo(&svg);
+        let mut features: Vec<_> = plot.paths.iter()
+            .filter(|(kind, _, _, _)| kind == "tangent")
+            .map(|(_, feature, pts, _)| {
+                let data = to_data(pts, &report.frame);
+                for &(t, a) in &data {
+                    if feature == "tan_flat" {
+                        assert!(t >= 10.0 - 1e-4 && a.abs() < 1e-4);
+                    } else {
+                        assert!(t <= 10.0 + 1e-4 && (a - (1.0 - 0.1 * t)).abs() < 1e-4);
+                    }
+                }
+                feature.as_str()
+            }).collect();
+        features.sort_unstable();
+        let mut expected = expected.to_vec();
+        expected.sort_unstable();
+        assert_eq!(features, expected);
+        assert!(!plot.paths.iter().any(|(kind, _, _, _)| kind == "curve"));
+        assert!(!report.readout.iter().any(|line| line.contains("line itself")));
+    }
+}
+
+#[test]
+fn fixed_first_half_life_follows_order_changes_and_dragging() {
+    for (order, k, a0) in [
+        ("First", 0.1, 1.0),
+        ("Second", 0.03, 2.0),
+        ("Zero", 1e6, 1e-6),
+        ("Second", 1e-9, 1e-6),
+    ] {
+        let mut p = with(&[s("order", order), f("k", k), f("a0", a0)]);
+        let initial = setup(&p).kin.half_life();
+        p.set_s(RATE_INPUT, RATE_INPUTS[1]);
+        capture_first_half_life(&mut p);
+        assert!((p.f(HALF_LIFE_KEY) / initial - 1.0).abs() < 5e-4);
+        let field = crate::figures::float_text(ID, HALF_LIFE_KEY, &p).unwrap();
+        assert_eq!(field.parse::<f64>().unwrap(), p.f(HALF_LIFE_KEY));
+        for order in ORDERS {
+            p.set_s("order", order);
+            let kin = setup(&p).kin;
+            assert!((kin.half_life() / initial - 1.0).abs() < 1e-3);
+            assert!((kin.conc(kin.half_life()) / kin.a0 - 0.5).abs() < 1e-12);
+        }
+    }
+
+    let mut p = with(&[s(RATE_INPUT, RATE_INPUTS[1]), f(HALF_LIFE_KEY, 5.0)]);
+    let (_, report) = build(&p);
+    let handle = handles(ID, &p, (report.frame.w, report.frame.h)).unwrap().into_iter()
+        .find(|handle| handle.tip.contains("fixed first half-life")).unwrap();
+    handle.drag.unwrap()(&mut p, (report.frame.px(6.0), handle.pos.1));
+    assert_eq!(p.f(HALF_LIFE_KEY), 6.0);
+    assert_eq!(p.f("k"), K_DEFAULT);
+}
+
+#[test]
+fn scatter_moves_measurements_within_each_selected_percentage() {
+    for order in ORDERS {
+        let mut params = with(&[
+            s("order", order), s("time_series", TIME_SERIES[2]),
+            i("point_count", 10), f("tmax", 1.0),
+        ]);
+        let exact_setup = setup(&params);
+        let exact = exact_setup.data_points();
+        for (label, fraction) in SCATTER {
+            params.set_s("data_scatter", label);
+            let scattered = setup(&params);
+            let measured = scattered.data_points();
+            assert_eq!(scattered.kin, exact_setup.kin);
+            assert_eq!(measured, scattered.data_points());
+            assert_eq!(measured.len(), exact.len());
+            let mut largest = 0.0_f64;
+            for (&(t, y), &(exact_time, exact_y)) in measured.iter().zip(&exact) {
+                assert_eq!(t, exact_time);
+                assert!(y > 0.0);
+                largest = largest.max((y / exact_y - 1.0).abs());
+            }
+            assert!(largest <= fraction + 1e-12);
+            assert!(largest >= 0.7 * fraction);
+            if fraction == 0.0 { assert_eq!(measured, exact); }
+
+            for transform in [Transform::Log, Transform::Reciprocal] {
+                let axis = transform.axis(&scattered, &measured);
+                for &(_, concentration) in &measured {
+                    let y = transform.value(concentration);
+                    assert!(y >= axis.lo - 1e-9 && y <= axis.hi + 1e-9);
+                }
+            }
+        }
+    }
+    let log = Transform::Log;
+    let expanded = fit_data(axis(-0.4, 0.0, 5.0), &[(0.0, 1.05)], Some(log), 5.0);
+    assert!(expanded.hi >= log.value(1.05));
+    assert_eq!(svg_of(&[s("data_scatter", "5%")]), svg_of(&[]));
+}
+
+#[test]
+fn resampling_changes_only_scattered_measurements_and_keeps_the_seed() {
+    let mut params = with(&[s("time_series", TIME_SERIES[2])]);
+    let exact = setup(&params);
+    assert!(!relevant(SAMPLE_SEED, &params));
+
+    params.set_s("data_scatter", "5%");
+    assert!(relevant(SAMPLE_SEED, &params));
+    let mut previous = setup(&params).data_points();
+    for seed in [1, 2] {
+        resample(&mut params);
+        assert_eq!(params.i(SAMPLE_SEED), seed);
+        let next = setup(&params);
+        assert_eq!(next.kin, exact.kin);
+        assert_eq!(next.scatter, 0.05);
+        let measurements = next.data_points();
+        assert_eq!(measurements, setup(&params).data_points());
+        assert_ne!(measurements, previous);
+        for (&(time, concentration), &(old_time, _)) in measurements.iter().zip(&previous) {
+            assert_eq!(time, old_time);
+            assert!((concentration / exact.kin.conc(time) - 1.0).abs() <= 0.05 + 1e-12);
+        }
+        previous = measurements;
+    }
+    params.set_s("data_scatter", "None");
+    assert_eq!(setup(&params).data_points(), exact.data_points());
+}
+
+#[test]
+fn table_shows_shared_measurements_with_or_without_visible_points() {
+    let mut params = with(&[
+        s("mode", COMPARE), s("data_scatter", "5%"), i("point_count", 5), i(SAMPLE_SEED, 2),
+        s("given", CURVE_GIVEN), b(SHOW_ANSWERS, false),
+    ]);
+    assert!(!relevant("data_scatter", &params));
+    let table_cells = |svg: &str| {
+        texts(svg).into_iter().filter(|cell| cell.kind == "data-table").map(|cell| cell.text).collect::<Vec<_>>()
+    };
+    assert!(table_cells(&build(&params).0).is_empty());
+
+    params.set_s(table::KEY, table::OPTIONS[1]);
+    assert!(relevant("data_scatter", &params));
+    let samples = setup(&params).data_points();
+    let (curve, _) = build(&params);
+    assert!(!curve.contains(r#"data-f="sample""#));
+    let short = table_cells(&curve);
+    assert_eq!(&short[..2], &["Time (s)", "[A] (M)"]);
+    assert_eq!(short.len(), 2 * (1 + samples.len()));
+    assert_eq!(&short[2..4], &[given_fmt(samples[0].0), given_fmt(samples[0].1)]);
+
+    params.set_s(table::KEY, table::OPTIONS[2]);
+    params.set_s("time_series", TIME_SERIES[2]);
+    let (svg, _) = build(&params);
+    assert_eq!(svg.matches(r#"data-f="sample""#).count(), 3 * samples.len());
+    let full = table_cells(&svg);
+    assert_eq!(&full[..4], &["Time (s)", "[A] (M)", "ln [A]", "1/[A] (1/M)"]);
+    assert_eq!(full.len(), 4 * (1 + samples.len()));
+    for (cells, &(time, concentration)) in full[4..].chunks_exact(4).zip(&samples) {
+        assert_eq!(
+            cells,
+            &[time, concentration, concentration.ln(), concentration.recip()].map(given_fmt)
+        );
+    }
+
+    params.set_s("mode", RATE);
+    assert!(!relevant(table::KEY, &params));
+    assert!(table_cells(&build(&params).0).is_empty());
+}
+
+#[test]
+fn selected_half_life_counts_draw_every_in_range_guide() {
+    for order in ORDERS {
+        for count in 1..=3 {
+            let choice = GUIDE_COUNTS[count];
+            let mut params = with(&[s("mode", COMPARE), s("order", order), s("guide_count", choice)]);
+            let (svg, report) = build(&params);
+            assert_eq!(report.halves.len(), count, "{order} order with {choice} guides");
+            assert_eq!(svg.matches(r#"stroke-dasharray="5 3" data-o="guide""#).count(), 2 * count);
+            for (index, &(time, concentration)) in report.halves.iter().enumerate() {
+                let n = index + 1;
+                assert_eq!(time, report.kin.t_frac(n as u32));
+                assert_eq!(concentration, report.kin.a0 / (1 << n) as f64);
+                assert!(svg.contains(&format!(r#"data-f="hl{n}h""#)));
+                assert!(svg.contains(&format!(r#"data-f="hl{n}v""#)));
+            }
+            if report.kin.order == Order::Zero && count == 3 {
+                assert!(report.readout.iter().any(|line| {
+                    line.contains("7[A]₀/(8k) = (7 × 1) / (8 × 0.1) = 8.75 s")
+                }));
+                assert!(report.readout.iter().all(|line| !line.contains("7/(k[A]₀)")));
+            }
+            params.set_b(SHOW_ANSWERS, false);
+            let (student, student_report) = build(&params);
+            assert_eq!(student_report.halves, report.halves);
+            assert_eq!(student.matches(r#"stroke-dasharray="5 3" data-o="guide""#).count(), count);
+        }
+    }
+    let automatic = svg_of(&[]);
+    let mut legacy = with(&[]);
+    legacy.0.remove("guide_count");
+    assert_eq!(build(&legacy).0, automatic);
+    assert!(build(&with(&[b("half_lives", false), s("guide_count", "3")])).1.halves.is_empty());
+    assert!(build(&with(&[s("mode", LOG_PLOT), s("guide_count", "3")])).1.halves.is_empty());
+}
+
+#[test]
+fn guide_label_styles_keep_geometry_and_hide_student_times() {
+    let guide_paths = |svg: &str| {
+        svg.split('<').filter(|el| el.starts_with("path ") && el.contains(r#"data-o="guide""#))
+            .map(str::to_string).collect::<Vec<_>>()
+    };
+    let guide_labels = |svg: &str| {
+        texts(svg).into_iter().filter(|text| text.kind == "label" && text.feat.starts_with("hl"))
+            .map(|text| text.text).collect::<Vec<_>>()
+    };
+    for (mode, max_time) in [(CONC, 0.0), (COMPARE, 0.0), (CONC, 120.0)] {
+        let mut params = with(&[s("mode", mode), s("guide_count", "3"), f("tmax", max_time)]);
+        let (standard, report) = build(&params);
+        for style in GUIDE_LABELS.into_iter().skip(1) {
+            params.set_s("guide_labels", style);
+            let (key, _) = build(&params);
+            assert_eq!(guide_paths(&key), guide_paths(&standard));
+            let expected = match style {
+                "Times" => report.halves.iter().map(|&(time, _)| at_axis(time, 2, report.x_exp)).collect(),
+                "Half-life count" => ["1 half-life", "2 half-lives", "3 half-lives"].map(str::to_string).to_vec(),
+                "Blank lines" => vec![BLANK.to_string(); 3],
+                _ => Vec::new(),
+            };
+            assert_eq!(guide_labels(&key), expected);
+            assert!(texts(&key).iter().any(|text| {
+                text.kind == "axis" && text.text == "0" && text.anchor == "middle"
+                    && (text.x - report.frame.left()).abs() < 0.1 && text.y > report.frame.bottom()
+            }));
+
+            params.set_b(SHOW_ANSWERS, false);
+            let (student, _) = build(&params);
+            assert_eq!(guide_labels(&student), if style == "Times" { Vec::new() } else { expected });
+            params.set_b(SHOW_ANSWERS, true);
+        }
+        params.0.remove("guide_labels");
+        assert_eq!(build(&params).0, standard);
+    }
+}
+
+#[test]
+fn reactant_names_and_formulas_label_the_same_reaction() {
+    let mut params = with(&[s("mode", COMPARE), s(table::KEY, table::OPTIONS[2])]);
+    let (original, baseline) = build(&params);
+    let original_samples = setup(&params).data_points();
+    for (input, display) in [
+        ("H2O2", "H₂O₂"),
+        ("D2O", "D₂O"),
+        ("T2O", "T₂O"),
+        ("A2", "A₂"),
+        ("X2", "X₂"),
+        ("CuSO4·5H2O", "CuSO₄·5H₂O"),
+        ("CuSO4.5H2O", "CuSO₄·5H₂O"),
+        ("Fe3+", "Fe³⁺"),
+        ("Fe3 +", "Fe³⁺"),
+        ("NH4+", "NH₄⁺"),
+        ("SO4^2-", "SO₄²⁻"),
+        ("[Fe(CN)6]3-", "[Fe(CN)₆]³⁻"),
+        ("  hydrogen peroxide  ", "hydrogen peroxide"),
+        ("2-propanol", "2-propanol"),
+        ("X & Y", "X & Y"),
+    ] {
+        params.set_s("reactant_name", input);
+        let (key, report) = build(&params);
+        assert_eq!(report.kin, baseline.kin);
+        assert_eq!(report.halves, baseline.halves);
+        assert_eq!(setup(&params).data_points(), original_samples);
+        let concentration = format!("[{display}]");
+        let key_labels = all_text(&key);
+        for label in [
+            format!("{concentration} (M)"),
+            format!("ln {concentration}"),
+            format!("1/{concentration} (1/M)"),
+        ] {
+            assert_eq!(key_labels.lines().filter(|text| *text == label).count(), 2);
+        }
+        assert!(!key_labels.contains("[A]"));
+        assert!(report.readout.iter().any(|line| line.contains(&format!("rate = k{concentration}"))));
+        assert_eq!(
+            control_label("a0", &params).as_deref(),
+            Some(format!("Initial concentration {concentration}₀ (M)").as_str()),
+        );
+        assert!(desc_of(&key).contains(display));
+        assert!(to_png(&key, 1.0).is_ok());
+    }
+    params.set_s("reactant_name", "  ");
+    assert_eq!(build(&params).0, original);
+    params.0.remove("reactant_name");
+    assert_eq!(build(&params).0, original);
+}
+
+#[test]
+fn concentration_units_relabel_axes_rates_and_tables_without_rescaling() {
+    for (unit, reciprocal, rate, second_order) in [
+        ("mol/L", "L/mol", "mol L⁻¹ s⁻¹", "L mol⁻¹ s⁻¹"),
+        ("mol dm⁻³", "dm³ mol⁻¹", "mol dm⁻³ s⁻¹", "dm³ mol⁻¹ s⁻¹"),
+    ] {
+        for (order, k_unit) in [("Zero", rate), ("First", "1/s"), ("Second", second_order)] {
+            let mut params = with(&[s("mode", COMPARE), s("order", order), s(table::KEY, table::OPTIONS[2])]);
+            let baseline = setup(&params);
+            params.set_s("concentration_unit", unit);
+            let (svg, report) = build(&params);
+            assert_eq!(baseline.kin, report.kin);
+            assert_eq!(baseline.data_points(), setup(&params).data_points());
+            let labels = all_text(&svg);
+            assert_eq!(labels.lines().filter(|text| *text == format!("[A] ({unit})")).count(), 2);
+            assert!(labels.contains(&format!("1/[A] ({reciprocal})")));
+            assert!(report.readout[0].contains(&format!(" {k_unit};")));
+            assert_eq!(control_label("k", &params).unwrap(), format!("Rate constant k ({k_unit})"));
+            assert_eq!(control_label("a0", &params).unwrap(), format!("Initial concentration [A]₀ ({unit})"));
+            params.set_s("mode", RATE);
+            let (rate_svg, rate_report) = build(&params);
+            assert!(all_text(&rate_svg).contains(&format!("Rate ({rate})")));
+            assert!(rate_report.readout.iter().any(|line| line.contains(&format!(" {rate}"))));
+        }
+    }
+    let mut legacy = with(&[]);
+    let default_svg = build(&legacy).0;
+    legacy.0.remove("concentration_unit");
+    assert_eq!(build(&legacy).0, default_svg);
+    let invalid = with(&[s("reactant_name", "M"), s("concentration_unit", "mol/L"), f("k", 0.0), f("a0", 0.0)]);
+    let notes = build(&invalid).1.notes.join("\n");
+    assert!(notes.contains("would mean M is never used up"));
+    assert!(notes.contains("there is no M to react"));
+}
+
+#[test]
+fn time_units_interpret_entered_values_and_update_all_display_units() {
+    for (unit, symbol) in [("Minutes", "min"), ("Hours", "h")] {
+        for (order, k_unit) in [
+            ("Zero", format!("mol dm⁻³ {symbol}⁻¹")),
+            ("First", format!("{symbol}⁻¹")),
+            ("Second", format!("dm³ mol⁻¹ {symbol}⁻¹")),
+        ] {
+            let mut params = with(&[
+                s("mode", COMPARE), s("order", order), s("concentration_unit", "mol dm⁻³"),
+                s(table::KEY, table::OPTIONS[2]), f("t_tan", 2.0), b("tangent", true),
+            ]);
+            let baseline = setup(&params);
+            params.set_s("time_unit", unit);
+            let (svg, report) = build(&params);
+            assert_eq!(report.kin, baseline.kin);
+            assert_eq!(setup(&params).data_points(), baseline.data_points());
+            let labels = all_text(&svg);
+            assert_eq!(labels.lines().filter(|text| *text == format!("Time ({symbol})")).count(), 4);
+            assert!(report.readout[0].contains(&format!(" {k_unit};")));
+            assert!(report.readout.iter().any(|line| line.contains(&format!("{} {symbol}.", res_fmt(report.kin.half_life(), 2)))));
+            assert_eq!(control_label("k", &params).unwrap(), format!("Rate constant k ({k_unit})"));
+            for (key, label) in [("tmax", "Time shown"), ("t_tan", "Tangent at t"), (HALF_LIFE_KEY, "First half-life")] {
+                assert_eq!(control_label(key, &params).unwrap(), format!("{label} ({symbol})"));
+            }
+            params.set_s("mode", RATE);
+            assert!(all_text(&build(&params).0).contains(&format!("Rate (mol dm⁻³ {symbol}⁻¹)")));
+        }
+    }
+    let mut params = with(&[]);
+    let expected = build(&params).0;
+    params.0.remove("time_unit");
+    assert_eq!(build(&params).0, expected);
+    let student = svg_of(&[
+        s("time_unit", "Hours"), s("order", "Zero"), s("time_series", "Data points"),
+        b("initial", true), b("tangent", true), f("t_tan", 2.0), b(SHOW_ANSWERS, false),
+    ]);
+    assert!(all_text(&student).contains("t = 2 h"));
+    assert!(!all_text(&student).contains("t = 2 s"));
+}
+
+#[test]
+fn sketch_axes_hide_numbering_while_preserving_plots_and_grid() {
+    for mode in MODES {
+        let mut params = with(&[s("mode", mode), f("a0", 1e-6)]);
+        let (numbered, numbered_report) = build(&params);
+        params.set_b("axis_numbers", false);
+        let (sketch, report) = build(&params);
+        assert_eq!(report.kin, numbered_report.kin);
+        assert_eq!(report.halves, numbered_report.halves);
+        let geometry = |svg: &str| {
+            svg.split('<').filter(|element| {
+                element.starts_with("path ") || element.contains(r#"data-o="grid""#)
+            }).map(str::to_owned).collect::<Vec<_>>()
+        };
+        assert_eq!(geometry(&sketch), geometry(&numbered));
+        assert!(sketch.contains(r#"data-o="grid""#));
+        let axes: Vec<_> = texts(&sketch).into_iter().filter(|label| label.kind == "axis").collect();
+        assert_eq!(axes.len(), if mode == COMPARE { 6 } else { 2 });
+        assert!(axes.iter().all(|label| !label.text.contains("× 10")));
+        assert!(!sketch.contains(r#"stroke-width="1.2" data-o="axis""#));
+
+        params.set_b("grid", false);
+        assert!(!build(&params).0.contains(r#"data-o="grid""#));
+    }
+    let sketch = svg_of(&[b("axis_numbers", false), s("guide_count", "3"), s("guide_labels", "Half-life count")]);
+    assert!(all_text(&sketch).contains("3 half-lives"));
+    let mut legacy = with(&[]);
+    let numbered = build(&legacy).0;
+    legacy.0.remove("axis_numbers");
+    assert_eq!(build(&legacy).0, numbered);
+}
+
+#[test]
+fn chart_title_modes_preserve_plot_geometry_and_handle_positions() {
+    for mode in MODES {
+        let mut params = with(&[s("mode", mode), s("title", "Decomposition & rate")]);
+        let (opening, before) = build(&params);
+        assert!(!opening.contains(r#"data-o="chart-title""#));
+        params.set_s("title_style", "Text");
+        let (text, titled) = build(&params);
+        assert_eq!(title_of(&text), "Decomposition & rate");
+        assert!(texts(&text).iter().any(|item| item.kind == "chart-title" && item.text == "Decomposition & rate"));
+        let band = super::super::frame::title_band(&params);
+        assert_eq!(titled.frame.top() - before.frame.top(), band);
+        assert_eq!(titled.frame.bottom() - before.frame.bottom(), band);
+        assert_eq!(titled.kin, before.kin);
+        assert_eq!(titled.halves, before.halves);
+        for (old, new) in [(before.start, titled.start), (before.half, titled.half), (before.rate_pt, titled.rate_pt)] {
+            assert_eq!(new.is_some(), old.is_some());
+            if let (Some((x, y)), Some((new_x, new_y))) = (old, new) {
+                assert_eq!(new_x, x);
+                assert!((new_y - y - band).abs() < 1e-9);
+            }
+        }
+
+        params.set_s("title_style", "Blank line");
+        params.set_b(SHOW_ANSWERS, false);
+        let (blank, _) = build(&params);
+        assert!(blank.split('<').any(|item| item.starts_with("line ") && item.contains(r#"data-o="chart-title""#)));
+        assert!(!blank.contains("Decomposition"));
+        params.set_b(SHOW_ANSWERS, true);
+        params.set_s("title_style", "None");
+        assert_eq!(build(&params).0, opening);
+    }
+    let wide = svg_of(&[
+        s("title_style", "Text"),
+        s("title", "不同初始浓度对反应速率和半衰期的影响：不同温度下过氧化氢的分解反应"),
+    ]);
+    let item = texts(&wide).into_iter().find(|item| item.kind == "chart-title").unwrap();
+    let (left, right, _, _) = Glyphs::new().ink(&item).unwrap();
+    assert!(left > 3.0 && right < crate::figures::svg_size(&wide).0 - 3.0);
+
+    let defs = params();
+    let sections = crate::figures::layout::sections(ID, &defs, None);
+    assert!(sections.iter().any(|section| {
+        section.title == "Show and hide" && section.items.iter().any(|&i| defs[i].key == SHOW_ANSWERS)
+    }));
+}
+
+#[test]
+fn axis_titles_are_independent_and_keep_automatic_units() {
+    let mut params = with(&[
+        s("mode", COMPARE), s("time_unit", "Minutes"), s("concentration_unit", "mol/L"),
+    ]);
+    let automatic = build(&params).0;
+    for (prefix, label, auto, count) in [
+        ("time", "Elapsed time", "Time (min)", 3),
+        ("concentration", "Reactant concentration", "[A] (mol/L)", 1),
+        ("log", "Log concentration", "ln [A]", 1),
+        ("reciprocal", "Reciprocal concentration", "1/[A] (L/mol)", 1),
+    ] {
+        let text_key = format!("{prefix}_title_text");
+        let style_key = format!("{prefix}_title_style");
+        assert!(all_text(&automatic).lines().any(|line| line == auto));
+        params.set_s(&text_key, label);
+        let (custom, report) = build(&params);
+        assert_eq!(all_text(&custom).lines().filter(|line| *line == label).count(), count);
+        assert_eq!(report.halves, build(&with(&[s("mode", COMPARE)])).1.halves);
+        params.set_s(&style_key, "Blank line");
+        params.set_b(SHOW_ANSWERS, false);
+        let blank = build(&params).0;
+        assert_eq!(blank.matches(r#"data-o="axis-title""#).count(), count);
+        assert!(!all_text(&blank).contains(label));
+        params.set_b(SHOW_ANSWERS, true);
+        params.set_s(&style_key, "None");
+        let hidden = build(&params).0;
+        assert!(!hidden.contains(r#"data-o="axis-title""#));
+        assert!(!all_text(&hidden).lines().any(|line| line == auto || line == label));
+        params.0.remove(&style_key);
+        params.0.remove(&text_key);
+        assert_eq!(build(&params).0, automatic);
+    }
+    params.set_s("mode", RATE);
+    params.set_s("concentration_title_text", "Reactant");
+    params.set_s("rate_title_text", "Reaction speed");
+    let rate = all_text(&build(&params).0);
+    assert!(rate.lines().any(|line| line == "Reactant"));
+    assert!(rate.lines().any(|line| line == "Reaction speed"));
+
+    for style in ["Text", "Blank line", "None"] {
+        let mut scaled = with(&[
+            f("k", 100_000.0), f("a0", 1e-6),
+            s("time_title_style", style), s("time_title_text", "Time in seconds"),
+            s("concentration_title_style", style), s("concentration_title_text", "Reactant"),
+        ]);
+        let (numbered, report) = build(&scaled);
+        assert_ne!(report.x_exp, 0);
+        assert_ne!(report.y_exp, 0);
+        let markers: Vec<_> = texts(&numbered).into_iter().filter(|item| item.kind == "axis-scale").collect();
+        assert_eq!(markers.len(), 2);
+        assert!(markers.iter().any(|item| item.rot.is_none() && item.text == format!("× 10{}", sup(report.x_exp))));
+        assert!(markers.iter().any(|item| item.rot.is_some() && item.text == format!("× 10{}", sup(report.y_exp))));
+        scaled.set_b("axis_numbers", false);
+        assert!(!build(&scaled).0.contains(r#"data-o="axis-scale""#));
+    }
+}
+
+#[test]
+fn spreadsheet_copy_includes_numeric_samples_even_without_a_visible_table() {
+    let mut params = with(&[
+        s("mode", COMPARE), s("reactant_name", "D2O"), s("concentration_unit", "mol/L"),
+        s("time_unit", "Hours"), i("point_count", 5), b(SHOW_ANSWERS, false),
+    ]);
+    assert!(setup(&params).data_points().is_empty());
+    let hidden = spreadsheet_data(&params).unwrap();
+    let rows: Vec<Vec<_>> = hidden.lines().map(|line| line.split('\t').collect()).collect();
+    assert_eq!(rows.len(), 4);
+    for (row, label) in rows.iter().zip(["Time (h)", "[D₂O] (mol/L)", "ln [D₂O]", "1/[D₂O] (L/mol)"]) {
+        assert_eq!(row.len(), 6);
+        assert_eq!(row[0], label);
+        assert!(row[1..].iter().all(|cell| cell.parse::<f64>().is_ok_and(f64::is_finite)));
+    }
+    assert_eq!(rows[0][5], "30");
+    assert_eq!(rows[1][5], "0.04979");
+    assert_eq!(rows[2][5], "-3");
+    assert_eq!(rows[3][5], "20.09");
+
+    for style in table::OPTIONS {
+        params.set_s(table::KEY, style);
+        assert_eq!(spreadsheet_data(&params).as_deref(), Some(hidden.as_str()));
+    }
+    params.set_s("data_scatter", "5%");
+    resample(&mut params);
+    let scattered = spreadsheet_data(&params).unwrap();
+    assert_eq!(scattered.lines().next(), hidden.lines().next());
+    for (index, (time, concentration)) in setup(&params).data_points().into_iter().enumerate() {
+        let cells = [time, concentration, concentration.ln(), concentration.recip()];
+        for (line, value) in scattered.lines().zip(cells) {
+            let copied = line.split('\t').nth(index + 1).unwrap().parse::<f64>().unwrap();
+            assert_eq!(copied, sig4(value));
+        }
+    }
+    params.set_s("mode", RATE);
+    assert!(spreadsheet_data(&params).is_none());
 }
 
 /// The pixel points of a path as data values through the report's frame.

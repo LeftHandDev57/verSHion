@@ -1,0 +1,50 @@
+{
+ "round": 1109,
+ "figure": "phase-diagram",
+ "capability": "cap-06b",
+ "hypothesis": "A 1 atm marker label control lets teachers show normal transition temperatures, names, letters or write-in lines. Evidence: Water marks melting and boiling and carbon dioxide marks sublimation at their existing crosses. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T01:04:07",
+ "git": "7918f1fb",
+ "before": {
+  "figure": 61.4,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:28:11",
+ "after": {
+  "figure": 65.7,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:isobar_labels=Temperatures",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/2d2f61597c6e6909.png"
+   },
+   {
+    "token": "changes:isobar_labels=Names",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/eeea13280eb6f752.png"
+   },
+   {
+    "token": "changes:isobar_labels=Letters",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/5b13014dbae8cac7.png"
+   },
+   {
+    "token": "changes:isobar_labels=Blank lines",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1109/phase-diagram/86c412f52edd7ed5.png"
+   }
+  ]
+ },
+ "checker": "pass: All four label modes work at the 1 atm crossings for water and carbon dioxide.",
+ "result": "hit",
+ "evidence": "55 phase-diagram tests passed under figtest with -j1 and four test threads. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 4, verSHion 1 blocked to 2 complete.",
+ "next": "phase-diagram cap-07a"
+}

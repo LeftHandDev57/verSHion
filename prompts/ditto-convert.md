@@ -130,7 +130,10 @@ Directions printed on this page always win. Never invent directions.
   Matrices retain their original rows and columns as editable mathematical matrices. Use
   matrix notation such as \begin{bmatrix}a&b\\c&d\end{bmatrix} inside the math span, escaping
   backslashes in JSON. Keep every cell, sign, operator and surrounding grouping exactly;
-  never compute a matrix operation or flatten its rows into a horizontal list.
+  never compute a matrix operation or flatten its rows into a horizontal list. Printed row and
+  column labels (vertex letters beside an adjacency matrix, row names over a table matrix) are part
+  of the matrix: keep them, for example as a labelled first row and column or a sentence naming the
+  order, in every option that prints them.
   Escape a literal currency dollar as `\\$` in a JSON string, so it cannot open a math span.
 - If the page prints a mark for a question (`[2]`, `(3 pts)`), set `points` to that whole number.
 
@@ -157,6 +160,9 @@ structure or circuit drawing) add `"figure": {"box": [ymin,xmin,ymax,xmax], "alt
   on the parent, and never join boxes across intervening text. A question with both a shared
   picture and part pictures cannot be stored: preserve the printed text and report the pictures
   for review.
+- A scale, number line or labelled strip printed with a picture for the task to use (a probability
+  scale "Impossible ... Certain" under a box of shapes, a ruler under a drawing) is part of that
+  question's picture: when they sit together with no text between them, one box holds both.
 - `alt`: a short neutral description of what is drawn.
 - Do NOT write `[picture ...]` placeholders in stems.
 
@@ -171,14 +177,27 @@ Preserve a printed instructional section heading even when there are no separate
 map its questions to a section with that literal `title` and `instructions: ""`. This includes
 unnumbered worksheet exercises under a printed subject heading; do not shorten the heading or
 replace it with an inferred subject name. Such a heading supplies context, never a guessed task.
+A bold or run-in label that opens a printed direction line ("**Alternate Segment Theorem** We
+have enough information to find some of the missing angles ...") is part of that direction: it
+names the method the questions use. Keep it, word for word, at the start of that direction
+wherever the direction goes (each stem or the section `instructions`), even when you also use it
+as `bank.name`.
 A printed condition for the whole page or section, such as "No Calculator Allowed" or
 "Calculators may be used", is a direction for every question under it: put it in that section's
 `instructions` (after any other printed directions), exactly as printed. Never drop it.
+A general Instructions box printed at the top of a worksheet ("Answer all questions. Show complete
+working.") governs every question below it, including later sections that print a heading but no
+directions of their own (a "Multiple Choice" section): put it in each such section's
+`instructions`, before that section's own heading text.
 A printed lead-in paragraph above numbered questions that sets up a scenario, defines terms or
 notation, or gives data those questions use ("Consider the graph G of friendships ...",
 "A coloring of a graph is ... The chromatic number χ(G) is ...") is part of their task: put it,
 word for word, in the `instructions` of a section holding every question it introduces. Do not
 summarize it, and do not drop it because it is not phrased as a command.
+A printed hint or key-fact box beside a question that gives a value, rule or conversion the
+question uses ("Q1 hint: 1 litre = 1000 cm³") is part of that question: keep its text, word for
+word, in that question's stem after the task. A box of general advice that the task does not
+use ("Strategy hint: draw a diagram") may be left out.
 
 # Report
 `report.unconverted`: every question you left out and why. `report.notes`: anything uncertain

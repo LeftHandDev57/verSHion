@@ -1,0 +1,70 @@
+{
+ "round": 1812,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-08",
+ "hypothesis": "Four independent axis-end controls will add outward arrowheads or keep each end plain. The opening render will stay plain and the selected ends will keep room for the scale and axis labels. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T10:53:57",
+ "git": "ddc5691d",
+ "before": {
+  "figure": 96.0,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T11:16:57",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_left_end\":\"Triangle arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/f2d12a8300a6dfe9.png"
+   },
+   {
+    "token": "changes:{\"x_left_end\":\"Line arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/963a616f5ac57a34.png"
+   },
+   {
+    "token": "changes:{\"x_right_end\":\"Triangle arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/5e23430d2d3dfe49.png"
+   },
+   {
+    "token": "changes:{\"x_right_end\":\"Line arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/bd767b510012ba78.png"
+   },
+   {
+    "token": "changes:{\"y_bottom_end\":\"Triangle arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/7160cda0a260671b.png"
+   },
+   {
+    "token": "changes:{\"y_bottom_end\":\"Line arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/2a4bcd94e6371e8c.png"
+   },
+   {
+    "token": "changes:{\"y_top_end\":\"Triangle arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/08d6225c6ba14cc7.png"
+   },
+   {
+    "token": "changes:{\"y_top_end\":\"Line arrow\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1812/equilibrium-graphs/5c89fc29bf439b13.png"
+   }
+  ]
+ },
+ "checker": "pass: Each axis end independently supports Plain, Triangle arrow, and Line arrow.",
+ "result": "hit",
+ "evidence": "59 focused figtest tests passed including the 12,000-case label audit; census unchanged; strict scoped probe passed; reference 12 actions, editor after 9; student and Print confirmed.",
+ "next": "Target reached at 100.0"
+}

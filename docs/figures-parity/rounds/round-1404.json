@@ -1,0 +1,35 @@
+{
+ "round": 1404,
+ "figure": "vsepr-shapes",
+ "capability": "cap-05a",
+ "hypothesis": "A Labels switch lets teachers include or omit the molecular shape name without toggling the rest of the answer panel. Evidence changes:shape_name=false; expected vsepr-shapes +6.1. On preserves existing renders.",
+ "started_at": "2026-11-28T00:27:37",
+ "git": "33aead5e",
+ "before": {
+  "figure": 65.3,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:12:13",
+ "after": {
+  "figure": 71.4,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:shape_name=false",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-vsepr-shap-718153be076ab1bb/.figures-parity/renders/vsepr-shapes/12fe40cf3417444e.png"
+   }
+  ]
+ },
+ "checker": "pass: The Labels checkbox independently hides and restores the molecular shape name in the key and its blank in the student copy.",
+ "result": "hit",
+ "evidence": "48 focused figtest tests pass, including the bracketed inferred-formula case; full census passes with zero changed IDs; strict probe passes; Framework Xvfb student and grayscale Print checked; reference 3 actions, ours incomplete to 3. Show atom labels goes below the scroll fold at 1280x800.",
+ "next": "vsepr-shapes cap-05b"
+}

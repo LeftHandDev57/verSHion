@@ -1,0 +1,35 @@
+{
+ "round": 1909,
+ "figure": "probability-tree",
+ "capability": "cap-05b",
+ "hypothesis": "Add optional Start label text at the root in either direction. Evidence changes:start_label=Start here. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T09:43:54",
+ "git": "f4b73c59",
+ "before": {
+  "figure": 89.3,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:52:52",
+ "after": {
+  "figure": 93.3,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:start_label=Start here",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1909/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1909/probability-tree/cea4f10d2380f006.png"
+   }
+  ]
+ },
+ "checker": "pass: Start label appears beside or above the root through the native Labels and text control.",
+ "result": "hit",
+ "evidence": "Focused figtest 17/17; all-figure census pass, zero census changes. Reference 2 actions, verSHion 1 before (stopped), 2 after. Tested label in both directions.",
+ "next": "probability-tree cap-05c"
+}

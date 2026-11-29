@@ -1,6 +1,6 @@
 # Figures parity diff
 
-Reference scraped 2026-11-19T01:39:54+00:00 · local `docs/figures-parity/ours.json`
+Reference scraped 2026-11-27T21:30:07+00:00 · local `docs/figures-parity/ours.json`
 
 The click/drag column is a keyword hint. The ledger and the round's task run are the authority.
 
@@ -8,22 +8,23 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
-| angles | `angles` | 52 | 3 | 6 | — | 100 |
-| bar-graph | `bar-chart` | 35 | 0 | 7 | — | 100 |
+| angles | `angles` | 59 | 3 | 6 | — | 100 |
+| bar-graph | `bar-chart` | 38 | 0 | 7 | — | 100 |
 | box-plot | `box-plot` | 39 | 0 | 6 | reference has a student version; ours has no show_answers | 100 |
 | circle | `circle` | 81 | 3 | 7 | — | 99 |
+| composite-3d-shape | **missing** | | | 0 | | |
 | composite-shape | `composite-shape` | 9 | 10 | 3 | — | 100 |
 | cone | `cone` | 30 | 4 | 6 | — | 100 |
-| coordinate-grid | `coordinate-grid` | 59 | 2 | 7 | — | 100 |
+| coordinate-grid | `coordinate-grid` | 94 | 2 | 7 | — | 100 |
 | cumulative-frequency | `ogive` | 45 | 0 | 7 | — | 100 |
 | cylinder | `cylinder` | 31 | 4 | 6 | — | 100 |
-| dot-plot | `dot-plot` | 13 | 0 | 5 | — | 42 |
-| histogram | `histogram` | 34 | 0 | 8 | — | 100 |
+| dot-plot | `dot-plot` | 21 | 0 | 5 | — | 100 |
+| histogram | `histogram` | 36 | 0 | 8 | — | 100 |
 | kite | `kite` | 64 | 10 | 5 | — | 100 |
 | length-reading | `ruler-reading` | 17 | 3 | 6 | — | 100 |
 | mapping-diagram | `mapping-diagram` | 14 | 0 | 4 | reference mentions click/drag; ours has no handles; reference has a student version; ours has no show_answers | 100 |
 | net | `solid-net` | 54 | 3 | 9 | — | 100 |
-| normal-curve | `normal-curve` | 13 | 0 | 7 | — | 42 |
+| normal-curve | `normal-curve` | 68 | 0 | 7 | — | 100 |
 | number-line | `number-line` | 30 | 0 | 6 | — | 100 |
 | parallel-lines | `parallel-lines` | 51 | 15 | 7 | — | 100 |
 | parallelogram | `parallelogram` | 66 | 9 | 6 | — | 100 |
@@ -32,14 +33,14 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | pyramid | `pyramid` | 38 | 6 | 7 | — | 100 |
 | rectangle | `rectangle` | 55 | 9 | 6 | — | 100 |
 | regular-polygon | `regular-polygon` | 33 | 8 | 6 | — | 100 |
-| scatter-plot | `scatterplot` | 12 | 0 | 7 | reference pastes a table; ours has no data/list control | 37 |
+| scatter-plot | `scatterplot` | 45 | 0 | 7 | — | 37 |
 | segment-addition | `segment-addition` | 62 | 0 | 6 | — | 100 |
 | sphere | `sphere` | 17 | 2 | 6 | — | 100 |
 | stem-and-leaf | `stem-and-leaf` | 23 | 0 | 8 | — | 100 |
 | table-of-values | `table-of-values` | 23 | 10 | 6 | — | 100 |
 | transformations | `transformations` | 52 | 5 | 5 | — | 98 |
 | trapezoid | `trapezoid` | 70 | 11 | 7 | — | 100 |
-| tree-diagram | `probability-tree` | 9 | 0 | 5 | reference mentions click/drag; ours has no handles | 53 |
+| tree-diagram | `probability-tree` | 21 | 20 | 5 | — | 100 |
 | triangle | `triangle` | 48 | 9 | 6 | — | 100 |
 | two-way-table | `two-way-table` | 21 | 12 | 6 | — | 100 |
 | venn-diagram | `venn-diagram` | 21 | 3 | 6 | — | 100 |
@@ -49,15 +50,22 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | circuit-diagram | `circuit-diagram` | 43 | 12 | 6 | — | 100 |
+| circular-motion | `circular-motion` | 58 | 0 | 9 | — | 100 |
+| electric-and-magnetic-fields | **missing** | | | 6 | | |
 | free-body-diagram | `free-body-diagram` | 86 | 4 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 | inclined-plane | `inclined-plane` | 52 | 4 | 9 | reference has black-and-white; ours has no style switch | 100 |
 | length-reading | `length-reading` | 24 | 3 | 9 | — | 100 |
+| lever | `lever` | 20 | 0 | 8 | — | 100 |
 | motion-graphs | `motion-graphs` | 58 | 8 | 8 | reference has black-and-white; ours has no style switch | 100 |
 | motion-map | `motion-map` | 43 | 0 | 7 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
+| pendulum | `pendulum` | 21 | 0 | 7 | — | 93 |
 | projectile-motion | `projectile-motion` | 34 | 4 | 7 | reference has black-and-white; ours has no style switch | 100 |
 | pulley | `pulley` | 42 | 6 | 7 | reference has black-and-white; ours has no style switch | 100 |
 | ray-diagram | `ray-diagram` | 52 | 2 | 8 | reference has black-and-white; ours has no style switch | 100 |
+| roller-coaster | `roller-coaster` | 47 | 0 | 8 | — | 88 |
+| spring | `spring` | 22 | 0 | 9 | reference has a student version; ours has no show_answers | 91 |
 | spring-scale | `spring-scale` | 15 | 4 | 7 | reference has black-and-white; ours has no style switch | 100 |
+| torque | `torque` | 66 | 0 | 8 | — | 97 |
 | vector-diagram | `vector-diagram` | 72 | 5 | 5 | reference has black-and-white; ours has no style switch | 100 |
 | waves | `waves` | 41 | 7 | 7 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
 
@@ -66,7 +74,11 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
 | bohr-model | `bohr-model` | 22 | 2 | 6 | reference has a student version; ours has no show_answers | 100 |
+| bond-energy-curve | `bond-energy-curve` | 37 | 0 | 7 | — | 83 |
+| chromatography | `chromatography` | 22 | 0 | 7 | — | 93 |
 | dot-and-cross | `dot-and-cross` | 16 | 4 | 7 | — | 100 |
+| electrochemical-cells | `electrochemical-cells` | 13 | 0 | 5 | — | 88 |
+| equilibrium-graph | `equilibrium-graphs` | 85 | 4 | 6 | — | 100 |
 | gas-syringe | `gas-syringe` | 9 | 1 | 5 | — | 100 |
 | half-life-graph | `half-life-graph` | 36 | 1 | 6 | reference adds/removes rows; ours has no list/data/text-table control | 100 |
 | heating-cooling-curve | `heating-cooling-curve` | 55 | 8 | 6 | — | 100 |
@@ -79,18 +91,22 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | orbital-diagram | `orbital-diagram` | 19 | 6 | 6 | reference has a student version; ours has no show_answers | 100 |
 | particle-diagram | `particle-diagram` | 61 | 1 | 5 | — | 100 |
 | ph-reading | `ph-reading` | 8 | 1 | 5 | — | 100 |
+| phase-diagram | `phase-diagram` | 56 | 3 | 7 | — | 100 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
+| rate-law-graphs | `reaction-rate-graph` | 43 | 2 | 7 | — | 100 |
 | structure-editor | `organic-structure` | 9 | 0 | 4 | reference mentions click/drag; ours has no handles | 100 |
 | temperature-reading | `temperature-reading` | 10 | 1 | 5 | — | 100 |
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
 | volume-by-displacement | `volume-by-displacement` | 19 | 4 | 7 | — | 100 |
 | volume-reading | `volume-reading` | 13 | 1 | 7 | — | 100 |
+| vsepr-shapes | `vsepr-shapes` | 23 | 1 | 6 | — | 100 |
 
 ## biology
 
 | figure | ours | params | handles | bullets | hints | score |
 |---|---|---:|---:|---:|---|---:|
+| cladogram | `cladogram` | 12 | 0 | 7 | — | 100 |
 | dna-protein-synthesis | `dna-protein-synthesis` | 32 | 0 | 8 | — | 100 |
 | enzyme-activity | `enzyme-kinetics` | 52 | 1 | 6 | — | 100 |
 | gel-electrophoresis | `gel-electrophoresis` | 19 | 17 | 8 | reference has a student version; ours has no show_answers; reference has black-and-white; ours has no style switch | 100 |
@@ -98,19 +114,19 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | osmosis | `osmosis` | 46 | 0 | 7 | — | 100 |
 | pedigree | `pedigree` | 17 | 1 | 8 | reference has a student version; ours has no show_answers | 100 |
 | photosynthesis-rate | `photosynthesis` | 51 | 0 | 8 | — | 100 |
-| population-growth | `population-growth` | 55 | 7 | 7 | reference has a student version; ours has no show_answers | 98 |
+| population-growth | `population-growth` | 55 | 7 | 7 | reference has a student version; ours has no show_answers | 100 |
 | predator-prey | `predator-prey` | 56 | 3 | 7 | reference has a student version; ours has no show_answers | 100 |
 | punnett-square | `punnett-square` | 24 | 7 | 8 | — | 100 |
 
 ## Reference figures we do not have
 
-(none)
+`math/composite-3d-shape`, `physics/electric-and-magnetic-fields`
 
-Our figures with no reference page: 116
+Our figures with no reference page: 122
 
-Generated: 2026-11-21T17:30:07+00:00 · probe: 2026-11-21T09:30:07
+Generated: 2026-11-29T04:09:20+00:00 · probe: 2026-11-28T20:09:20
 
-**Pooled 97.0** · mean 97.0 over 77 figures · built 78 of 78 reference figures
+**Pooled 98.7** · mean 98.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -121,29 +137,25 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
-- `dot-plot`: 42 (20/48)
-  - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
-  - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
-  - cap-01d [version 3] Give students a blank number line to plot the data on — no evidence
-  - cap-02 [control 3] Draw X's instead of dots as the marks — no evidence
-  - cap-03c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
-  - cap-04d [control 3] Choose which ticks are numbered (every tick, every 2nd, 4th, 5th or 10th, or none) — no evidence
-- `normal-curve`: 42 (45/107)
-  - cap-04f [core 5] Find a region's bound from its area, as invNorm does — no evidence
-  - cap-01b [control 3] Tick the axis out to 4 standard deviations either side instead of 3 — no evidence
-  - cap-02b [control 3] Number the ticks as mu, mu ± sigma, mu ± 2 sigma … — no evidence
-  - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
-  - cap-02d [control 3] Leave the ticks unnumbered — no evidence
-  - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `probability-tree`: 53 (40/75)
-  - cap-01c [control 3] Add a fourth stage — no evidence
-  - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
-  - cap-02d [control 3] Write a probability as a letter such as x — no evidence
-  - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
-  - cap-03b [control 3] Write path names run together (HT) — no evidence
-  - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `population-growth`: 98 (128/131)
-  - cap-05e [version 3] The inflection point and phase labels as blank lines, or unlabeled — no evidence
+- `bond-energy-curve`: 83 (58/70)
+  - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
+  - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
+  - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
+  - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
+- `roller-coaster`: 88 (61/69)
+  - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
+  - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
+- `electrochemical-cells`: 88 (23/26)
+  - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
+- `spring`: 91 (64/70)
+  - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
+  - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
+- `chromatography`: 93 (38/41)
+  - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
+- `pendulum`: 93 (42/45)
+  - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
+- `torque`: 97 (90/93)
+  - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
   - cap-02j [interaction 2] Place a transformation's line or center on the grid with a preview — no evidence
 - `circle`: 99 (161/163)
@@ -153,13 +165,17 @@ Comparable with the frozen baseline: **yes**
 - `bohr-model`: 100 (64/64)
 - `box-plot`: 100 (57/57)
 - `circuit-diagram`: 100 (61/61)
+- `circular-motion`: 100 (92/92)
+- `cladogram`: 100 (37/37)
 - `composite-shape`: 100 (50/50)
 - `cone`: 100 (66/66)
 - `coordinate-grid`: 100 (153/153)
 - `cylinder`: 100 (74/74)
 - `dna-protein-synthesis`: 100 (102/102)
 - `dot-and-cross`: 100 (56/56)
+- `dot-plot`: 100 (48/48)
 - `enzyme-kinetics`: 100 (85/85)
+- `equilibrium-graphs`: 100 (75/75)
 - `free-body-diagram`: 100 (67/67)
 - `gas-syringe`: 100 (32/32)
 - `gel-electrophoresis`: 100 (90/90)
@@ -169,6 +185,7 @@ Comparable with the frozen baseline: **yes**
 - `inclined-plane`: 100 (91/91)
 - `kite`: 100 (83/83)
 - `length-reading`: 100 (78/78)
+- `lever`: 100 (65/65)
 - `lewis-structures`: 100 (51/51)
 - `line-spectrum`: 100 (54/54)
 - `mapping-diagram`: 100 (36/36)
@@ -177,6 +194,7 @@ Comparable with the frozen baseline: **yes**
 - `micropipette-reading`: 100 (28/28)
 - `motion-graphs`: 100 (89/89)
 - `motion-map`: 100 (87/87)
+- `normal-curve`: 100 (107/107)
 - `nuclide-notation`: 100 (78/78)
 - `number-line`: 100 (71/71)
 - `ogive`: 100 (75/75)
@@ -188,17 +206,21 @@ Comparable with the frozen baseline: **yes**
 - `particle-diagram`: 100 (76/76)
 - `pedigree`: 100 (95/95)
 - `ph-reading`: 100 (38/38)
+- `phase-diagram`: 100 (70/70)
 - `photoelectron-spectrum`: 100 (50/50)
 - `photosynthesis`: 100 (125/125)
 - `pie-chart`: 100 (93/93)
+- `population-growth`: 100 (131/131)
 - `predator-prey`: 100 (96/96)
 - `prism`: 100 (94/94)
+- `probability-tree`: 100 (75/75)
 - `projectile-motion`: 100 (74/74)
 - `pulley`: 100 (102/102)
 - `punnett-square`: 100 (90/90)
 - `pyramid`: 100 (75/75)
 - `ray-diagram`: 100 (115/115)
 - `reaction-energy-diagram`: 100 (101/101)
+- `reaction-rate-graph`: 100 (71/71)
 - `rectangle`: 100 (86/86)
 - `regular-polygon`: 100 (79/79)
 - `ruler-reading`: 100 (62/62)
@@ -217,4 +239,5 @@ Comparable with the frozen baseline: **yes**
 - `venn-diagram`: 100 (53/53)
 - `volume-by-displacement`: 100 (58/58)
 - `volume-reading`: 100 (59/59)
+- `vsepr-shapes`: 100 (49/49)
 - `waves`: 100 (100/100)

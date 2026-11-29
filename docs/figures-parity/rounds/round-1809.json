@@ -1,0 +1,70 @@
+{
+ "round": 1809,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-06d",
+ "hypothesis": "Separate numbering selectors will let a teacher print every line, every second, fifth, or tenth line, or omit the numbers on either axis. Major grid lines and tick marks retain the entered step. Expected equilibrium-graphs +4.0.",
+ "started_at": "2026-11-28T09:38:46",
+ "git": "f2e88e2b",
+ "before": {
+  "figure": 84.0,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:50:12",
+ "after": {
+  "figure": 88.0,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_num\":\"Every 2nd line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/d333bae4886a573b.png"
+   },
+   {
+    "token": "changes:{\"x_num\":\"Every 5th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/a97ad5d1ac7fa812.png"
+   },
+   {
+    "token": "changes:{\"x_num\":\"Every 10th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/2c51a522b8735611.png"
+   },
+   {
+    "token": "changes:{\"x_num\":\"No numbers\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/b81ea8e37ec39e48.png"
+   },
+   {
+    "token": "changes:{\"y_num\":\"Every 2nd line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/26a8da8d6e88c33f.png"
+   },
+   {
+    "token": "changes:{\"y_num\":\"Every 5th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/a4ff310661ae6425.png"
+   },
+   {
+    "token": "changes:{\"y_num\":\"Every 10th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/8875695e3984fc8d.png"
+   },
+   {
+    "token": "changes:{\"y_num\":\"No numbers\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1809/equilibrium-graphs/9e1e0ba635028d6d.png"
+   }
+  ]
+ },
+ "checker": "pass: Both axes offer all five numbering choices independently and retain their ticks and gridlines.",
+ "result": "hit",
+ "evidence": "55 focused tests passed with legacy audit deferred; all five numbering modes checked per axis; census unchanged; strict scoped probe passed; reference 4 actions, editor after 9; student and Print verified.",
+ "next": "equilibrium-graphs cap-06e"
+}

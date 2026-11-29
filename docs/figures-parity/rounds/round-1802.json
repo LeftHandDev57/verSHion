@@ -1,0 +1,40 @@
+{
+ "round": 1802,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-02c",
+ "hypothesis": "A time input for the first equilibrium lets a teacher choose when the initial approach reaches its plateau. Existing figures keep the timing at t = 5. Evidence: short and long settling times change the curves at the chosen positions; expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-27T21:14:42",
+ "git": "88ca31fd",
+ "before": {
+  "figure": 56.0,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:38:55",
+ "after": {
+  "figure": 60.0,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:equilibrium_time=2",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1802/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1802/equilibrium-graphs/fec1eb2a3e7ff3f8.png"
+   },
+   {
+    "token": "changes:equilibrium_time=10",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1802/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1802/equilibrium-graphs/5e5da8a70eca0d64.png"
+   }
+  ]
+ },
+ "checker": "pass: The time control changes when the first plateau begins while preserving the equilibrium concentrations.",
+ "result": "hit",
+ "evidence": "48 focused figtest tests passed, including scheduled settling and early stress mass balance; census passed with zero changed IDs; strict scoped probe passed; reference 1 action, editor after 5; independently checked student and Print.",
+ "next": "equilibrium-graphs cap-03d"
+}

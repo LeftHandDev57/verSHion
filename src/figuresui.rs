@@ -33,6 +33,10 @@ mod data_entry;
 mod ui_test;
 #[cfg(test)]
 mod bond_energy_tests;
+#[cfg(test)]
+mod share_menu_tests;
+#[cfg(test)]
+mod menu_field_tests;
 mod pedigree_panel;
 
 const DEBOUNCE: Duration = Duration::from_millis(150);
@@ -878,7 +882,8 @@ impl Workspace {
         // the drag knobs show on every figure but the physics ones, whose reference draws a bare
         // figure; the Handles chip toggles them. The dot-and-cross diagram's electrons, symbols and charges are
         // clicked straight away, as on the reference (its handles are invisible click areas, outlined on hover only)
-        self.hide_handles = matches!(reg()[i].subject, figures::Subject::Physics | figures::Subject::Chemistry) && reg()[i].id != figures::chemistry::dotcross::ID;
+        self.hide_handles = matches!(reg()[i].subject, figures::Subject::Physics | figures::Subject::Chemistry)
+            && !matches!(reg()[i].id, figures::chemistry::dotcross::ID | figures::chemistry::vsepr::ID);
         self.params = figures::start_params(&reg()[i]);
         // the composite shape opens on a blank canvas with its "Start with" screen, as the
         // reference does. Its opening state (share links, Reset all) keeps the arch, so links
@@ -970,6 +975,7 @@ impl Workspace {
     }
 
     /// The paste box that reopens a share link (browser and toolbar menu).
+    /// It sits in a menu that stays open for clicks inside it (see `keep_open_menu_button`).
     fn link_box(&mut self, ui: &mut Ui, width: f32) -> bool {
         let mut opened = false;
         ui.horizontal(|ui| {
@@ -1747,7 +1753,7 @@ impl Workspace {
             self.examples_open = true;
         }
         if !toolbar_has_history {
-            ui.menu_button("Share link", |ui| {
+            keep_open_menu_button(ui, "Share link", |ui| {
                 ui.set_min_width(300.0);
                 if ui.button("Copy link").on_hover_text("Copy a link that reopens this exact figure").clicked()
                     && let Some(l) = self.share_link()
@@ -1770,7 +1776,7 @@ impl Workspace {
     fn presets_menu(&mut self, ui: &mut Ui) {
         let Some(si) = self.sel else { return };
         let def = &reg()[si];
-        ui.menu_button("Presets", |ui| {
+        keep_open_menu_button(ui, "Presets", |ui| {
             ui.set_min_width(230.0);
             let mut file = load_presets();
             let mut changed = false;
@@ -2093,6 +2099,9 @@ impl Workspace {
             let sense = if h.drag.is_some() { Sense::click_and_drag() } else { Sense::click() };
             let r = ui.interact(hit, UiId::new(("fig_handle", si, pos)), sense);
             let active = r.dragged();
+            let rotation = def.id == figures::chemistry::vsepr::ID;
+            let rotation_id = ui.make_persistent_id(("vsepr_rotation", si));
+            type RotationStart = (egui::Pos2, (f64, f64), figures::interact::DragFn);
             if r.hovered() || active {
                 ui.ctx().set_cursor_icon(if active {
                     egui::CursorIcon::Grabbing
@@ -2112,8 +2121,14 @@ impl Workspace {
             if r.drag_started()
                 && let Some(ptr) = ui.input(|i| i.pointer.press_origin()).or(r.interact_pointer_pos())
             {
-                let t = to_svg(ptr);
-                ui.data_mut(|d| d.insert_temp(UiId::new("fig_drag_off"), (t.0 - h.pos.0, t.1 - h.pos.1)));
+                if rotation && let Some(drag) = &h.drag {
+                    // Preserve the starting orientation even while the rendered
+                    // figure resizes or moves within its preview.
+                    ui.data_mut(|d| d.insert_temp(rotation_id, (ptr, h.pos, drag.clone())));
+                } else {
+                    let t = to_svg(ptr);
+                    ui.data_mut(|d| d.insert_temp(UiId::new("fig_drag_off"), (t.0 - h.pos.0, t.1 - h.pos.1)));
+                }
             }
             // a label being dragged holds the page as it was (no growing or shifting under the pointer); let go, the page
             // grows to take the label in, as the reference's frame does
@@ -2126,15 +2141,27 @@ impl Workspace {
                 self.live = true;
                 changed = true;
             }
-            if active
-                && let (Some(f), Some(ptr)) = (&h.drag, r.interact_pointer_pos())
+            if (active || (rotation && r.drag_stopped()))
+                && let (Some(f), Some(ptr)) = (&h.drag, r.interact_pointer_pos().or_else(|| {
+                    if rotation { ui.input(|i| i.pointer.latest_pos()) } else { None }
+                }))
             {
-                let off: (f64, f64) = ui.data(|d| d.get_temp(UiId::new("fig_drag_off"))).unwrap_or((0.0, 0.0));
-                let t = to_svg(ptr);
-                f(&mut self.params, (t.0 - off.0, t.1 - off.1));
+                if rotation {
+                    if let Some((origin, centre, rotate)) = ui.data(|d| d.get_temp::<RotationStart>(rotation_id)) {
+                        let delta = ptr - origin;
+                        rotate(&mut self.params, (centre.0 + f64::from(delta.x), centre.1 + f64::from(delta.y)));
+                    }
+                } else {
+                    let off: (f64, f64) = ui.data(|d| d.get_temp(UiId::new("fig_drag_off"))).unwrap_or((0.0, 0.0));
+                    let t = to_svg(ptr);
+                    f(&mut self.params, (t.0 - off.0, t.1 - off.1));
+                }
                 self.params.normalize(&pdefs, true);
                 self.live = true;
                 changed = true;
+            }
+            if rotation && r.drag_stopped() {
+                ui.data_mut(|d| d.remove::<RotationStart>(rotation_id));
             }
             let edit_here = match (&h.edit_at, r.double_clicked(), r.interact_pointer_pos()) {
                 // two quick clicks on two different parts are two clicks, not a double-click on the second
@@ -2195,7 +2222,7 @@ impl Workspace {
                 Shape::Zone => {
                     // an area that acts where it is clicked (a circle's ring and inside) shows its
                     // cursor and tip only: its box is not a thing on the figure
-                    if hot && h.click_at.is_none() {
+                    if hot && h.click_at.is_none() && !rotation {
                         // a zone over much of the figure (a plot area, a particle box) gets only a
                         // light outline: a fill there would wash the whole figure out
                         let (fill, stroke) = zone_hover_style(hit.area(), img.area(), acc);
@@ -2534,8 +2561,12 @@ impl Workspace {
                         }
                         let id = ui.make_persistent_id(("fig_sec", def.id, sec.title.as_str()));
                         let relevant: Vec<usize> = sec.items.iter().copied().filter(|&i| figures::param_relevant(def.id, pdefs[i].key, &self.params)).collect();
-                        let summary = (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten().or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(&pdefs, &self.params, &relevant));
+                        let equilibrium_summary = if def.id == figures::chemistry::equilibrium::ID {
+                            figures::chemistry::equilibrium::axis_range_summary(&sec.title, &self.params)
+                        } else { None };
+                        let summary = equilibrium_summary.or_else(|| (skin || def.subject == figures::Subject::Physics || matches!(def.id, "triangle" | "rectangle" | "parallelogram" | "trapezoid" | "kite" | "regular-polygon")).then(|| figures::chemistry::skin_summary_in(def.id, &sec.title, &self.params, skin_phys)).flatten()).or_else(|| sec.items.iter().find_map(|&i| figures::cards::summary(def.id, pdefs[i].key, &self.params))).or_else(|| if def.id == "population-growth" { figures::biology::popdyn::growth_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "pedigree" { figures::biology::pedigree::section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "titration-curve" { figures::chemistry::tit_section_summary(&sec.title, &self.params) } else { None }).or_else(|| if def.id == "boltzmann-distribution" { figures::chemistry::boltzmann::section_summary(&sec.title, &self.params) } else { None }).unwrap_or_else(|| section_summary(def.id, &pdefs, &self.params, &relevant));
                         let mut reset = false;
+                        let mut restore_view = false;
                         let (mut reset_labels, mut straighten) = (false, false);
                         let mut st = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, if skin { (def.id == "population-growth" && sec.title == "Graphs") || (def.id == "gel-electrophoresis" && si_ == 1) || (si_ == 0 && def.subject != figures::Subject::Physics && def.id != "pedigree" && !((shell || def.subject == figures::Subject::Math) && (figures::measures_for(def.id).is_some() || figures::rows_for(def.id).is_some()))) || sec.title.to_lowercase().contains("reading") || (def.id == figures::nets::ID && si_ == 0) } else { si_ < open_sections(def.id) });
                         let mut body = |ui: &mut Ui| {
@@ -2565,7 +2596,7 @@ impl Workspace {
                                 if si_ == 0 && !classic_in_chips {
                                     self.classic_combo(ui, def.id);
                                 }
-                                let pair_ok = |i: usize| skin && (matches!(def.id, "titration-curve" | "heating-cooling-curve") || (def.id == "population-growth" && matches!(pdefs[i].key, "n0" | "r" | "k" | "tspan"))) && matches!(pdefs[i].kind, Kind::Float { .. });
+                                let pair_ok = |i: usize| skin && (matches!(def.id, "titration-curve" | "heating-cooling-curve") || (def.id == "population-growth" && matches!(pdefs[i].key, "n0" | "r" | "k" | "tspan")) || (def.id == figures::chemistry::equilibrium::ID && matches!(pdefs[i].key, "x_from" | "x_to" | "y_from" | "y_to"))) && matches!(pdefs[i].kind, Kind::Float { .. });
                                 // the biology page's "Time in" select takes one half-width column of its own
                                 let half_alone_of = |i: usize| skin && ((def.id == "population-growth" && pdefs[i].key == "unit") || (def.id == "predator-prey" && pdefs[i].key == "cycle"));
                                 // the predator-prey card sets prey | predators side by side in each row
@@ -2714,6 +2745,10 @@ impl Workspace {
                                     let pop_adj = if page && def.id == "population-growth" { match pdefs[i].key { "growth" => 12.0, "organism" => 9.0, _ => 0.0 } } else if page && def.id == "predator-prey" { match pdefs[i].key { "pair" => 12.0, "source" => -2.0, _ => 0.0 } } else if page && def.id == "micropipette-reading" && pdefs[i].key == "volume" { -6.0 } else { 0.0 };
                                     ui.add_space(if chem_pg && pos + 1 == shown.len() && matches!(pdefs[i].kind, Kind::Choice(_)) { gap - 5.0 } else { gap + pop_adj });
                                 }
+                                if skin && def.id == figures::chemistry::vsepr::ID && sec.title == "View" {
+                                    let turned = self.params.f("turn") != 0.0 || self.params.f("tilt") != 0.0;
+                                    restore_view = chem_shell::shell_button(ui, "Restore opening view", turned).clicked();
+                                }
                                 ui.add_space(if chem_pg { 1.8 } else if page && def.id == "punnett-square" { 0.0 } else if page && def.subject == figures::Subject::Biology { -3.0 } else { 4.0 });
                             };
                         if skin && si_ == 0 && matches!((def.id, sec.title.as_str()), ("titration-curve", "Titration") | ("heating-cooling-curve", "Curve") | ("population-growth", "Population") | ("predator-prey", "Predator and prey")) {
@@ -2780,7 +2815,7 @@ impl Workspace {
                             p.set_f("rotate", 0.0);
                             self.set_params_with_history(p);
                         }
-                        if reset {
+                        if reset || restore_view {
                             let start = figures::start_params(def);
                             for &i in &sec.items {
                                 let k = pdefs[i].key;
@@ -2894,7 +2929,7 @@ impl Workspace {
                     // cue is that card's own foot (its sides and rounded bottom continue under the
                     // edge), so the card ends closed instead of open on the page background.
                     let (bar, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), cue_h), Sense::hover());
-                    let more = out.state.offset.y + out.inner_rect.height() < out.content_size.y - 4.0;
+                    let more = out.state.offset().y + out.inner_rect.height() < out.content_size.y - 4.0;
                     if more {
                         let edge = out.inner_rect.bottom();
                         let cut = chem_shell::card_rects(ui.ctx()).into_iter().find(|c| c.top() < edge - 4.0 && c.bottom() > edge + 1.0);
@@ -3780,6 +3815,20 @@ fn card(ui: &mut Ui, ctx: &egui::Context, def: &FigureDef, idx: usize, budget: &
     r.clicked()
 }
 
+/// A menu button whose menu closes only on a click outside it, or Escape (egui's default closes it on
+/// any click, so a click into a text field inside, such as the share-link paste box, shut the menu
+/// before it took any text). Items that should dismiss the menu call `ui.close()` themselves.
+fn keep_open_menu_button<'a, R>(ui: &mut Ui, label: impl egui::IntoAtoms<'a>, add_contents: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<Option<R>> {
+    use egui::containers::menu::{MenuButton, MenuConfig, is_in_menu};
+    // (inside a menu this is a submenu, which takes its close behavior from the menu it opens from)
+    if is_in_menu(ui) {
+        return ui.menu_button(label, add_contents);
+    }
+    let config = MenuConfig::new().close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+    let (response, inner) = MenuButton::new(label).config(config).ui(ui, add_contents);
+    egui::InnerResponse::new(inner.map(|i| i.inner), response)
+}
+
 fn chip_handles(ui: &mut Ui, on: bool) -> bool {
     crate::kit::chip_toggle(ui, "Handles", on).on_hover_text("Show drag handles on the figure. Drag the dots to edit; drag or double-click a label to move or rename it").clicked()
 }
@@ -4014,14 +4063,25 @@ fn cover_partial_rows(ui: &Ui, viewport: egui::Rect, rows: &[(f32, f32)], say: b
 }
 
 /// A short live summary under a section header: the first few meaningful values.
-fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
+fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
     let mut parts: Vec<String> = Vec::new();
     for &i in items {
         let d = &defs[i];
-        if is_hidden(defs, p, d) || d.key == figures::labels::KEY {
+        if is_hidden(defs, p, d) || d.key == figures::labels::KEY
+            || (fig == figures::chemistry::phasediagram::ID && d.key == "letter_seed")
+        {
             continue;
         }
         let part = match (&d.kind, p.0.get(d.key)) {
+            (Kind::Choice(_), Some(Value::S(v))) if d.key == "trait_marks" => Some(match v.as_str() {
+                "Blank lines" => "Trait blanks",
+                "Ticks only" => "Trait ticks",
+                "Off" => "Traits off",
+                _ => "Named traits",
+            }.into()),
+            (Kind::Choice(_), _) if fig == figures::circular::ID && d.key == "radius_mark" => {
+                Some(figures::circular::radius_mark(p).into())
+            }
             (Kind::Choice(_), Some(Value::S(v))) if !v.is_empty() => Some(v.clone()),
             (Kind::Text, Some(Value::S(v))) if !v.trim().is_empty() => Some(v.chars().take(18).collect()),
             (Kind::Bool, Some(Value::B(true))) => {
@@ -4031,10 +4091,17 @@ fn section_summary(defs: &[ParamDef], p: &Params, items: &[usize]) -> String {
                 let said = parts.iter().any(|t| t.starts_with("show "));
                 Some(if said { l.strip_prefix("show ").map(str::to_string).unwrap_or(l) } else { l })
             }
-            (Kind::Float { .. }, Some(Value::F(v))) => Some(format!("{} {}", short_label(d.label), (v * 100.0).round() / 100.0)),
+            (Kind::Float { .. }, Some(Value::F(v))) => {
+                let kpa = (fig == figures::chemistry::phasediagram::ID)
+                    .then(|| figures::chemistry::phasediagram::pressure_text(d.key, p))
+                    .flatten();
+                let value = kpa.map_or_else(|| ((v * 100.0).round() / 100.0).to_string(), |v| format!("{v} kPa"));
+                Some(format!("{} {value}", short_label(d.label)))
+            }
             // "Decimals in relative frequencies" read as "relative frequencies 1" and ran the
             // summary off its line; a count of decimals says itself in two words
             (Kind::Int { .. }, Some(Value::I(v))) if d.label.starts_with("Decimals") => Some(format!("{v} decimal{}", if *v == 1 { "" } else { "s" })),
+            (Kind::Int { .. }, Some(Value::I(_))) if d.key == "blank_taxon" => None,
             (Kind::Int { .. }, Some(Value::I(v))) => Some(format!("{} {}", short_label(d.label), v)),
             _ => None,
         };
@@ -4064,7 +4131,11 @@ fn fmt_measure(v: f64) -> String {
 /// A named starting point (example or classic setup): the figure's defaults with its overrides.
 fn example_params(def: &FigureDef, e: &figures::Example) -> Params {
     let defs = (def.params)();
-    let mut p = Params::defaults(&defs);
+    let mut p = if def.id == figures::stats::dot_b10::ID {
+        figures::start_params(def)
+    } else {
+        Params::defaults(&defs)
+    };
     for (k, v) in &e.params {
         p.0.insert((*k).to_string(), v.clone());
     }
@@ -4271,8 +4342,28 @@ impl Workspace {
 const PUNNETT_SPACE_EXTRA: f32 = 3.3;
 
 fn param_control(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    use figures::chemistry::ratesgraph;
+
     let row_top = ui.cursor().top();
+    let entering_hold = fig == ratesgraph::ID && pd.key == ratesgraph::RATE_INPUT
+        && !ratesgraph::holds_first_half_life(p);
     param_control_inner(ui, fig, pd, p);
+    if entering_hold && ratesgraph::holds_first_half_life(p) {
+        ratesgraph::capture_first_half_life(p);
+    }
+    if fig == ratesgraph::ID && pd.key == ratesgraph::DATA_TABLE_KEY {
+        let id = ui.make_persistent_id("rate_graph_data_copied");
+        let now = ui.input(|input| input.time);
+        let copied = ui.ctx().data(|data| data.get_temp::<f64>(id)).is_some_and(|until| now < until);
+        let label = if copied { "Copied" } else { "Copy measurements" };
+        if chem_shell::outline_chip_icon(ui, lucide::COPY, label).clicked() {
+            if let Some(data) = ratesgraph::spreadsheet_data(p) {
+                ui.ctx().copy_text(data);
+                ui.ctx().data_mut(|state| state.insert_temp(id, now + 2.0));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
+            }
+        }
+    }
     // the reference's grey note under a control (ranges, what the answer key prints, typing tips)
     if !matches!(pd.kind, Kind::Bool) && theme::chem_skin() {
         if let Some(note) = figures::sections::note_after(fig, pd.key, p) {
@@ -4366,6 +4457,28 @@ fn math_unit_dec(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params, label: &
 }
 
 fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    use figures::chemistry::ratesgraph;
+
+    if fig == figures::chemistry::phasediagram::ID && pd.key == "letter_seed" {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(pd.label).clicked() {
+                figures::chemistry::phasediagram::shuffle_letters(p);
+            }
+            if p.i(pd.key) != 0 && ui.button("In order").clicked() {
+                p.set_i(pd.key, 0);
+            }
+        });
+        return;
+    }
+
+    if fig == ratesgraph::ID && pd.key == ratesgraph::SAMPLE_SEED {
+        let button = chem_shell::outline_chip_icon(ui, lucide::DICES, pd.label);
+        if button.on_hover_text(pd.hint).clicked() {
+            ratesgraph::resample(p);
+        }
+        return;
+    }
+
     let tight: f32 = if fig == "population-growth" && theme::chem_skin() {
         match pd.key {
             "growth" | "organism" => 2.0,
@@ -4384,7 +4497,13 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         0.0
     };
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("pop_label_tight"), tight));
-    let dyn_label = figures::dynamic_label(fig, pd.key, p);
+    let phase_kpa = fig == figures::chemistry::phasediagram::ID
+        && figures::chemistry::phasediagram::kpa_pressure_field(pd.key, p);
+    let dyn_label = if phase_kpa {
+        Some(pd.label.replace("(atm)", "(kPa)"))
+    } else {
+        figures::dynamic_label(fig, pd.key, p)
+    };
     let mut label = dyn_label.as_deref().or_else(|| figures::label_for(fig, pd.key, p)).unwrap_or(pd.label);
     if fig == "length-reading" && ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("phys_skin_page"))).unwrap_or(false) {
         // the physics page has no "Units" caption over its Metric / Imperial toggle, and calls the ruler's size "Length"
@@ -4437,7 +4556,12 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 });
             });
         }
-        Kind::Float { min, max, .. } if theme::chem_skin() || fig == figures::chemistry::bond_energy::ID => {
+        Kind::Float { min, max, .. } if theme::chem_skin()
+            || fig == figures::chemistry::bond_energy::ID
+            || phase_kpa
+            || (fig == figures::chemistry::equilibrium::ID && figures::chemistry::equilibrium::axis_range_field(pd.key))
+            || (fig == figures::stats::dot_b10::ID && matches!(pd.key, "axis_min" | "axis_max" | "axis_step")) =>
+        {
             // the chemistry page types every number into a boxed field (no sliders)
             param_label(ui, label, pd.hint);
             let id = ui.make_persistent_id(("chem_float", fig, pd.key));
@@ -4493,9 +4617,28 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 p.0.insert(pd.key.to_string(), Value::F(v.clamp(*min, *max)));
             }
         }
+        Kind::Int { .. } if fig == "cladogram" && pd.key == "blank_taxon" => {
+            let choices: Vec<_> = figures::biology::cladogram::taxon_names(p).iter().enumerate()
+                .map(|(i, name)| format!("{}. {name}", i + 1)).collect();
+            let selected = usize::try_from(p.i(pd.key)).unwrap_or(0);
+            let shown = selected.checked_sub(1).and_then(|i| choices.get(i))
+                .map_or("None", String::as_str);
+            param_label(ui, label, pd.hint);
+            shell_combo(ui, ("fig_param", pd.key), shown, |ui| {
+                if ui.selectable_label(shown == "None", "None").clicked() {
+                    p.set_i(pd.key, 0);
+                }
+                for (i, name) in choices.iter().enumerate() {
+                    if ui.add(Button::selectable(selected == i + 1, name).truncate()).clicked() {
+                        p.set_i(pd.key, (i + 1) as i64);
+                    }
+                }
+            });
+        }
         Kind::Int { min, max } => {
             let mut v = p.i(pd.key);
-            if max - min <= 12 && theme::chem_skin() {
+            let stepper = max - min <= 12 && !(fig == figures::circular::ID && pd.key == "positions");
+            if stepper && theme::chem_skin() {
                 // the shell's label (with its note) sits above the stepper, as above every other box,
                 // so a long note cannot run under the buttons
                 param_label(ui, label, pd.hint);
@@ -4526,7 +4669,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 if v != p.i(pd.key) {
                     p.0.insert(pd.key.to_string(), Value::I(v.clamp(*min, *max)));
                 }
-            } else if max - min <= 12 {
+            } else if stepper {
                 ui.horizontal(|ui| {
                     param_label(ui, label, pd.hint);
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -4631,11 +4774,16 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             }
         }
         Kind::Choice(opts) => {
+            let (opts, label, radius_selection) = if fig == figures::circular::ID && pd.key == "radius_mark" && figures::circular::radius_only(p) {
+                (figures::circular::RADIUS_CHOICES, "Radius", Some(figures::circular::radius_mark(p)))
+            } else {
+                (opts.as_slice(), label, None)
+            };
             // the reference's segmented switch (the instrument picker) stands without a label
             if !(theme::chem_skin() && opts.len() <= 3 && (label == "Instrument" || (fig == "predator-prey" && pd.key == "source"))) {
                 param_label(ui, label, pd.hint);
             }
-            let mut cur = p.s(pd.key).to_string();
+            let mut cur = radius_selection.unwrap_or_else(|| p.s(pd.key)).to_string();
             // the titration's "no common titration picked" reads "Choose one…", as the reference's
             // placeholder does
             let shown = |o: &str| {
@@ -4645,6 +4793,9 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 }
                 if fig == "titration-curve" && pd.key == "common" && o == "Custom" {
                     return "Choose one…".to_string();
+                }
+                if fig == ratesgraph::ID && pd.key == "mode" {
+                    return ratesgraph::reactant_label(p, o);
                 }
                 // the nuclide's isotope list names each isotope with its natural abundance
                 if fig == figures::chemistry::nuclide::ID && pd.key == "isotope" {
@@ -4668,7 +4819,20 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             if theme::chem_skin() && fig == "lewis-structures" && pd.key == "title_style" {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("seg_icons"), true));
             }
-            if theme::chem_skin() && fig == "lewis-structures" && pd.key == "question" {
+            let equilibrium_species = |choice: &str| {
+                (fig == figures::chemistry::equilibrium::ID)
+                    .then(|| figures::chemistry::equilibrium::preset_species_choice(pd.key, choice, p))
+                    .flatten()
+            };
+            if let Some((selected, _)) = equilibrium_species(&cur) {
+                shell_combo(ui, ("fig_param", pd.key), &selected, |ui| {
+                    for option in opts {
+                        if let Some((name, true)) = equilibrium_species(option) {
+                            ui.selectable_value(&mut cur, option.to_string(), name);
+                        }
+                    }
+                });
+            } else if theme::chem_skin() && fig == "lewis-structures" && pd.key == "question" {
                 ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("pills_small"), true));
                 pills(ui, opts, &mut cur);
             } else if theme::chem_skin() && fig == "frequency-table" && pd.key == "relative" {
@@ -4679,6 +4843,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 segmented(ui, opts, &mut cur);
             } else {
                 let chem = theme::chem_skin();
+                let mut clear_vsepr_formula = false;
                 ui.scope(|ui| {
                     if chem {
                         // the reference's 40 px select with 15.2 px text
@@ -4701,12 +4866,19 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                                 if fig == figures::chemistry::nuclide::ID && pd.key == "isotope" && !figures::chemistry::nuclide::isotope_offered(o, p) {
                                     continue;
                                 }
-                                ui.selectable_value(&mut cur, o.to_string(), shown(o));
+                                if ui.selectable_value(&mut cur, o.to_string(), shown(o)).clicked()
+                                    && fig == figures::chemistry::vsepr::ID && pd.key == "molecule"
+                                {
+                                    clear_vsepr_formula = true;
+                                }
                             }
                         });
                 });
+                if clear_vsepr_formula {
+                    p.set_s("formula", "");
+                }
             }
-            if cur != p.s(pd.key) {
+            if cur != radius_selection.unwrap_or_else(|| p.s(pd.key)) {
                 p.0.insert(pd.key.to_string(), Value::S(cur));
             }
             if theme::chem_skin() && fig == "lewis-structures" && pd.key == "preset" {
@@ -4752,6 +4924,9 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                     ui.fonts_mut(|f| f.layout_job(job))
                 };
             let mut te = TextEdit::singleline(&mut cur).desired_width(220.0);
+            if fig == figures::chemistry::vsepr::ID && figures::chemistry::vsepr::is_angle_label(pd.key) {
+                te = te.char_limit(figures::chemistry::vsepr::ANGLE_LABEL_LIMIT);
+            }
             if theme::chem_skin() {
                 // the reference's full-width 46 px field
                 te = te.desired_width(f32::INFINITY).margin(Margin::symmetric(if fig == "population-growth" && pd.key == "organism" { 11 } else { 14 }, if fig == "lewis-structures" || fig == "predator-prey" || (fig == "population-growth" && pd.key == "organism") { 10 } else { 12 })).font(egui::FontId::new(15.0, theme::sans_family()));
@@ -5334,6 +5509,90 @@ mod tests {
         let (print, _) = figures::answer_pair(def, &ws.params).unwrap();
         assert!(print.contains("vs-hatch0") && !print.contains("#4f7cd4"));
         assert!(figures::to_png(&print, 1.0).is_ok());
+    }
+
+    #[test]
+    fn old_dot_plot_keeps_its_number_line_through_panel_edits_and_round_trips() {
+        use egui::{Key, Modifiers, accesskit::Role};
+        use egui_kittest::kittest::Queryable;
+
+        let (i, def) = find_def("dot-plot").unwrap();
+        let defs = (def.params)();
+        let spec = |manual: bool| serde_json::json!({
+            "id":def.id,
+            "params":{"data":"5, 6, 6, 7, 8, 9, 10, 12", "axis_auto":!manual,
+                "axis_min":0.5, "axis_max":12, "axis_step":1}
+        }).to_string();
+        let labels = |ws: &Workspace| -> Vec<String> {
+            def.svg(&ws.params).split("<text").skip(1).map(|tag| {
+                tag.split('>').nth(1).unwrap().split('<').next().unwrap().to_owned()
+            }).collect()
+        };
+        let mut ws = Workspace::new(false);
+        ws.apply_spec_text(&spec(true)).unwrap();
+        let original = def.svg(&ws.params);
+        let mut h = ui_test::harness(
+            move |ui, (ws, key): &mut (Workspace, &str)| {
+                let pd = defs.iter().find(|pd| pd.key == *key).unwrap();
+                let old = ws.params.0[pd.key].clone();
+                param_control(ui, def.id, pd, &mut ws.params);
+                if ws.params.0[pd.key] != old {
+                    figures::after_panel_change(def.id, pd.key, &old, &mut ws.params);
+                }
+                let _ = ui.button("Done");
+                ws.track_history(ui.ctx());
+            },
+            (ws, "data"),
+        );
+        let edit = |h: &mut _, role, value: &str| {
+            let h: &mut egui_kittest::Harness<'_, (Workspace, &str)> = h;
+            h.get_by_role(role).focus();
+            h.run();
+            h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+            h.event(egui::Event::Paste(value.into()));
+            h.run();
+            h.get_by_label("Done").focus();
+            h.run();
+            h.run();
+        };
+        let manual: Vec<_> = (1..=12).map(|x| x.to_string()).collect();
+        edit(&mut h, Role::MultilineTextInput, "5\n6\n6\n7\n8\n9\n10\n12\n12");
+        assert_eq!(h.state().0.params.s("data"), "5, 6, 6, 7, 8, 9, 10, 12, 12");
+        assert_eq!(labels(&h.state().0), manual);
+
+        for (key, value, first, last) in [
+            ("axis_min", "1.5", "2", "12"), ("axis_max", "11", "1", "11"), ("axis_step", "1", "1", "12"),
+        ] {
+            h.state_mut().0.flush_history();
+            let before = def.svg(&h.state().0.params);
+            h.state_mut().1 = key;
+            h.run();
+            edit(&mut h, Role::TextInput, value);
+            let actual = labels(&h.state().0);
+            assert_eq!(actual.first().unwrap(), first, "{key}");
+            assert_eq!(actual.last().unwrap(), last, "{key}");
+            assert_eq!(figures::float_text(def.id, key, &h.state().0.params).as_deref(), Some(value));
+            h.state_mut().0.step_history(true);
+            assert_eq!(def.svg(&h.state().0.params), before);
+        }
+
+        let edited = def.svg(&h.state().0.params);
+        let saved = h.state().0.spec_json().unwrap();
+        let link = h.state().0.share_link().unwrap();
+        for linked in [false, true] {
+            let mut reopened = Workspace::new(false);
+            if linked { reopened.apply_link(&link).unwrap(); } else { reopened.apply_spec_text(&saved).unwrap(); }
+            assert_eq!(reopened.sel, Some(i));
+            assert_eq!(def.svg(&reopened.params), edited);
+        }
+        h.state_mut().0.step_history(true);
+        assert_eq!(def.svg(&h.state().0.params), original);
+
+        h.state_mut().0.apply_spec_text(&spec(false)).unwrap();
+        h.state_mut().1 = "data";
+        h.run();
+        edit(&mut h, Role::MultilineTextInput, "5, 6, 6, 7, 8, 9, 10, 12, 12");
+        assert_eq!(labels(&h.state().0), (4..=13).map(|x| x.to_string()).collect::<Vec<_>>());
     }
 
     #[test]
@@ -6355,10 +6614,11 @@ mod tests {
         comp_frame(ctx, ws, vec![]);
     }
 
-    /// The `k`-th shading swatch (blue, red, green, yellow) of the canvas' area `area`: its colour
-    /// buttons are the ones with no text.
+    /// The `k`-th shading swatch (blue, red, green, yellow) of the canvas' area `area`: the colour
+    /// buttons, found by their accessible names (egui 0.37 names them by their hover text).
     fn comp_swatch(ctx: &egui::Context, ws: &mut Workspace, area: &str, k: usize) -> egui::Pos2 {
-        let sw: Vec<egui::Pos2> = comp_widgets(ctx, ws, area).into_iter().filter(|w| w.0 == egui::accesskit::Role::Button && w.1.is_empty()).map(|w| w.2).collect();
+        const COLOURS: [&str; 4] = ["Blue", "Red", "Green", "Yellow"];
+        let sw: Vec<egui::Pos2> = comp_widgets(ctx, ws, area).into_iter().filter(|w| w.0 == egui::accesskit::Role::Button && COLOURS.contains(&w.1.as_str())).map(|w| w.2).collect();
         assert_eq!(sw.len(), 4, "four shading swatches in {area}");
         sw[k]
     }
@@ -6626,7 +6886,8 @@ mod tests {
         assert_eq!(ws.params.s("dist"), "Add a species");
         assert_eq!(count_text(&ctx, &mut ws, "Species added or removed"), 1);
         open_section(&ctx, &mut ws, "Second disturbance");
-        click_nth(&ctx, &mut ws, "None", 0);
+        // The first disturbance's caption controls have a "None" button above this dropdown.
+        click_nth(&ctx, &mut ws, "None", 1);
         click_nth(&ctx, &mut ws, "Change the volume", 0);
         assert_eq!(ws.params.s("dist2"), "Change the volume");
         assert_eq!(count_text(&ctx, &mut ws, "Volume changes by a factor of"), 1);
@@ -6738,7 +6999,7 @@ mod tests {
     }
 
     #[test]
-    fn circular_motion_editor_round_trips_vertical_and_legacy_figures() {
+    fn circular_motion_editor_round_trips_each_setup_and_legacy_figures() {
         let id = "circular-motion";
         let (ctx, mut ws) = open_tall(id);
         let (_, def) = find_def(id).unwrap();
@@ -6767,6 +7028,34 @@ mod tests {
         for restored in [from_saved, from_paste, from_link] {
             assert_eq!(restored.params.0, ws.params.0);
             assert_eq!(restored.output().unwrap().svg.unwrap(), bottom);
+        }
+
+        click_nth(&ctx, &mut ws, "Conical pendulum", 0);
+        assert_eq!(ws.params.s("setup"), "Conical pendulum");
+        assert_eq!(count_text(&ctx, &mut ws, "String tilt from vertical"), 1);
+        let defs = (def.params)();
+        let mark = defs.iter().position(|d| d.key == "radius_mark").unwrap();
+        let mut from_diameter = ws.params.clone();
+        from_diameter.0.insert("radius_mark".into(), Value::S("Diameter".into()));
+        assert_eq!(section_summary(id, &defs, &from_diameter, &[mark]), "Radius");
+        let default_conical = ws.output().unwrap().svg.unwrap();
+        assert!(default_conical.contains("Orbital speed  2.91 m/s"));
+        assert!(default_conical.contains("String tension  22.66 N"));
+
+        ws.params.set_i("pendulum_angle", 60);
+        ws.params.0.insert("object_lab_mode".into(), Value::S("Text".into()));
+        ws.params.0.insert("object_lab".into(), Value::S("Accelerometer cart".into()));
+        ws.params.0.insert("vector_notation".into(), Value::S("Arrow".into()));
+        let pendulum = ws.output().unwrap();
+        let svg = pendulum.svg.unwrap();
+        assert!(svg.contains("<ellipse") && svg.contains("Orbital speed  5.05 m/s"));
+        assert!(svg.contains("String tension  39.24 N"));
+        assert!(svg.contains("Accelerometer cart"));
+        let saved = Workspace::from_spec(&pendulum.spec.unwrap(), true).unwrap();
+        from_link = Workspace::new(false);
+        from_link.apply_link(&ws.share_link().unwrap()).unwrap();
+        for restored in [saved, from_link] {
+            assert_eq!(restored.output().unwrap().svg.unwrap(), svg);
         }
 
         let legacy = FigureSpec {

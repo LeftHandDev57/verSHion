@@ -1,0 +1,35 @@
+{
+ "round": 1904,
+ "figure": "probability-tree",
+ "capability": "cap-03b",
+ "hypothesis": "Add a path-name separator control so a teacher can switch H, T to HT while keeping outcomes and probabilities. Evidence changes:compact_paths=true. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T08:26:45",
+ "git": "6d934c9f",
+ "before": {
+  "figure": 69.3,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:36:49",
+ "after": {
+  "figure": 73.3,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:compact_paths=true",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1904/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1904/probability-tree/06a6c15142a2d176.png"
+   }
+  ]
+ },
+ "checker": "pass: The Labels and text toggle joins path names, preserves their probabilities, and renders correctly in Student and Print.",
+ "result": "hit",
+ "evidence": "Focused figtest 12/12; all-figure census pass, zero census changes. Reference 2 actions; verSHion 1 before (stopped), 2 after (finished).",
+ "next": "probability-tree cap-03d"
+}

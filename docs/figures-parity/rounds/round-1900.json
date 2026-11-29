@@ -1,0 +1,35 @@
+{
+ "round": 1900,
+ "figure": "probability-tree",
+ "capability": "cap-01c",
+ "hypothesis": "Adding an optional fourth-stage field lets a teacher draw four consecutive coin flips; evidence changes:{\"third\":\"H 1/2, T 1/2\",\"fourth\":\"H 1/2, T 1/2\"}; expected probability-tree +4.0.",
+ "started_at": "2026-11-27T18:10:35",
+ "git": "90f806db",
+ "before": {
+  "figure": 53.3,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:41:48",
+ "after": {
+  "figure": 57.3,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"third\":\"H 1/2, T 1/2\",\"fourth\":\"H 1/2, T 1/2\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1900/probability-tree/5e5944e3c6dc22bc.png"
+   }
+  ]
+ },
+ "checker": "pass: The Fourth stage control extends every path, preserves student blanks, and renders in grayscale in Print.",
+ "result": "hit",
+ "evidence": "Probability-tree tests 8/8 and all-figure census pass under figtest with four test threads. Only probability-tree__defaults and probability-tree__start hashes changed for the SVG description. The opening PNG is byte-identical. Task: reference 10 actions, verSHion stopped after 1 before, finished in 2 after. Initial independent check found tinted Print ink, corrected and rechecked.",
+ "next": "probability-tree cap-01d"
+}

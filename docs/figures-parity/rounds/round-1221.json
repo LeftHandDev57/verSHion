@@ -1,0 +1,50 @@
+{
+ "round": 1221,
+ "figure": "circular-motion",
+ "capability": "cap-09a",
+ "hypothesis": "A Block shape option replaces the ball at each drawn position while preserving its center and motion vectors. Evidence: top, vertical and conical block renders. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T13:31:36",
+ "git": "f0eff4ea",
+ "before": {
+  "figure": 90.2,
+  "pooled": 93.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T13:39:47",
+ "after": {
+  "figure": 93.5,
+  "pooled": 93.7
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"object_shape\":\"Block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/972d0650c21d2d20.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\",\"object_shape\":\"Block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/cae4f5c12f16e5bf.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"object_shape\":\"Block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/4792211dfdb13d77.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"object_shape\":\"Block\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1221-framework/probe/circular-motion/f775c4b26e9a8470.png"
+   }
+  ]
+ },
+ "checker": "pass: Object → Shape → Block replaces the ball in all three setups and preserves the orbit, vectors, and readouts.",
+ "result": "hit",
+ "evidence": "Framework: 28 focused figtests, all 426 census hashes, and strict probe passed. Task: 2 actions on both sides, with the previous desktop missing the Object panel. Opening switch affects only the 25 × 25 raster area around the body. Independently checked the vertical and conical shapes and grayscale Print.",
+ "next": "circular-motion cap-09b"
+}

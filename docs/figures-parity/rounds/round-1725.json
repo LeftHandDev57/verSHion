@@ -1,0 +1,40 @@
+{
+ "round": 1725,
+ "figure": "normal-curve",
+ "capability": "cap-06b",
+ "hypothesis": "Keep the density scale in its own column and lay out marks, cutoff labels and section percents to its right. Preserve the existing density values and underlying plot geometry.",
+ "started_at": "2026-11-28T09:41:37",
+ "git": "77d47dc3",
+ "before": {
+  "figure": 94.4,
+  "pooled": 93.6
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:53:32",
+ "after": {
+  "figure": 97.2,
+  "pooled": 93.6
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:density_axis=true",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/a036056b1d3bced2.png"
+   },
+   {
+    "token": "changes:{\"mean\":0,\"sd\":1,\"region\":\"None\",\"mark_1\":\"-4\",\"mark_display_1\":\"Text\",\"mark_text_1\":\"Four SD below mean\",\"density_axis\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/0700566379c1135f.png"
+   }
+  ]
+ },
+ "checker": "pass: Show density axis adds a correctly scaled y-axis and keeps the left-tail caption clear.",
+ "result": "hit",
+ "evidence": "44 Normal Curve tests and registry SVG census passed with zero changed figure ids; strict probe passed; reference 2 actions (caption crossed), app 3 (caption crossed) to 3 (clear); mixed annotations, student view and grayscale Print verified.",
+ "next": "normal-curve cap-07c"
+}

@@ -1,0 +1,35 @@
+{
+ "round": 1910,
+ "figure": "probability-tree",
+ "capability": "cap-05c",
+ "hypothesis": "Add separate optional titles for each stage so a teacher can title each stage of a tree. Evidence changes with the first two stage title fields. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T09:52:52",
+ "git": "90751c17",
+ "before": {
+  "figure": 93.3,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:05:19",
+ "after": {
+  "figure": 97.3,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"stage_title_1\":\"First toss\",\"stage_title_2\":\"Second toss\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1910/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1910/probability-tree/ba6595cedc479e1c.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can title each stage independently in both directions, with branch labels and products preserved.",
+ "result": "hit",
+ "evidence": "Focused figtest 18/18; all-figure census pass, zero census changes. Reference 4 actions, verSHion 1 before (stopped), 3 after. Headings tested in both directions.",
+ "next": "probability-tree cap-04i"
+}

@@ -1,0 +1,35 @@
+{
+ "round": 1003,
+ "figure": "cladogram",
+ "capability": "cap-04",
+ "hypothesis": "Add a Diagonal choice with horizontal taxa labels across the top and straight branches converging below; evidence param-choice:shape=diagonal and changes:shape=diagonal; expected cladogram +8.1.",
+ "started_at": "2026-11-28T00:29:29",
+ "git": "ca8ba28e",
+ "before": {
+  "figure": 43.2,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:54:10",
+ "after": {
+  "figure": 51.4,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:shape=diagonal",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/881840102fcb182b.png"
+   }
+  ]
+ },
+ "checker": "pass: Diagonal puts the same taxa across the top and preserves the cladogram’s branching relationships.",
+ "result": "hit",
+ "evidence": "36 cladogram tests and full default-render census pass; no census ids changed; strict probe passes; reference 1 action, verSHion 3 unfinished to 3 finished.",
+ "next": "cladogram cap-05a"
+}

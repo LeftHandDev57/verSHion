@@ -62,11 +62,12 @@ static FIG_5: [RefSection; 5] = [
     s("Labels", &["h_lab", "h_label", "l_lab", "l_label", "lean_lab", "lean_label", "r_lab", "r_label", "d_lab", "d_label", "label_offsets"], "Drag any label on the figure to move it."),
 ];
 
-static FIG_6: [RefSection; 4] = [
+static FIG_6: [RefSection; 5] = [
     s("Titles", &["title", "equations", "eq_labels", "title_mode", "xtitle_mode", "xtitle", "ytitle_mode", "ytitle"], ""),
     s("x-axis", &["xmin", "xmax", "xstep", "numbers", "arrows", "square", "xlabel", "xnum", "xunits", "x_fractions", "x_left_end", "x_right_end", "x_left_extension", "x_right_extension"], ""),
     s("y-axis", &["ymin", "ymax", "ystep", "ylabel", "ynum", "y_fractions", "y_bottom_end", "y_top_end", "y_bottom_extension", "y_top_extension"], ""),
     s("Grid", &["minor", "grid", "line_width", "shading", "asymptotes", "endpoints", "points", "pt_color", "pt_style", "pt_label", "point_radius", "pt_outline", "x_major_every", "x_major_style", "y_major_every", "y_major_style"], ""),
+    s("Limits", &["lim_ask_at", "lim_inf", "lim_disc", "lim_hasym", "lim_kinds", "lim_rows", "lim_points", "lim_inf_answer", "lim_dne", "lim_stu_kinds", "lim_stu_asym"], "Limit questions about f, the y = rows (pieces with their domains): the answers go in the key, blank lines on the student copy."),
 ];
 
 static CONIC_SECTIONS: [RefSection; 6] = [
@@ -546,18 +547,30 @@ static SCATTERPLOT: [RefSection; 4] = [
     s("Appearance", &["point_size", "style", "label_size", "grid"], ""),
 ];
 
-static NORMAL_CURVE: [RefSection; 4] = [
+static NORMAL_CURVE: [RefSection; 9] = [
     s("Distribution", &["mean", "sd"], ""),
-    s("Shaded region", &["region", "by", "a", "b", "show_prob", "show_answers"], "Turn off Show answers for a student copy: the shaded region stays and the probability is hidden."),
-    s("Labels and text", &["title", "x_title", "ticks"], ""),
+    s("Shaded region", &["region", "by", "area", "a", "b", "show_prob", "area_display", "blank_area", "show_answers"], "Turn off Show answers to hide the result. The shaded region stays."),
+    s("Shaded region 2", &["region_2", "by_2", "area_2", "a_2", "b_2", "show_prob_2", "area_display_2", "blank_area_2"], ""),
+    s("Shaded region 3", &["region_3", "by_3", "area_3", "a_3", "b_3", "show_prob_3", "area_display_3", "blank_area_3"], ""),
+    s("Shaded region 4", &["region_4", "by_4", "area_4", "a_4", "b_4", "show_prob_4", "area_display_4", "blank_area_4"], ""),
+    s("Distribution guides", &["sd_guides", "sd_guide_style", "section_percent"], ""),
+    s("Marked values", &[
+        "mark_1", "mark_display_1", "mark_text_1",
+        "mark_2", "mark_display_2", "mark_text_2",
+        "mark_3", "mark_display_3", "mark_text_3",
+        "mark_4", "mark_display_4", "mark_text_4",
+        "mark_5", "mark_display_5", "mark_text_5",
+        "mark_6", "mark_display_6", "mark_text_6",
+    ], "Marks appear within 6 SD of the mean. Clear a value to remove its mark."),
+    s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "density_axis", "title", "blank_title", "x_title", "blank_x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),
 ];
 
 static DOT_PLOT: [RefSection; 5] = [
-    s("Data", &["data", "group"], "Type or paste numbers, open a CSV, or generate sample data from a seed. Grouping rounds values so close ones share a stack."),
-    s("Number line", &["axis_auto", "axis_min", "axis_max", "axis_step"], ""),
-    s("Dots and marks", &["dot_size", "marks", "show_answers"], "Turn off Show answers for a student copy: the dots and marks are hidden and the number line stays."),
-    s("Labels and text", &["title", "x_title"], ""),
+    s("Data", &["data_form", "data", "data_table", "group"], "Type or paste numbers, open a CSV, or generate sample data from a seed. Grouping rounds values so close ones share a stack."),
+    s("Number line", &["axis_auto", "axis_min", "axis_max", "axis_step", "numbers", "left_end", "right_end"], ""),
+    s("Marks", &["mark_shape", "dot_size", "marks", "show_answers"], "Turn off Show answers to hide the data and mean or median marks."),
+    s("Titles", &["title_mode", "title", "x_title_mode", "x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),
 ];
 
@@ -723,10 +736,10 @@ static NETWORK_TOPOLOGY: [RefSection; 4] = [
 ];
 
 static PROBABILITY_TREE: [RefSection; 4] = [
-    s("Branches", &["first", "second", "third"], "Outcomes with their probabilities, stage by stage."),
-    s("Work out", &["products", "blank_probs", "show_answers"], "Turn off Show answers to leave the path probabilities blank."),
-    s("Labels and text", &["title"], ""),
-    s("Appearance", &["style", "label_size"], ""),
+    s("Branches", &["first", "second", "third", "fourth"], "Outcomes with their probabilities, stage by stage."),
+    s("Work out", &["products", "fraction_products", "blank_probs", "show_answers"], "Turn off Show answers to leave the path probabilities blank."),
+    s("Labels and text", &["title", "outcome_labels", "path_names", "compact_paths", "start_label", "stage_title_1", "stage_title_2", "stage_title_3", "stage_title_4"], ""),
+    s("Appearance", &["direction", "style", "label_size"], ""),
 ];
 
 static VENN_DIAGRAM: [RefSection; 4] = [
@@ -1296,29 +1309,77 @@ static TORQUE: &[RefSection] = &[
 ];
 
 const CIRCULAR_MOTION: &[RefSection] = &[
-    s("Setup", &["setup", "position", "direction", "angle"], ""),
-    s("Measurements", &["mass", "radius", "speed"], ""),
+    s("Setup", &["setup", "surroundings", "second_body", "vertical_surface", "positions", "position", "direction", "angle", "top_direction", "pendulum_angle", "pend_angle_lab_mode", "pend_angle_lab", "pend_length_lab_mode", "pend_length_lab"], ""),
+    s("Object", &["object_shape", "object_lab_mode", "object_lab"], ""),
+    s("Measurements", &["mass", "radius", "speed", "hill_speed"], ""),
+    s("Vectors", &["show_velocity", "velocity_lab_mode", "velocity_lab", "pend_velocity_direction", "show_acceleration", "acceleration_lab_mode", "acceleration_lab", "show_inward_force", "inward_force_lab_mode", "inward_force_lab", "show_forces", "gravity_lab_mode", "gravity_lab", "tension_lab_mode", "tension_lab", "normal_lab_mode", "normal_lab", "tension_components", "tension_x_lab_mode", "tension_x_lab", "tension_y_lab_mode", "tension_y_lab", "vector_notation"], ""),
+    s("Marks", &["radius_mark", "radius_mark_lab_mode", "radius_mark_lab", "angular_mark", "angular_mark_lab_mode", "angular_mark_lab", "first_angle_mark", "first_angle_lab_mode", "first_angle_lab", "position_letters"], ""),
     s("Figure", &["dec", "show_answers", "style", "label_size"], ""),
 ];
 
-static EQUILIBRIUM_GRAPHS: [RefSection; 6] = [
-    s("Graph and reaction", &["mode", "task", "coef_a", "coef_b", "coef_c", "coef_d", "name_a", "name_b", "name_c", "name_d", "phase_a", "phase_b", "phase_c", "phase_d"], ""),
-    s("Starting concentrations and K", &["init_a", "init_b", "init_c", "init_d", "k", "eq_species", "eq_value"], ""),
-    s("First disturbance", &["dist", "dist_time", "dist_species", "dist_amount", "dist_factor", "dist_dh", "dist_t1", "dist_t2"], ""),
-    s("Second disturbance", &["dist2", "dist2_time", "dist2_species", "dist2_amount", "dist2_factor", "dist2_dh", "dist2_t1", "dist2_t2"], ""),
+const PHASE_DIAGRAM: &[RefSection] = &[
+    s("Values", &[
+        "substance", "tt", "pt", "tc", "pc", "melt_slope", "normal_melt", "normal_boil",
+        "p_line", "isobar_labels", "t_line", "n_points", "a_t", "a_p", "b_t", "b_p", "c_t", "c_p",
+        "d_t", "d_p", "lab_regions", "lab_curves", "lab_special", "letter_seed",
+    ], ""),
+    s("Axes and range", &["paxis", "x_axis_end", "y_axis_end", "x_from", "x_to", "x_step", "x_numbering", "y_from", "y_to", "y_step", "y_numbering", "landmark_guides", "landmark_axis_labels"], ""),
+    s("Appearance", &["unit", "pressure_unit", "dec", "supercritical", "curve_color", "style", "label_size"], ""),
+    s("Titles", &["chart_title_mode", "chart_title", "x_axis_title_mode", "x_axis_title_text", "y_axis_title_mode", "y_axis_title_text"], ""),
+    s("Show and hide", &["isobar", "isotherm", "path", "values", "grid", "show_answers"], ""),
+];
+
+static EQUILIBRIUM_GRAPHS: [RefSection; 10] = [
+    s("Graph and reaction", &["reaction", "reaction_heat", "reaction_heat_magnitude", "mode", "task", "coef_a", "coef_b", "coef_c", "coef_d", "name_a", "name_b", "name_c", "name_d", "phase_a", "phase_b", "phase_c", "phase_d"], ""),
+    s("Starting concentrations and K", &["init_a", "init_b", "init_c", "init_d", "k", "equilibrium_time", "eq_species", "eq_value"], ""),
+    s("First disturbance", &["dist", "dist_time", "dist_label_mode", "dist_label_text", "dist_species", "dist_amount", "dist_factor", "dist_dh", "dist_t1", "dist_t2"], ""),
+    s("Second disturbance", &["dist2", "dist2_time", "dist2_label_mode", "dist2_label_text", "dist2_species", "dist2_amount", "dist2_factor", "dist2_dh", "dist2_t1", "dist2_t2"], ""),
+    s("Third disturbance", &["dist3", "dist3_time", "dist3_label_mode", "dist3_label_text", "dist3_species", "dist3_amount", "dist3_factor", "dist3_dh", "dist3_t1", "dist3_t2"], ""),
     s("Working and answers", &["sig", "readout", "show_answers"], ""),
-    s("Appearance", &["grid", "style", "label_size"], ""),
+    s("Appearance", &["grid", "curve_labels", "style", "minor_grid", "label_size"], ""),
+    s("Titles", &["chart_title_mode", "chart_title", "x_title_mode", "x_title", "y_title_mode", "y_title"], ""),
+    s("Horizontal axis", &["x_from", "x_to", "x_by", "x_num", "x_end_label_mode", "x_end_label", "x_left_end", "x_right_end"], ""),
+    s("Vertical axis", &["y_from", "y_to", "y_by", "y_num", "y_end_label_mode", "y_end_label", "y_bottom_end", "y_top_end"], ""),
+];
+
+static CLADOGRAM: [RefSection; 5] = [
+    s("Data", &["tree", "root_trait"], ""),
+    s("Worksheet", &["taxon_labels", "blank_taxon", "trait_marks"], ""),
+    s("Appearance", &["shape", "number_nodes", "style", "label_size"], ""),
+    s("Title and answer key", &["chart_title", "answer_key"], ""),
+    s("Show and hide", &["clade_traits"], ""),
+];
+
+static VSEPR_SHAPES: [RefSection; 5] = [
+    s("Molecule", &["formula", "molecule"], ""),
+    s("Appearance", &["bond_drawing", "lone_form", "lone", "outer_lone", "style"], ""),
+    s("View", &["turn", "tilt"], "Drag the model to turn and tilt it."),
+    s("Labels", &["shape_name", "electron_geometry", "axe_notation", "angles", "angle_label",
+        "axial_angle_label", "equatorial_angle_label", "apex_angle_label", "base_angle_label",
+        "labels", "label_size"], ""),
+    s("Question", &["show_answers", "title_style", "title"], ""),
+];
+
+static REACTION_RATE_GRAPH: [RefSection; 4] = [
+    s("Values", &["mode", "order", "given", "k", "first_half_life", "a0", "rate_input", "time_series", "data_table", "point_count", "data_scatter", "sample_seed", "tmax", "guide_count", "guide_labels", "t_tan", "a_rate"], ""),
+    s("Labels and text", &["reactant_name", "title_style", "title", "time_title_style", "time_title_text", "concentration_title_style", "concentration_title_text", "log_title_style", "log_title_text", "reciprocal_title_style", "reciprocal_title_text", "rate_title_style", "rate_title_text"], ""),
+    s("Appearance", &["concentration_unit", "time_unit", "dec", "style", "label_size"], ""),
+    s("Show and hide", &["half_lives", "tangent", "initial", "product", "grid", "axis_numbers", "readout", "show_answers"], ""),
 ];
 
 pub fn reference(id: &str) -> Option<&'static [RefSection]> {
     Some(match id {
+        "cladogram" => &CLADOGRAM,
+        super::chemistry::ratesgraph::ID => &REACTION_RATE_GRAPH,
         "chromatography" => &CHROMATOGRAPHY,
         "electrochemical-cells" => &ELECTROCHEMICAL_CELLS,
+        "vsepr-shapes" => &VSEPR_SHAPES,
         "lever" => LEVER,
         "pendulum" => PENDULUM,
         "roller-coaster" => COASTER,
         "spring" => SPRING,
         "torque" => TORQUE,
+        super::chemistry::phasediagram::ID => PHASE_DIAGRAM,
         super::chemistry::equilibrium::ID => &EQUILIBRIUM_GRAPHS,
         "half-life-graph" => &HALF_LIFE,
         "angles" => &FIG_0,

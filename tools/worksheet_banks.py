@@ -227,11 +227,22 @@ def parsed_source_map(case,page,questions,previous=None):
     if case.get('label_numbers'):
         lab=lambda l:re.sub(r'[\s().]','',str(l or '')).upper()
         table={lab(k):v for k,v in case['label_numbers'].items()}
-        numbers=[table.get(lab(i.get('label'))) for i in items]
+        # A label the importer prefixed with a part or question number ("q1i" for roman item i under
+        # "Part 1", holdout v21 WOU) keys by what follows the prefix when the whole label is not mapped.
+        bare=lambda l:re.sub(r'^(?:Q|PART)?\d+','',lab(l))
+        # Section letters the importer kept as headings ("A)" over items 1-6; holdout v25 Tutoring
+        # Hour, printed A1-A6 and B1-B4) join the label: heading letter + label.
+        sect=lambda i:next((m.group(1) for h in (i.get('headings') or []) if (m:=re.fullmatch(r'\s*(?:Section\s*)?([A-Za-z])[).:]?\s*',str(h),re.I))),None)
+        # A word-only key also matches a label that starts with it ("Challenge" / "Challenge problem";
+        # holdout v26 Berkeley).
+        words={k:v for k,v in table.items() if k.isalpha()}
+        wordy=lambda l:next((v for k,v in words.items() if lab(l).startswith(k)),None)
+        numbers=[table.get(lab(i.get('label')),table.get(bare(i.get('label')),table.get(lab((sect(i) or '')+str(i.get('label') or '')),wordy(i.get('label'))))) for i in items]
     elif case.get('dotted_full'):
         numbers=[int(m.group(1))*100+int(m.group(2)) if (m:=re.fullmatch(r'\s*(?:Q(?:uestion)?\s*)?(\d+)\.(\d+)\s*(?:\(?[a-z]\)?)?\s*',str(i.get('label') or ''),re.I)) else None for i in items]
     elif case.get('dotted_labels'):
-        numbers=[n if n is not None else (int(m.group(1)) if (m:=re.fullmatch(r'\s*(?:[A-Za-z]\.)?\d+(?:\.\d+)*\.(\d+)\s*',str(i.get('label') or ''))) else None) for n,i in zip(numbers,items)]
+        # Also with a word prefix ("Example 0.12") or a part letter ("3.4a"), holdout v21 SJSU and CUNY.
+        numbers=[n if n is not None else (int(m.group(1)) if (m:=re.fullmatch(r'\s*(?:(?:Example|Exercise|Question|Problem)\s*)?(?:[A-Za-z]\.)?\d+(?:\.\d+)*\.(\d+)\s*(?:\(?[a-z]\)?)?\s*',str(i.get('label') or ''),re.I)) else None) for n,i in zip(numbers,items)]
     if len(numbers)==1 and numbers[0] is None and (case['source_id']=='statistics-confidence-intervals' or (case.get('single_unnumbered_item') and len(case['question_numbers'])==1)):numbers=[1 if case['source_id']=='statistics-confidence-intervals' else case['question_numbers'][0]]
     numbers=leading_continuation(case,items,numbers)
     # A page that prints no question numbers (the reference numbers its items in page order): the
@@ -247,6 +258,16 @@ def parsed_source_map(case,page,questions,previous=None):
         if len(groups_in_order)==len(case['question_numbers']):
             numbers=list(numbers)
             for k in free:numbers[k]=case['question_numbers'][groups_in_order.index(str(items[k].get('id') or k).split('.')[0])]
+        # The importer may save every unnumbered printed item as one part of a single multipart question
+        # (holdout v26 DadsWorksheets: ten rows, one question of ten parts). Each number then maps to it.
+        elif len(items)==1 and items[0].get('question_index') is not None and len(case['question_numbers'])>1:
+            q=questions[items[0]['question_index']] if 0<=items[0]['question_index']<len(questions) else {}
+            parts=((q.get('kind') or {}).get('Multipart') or {}).get('parts') or []
+            if len(parts)==len(case['question_numbers']):
+                shared={n:q for n in case['question_numbers']}
+                return {'numbers':[case['question_numbers'][0]],'by_number':shared,'index':{n:items[0]['question_index'] for n in case['question_numbers']},
+                        'all_saved':True,'unresolved':[],'status':{n:items[0].get('status') for n in case['question_numbers']},
+                        'groups':{n:[items[0]['question_index']] for n in case['question_numbers']},'merged':{},'provenance':'parts_of_one_question'}
     by_number={};index={};status={};unresolved=[];groups={};merged={}
     for number,item in zip(numbers,items):
         if number is None:continue
@@ -490,7 +511,10 @@ def score_case(case,store,trace,threshold=DEFAULT_THRESHOLD,page_index=0):
     # difference, judged per question (holdout v6: printed marks on four questions, none on one).
     persisted_ok=len(questions)==len(page['questions']) and all(q==t or (t.get('points') is None and dict(q,points=None)==t) for q,t in zip(questions,page['questions']))
     whole_bank_ok=len(banks[0]['questions'])==sum(len(p['questions']) for p in pages)
-    integrity_ok=bool(questions) and persisted_ok and whole_bank_ok and not broken_media and len({q['id'] for q in questions})==len(questions)
+    # A page whose every item was joined to the previous page's question saves none of its own
+    # (holdout v27, Census page 2: parts a-c joined to the page-1 question); that is not a lost bank.
+    only_merged=bool(merged) and not questions and all(i.get('status')=='merged_into_previous_page' for i in page.get('items') or [])
+    integrity_ok=(bool(questions) or only_merged) and persisted_ok and whole_bank_ok and not broken_media and len({q['id'] for q in questions})==len(questions)
     no_fake_figures=not invented_figures
     figure_ok=not missing_figures and no_fake_figures
     certification,content_ratio=content_reference(case,by_number,threshold)

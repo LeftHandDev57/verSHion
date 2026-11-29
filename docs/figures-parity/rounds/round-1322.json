@@ -1,0 +1,29 @@
+{
+ "round": 1322,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-04b",
+ "hypothesis": "Add a desktop action that copies the current measured data in a spreadsheet-friendly table. Verify the column choices and copied numbers against the reference and the rendered samples, including when the on-chart table is hidden.",
+ "started_at": "2026-11-28T19:31:20",
+ "git": "5a572987",
+ "before": {
+  "figure": 98.6,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T19:55:44",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "output",
+  "renders": []
+ },
+ "checker": "pass: Copy measurements puts all four numeric series on the desktop clipboard in all three table states.",
+ "result": "hit",
+ "evidence": "42 reaction-rate graph tests passed. 126 figures UI tests passed and 1 was ignored. The full census passed with no changed hashes. Task took 6 actions in the reference and 10 in verSHion, where it was previously unavailable. Default Framework build pasted four numeric series into Calc.",
+ "next": "Target reached"
+}

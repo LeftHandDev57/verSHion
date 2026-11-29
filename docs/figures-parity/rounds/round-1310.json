@@ -1,0 +1,29 @@
+{
+ "round": 1310,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-05a",
+ "hypothesis": "Add explicit choices for the first one, two, or three dashed half-life guides on the concentration plot while keeping the legacy automatic render. Probe each count and verify the guides meet the exact kinetic curve, for an expected gain of 4.2 points.",
+ "started_at": "2026-11-28T09:32:11",
+ "git": "e1fb733f",
+ "before": {
+  "figure": 64.8,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:41:02",
+ "after": {
+  "figure": 64.8,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: The zero-order key gives the wrong formula for the third guide, writing \\(7/(k[A]_0)\\) where the time is \\(7[A]_0/(8k)\\).",
+ "result": "miss",
+ "evidence": "34 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 8 actions, verSHion unavailable to 8 actions. The candidate probe passed at 69.0. Independent review found the third zero-order guide used the wrong worked formula; evidence withdrawn and score restored.",
+ "next": "reaction-rate-graph cap-05a"
+}

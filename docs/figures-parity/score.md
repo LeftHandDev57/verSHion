@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-21T17:30:07+00:00 · probe: 2026-11-21T09:30:07
+Generated: 2026-11-29T04:09:20+00:00 · probe: 2026-11-28T20:09:20
 
-**Pooled 97.0** · mean 97.0 over 77 figures · built 78 of 78 reference figures
+**Pooled 98.7** · mean 98.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -13,29 +13,25 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
-- `dot-plot`: 42 (20/48)
-  - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
-  - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
-  - cap-01d [version 3] Give students a blank number line to plot the data on — no evidence
-  - cap-02 [control 3] Draw X's instead of dots as the marks — no evidence
-  - cap-03c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
-  - cap-04d [control 3] Choose which ticks are numbered (every tick, every 2nd, 4th, 5th or 10th, or none) — no evidence
-- `normal-curve`: 42 (45/107)
-  - cap-04f [core 5] Find a region's bound from its area, as invNorm does — no evidence
-  - cap-01b [control 3] Tick the axis out to 4 standard deviations either side instead of 3 — no evidence
-  - cap-02b [control 3] Number the ticks as mu, mu ± sigma, mu ± 2 sigma … — no evidence
-  - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
-  - cap-02d [control 3] Leave the ticks unnumbered — no evidence
-  - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `probability-tree`: 53 (40/75)
-  - cap-01c [control 3] Add a fourth stage — no evidence
-  - cap-01d [control 3] Give a stage six outcomes (a die roll), up to 36 paths in all — no evidence
-  - cap-02d [control 3] Write a probability as a letter such as x — no evidence
-  - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
-  - cap-03b [control 3] Write path names run together (HT) — no evidence
-  - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-- `population-growth`: 98 (128/131)
-  - cap-05e [version 3] The inflection point and phase labels as blank lines, or unlabeled — no evidence
+- `bond-energy-curve`: 83 (58/70)
+  - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
+  - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
+  - cap-08 [control 3] Write a label at the far end of each axis, as your own text or none — no evidence
+  - cap-09 [control 3] Finish each end of each axis plainly or with an arrowhead — no evidence
+- `roller-coaster`: 88 (61/69)
+  - cap-01a [core 5] Build the track from two to eight points, evenly spaced — no evidence
+  - cap-07b [control 3] Write a friction label on a rough stretch — no evidence
+- `electrochemical-cells`: 88 (23/26)
+  - cap-06 [control 3] Type your own E°cell instead of the value from the table — no evidence
+- `spring`: 91 (64/70)
+  - cap-03b [control 3] Label every spring k, or number them k₁, k₂, k₃ — no evidence
+  - cap-07c [control 3] Draw a dashed equilibrium line — no evidence
+- `chromatography`: 93 (38/41)
+  - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
+- `pendulum`: 93 (42/45)
+  - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
+- `torque`: 97 (90/93)
+  - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
   - cap-02j [interaction 2] Place a transformation's line or center on the grid with a preview — no evidence
 - `circle`: 99 (161/163)
@@ -45,13 +41,17 @@ Comparable with the frozen baseline: **yes**
 - `bohr-model`: 100 (64/64)
 - `box-plot`: 100 (57/57)
 - `circuit-diagram`: 100 (61/61)
+- `circular-motion`: 100 (92/92)
+- `cladogram`: 100 (37/37)
 - `composite-shape`: 100 (50/50)
 - `cone`: 100 (66/66)
 - `coordinate-grid`: 100 (153/153)
 - `cylinder`: 100 (74/74)
 - `dna-protein-synthesis`: 100 (102/102)
 - `dot-and-cross`: 100 (56/56)
+- `dot-plot`: 100 (48/48)
 - `enzyme-kinetics`: 100 (85/85)
+- `equilibrium-graphs`: 100 (75/75)
 - `free-body-diagram`: 100 (67/67)
 - `gas-syringe`: 100 (32/32)
 - `gel-electrophoresis`: 100 (90/90)
@@ -61,6 +61,7 @@ Comparable with the frozen baseline: **yes**
 - `inclined-plane`: 100 (91/91)
 - `kite`: 100 (83/83)
 - `length-reading`: 100 (78/78)
+- `lever`: 100 (65/65)
 - `lewis-structures`: 100 (51/51)
 - `line-spectrum`: 100 (54/54)
 - `mapping-diagram`: 100 (36/36)
@@ -69,6 +70,7 @@ Comparable with the frozen baseline: **yes**
 - `micropipette-reading`: 100 (28/28)
 - `motion-graphs`: 100 (89/89)
 - `motion-map`: 100 (87/87)
+- `normal-curve`: 100 (107/107)
 - `nuclide-notation`: 100 (78/78)
 - `number-line`: 100 (71/71)
 - `ogive`: 100 (75/75)
@@ -80,17 +82,21 @@ Comparable with the frozen baseline: **yes**
 - `particle-diagram`: 100 (76/76)
 - `pedigree`: 100 (95/95)
 - `ph-reading`: 100 (38/38)
+- `phase-diagram`: 100 (70/70)
 - `photoelectron-spectrum`: 100 (50/50)
 - `photosynthesis`: 100 (125/125)
 - `pie-chart`: 100 (93/93)
+- `population-growth`: 100 (131/131)
 - `predator-prey`: 100 (96/96)
 - `prism`: 100 (94/94)
+- `probability-tree`: 100 (75/75)
 - `projectile-motion`: 100 (74/74)
 - `pulley`: 100 (102/102)
 - `punnett-square`: 100 (90/90)
 - `pyramid`: 100 (75/75)
 - `ray-diagram`: 100 (115/115)
 - `reaction-energy-diagram`: 100 (101/101)
+- `reaction-rate-graph`: 100 (71/71)
 - `rectangle`: 100 (86/86)
 - `regular-polygon`: 100 (79/79)
 - `ruler-reading`: 100 (62/62)
@@ -109,4 +115,5 @@ Comparable with the frozen baseline: **yes**
 - `venn-diagram`: 100 (53/53)
 - `volume-by-displacement`: 100 (58/58)
 - `volume-reading`: 100 (59/59)
+- `vsepr-shapes`: 100 (49/49)
 - `waves`: 100 (100/100)

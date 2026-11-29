@@ -1,0 +1,35 @@
+{
+ "round": 1805,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-05a",
+ "hypothesis": "A Show curve labels checkbox lets a teacher display or hide the annotations beside each plotted line while preserving the curves and printed working. Evidence will toggle the annotations off. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T08:20:45",
+ "git": "7b0cd680",
+ "before": {
+  "figure": 68.0,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:31:37",
+ "after": {
+  "figure": 72.0,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:curve_labels=false",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1805/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1805/equilibrium-graphs/ef3a9d14b4adc848.png"
+   }
+  ]
+ },
+ "checker": "pass: Show curve labels hides the annotations and their leader lines while preserving the plotted curves and working.",
+ "result": "hit",
+ "evidence": "50 focused tests passed with the legacy label audit deferred; census unchanged and scoped strict probe passed; reference 2 actions, editor after 3; independently checked formula labels and chemistry.",
+ "next": "equilibrium-graphs cap-06a"
+}

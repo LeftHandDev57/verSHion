@@ -1,0 +1,50 @@
+{
+ "round": 1707,
+ "figure": "normal-curve",
+ "capability": "cap-02e",
+ "hypothesis": "An independent second axis row can display values, z-scores, symbolic offsets, blanks, or no row. An automatic default continues to expand the existing combined preset. Expected +2.8 points.",
+ "started_at": "2026-11-27T23:57:52",
+ "git": "08c08050",
+ "before": {
+  "figure": 57.9,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:07:23",
+ "after": {
+  "figure": 60.7,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:second_ticks=Values",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/10124cc4d829c5b3.png"
+   },
+   {
+    "token": "changes:second_ticks=z-scores",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/8fc4017f50cba16d.png"
+   },
+   {
+    "token": "changes:second_ticks=Mean and SD",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/11705df618dfff74.png"
+   },
+   {
+    "token": "changes:second_ticks=Blank lines",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/3d6560fc72847f84.png"
+   }
+  ]
+ },
+ "checker": "pass: The Second axis row control independently adds values, z-scores, mean and SD symbols, or blank lines.",
+ "result": "hit",
+ "evidence": "21 focused figtest tests and census passed with zero changed census IDs. Four strict probe overrides passed. Task: reference 2 actions, app 4 unsuccessful before and 5 to finish after. The automatic setting preserves the saved combined preset.",
+ "next": "normal-curve cap-02f"
+}

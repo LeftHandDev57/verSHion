@@ -1,0 +1,60 @@
+{
+ "round": 1807,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-06b",
+ "hypothesis": "Independent x and y title modes will support typed text, a write-in line, or a missing title for either axis. The automatic unit text stays on opening graphs. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T08:43:22",
+ "git": "ed015267",
+ "before": {
+  "figure": 76.0,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:56:15",
+ "after": {
+  "figure": 80.0,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_title\":\"Sample heading\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/e0feac57c8fe962e.png"
+   },
+   {
+    "token": "changes:{\"x_title_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/5389e5408dead446.png"
+   },
+   {
+    "token": "changes:{\"x_title_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/5c19a2f035865580.png"
+   },
+   {
+    "token": "changes:{\"y_title\":\"Sample heading\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/e60eaa5695eb29e7.png"
+   },
+   {
+    "token": "changes:{\"y_title_mode\":\"Blank line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/ea9d530527c8e4fc.png"
+   },
+   {
+    "token": "changes:{\"y_title_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1807/equilibrium-graphs/458f76dfb22debcf.png"
+   }
+  ]
+ },
+ "checker": "pass: Both axis titles independently support text, a write-in line, or no title while keeping the numbered axes.",
+ "result": "hit",
+ "evidence": "52 focused tests passed with the legacy audit deferred; census unchanged, scoped strict probe passed; reference 3 actions, editor after 5; student and Print checked.",
+ "next": "equilibrium-graphs cap-06c"
+}

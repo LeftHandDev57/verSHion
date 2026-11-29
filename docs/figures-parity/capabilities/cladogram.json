@@ -1,0 +1,84 @@
+{
+ "figure": "cladogram",
+ "site": "biology",
+ "slug": "cladogram",
+ "capabilities": [
+  {
+   "id": "cap-01",
+   "text": "Build a tree of 2 to 16 taxa in clades nested inside clades, in any order",
+   "class": "core",
+   "evidence": "changes:tree=((((Lamprey, Shark), Perch), Frog), Lizard)",
+   "note": ""
+  },
+  {
+   "id": "cap-02a",
+   "text": "Mark a trait as a tick on the branch leading into each clade",
+   "class": "core",
+   "evidence": "param:clade_traits + changes:{\"tree\":\"(((Human, Chimp)Shared ancestry, Gorilla), Orangutan)\",\"clade_traits\":true}",
+   "note": "ours writes a name at an ancestor node (a name after a bracket), not a tick on the branch"
+  },
+  {
+   "id": "cap-02b",
+   "text": "Mark one trait on the root, shared by every taxon",
+   "class": "control",
+   "evidence": "param:root_trait + changes:root_trait=Shared ancestry",
+   "note": ""
+  },
+  {
+   "id": "cap-03",
+   "text": "Start from a ready-made tree: vertebrates, land plants, apes, or taxa A to F with numbered traits",
+   "class": "control",
+   "evidence": "changes:{\"tree\":\"(Lamprey, (Skate, (Salmon, (Salamander, (Turtle, Mouse)Amniotic membranes)Limbs with digits)Bony skeleton)Jaws)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true} + changes:{\"tree\":\"(Moss, (Clubmoss, (Fern, (Pine, (Lily)Flowers)Seeds)Megaphylls)Vascular tissue)\",\"root_trait\":\"Protected embryos\",\"clade_traits\":true} + changes:{\"tree\":\"(Gibbon, (Orangutan, (Gorilla, (Chimpanzee, Human))))\",\"root_trait\":\"No external tail\",\"clade_traits\":true} + changes:{\"tree\":\"(A, (B, (C, (D, (E, F)5)4)3)2)\",\"root_trait\":\"1\",\"clade_traits\":true}",
+   "note": ""
+  },
+  {
+   "id": "cap-04",
+   "text": "Draw the branches diagonally with the taxa along the top, instead of rectangular with the taxa down the right",
+   "class": "control",
+   "evidence": "param-choice:shape=diagonal + changes:shape=diagonal",
+   "note": "ours' slanted shape keeps the taxa down the right side"
+  },
+  {
+   "id": "cap-05a",
+   "text": "Write the taxon names, or leave blank lines for them",
+   "class": "version",
+   "evidence": "param-choice:taxon_labels=Names + param-choice:taxon_labels=Blank lines + changes:taxon_labels=Blank lines",
+   "note": ""
+  },
+  {
+   "id": "cap-05b",
+   "text": "Leave any one taxon's name blank",
+   "class": "version",
+   "evidence": "param:blank_taxon + changes:blank_taxon=2",
+   "note": ""
+  },
+  {
+   "id": "cap-06",
+   "text": "Write the traits, leave numbered blank lines, draw ticks alone, or leave them off",
+   "class": "version",
+   "evidence": "param-choice:trait_marks=Names + param-choice:trait_marks=Blank lines + param-choice:trait_marks=Ticks only + param-choice:trait_marks=Off + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Names\"} + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Blank lines\"} + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Ticks only\"} + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"trait_marks\":\"Off\"}",
+   "note": ""
+  },
+  {
+   "id": "cap-07a",
+   "text": "Number the nodes",
+   "class": "control",
+   "evidence": "param:number_nodes + changes:number_nodes=true",
+   "note": ""
+  },
+  {
+   "id": "cap-07b",
+   "text": "Write a chart title",
+   "class": "control",
+   "evidence": "param:chart_title + changes:chart_title=Vertebrate relationships",
+   "note": ""
+  },
+  {
+   "id": "cap-07c",
+   "text": "Print an answer key line",
+   "class": "version",
+   "evidence": "param:answer_key + changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"taxon_labels\":\"Blank lines\",\"trait_marks\":\"Blank lines\",\"answer_key\":true}",
+   "note": ""
+  }
+ ]
+}

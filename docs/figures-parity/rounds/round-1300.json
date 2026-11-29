@@ -1,0 +1,35 @@
+{
+ "round": 1300,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-02a",
+ "hypothesis": "An additional Graph option lets a teacher compare [A], ln[A] and 1/[A] for the same reaction and time range. Evidence changes:mode=Compare rate-law plots. Expected reaction-rate-graph +7.0 points.",
+ "started_at": "2026-11-27T16:30:02",
+ "git": "30d2d996",
+ "before": {
+  "figure": 26.8,
+  "pooled": 92.7
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T17:44:52",
+ "after": {
+  "figure": 33.8,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:mode=Compare rate-law plots",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/f3851ec1605cb5c2.png"
+   }
+  ]
+ },
+ "checker": "pass: Compare rate-law plots draws all three transforms over the same time range, with correct student blanks and greyscale Print.",
+ "result": "hit",
+ "evidence": "All 23 reaction-rate-graph tests passed in figtest. census_baseline passed with zero changed IDs. Strict probe of this figure passed. Task finished in 1 action on the reference and 3 in verSHion after stopping after 2 on the baseline. Student and Print checked. The rest of the figures suite was still running at closure.",
+ "next": "reaction-rate-graph cap-02b"
+}

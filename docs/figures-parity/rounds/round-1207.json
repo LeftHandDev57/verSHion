@@ -1,0 +1,40 @@
+{
+ "round": 1207,
+ "figure": "circular-motion",
+ "capability": "cap-04b",
+ "hypothesis": "Side and All three options complete the vertical position choices for a string or loop. Evidence: side and all-three renders. Expected circular-motion +3.2.",
+ "started_at": "2026-11-28T07:28:07",
+ "git": "fc1da2b3",
+ "before": {
+  "figure": 44.6,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:47:47",
+ "after": {
+  "figure": 47.8,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"Side\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1207-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1207-framework/probe/circular-motion/49e5c5ddac6affeb.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"position\":\"All three\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1207-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1207-framework/probe/circular-motion/9ac0f9d24c294f8d.png"
+   }
+  ]
+ },
+ "checker": "pass: Side and All three display the requested vertical positions with correct radial forces and reach parity in four desktop actions.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, and strict probe passed. Desktop task: reference 4 actions, verSHion 2 (stopped) to 4 (finished). Independently checked String and Loop.",
+ "next": "circular-motion cap-05b"
+}

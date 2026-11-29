@@ -1,0 +1,40 @@
+{
+ "round": 1317,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-06b",
+ "hypothesis": "Add the three equivalent concentration notations to controls, plots, tables and rates, with the correct reciprocal units and unchanged physical values. Probe both alternatives to M.",
+ "started_at": "2026-11-28T18:36:30",
+ "git": "83592cff",
+ "before": {
+  "figure": 77.5,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T18:50:05",
+ "after": {
+  "figure": 81.7,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol/L\",\"order\":\"Second\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/25815bed794de6c4.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\",\"order\":\"Second\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/8877a3c614fe46a7.png"
+   }
+  ]
+ },
+ "checker": "pass: All three concentration units are selectable and update the labels while preserving the plotted values.",
+ "result": "hit",
+ "evidence": "37 figure tests and census_baseline passed in figtest with zero census changes. Task actions: reference 4, desktop 8. Independent review checked the reciprocal labels and unchanged numeric data. Added a test to preserve a reactant named M in diagnostic messages.",
+ "next": "reaction-rate-graph cap-06c"
+}

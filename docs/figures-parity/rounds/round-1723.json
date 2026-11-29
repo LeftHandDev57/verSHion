@@ -1,0 +1,35 @@
+{
+ "round": 1723,
+ "figure": "normal-curve",
+ "capability": "cap-05d",
+ "hypothesis": "A teacher can enter a custom label for each marked value. The text follows its dotted guide, stays readable when long or crowded, and appears in student and Print copies.",
+ "started_at": "2026-11-28T09:14:41",
+ "git": "f4b8322f",
+ "before": {
+  "figure": 91.6,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:27:33",
+ "after": {
+  "figure": 94.4,
+  "pooled": 93.6
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"Text\",\"mark_text_1\":\"Target score\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/dbd984db1e79ecb0.png"
+   }
+  ]
+ },
+ "checker": "pass: The teacher can enter “Target score” above the correct dotted guide, and the label carries through to student and Print copies.",
+ "result": "hit",
+ "evidence": "41 Normal Curve tests and registry SVG census passed with zero changed figure ids; strict probe passed; reference 5 actions, app 4 (unfinished) to 7 (finished); wrapped labels verified in student, key and grayscale Print.",
+ "next": "normal-curve cap-06b"
+}

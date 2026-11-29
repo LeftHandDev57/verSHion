@@ -1,0 +1,35 @@
+{
+ "round": 1902,
+ "figure": "probability-tree",
+ "capability": "cap-02d",
+ "hypothesis": "Accepting a letter as a branch probability lets a teacher label an unknown with x and preserve the other branches. Evidence changes:first=Rain x, Dry 0.7. Expected probability-tree +4.0.",
+ "started_at": "2026-11-27T20:11:32",
+ "git": "1ac2377b",
+ "before": {
+  "figure": 61.3,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:46:06",
+ "after": {
+  "figure": 65.3,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:first=Rain x, Dry 0.7",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1902/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1902/probability-tree/97c22ec58af4968e.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can enter `x` in the First stage field, and only the paths through that branch have blank products.",
+ "result": "hit",
+ "evidence": "Probability-tree tests 10/10 and all-figure census pass with four test threads under figtest with a local verSHion opt-level=1 override. No census hashes changed. Task: reference 1 action, verSHion stopped after 1 before and finished in 1 after. First checker found a clipped validation message, shortened and rechecked in Colour and Print.",
+ "next": "probability-tree cap-02e"
+}

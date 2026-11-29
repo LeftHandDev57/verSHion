@@ -1,0 +1,40 @@
+{
+ "round": 1319,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-07a",
+ "hypothesis": "Add a toggle for numeric axis scales across the time and rate plots. Preserve model geometry, the separate grid setting and deliberate guide captions. Verify the numbered default and the unnumbered sketch.",
+ "started_at": "2026-11-28T19:01:59",
+ "git": "c55a4f87",
+ "before": {
+  "figure": 85.9,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T19:08:00",
+ "after": {
+  "figure": 90.1,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:axis_numbers=false",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/252010e2736cdcc3.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"axis_numbers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/869fcd17c9b7c7ed.png"
+   }
+  ]
+ },
+ "checker": "pass: The Axis numbers control hides scales on all three comparison plots and preserves curves, grids, and titles. The student copy hides answers and Print is greyscale.",
+ "result": "hit",
+ "evidence": "39 figure tests and census_baseline passed in figtest with no census changes. Reference 2 actions and desktop 6. Independent review verified identical plot interiors and unchanged numbered default, Student and Print.",
+ "next": "reaction-rate-graph cap-07d"
+}

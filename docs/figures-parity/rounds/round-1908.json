@@ -1,0 +1,35 @@
+{
+ "round": 1908,
+ "figure": "probability-tree",
+ "capability": "cap-05a",
+ "hypothesis": "Add a direction setting so a teacher can grow the tree from its root at the top to the terminal paths below. Evidence changes:direction=Top to bottom. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T09:19:12",
+ "git": "d1f0530f",
+ "before": {
+  "figure": 85.3,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:43:54",
+ "after": {
+  "figure": 89.3,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:direction=Top to bottom",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1908/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1908/probability-tree/3161b0bb434e0727.png"
+   }
+  ]
+ },
+ "checker": "pass: The Direction control grows the tree downward, keeps path labels and products upright beneath their leaves, and preserves the existing horizontal layout.",
+ "result": "hit",
+ "evidence": "Focused figtest 16/16; all-figure census pass, no census changes. Reference 2 actions, verSHion 1 before (stopped), 2 after. Two review findings fixed: hidden-outcome spacing and vertical sum-warning clipping. Twenty prior unique probe renders are byte-identical.",
+ "next": "probability-tree cap-05b"
+}

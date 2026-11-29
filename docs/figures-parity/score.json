@@ -1,13 +1,16 @@
 {
- "generated_at": "2026-11-21T17:30:07+00:00",
- "probe_checked_at": "2026-11-21T09:30:07",
+ "generated_at": "2026-11-29T04:09:20+00:00",
+ "probe_checked_at": "2026-11-28T20:09:20",
  "comparable": true,
  "drift": [],
- "pooled": 97.0,
- "mean": 97.0,
- "figures_scored": 77,
- "figures_built": 78,
- "figures_missing": [],
+ "pooled": 98.7,
+ "mean": 98.5,
+ "figures_scored": 91,
+ "figures_built": 92,
+ "figures_missing": [
+  "math/composite-3d-shape",
+  "physics/electric-and-magnetic-fields"
+ ],
  "figures": {
   "angles": {
    "score": 100.0,
@@ -30,12 +33,63 @@
    "unclassified": 0,
    "gaps": []
   },
+  "bond-energy-curve": {
+   "score": 82.9,
+   "got": 58.0,
+   "total": 70.0,
+   "unclassified": 0,
+   "gaps": [
+    {
+     "id": "cap-07f",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Draw the gridlines light, standard or bold, or leave them off",
+     "why": "no evidence"
+    },
+    {
+     "id": "cap-07g",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Add minor gridlines, 2, 4 or 5 per block",
+     "why": "no evidence"
+    },
+    {
+     "id": "cap-08",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Write a label at the far end of each axis, as your own text or none",
+     "why": "no evidence"
+    },
+    {
+     "id": "cap-09",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Finish each end of each axis plainly or with an arrowhead",
+     "why": "no evidence"
+    }
+   ]
+  },
   "box-plot": {
    "score": 100.0,
    "got": 57.0,
    "total": 57.0,
    "unclassified": 0,
    "gaps": []
+  },
+  "chromatography": {
+   "score": 92.7,
+   "got": 38.0,
+   "total": 41.0,
+   "unclassified": 0,
+   "gaps": [
+    {
+     "id": "cap-06",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Label the glass rod, paper, solvent front, pencil line, solvent and beaker",
+     "why": "no evidence"
+    }
+   ]
   },
   "circle": {
    "score": 98.8,
@@ -56,6 +110,20 @@
    "score": 100.0,
    "got": 61.0,
    "total": 61.0,
+   "unclassified": 0,
+   "gaps": []
+  },
+  "circular-motion": {
+   "score": 100.0,
+   "got": 92.0,
+   "total": 92.0,
+   "unclassified": 0,
+   "gaps": []
+  },
+  "cladogram": {
+   "score": 100.0,
+   "got": 37.0,
+   "total": 37.0,
    "unclassified": 0,
    "gaps": []
   },
@@ -102,65 +170,23 @@
    "gaps": []
   },
   "dot-plot": {
-   "score": 41.7,
-   "got": 20.0,
+   "score": 100.0,
+   "got": 48.0,
    "total": 48.0,
+   "unclassified": 0,
+   "gaps": []
+  },
+  "electrochemical-cells": {
+   "score": 88.5,
+   "got": 23.0,
+   "total": 26.0,
    "unclassified": 0,
    "gaps": [
     {
-     "id": "cap-01b",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Give the data as a frequency table: each value once with how many of it there are",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01c",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01d",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Give students a blank number line to plot the data on",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02",
+     "id": "cap-06",
      "class": "control",
      "weight": 3.0,
-     "text": "Draw X's instead of dots as the marks",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Put a blank line in place of the chart or axis title for students",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose which ticks are numbered (every tick, every 2nd, 4th, 5th or 10th, or none)",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Finish an end of the number line with an arrow",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Finish an end of the number line with a circle",
+     "text": "Type your own E°cell instead of the value from the table",
      "why": "no evidence"
     }
    ]
@@ -169,6 +195,13 @@
    "score": 100.0,
    "got": 85.0,
    "total": 85.0,
+   "unclassified": 0,
+   "gaps": []
+  },
+  "equilibrium-graphs": {
+   "score": 100.0,
+   "got": 75.0,
+   "total": 75.0,
    "unclassified": 0,
    "gaps": []
   },
@@ -235,6 +268,13 @@
    "unclassified": 0,
    "gaps": []
   },
+  "lever": {
+   "score": 100.0,
+   "got": 65.0,
+   "total": 65.0,
+   "unclassified": 0,
+   "gaps": []
+  },
   "lewis-structures": {
    "score": 100.0,
    "got": 51.0,
@@ -292,152 +332,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 42.1,
-   "got": 45.0,
+   "score": 100.0,
+   "got": 107.0,
    "total": 107.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-04f",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Find a region's bound from its area, as invNorm does",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Tick the axis out to 4 standard deviations either side instead of 3",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Number the ticks as mu, mu ± sigma, mu ± 2 sigma …",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Put blank lines under the ticks for students to fill in",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Leave the ticks unnumbered",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add a second row of numbers under the first",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02f",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add more ticks at values you type",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw a line up to the curve at each standard deviation",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Make the standard-deviation lines solid rather than dashed",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the percent in each section by the empirical rule (34%, 13.5%, 2.35% …)",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the exact percent in each section",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04g",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Shade up to four regions on one curve",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04i",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a region's area as a percent",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04j",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave a region's area as a blank line for students",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark a value with a dotted line up to the curve, labelled with the value",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with its z-score",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with its percentile rank",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with your own text",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Show a density axis",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Put a blank line in place of the chart or axis title for students",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "nuclide-notation": {
    "score": 100.0,
@@ -509,10 +408,32 @@
    "unclassified": 0,
    "gaps": []
   },
+  "pendulum": {
+   "score": 93.3,
+   "got": 42.0,
+   "total": 45.0,
+   "unclassified": 0,
+   "gaps": [
+    {
+     "id": "cap-04",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Letter the swing's three positions A, B and C, each letter editable",
+     "why": "no evidence"
+    }
+   ]
+  },
   "ph-reading": {
    "score": 100.0,
    "got": 38.0,
    "total": 38.0,
+   "unclassified": 0,
+   "gaps": []
+  },
+  "phase-diagram": {
+   "score": 100.0,
+   "got": 70.0,
+   "total": 70.0,
    "unclassified": 0,
    "gaps": []
   },
@@ -538,19 +459,11 @@
    "gaps": []
   },
   "population-growth": {
-   "score": 97.7,
-   "got": 128.0,
+   "score": 100.0,
+   "got": 131.0,
    "total": 131.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-05e",
-     "class": "version",
-     "weight": 3.0,
-     "text": "The inflection point and phase labels as blank lines, or unlabeled",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "predator-prey": {
    "score": 100.0,
@@ -567,96 +480,11 @@
    "gaps": []
   },
   "probability-tree": {
-   "score": 53.3,
-   "got": 40.0,
+   "score": 100.0,
+   "got": 75.0,
    "total": 75.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-01c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add a fourth stage",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Give a stage six outcomes (a die roll), up to 36 paths in all",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a probability as a letter such as x",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02e",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave a single probability empty for students to fill in",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write path names run together (HT)",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Multiply fraction branches out to a fraction in lowest terms",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04a",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Show, blank (for students) or hide the outcomes, set on its own",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Show, blank (for students) or hide the path names, set on its own",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Grow the tree top to bottom instead of left to right",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a label at the start of the tree",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a title over each stage",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04i",
-     "class": "interaction",
-     "weight": 2.0,
-     "text": "Click any single label on the figure to make it a blank",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "projectile-motion": {
    "score": 100.0,
@@ -700,6 +528,13 @@
    "unclassified": 0,
    "gaps": []
   },
+  "reaction-rate-graph": {
+   "score": 100.0,
+   "got": 71.0,
+   "total": 71.0,
+   "unclassified": 0,
+   "gaps": []
+  },
   "rectangle": {
    "score": 100.0,
    "got": 86.0,
@@ -713,6 +548,28 @@
    "total": 79.0,
    "unclassified": 0,
    "gaps": []
+  },
+  "roller-coaster": {
+   "score": 88.4,
+   "got": 61.0,
+   "total": 69.0,
+   "unclassified": 0,
+   "gaps": [
+    {
+     "id": "cap-01a",
+     "class": "core",
+     "weight": 5.0,
+     "text": "Build the track from two to eight points, evenly spaced",
+     "why": "no evidence"
+    },
+    {
+     "id": "cap-07b",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Write a friction label on a rough stretch",
+     "why": "no evidence"
+    }
+   ]
   },
   "ruler-reading": {
    "score": 100.0,
@@ -862,6 +719,28 @@
    "unclassified": 0,
    "gaps": []
   },
+  "spring": {
+   "score": 91.4,
+   "got": 64.0,
+   "total": 70.0,
+   "unclassified": 0,
+   "gaps": [
+    {
+     "id": "cap-03b",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Label every spring k, or number them k₁, k₂, k₃",
+     "why": "no evidence"
+    },
+    {
+     "id": "cap-07c",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Draw a dashed equilibrium line",
+     "why": "no evidence"
+    }
+   ]
+  },
   "spring-scale": {
    "score": 100.0,
    "got": 51.0,
@@ -896,6 +775,21 @@
    "total": 64.0,
    "unclassified": 0,
    "gaps": []
+  },
+  "torque": {
+   "score": 96.8,
+   "got": 90.0,
+   "total": 93.0,
+   "unclassified": 0,
+   "gaps": [
+    {
+     "id": "cap-06d",
+     "class": "control",
+     "weight": 3.0,
+     "text": "Draw the forces holding the beam up",
+     "why": "no evidence"
+    }
+   ]
   },
   "transformations": {
    "score": 98.4,
@@ -958,6 +852,13 @@
    "score": 100.0,
    "got": 59.0,
    "total": 59.0,
+   "unclassified": 0,
+   "gaps": []
+  },
+  "vsepr-shapes": {
+   "score": 100.0,
+   "got": 49.0,
+   "total": 49.0,
    "unclassified": 0,
    "gaps": []
   },

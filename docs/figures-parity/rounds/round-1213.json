@@ -1,0 +1,50 @@
+{
+ "round": 1213,
+ "figure": "circular-motion",
+ "capability": "cap-06d",
+ "hypothesis": "Independent gravity visibility and label controls support drawing its arrow, custom label, or blank in vertical and conical setups. Expected circular-motion +3.3.",
+ "started_at": "2026-11-28T09:47:42",
+ "git": "a4a2a668",
+ "before": {
+  "figure": 64.1,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:12:12",
+ "after": {
+  "figure": 67.4,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"vertical_surface\":\"Hill\",\"show_forces\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/34cd924981ee7b50.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Vertical circle\",\"gravity_lab\":\"Weight\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/2b9e09f6622b06a3.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"gravity_lab_mode\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/0863c909da14c3c6.png"
+   },
+   {
+    "token": "changes:{\"setup\":\"Conical pendulum\",\"show_forces\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-circular-m-72064867680abf48/.figures-parity/renders/round-1213-framework/probe/circular-motion/86f9f3c39462ff5b.png"
+   }
+  ]
+ },
+ "checker": "pass: Shared force visibility matches the Hill task, and the gravity label can be edited or hidden independently.",
+ "result": "hit",
+ "evidence": "Framework: 26 focused tests, all 426 census hashes, strict probe, and desktop replay passed. Shared visibility removes both applicable forces. Independent check verified the Hill force magnitudes, separate gravity label, and grayscale Print.",
+ "next": "circular-motion cap-06e"
+}

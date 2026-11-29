@@ -1,0 +1,55 @@
+{
+ "round": 1116,
+ "figure": "phase-diagram",
+ "capability": "cap-07g",
+ "hypothesis": "Independent numbering choices let teachers label every line, every second, fifth or tenth line, or no lines while keeping the grid. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T09:19:06",
+ "git": "a3ee5b82",
+ "before": {
+  "figure": 91.4,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:46:45",
+ "after": {
+  "figure": 95.7,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 5th line\",\"y_numbering\":\"No numbers\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/e17720c7d7041a62.png"
+   },
+   {
+    "token": "changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every line\",\"y_numbering\":\"Every 10th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/a6f0e8ff940ec345.png"
+   },
+   {
+    "token": "changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 2nd line\",\"y_numbering\":\"Every line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/5c75ff356959601b.png"
+   },
+   {
+    "token": "changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 10th line\",\"y_numbering\":\"Every 2nd line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/208366d4c56d2b20.png"
+   },
+   {
+    "token": "changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"No numbers\",\"y_numbering\":\"Every 5th line\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1116/phase-diagram/17cd3bf0b1fdfec9.png"
+   }
+  ]
+ },
+ "checker": "pass: The temperature and pressure numbering controls work independently, preserve the grid, and keep selected tick numbers visible beside answer readings.",
+ "result": "hit",
+ "evidence": "67 phase-diagram tests passed under figtest, including numbering cadence, dense grids, and separate answer readings. All-figure share-link round trip passed. Census changed no ids. Strict probe passed. Task actions: reference 4, verSHion 3 blocked to 6 complete.",
+ "next": "phase-diagram cap-08"
+}

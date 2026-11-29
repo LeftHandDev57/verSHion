@@ -189,7 +189,7 @@ fn it_is_registered_with_a_faq_examples_and_its_controls() {
     let faq = crate::figures::faq::faq_for(ID);
     assert!((4..=6).contains(&faq.len()), "{} entries", faq.len());
     let keys: Vec<&str> = (d.params)().iter().map(|p| p.key).collect();
-    for k in ["molecule", "lone", "angles", "labels", "turn", "tilt", SHOW_ANSWERS, "style", "label_size"] {
+    for k in ["formula", "molecule", "lone", "angles", "labels", "turn", "tilt", SHOW_ANSWERS, "style", "label_size"] {
         assert!(keys.contains(&k), "no {k} param");
     }
     assert!(crate::figures::chemistry::skin_intro(ID).is_some());
@@ -211,6 +211,246 @@ fn it_is_registered_with_a_faq_examples_and_its_controls() {
             let svg = def().svg(&q);
             assert!(svg.contains("<svg") && svg.len() > 1500, "{}", e.name);
         }
+    }
+}
+
+#[test]
+fn wedge_drawing_encodes_bond_depth_and_keeps_the_student_answers_blank() {
+    let drawing = s("bond_drawing", "Wedge-and-dash");
+    let opening = svg_of(&[drawing.clone()]);
+    assert_eq!(opening.matches(r#"data-o="wedge-solid""#).count(), 2);
+    assert_eq!(opening.matches(r#"data-o="wedge-hash""#).count(), 6);
+    assert_eq!(opening.matches(r#"data-o="wedge-plane""#).count(), 1);
+    assert!(opening.contains(r#"data-o="wedge-hash" data-f="b4""#));
+    assert!(svg_of(&[drawing.clone(), f("turn", 180.0)])
+        .contains(r#"data-o="wedge-solid" data-f="b4""#));
+
+    let (sf6, report) = build_of(&[drawing.clone(), s("molecule", "SF6")]);
+    let crossing = sf6.find(r#"data-o="wedge-solid" data-f="b3""#).unwrap();
+    let inner_fluorine = sf6.find(r#"data-o="atom" data-f="a6""#).unwrap();
+    let label_at = sf6.find(r#"data-o="atomhalo" data-f="a6""#).unwrap();
+    assert!(inner_fluorine < crossing && crossing < label_at);
+    let atom = &report.atoms[6];
+    assert!((wedge_label_at(atom, "F", 17.0, &report.bonds).0 - (atom.p.0 + 0.5 * atom.r)).abs() < 1e-9);
+
+    let pcl5 = key(&[drawing.clone(), s("molecule", "PCl5"), f("turn", 45.0), f("tilt", 25.0)]);
+    let rear_chlorine = &pcl5.atoms[2];
+    assert!(wedge_label_at(rear_chlorine, "Cl", 17.0, &pcl5.bonds).1 > rear_chlorine.p.1 + 0.35 * 17.0);
+
+    let xenon = svg_of(&[drawing.clone(), s("molecule", "XeF4"), f("turn", 10.0), f("tilt", 62.0)]);
+    assert_eq!(xenon.matches(r#"data-o="lone""#).count(), 4);
+    assert_eq!(xenon.matches(r#"data-o="lonehalo""#).count(), 4);
+    assert!(xenon.rfind(r#"data-o="wedge-hash""#).unwrap()
+        < xenon.find(r#"data-o="lonehalo""#).unwrap());
+
+    let worksheet = student(&[drawing]);
+    assert!(has(&worksheet.panel, "Molecular shape: ______"));
+    assert!(worksheet.angles.is_empty());
+    assert_eq!(svg_of(&[]), svg_of(&[s("bond_drawing", "Ball-and-stick")]));
+}
+
+#[test]
+fn lone_pair_switches_between_dots_lobes_and_hidden() {
+    let ammonia = s("molecule", "NH3");
+    let form = s("lone_form", "Lobes");
+    let dots = svg_of(&[ammonia.clone()]);
+    assert_eq!(dots.matches(r#"data-o="lone""#).count(), 2);
+    assert!(dots.contains(r#"data-o="loneguide""#));
+    assert!(!dots.contains(r#"data-o="lobe""#));
+    assert_eq!(dots, svg_of(&[ammonia.clone(), s("lone_form", "Dots")]));
+
+    let lobe = svg_of(&[ammonia.clone(), form.clone()]);
+    assert_eq!(lobe.matches(r#"data-o="lobe""#).count(), 1);
+    assert_eq!(lobe.matches(r#"data-o="lone""#).count(), 2);
+    assert!(!lobe.contains(r#"data-o="loneguide""#));
+    assert!(lobe.find(r#"data-o="lobe""#).unwrap() < lobe.find(r#"data-o="lone""#).unwrap());
+    let hidden = svg_of(&[ammonia.clone(), form.clone(), b("lone", false)]);
+    assert!(!hidden.contains(r#"data-o="lobe""#));
+    assert!(!hidden.contains(r#"data-o="lone""#));
+    assert!(!hidden.contains("Each shaded lobe"));
+    let xenon = svg_of(&[
+        s("molecule", "XeF4"), s("bond_drawing", "Wedge-and-dash"), form.clone(),
+        f("turn", 10.0), f("tilt", 62.0),
+    ]);
+    assert_eq!(xenon.matches(r##"mask="url(#lobe-atoms-"##).count(), 2);
+    assert!(xenon.rfind(r#"data-o="wedge-hash""#).unwrap()
+        < xenon.find(r#"data-o="lobe""#).unwrap());
+    let halo = ELECTRON_HALO_RADIUS * 1.4;
+    for (molecule, turn, tilt, count) in [
+        ("NH3", 10.0, -70.0, 1),
+        ("NH3", 6.0, -82.0, 1),
+        ("NH3", 132.0, -42.0, 1),
+        ("H2O", 78.0, 36.0, 2),
+    ] {
+        let (svg, report) = build_of(&[
+            s("molecule", molecule), form.clone(), s("label_size", "Large"),
+            f("turn", turn), f("tilt", tilt),
+        ]);
+        assert_eq!(svg.matches(r#"data-o="lobe""#).count(), count, "{molecule} {turn}/{tilt}");
+        assert_eq!(svg.matches(r#"data-o="lone""#).count(), 2 * count);
+        assert!(svg.rfind(r#"data-o="lobe""#).unwrap() < svg.find(r#"data-o="lonehalo""#).unwrap());
+        assert!(svg.rfind(r#"data-o="lonehalo""#).unwrap() < svg.find(r#"data-o="lone""#).unwrap());
+        for (i, pair) in report.lone.iter().enumerate() {
+            for &dot in &pair.dots {
+                assert!(report.atoms.iter().filter(|a| !a.hidden)
+                    .all(|a| dist(a.p, dot) > a.r + halo));
+                assert!(report.lone[..i].iter().flat_map(|other| other.dots)
+                    .all(|other| dist(dot, other) > 2.0 * halo));
+            }
+        }
+    }
+    assert!(student(&[ammonia, form]).angles.is_empty());
+}
+
+#[test]
+fn outer_electrons_follow_the_ligands_and_ignore_the_central_switch() {
+    let outer = b("outer_lone", true);
+    let off = b("outer_lone", false);
+    let central = b("lone", false);
+    let becl2 = s("molecule", "BeCl2");
+    let group_count = |svg: &str, atom| {
+        svg.matches(&format!(r#"data-o="outer-electron" data-f="a{atom}""#)).count()
+    };
+
+    assert_eq!(svg_of(&[becl2.clone()]), svg_of(&[becl2.clone(), off]));
+    let enabled = svg_of(&[becl2.clone(), outer.clone(), central.clone()]);
+    assert_eq!(group_count(&enabled, 0), 0);
+    assert_eq!(group_count(&enabled, 1), 6);
+    assert_eq!(group_count(&enabled, 2), 6);
+    assert!(enabled.contains("180°"));
+    assert_eq!(
+        enabled.matches(r#"data-o="outer-electron""#).count(),
+        svg_of(&[becl2.clone(), outer.clone()]).matches(r#"data-o="outer-electron""#).count(),
+    );
+    let water = s("molecule", "H2O");
+    assert_eq!(svg_of(&[water.clone()]), svg_of(&[water, outer.clone()]));
+
+    for (formula, expected) in [
+        ("CO2", 8), ("SO2", 10), ("NO3-", 16), ("NO3", 15), ("N2", 2),
+        ("SO4 2-", 24), ("ClO2-", 12), ("XeOF4", 30), ("PF6-", 36),
+    ] {
+        let model = formula::model(formula).unwrap();
+        assert_eq!(model.outer_electrons.iter().map(|&e| usize::from(e)).sum::<usize>(), expected, "{formula}");
+    }
+    for (formula, expected) in [("CO2", 8), ("NO3", 15), ("BF3", 18)] {
+        let svg = svg_of(&[
+            s("formula", formula), outer.clone(), central.clone(),
+            s("bond_drawing", "Wedge-and-dash"),
+        ]);
+        assert_eq!(svg.matches(r#"data-o="outer-electron""#).count(), expected, "{formula}");
+    }
+    let worksheet = student(&[becl2, outer]);
+    assert!(has(&worksheet.panel, "Molecular shape: ______"));
+    assert!(worksheet.angles.is_empty());
+}
+
+#[test]
+fn typed_formula_places_molecules_and_ions_in_their_inferred_geometry() {
+    for (formula, centre, ax, shape) in [
+        ("H2", "H", "AX", "Linear"),
+        ("BeF", "Be", "AXE", "Linear"),
+        ("CO2", "C", "AX2", "Linear"),
+        ("BF2+", "B", "AX2", "Linear"),
+        ("BF2", "B", "AX2E", "Bent"),
+        ("BF3+", "B", "AX3", "Trigonal planar"),
+        ("BH3-", "B", "AX3E", "Trigonal planar"),
+        ("CH3", "C", "AX3E", "Trigonal planar"),
+        ("NH3+", "N", "AX3E", "Trigonal planar"),
+        ("NO3", "N", "AX3", "Trigonal planar"),
+        ("SiH3", "Si", "AX3E", "Trigonal pyramidal"),
+        ("AlF2", "Al", "AX2E", "Bent"),
+        ("SO2", "S", "AX2E", "Bent"),
+        ("NO2", "N", "AX2E", "Bent"),
+        ("Cl2O", "O", "AX2E2", "Bent"),
+        ("OClF", "Cl", "AX2E2", "Bent"),
+        ("ClO2-", "Cl", "AX2E2", "Bent"),
+        ("I3-", "I", "AX2E3", "Linear"),
+        ("NO3-", "N", "AX3", "Trigonal planar"),
+        ("SbCl3", "Sb", "AX3E", "Trigonal pyramidal"),
+        ("BrF3", "Br", "AX3E2", "T-shaped"),
+        ("SO4 2-", "S", "AX4", "Tetrahedral"),
+        ("SO₄²⁻", "S", "AX4", "Tetrahedral"),
+        ("TeCl4", "Te", "AX4E", "See-saw"),
+        ("ICl4-", "I", "AX4E2", "Square planar"),
+        ("AsF5", "As", "AX5", "Trigonal bipyramidal"),
+        ("IF5", "I", "AX5E", "Square pyramidal"),
+        ("PF6-", "P", "AX6", "Octahedral"),
+    ] {
+        let (svg, report) = build_of(&[s("formula", formula)]);
+        assert!(report.notes.is_empty(), "{formula}: {:?}", report.notes);
+        let molecule = report.mol();
+        assert_eq!((molecule.central().sym, molecule.ax, molecule.shape), (centre, ax, shape), "{formula}");
+        assert_eq!(report.atoms.len(), molecule.atoms.len());
+        assert!(svg.contains(shape));
+        for pair in molecule.pairs {
+            assert!((vang(molecule.atoms[pair.a].pos, molecule.atoms[pair.b].pos) - pair.angle).abs() < 0.05);
+        }
+        let student = student(&[s("formula", formula)]);
+        assert!(has(&student.panel, "Molecular shape: ______"));
+        assert!(student.angles.is_empty());
+    }
+    assert_eq!(svg_of(&[s("formula", "NH₃")]), svg_of(&[s("molecule", "NH3")]));
+}
+
+#[test]
+fn mixed_ligands_use_equivalent_sites_in_either_formula_order() {
+    for formula in ["PCl3F2", "PF2Cl3"] {
+        let report = key(&[s("formula", formula)]);
+        let axial: Vec<_> = report.mol().atoms.iter()
+            .filter(|a| a.pos[2].abs() > 0.9)
+            .map(|a| a.sym)
+            .collect();
+        assert_eq!(axial, ["F", "F"], "{formula}");
+    }
+    for formula in ["XeOF4", "XeF4O"] {
+        let report = key(&[s("formula", formula)]);
+        let molecule = report.mol();
+        let apex = molecule.atoms.iter().find(|a| a.pos[2] > 0.9).unwrap();
+        assert_eq!(apex.sym, "O", "{formula}");
+        assert_eq!(molecule.lone, [[0.0, 0.0, -1.0]], "{formula}");
+    }
+}
+
+#[test]
+fn formula_draws_a_single_radical_dot_and_the_net_ion_charge() {
+    for formula in ["BF2", "NH3+"] {
+        let svg = svg_of(&[s("formula", formula)]);
+        assert_eq!(svg.matches(r#"data-o="radical""#).count(), 1, "{formula}");
+        assert!(!svg.contains(r#"data-o="lone""#), "{formula}");
+        let hidden = svg_of(&[s("formula", formula), b("lone", false)]);
+        assert!(!hidden.contains(r#"data-o="radical""#), "{formula}");
+    }
+    assert!(svg_of(&[s("formula", "NH3+")]).contains(r#"data-o="charge" data-f="ion">+</text>"#));
+    let sulfate = svg_of(&[s("formula", "SO4 2-"), b(SHOW_ANSWERS, false), s("style", "Print")]);
+    assert!(sulfate.contains(r#"data-o="charge" data-f="ion">2−</text>"#));
+    assert!(!svg_of(&[s("formula", "BF2")]).contains(r#"data-o="charge""#));
+}
+
+#[test]
+fn unsupported_formula_shows_an_error_instead_of_the_preset() {
+    for (formula, message) in [
+        ("IF7", "AX7"),
+        ("XeF6", "AX6E"),
+        ("C2H2", "more than one centre"),
+        ("H2O2", "more than one centre"),
+        ("H2S2", "more than one centre"),
+        ("H2N2", "more than one centre"),
+        ("HNO2", "more than one centre"),
+        ("HOCl", "does not cover"),
+        ("NaCl", "ionic compounds"),
+        ("He", "single atom"),
+        ("FeCl3", "main-group"),
+        ("CF2", "No single-centre bonding skeleton"),
+        ("CH4+", "No single-centre bonding skeleton"),
+        ("BF3 2+", "No single-centre bonding skeleton"),
+        ("Qq2", "Unknown element"),
+        ("C9999999999999999999999", "count"),
+    ] {
+        let (svg, report) = build_of(&[s("formula", formula)]);
+        assert!(has(&report.notes, message), "{formula}: {:?}", report.notes);
+        assert!(report.atoms.is_empty(), "{formula}");
+        assert!(svg.contains("No VSEPR model"), "{formula}");
+        assert!(!svg.contains("Tetrahedral"), "{formula}");
     }
 }
 
@@ -759,6 +999,222 @@ fn the_angle_switch_hides_the_arc_and_the_value() {
 }
 
 #[test]
+fn shape_name_can_be_hidden_independently_in_both_copies() {
+    let ammonia = s("molecule", "NH3");
+    let hidden = b("shape_name", false);
+    let mut old = with(&[ammonia.clone()]);
+    old.0.remove("shape_name");
+    assert_eq!(def().svg(&old), svg_of(&[ammonia.clone(), b("shape_name", true)]));
+
+    let (svg, report) = build_of(&[ammonia.clone(), hidden.clone()]);
+    assert!(!svg.to_lowercase().contains("trigonal pyramid"));
+    assert!(svg.contains("repels more"));
+    assert!(!has(&report.panel, "Molecular shape:"));
+    assert!(has(&report.panel, "Domain geometry: Tetrahedral"));
+    assert!(has(&report.panel, "Bond angle: 107°"));
+    assert_eq!(report.angles.len(), 1);
+    assert!(has(&student(&[ammonia.clone()]).panel, "Molecular shape: ______"));
+    let blank = student(&[ammonia, hidden]);
+    assert!(!has(&blank.panel, "Molecular shape:"));
+    assert!(has(&blank.panel, "Domain geometry: ______"));
+    assert!(has(&blank.panel, "Bond angle: ______"));
+
+    let inferred = svg_of(&[s("formula", "[NH3]"), b("shape_name", false)]);
+    assert!(inferred.contains("109.5°"));
+    assert!(!inferred.contains("107°"));
+}
+
+#[test]
+fn electron_geometry_has_its_own_key_row_and_student_blank() {
+    let ammonia = s("molecule", "NH3");
+    let no_geometry = b("electron_geometry", false);
+    let mut old = with(&[ammonia.clone()]);
+    old.0.remove("electron_geometry");
+    assert_eq!(def().svg(&old), svg_of(&[ammonia.clone(), b("electron_geometry", true)]));
+
+    let (svg, report) = build_of(&[ammonia.clone(), no_geometry.clone()]);
+    assert!(!svg.contains("Tetrahedral"));
+    assert!(svg.contains("repels more"));
+    assert!(!has(&report.panel, "Domain geometry:"));
+    assert!(has(&report.panel, "Molecular shape: Trigonal pyramidal"));
+    assert!(has(&report.panel, "Bond angle: 107°"));
+    let blank = student(&[ammonia, no_geometry.clone()]);
+    assert!(!has(&blank.panel, "Domain geometry:"));
+    assert!(has(&blank.panel, "Molecular shape: ______"));
+    assert!(has(&blank.panel, "Bond angle: ______"));
+
+    let (no_prompt, _) = build_of(&[
+        s("formula", "HCl"), b("shape_name", false), no_geometry, b(SHOW_ANSWERS, false),
+    ]);
+    assert!(!no_prompt.contains("Explain the"));
+}
+
+#[test]
+fn axe_notation_can_be_a_worksheet_row_or_be_hidden() {
+    let ammonia = s("molecule", "NH3");
+    let row = s("axe_notation", "Separate row");
+    let hidden = s("axe_notation", "Hidden");
+    let mut old = with(&[ammonia.clone()]);
+    old.0.remove("axe_notation");
+    assert_eq!(def().svg(&old), svg_of(&[ammonia.clone(), s("axe_notation", "With formula")]));
+
+    let visible = key(&[ammonia.clone(), row.clone()]);
+    assert_eq!(&visible.panel[..2], ["Molecule: NH3", "AXE notation: AX3E"]);
+    assert!(has(&visible.panel, "Molecular shape: Trigonal pyramidal"));
+    assert!(has(&visible.panel, "Domain geometry: Tetrahedral"));
+    let worksheet = student(&[ammonia.clone(), row]);
+    assert_eq!(&worksheet.panel[..2], ["Molecule: NH3", "AXE notation: ______"]);
+    assert!(!worksheet.panel.join(" ").contains("AX3E"));
+    for copy in [key(&[ammonia.clone(), hidden.clone()]), student(&[ammonia, hidden])] {
+        assert_eq!(copy.panel[0], "Molecule: NH3");
+        assert!(!has(&copy.panel, "AXE notation"));
+        assert!(!has(&copy.panel, "AX3E"));
+    }
+}
+
+#[test]
+fn custom_angle_text_preserves_the_geometry_and_blanks_the_worksheet() {
+    let ammonia = s("molecule", "NH3");
+    let custom = s("angle_label", "Angle A");
+    let original = key(&[ammonia.clone()]);
+    let (svg, labelled) = build_of(&[ammonia.clone(), custom.clone()]);
+    assert_eq!(labelled.angles.len(), 1);
+    assert_eq!(labelled.angles[0].angle, original.angles[0].angle);
+    assert_eq!(labelled.angles[0].text, "Angle A");
+    assert!(has(&labelled.panel, "Bond angle: Angle A"));
+    assert!(!svg.contains("107°"));
+
+    let (worksheet_svg, worksheet) =
+        build_of(&[ammonia.clone(), custom.clone(), b(SHOW_ANSWERS, false)]);
+    assert_eq!(worksheet.angles[0].text, BLANK);
+    assert!(has(&worksheet.panel, "Bond angle: ______"));
+    assert!(!worksheet_svg.contains("Angle A"));
+    let off = b("angles", false);
+    assert_eq!(svg_of(&[ammonia.clone(), off.clone()]), svg_of(&[ammonia, off, custom]));
+
+    let pyramidal = with(&[
+        s("formula", "XeOF4"), s("apex_angle_label", "Top angle"),
+        s("base_angle_label", "Base angle"),
+    ]);
+    assert!(relevant("apex_angle_label", &pyramidal) && relevant("base_angle_label", &pyramidal));
+    assert!(!relevant("angle_label", &pyramidal));
+    let (_, projected) = build(&pyramidal);
+    assert_eq!(projected.angles.len(), 2);
+    for (i, name) in ["Top angle", "Base angle"].iter().enumerate() {
+        let angle = &projected.angles[i];
+        assert_eq!((angle.angle, angle.text.as_str()), (90.0, *name));
+        assert_eq!(angle.b == 5, i == 0);
+        let bounds = pad(angle_label_box(angle.at, 16.5, &angle.lines), 2.0);
+        assert!(projected.angles.iter().flat_map(|a| a.arc.windows(2))
+            .all(|s| !seg_hits(s[0], s[1], bounds)));
+    }
+    let sector = |angle: &AngleReport| angle_sector(angle.vertex, angle.arc[0], *angle.arc.last().unwrap());
+    assert!(!sectors_overlap(sector(&projected.angles[0]), sector(&projected.angles[1])));
+    for (key, index) in [("apex_angle_label", 0), ("base_angle_label", 1)] {
+        let report = build_of(&[s("formula", "XeOF4"), s(key, "Model angle")]).1;
+        assert_eq!(report.angles.len(), 2);
+        assert_eq!(report.angles[index].text, "Model angle");
+        let automatic = &report.angles[1 - index];
+        let projected = sector(automatic).1.to_degrees();
+        assert_eq!(automatic.text, if (projected - 90.0).abs() > 0.4 { "90° (3-D)" } else { "90°" });
+    }
+    let crowded = key(&[
+        s("molecule", "PCl5"), s("label_size", "Large"),
+        s("equatorial_angle_label", "WWWWWWWWWWWW"), s("axial_angle_label", "MMMMMMMMMMMM"),
+    ]);
+    assert_eq!(crowded.angles.len(), 2);
+    assert_eq!(crowded.angles[0].lines.concat(), "WWWWWWWWWWWW");
+    assert_eq!(crowded.angles[1].lines.concat(), "MMMMMMMMMMMM");
+    let route = crowded.angles[0].leader.expect("wide equatorial label needs a leader");
+    assert!(route.windows(2).all(|s| crowded.atoms.iter().filter(|a| !a.hidden)
+        .all(|a| point_seg(a.p, s[0], s[1]) > a.r)));
+    let mixed = key(&[s("molecule", "PCl5"), s("axial_angle_label", "Axial angle")]);
+    assert_eq!(mixed.angles[0].text, "120° (3-D)");
+    assert_eq!(mixed.angles[1].text, "Axial angle");
+    let diatomic = with(&[s("formula", "N2")]);
+    assert!(!relevant("angle_label", &diatomic));
+}
+
+#[test]
+fn drag_handle_drives_both_angles_from_the_starting_view() {
+    let p = with(&[s("molecule", "NH3")]);
+    let d = def();
+    let handles = d.handles(&p, svg_size(&d.svg(&p)));
+    assert_eq!(handles.len(), 1);
+    let h = &handles[0];
+    assert_eq!(h.shape, Shape::Zone);
+    let drag = h.drag.as_ref().unwrap();
+    let mut turned = p.clone();
+    drag(&mut turned, (h.pos.0 + 40.0, h.pos.1 + 20.0));
+    drag(&mut turned, (h.pos.0 + 80.0, h.pos.1 + 40.0));
+    assert_eq!((turned.f("turn"), turned.f("tilt")), (48.0, -24.0));
+    drag(&mut turned, h.pos);
+    assert_eq!((turned.f("turn"), turned.f("tilt")), (0.0, 0.0));
+
+    let mut edge = with(&[f("turn", 358.0), f("tilt", 88.0)]);
+    let h = d.handles(&edge, svg_size(&d.svg(&edge))).pop().unwrap();
+    (h.drag.unwrap())(&mut edge, (h.pos.0 + 10.0, h.pos.1 - 10.0));
+    assert_eq!((edge.f("turn"), edge.f("tilt")), (4.0, 90.0));
+}
+
+#[test]
+fn chart_title_is_optional_and_stays_with_both_copies() {
+    let ammonia = s("molecule", "NH3");
+    let mode = s("title_style", "Text");
+    let label = s("title", "Ammonia & bonds");
+    let old = svg_of(&[ammonia.clone()]);
+    assert_eq!(old, svg_of(&[ammonia.clone(), label.clone()]));
+    assert_eq!(old, svg_of(&[ammonia.clone(), mode.clone(), s("title", "   ")]));
+    let with_title = [ammonia.clone(), mode.clone(), label.clone()];
+    let (svg, report) = build_of(&with_title);
+    assert!(svg.contains("<title>Ammonia &amp; bonds</title>"));
+    let lines = texts(&svg);
+    let heading = lines.iter().find(|t| t.kind == "chart-title").unwrap();
+    assert_eq!(heading.text, "Ammonia & bonds");
+    assert_eq!(heading.anchor, "middle");
+    for (a, b) in key(&[ammonia.clone()]).atoms.iter().zip(&report.atoms) {
+        assert_eq!(a.p.0, b.p.0);
+        assert!(b.p.1 > a.p.1);
+    }
+    let worksheet = svg_of(&[ammonia.clone(), mode.clone(), label, b(SHOW_ANSWERS, false)]);
+    assert!(worksheet.contains("<title>Ammonia &amp; bonds</title>"));
+    assert!(!worksheet.contains("Trigonal pyramidal"));
+
+    let long = "Compare these idealized bond angles ".repeat(10);
+    let wrapped = svg_of(&[ammonia, mode, s("title", &long), s("label_size", "Large")]);
+    let body = texts(&wrapped);
+    let headings: Vec<_> = body.iter().filter(|t| t.kind == "chart-title").collect();
+    assert!(headings.len() > 1);
+    let first_fact = body.iter().find(|t| t.kind == "panel").unwrap();
+    for t in headings {
+        let (left, right, top, bottom) = est_box(t.x, t.y, t.fs, "middle", &t.text);
+        assert!(left >= 0.0 && right <= 760.0 && top >= 0.0 && bottom < first_fact.y);
+    }
+    for text in [
+        "四氯化碳分子模型的结构与键角：观察、比较并说明空间构型",
+        "Étude du modèle de l’ammoniac",
+        "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@",
+        "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%",
+        "&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&&",
+    ] {
+        let svg = svg_of(&[
+            s("title_style", "Text"), s("title", text), s("label_size", "Large"),
+        ]);
+        let body = texts(&svg);
+        let last = body.iter().filter(|t| t.kind == "chart-title").last().unwrap();
+        let title_bottom = (last.y + 0.28 * last.fs).ceil() as u32;
+        let png = to_png(&svg, 1.0).unwrap();
+        let img = image::load_from_memory(&png).unwrap().to_rgba8();
+        let ink = |x, y| {
+            let [r, g, b, a] = img.get_pixel(x, y).0;
+            a > 0 && r.min(g).min(b) < 200
+        };
+        assert!((0..img.width()).all(|x| (0..6).all(|y| !ink(x, y))), "{text}");
+        assert!((0..title_bottom).all(|y| (0..6).all(|x| !ink(x, y) && !ink(img.width() - 1 - x, y))), "{text}");
+    }
+}
+
+#[test]
 fn the_student_copy_blanks_the_geometry_and_the_angle_without_leaking() {
     let angle_words = ["180°", "120°", "109.5°", "107°", "104.5°", "90°", "102°", "~102°"];
     let shape_words = ["linear", "trigonal", "planar", "tetrahedral", "pyramidal", "bent", "bipyramidal", "octahedral", "square", "see-saw"];
@@ -1111,7 +1567,7 @@ fn drawing_is_pure_and_within_a_cpu_budget() {
         for (turn, tilt) in [(0.0, 0.0), (TURN_DEFAULT, TILT_DEFAULT), (90.0, 0.0), (300.0, 60.0)] {
             for ans in [true, false] {
                 let p = with(&[s("molecule", name), f("turn", turn), f("tilt", tilt), b(SHOW_ANSWERS, ans), s("label_size", "Large")]);
-                let t = std::time::Instant::now();
+                let t = crate::testclock::Stopwatch::start();
                 let svg = (def().render)(&p);
                 let dt = t.elapsed();
                 assert!(svg.len() > 1500, "{name}");

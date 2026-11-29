@@ -1,0 +1,35 @@
+{
+ "round": 1803,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-03d",
+ "hypothesis": "A third disturbance section and model event let a teacher apply a third timed stress to the mixture produced by the first two. Evidence will show a third jump and a third solved stage. Expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-28T07:38:55",
+ "git": "ac4e8b96",
+ "before": {
+  "figure": 60.0,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:59:04",
+ "after": {
+  "figure": 64.0,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"dist\":\"Add a species\",\"dist2\":\"Change the volume\",\"dist2_factor\":0.5,\"dist3\":\"Change the temperature\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1803/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1803/equilibrium-graphs/f73c344b6e5c39d9.png"
+   }
+  ]
+ },
+ "checker": "pass: Three sequential stresses work on one graph with correct chemistry, a reachable teacher control, and clean student and Print copies.",
+ "result": "hit",
+ "evidence": "49 focused figtest tests passed; census passed with zero changed IDs; scoped strict probe passed; reference 1 action, editor after 4 with the first two events set; independent C plateau calculation agrees.",
+ "next": "equilibrium-graphs cap-04"
+}

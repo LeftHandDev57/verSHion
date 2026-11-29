@@ -891,11 +891,15 @@ const CLADOGRAM: &[Faq] = &[
     },
     Faq {
         q: "Can I label an ancestor?",
-        a: "Yes: write the name straight after the closing bracket of its group, as in ((Human, Chimp)Great apes, Gorilla). It is drawn just above that group's branching point. Names may contain spaces, so Homo sapiens and Great apes work as typed.",
+        a: "Write the name straight after the closing bracket of its group, as in ((Human, Chimp)Great apes, Gorilla). To show your text as a trait, turn on Mark clade traits on branches. For a trait unique to one taxon, use a one-member group, as in ((Mouse)Fur, Lizard).",
     },
     Faq {
-        q: "What is the difference between the rectangular and slanted shapes?",
-        a: "They show the same tree. The rectangular shape keeps every branch horizontal with a vertical bar at each branching point, which makes the order of the leaves easy to read across the page; the slanted shape draws each branch as a diagonal, which looks more like a family tree drawn by hand.",
+        q: "How do I mark a trait for the whole tree?",
+        a: "Enter it in Root trait. A tick on the stem before the first split shows that every taxon shares the trait.",
+    },
+    Faq {
+        q: "How do the three shapes lay out the tree?",
+        a: "Rectangular uses horizontal branches and vertical bars at the splits. Slanted draws straight branches to taxa on the right. Diagonal puts the taxa across the top and the root below.",
     },
     Faq {
         q: "Does the order of the leaves mean anything?",
@@ -2123,7 +2127,7 @@ const SCATTERPLOT: &[Faq] = &[
 const NORMAL_CURVE: &[Faq] = &[
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The curve and the shaded region stay and the probability is hidden, so students find the area. Student + key saves both versions.",
+        a: "Turn off Show answers. The curve and shading stay. The student finds the area from the bounds, or finds the bounds from the given area. Student + key saves both versions.",
     },
     Faq {
         q: "What is the 68-95-99.7 rule?",
@@ -2131,7 +2135,7 @@ const NORMAL_CURVE: &[Faq] = &[
     },
     Faq {
         q: "Should I give the bounds as values or z-scores?",
-        a: "Use x values for a real measurement such as an exam score, and z-scores for a standard normal question. A z-score is the number of standard deviations a value is above (positive) or below (negative) the mean.",
+        a: "Use x values for a measurement and z-scores for signed distances from the mean in standard deviations. To calculate a cutoff, choose Area and enter a decimal, fraction or percent. Between and Outside find two cutoffs equally far from the mean.",
     },
     Faq {
         q: "What do Below, Above, Between and Outside shade?",
@@ -2817,7 +2821,7 @@ const VENN_DIAGRAM: &[Faq] = &[
 const PROBABILITY_TREE: &[Faq] = &[
     Faq {
         q: "How do I enter the branches?",
-        a: "Each stage is a list of outcomes with their probabilities, separated by commas: Rain 0.3, Dry 0.7. Probabilities can be decimals (0.3), percentages (30%) or fractions (3/10). The second stage is one line used after every first-stage outcome, or one line per first-stage outcome, in order, when the probabilities change (such as drawing without replacement). The third stage is one line used after every second-stage outcome.",
+        a: "Each stage is a list of outcomes with their probabilities, separated by commas: Rain 0.3, Dry 0.7. Use a decimal, percent, fraction, or a single letter for an unknown probability. Enter _ in place of a probability to leave a blank. Paths through an unknown or blank probability have blank products. The second stage is one line used after every first-stage outcome, or one line per first-stage outcome, in order, when the probabilities change (such as drawing without replacement). For the third and fourth stages, enter one line to use after every outcome of the preceding stage.",
     },
     Faq {
         q: "What does Work out each path show?",
@@ -2829,11 +2833,11 @@ const PROBABILITY_TREE: &[Faq] = &[
     },
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The tree stays and the path probabilities are left as blank lines. Tick Leave the branch probabilities blank in the student copy as well to have students fill in the branches. Student + key saves both copies.",
+        a: "Turn off Show answers. The tree stays and the path probabilities are left as blank lines. Tick Leave the branch probabilities blank in the student copy as well to have students fill in the branches. Click a branch or path label in the preview to blank that label. Click the blank to restore it. Student + key saves both copies.",
     },
     Faq {
         q: "How big can the tree be?",
-        a: "Up to five outcomes per stage, three stages, and 30 paths in all.",
+        a: "Up to six outcomes per stage, four stages, and 36 paths in all.",
     },
 ];
 
@@ -3090,7 +3094,7 @@ const PIE_CHART: &[Faq] = &[
 const DOT_PLOT: &[Faq] = &[
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The dots and the mean and median marks are hidden and the labelled number line stays, so students plot the data themselves. Student + key saves both versions.",
+        a: "Turn off Show answers to hide the data and the mean and median marks while keeping the number line. Clear the data for a blank 0 to 10 line, or set the range and step yourself. Choose Blank line under Chart title or Axis title to leave room for students to write. Student + key saves both versions.",
     },
     Faq {
         q: "My values are all different, so nothing stacks. What do I do?",
@@ -3102,11 +3106,15 @@ const DOT_PLOT: &[Faq] = &[
     },
     Faq {
         q: "How do I paste data from a spreadsheet?",
-        a: "Copy a column, click in the Numbers box and paste. When you click away the numbers are tidied into a list. Open CSV reads a file, and Generate makes sample data from a seed.",
+        a: "Paste a column into Numbers, or choose Values and counts and paste two columns with a value and its count on each row. Use fractions such as 3/4 and mixed numbers such as 1 1/2. Open CSV reads a file, and Generate makes sample data from a seed.",
+    },
+    Faq {
+        q: "How do I change the marks and number line?",
+        a: "Choose Dots or X’s under Marks. Numbers sets which ticks are labelled. Set Left end and Right end independently to a triangle arrow, line arrow, circle or plain end.",
     },
     Faq {
         q: "Can I print it in black and white?",
-        a: "Set Style to Print. The dots are filled grey with a black outline so they read on a black-and-white copy.",
+        a: "Set Style to Print. Dots are filled grey with a dark outline and X marks are dark.",
     },
 ];
 
@@ -4309,12 +4317,16 @@ const ENERGY_BAR_CHART: &[Faq] = &[
 
 const REACTION_RATE_GRAPH: &[Faq] = &[
     Faq {
-        q: "What do the three graphs show?",
+        q: "What does each graph option show?",
         a: "Concentration vs time draws [A] against t from the integrated rate law of the chosen order: [A] = [A]\u{2080} \u{2212} kt (zero order, which stops at 0 when A is used up), [A] = [A]\u{2080}e^(\u{2212}kt) (first order) and 1/[A] = 1/[A]\u{2080} + kt (second order). Linearised plots the quantity that gives a straight line for that order: [A], ln [A] or 1/[A] against t, with slope \u{2212}k, \u{2212}k or +k. Rate vs concentration plots rate = k[A]\u{207f}: flat for zero order, a line through the origin for first order, a parabola for second order.",
     },
     Faq {
+        q: "How can students compare all three rate-law plots?",
+        a: "Choose Compare rate-law plots to see [A], ln [A], and 1/[A] for the same reaction over the same time range. The straight plot identifies the order. To show a single plot for any order, choose Concentration vs time, ln [A] vs time, or 1/[A] vs time. Plot marks shows the curve, 5 to 10 evenly spaced data points, or both. Both transforms need positive concentrations, so zero-order data points stop before the reaction ends.",
+    },
+    Faq {
         q: "Is the half-life always constant?",
-        a: "Only for a first-order reaction: t\u{bd} = ln 2/k, the same however much A is left. For a zero-order reaction t\u{bd} = [A]\u{2080}/(2k), so each half-life is half as long as the one before; for a second-order reaction t\u{bd} = 1/(k[A]\u{2080}), so each one is twice as long as the one before. Dotted guides at [A]\u{2080}/2, [A]\u{2080}/4 and [A]\u{2080}/8 run out to the curve; the key drops them to the time axis, writes each time there and prints its working.",
+        a: "Only for a first-order reaction: t\u{bd} = ln 2/k, the same however much A is left. For a zero-order reaction t\u{bd} = [A]\u{2080}/(2k), so each half-life is half as long as the one before; for a second-order reaction t\u{bd} = 1/(k[A]\u{2080}), so each one is twice as long as the one before. Dotted guides at [A]\u{2080}/2, [A]\u{2080}/4 and [A]\u{2080}/8 run out to the curve; the key drops them to the time axis, writes each time there and prints its working. Choose First half-life in Set the rate by to hold this time as the order changes. The graph recalculates k to four significant figures.",
     },
     Faq {
         q: "How is the instantaneous rate found?",
@@ -4333,7 +4345,7 @@ const REACTION_RATE_GRAPH: &[Faq] = &[
 const PHASE_DIAGRAM: &[Faq] = &[
     Faq {
         q: "Are the curves drawn to scale?",
-        a: "No. The triple point, the critical point and (for water and carbon dioxide) the normal boiling or sublimation point are the published values, and every curve passes through them, but the vaporisation and sublimation shapes between them are the textbook ones, not measured. The melting curves of water and carbon dioxide are the measured ones, so they are nearly vertical (water's leans left by only about 0.0075 K per atm); only the Typical substance and a custom substance exaggerate the lean of the melting curve so that it can be seen, and the working says so. Temperatures and pressures read from the diagram are therefore rounded, and the working says so.",
+        a: "Logarithmic and Linear axis layouts show numerical scales. Schematic puts the triple and critical values beside fixed markers on the axes. Edit those values in the panel for a custom substance. Pressure unit in Appearance switches the inputs and labels between atm and kPa. Each real substance uses published triple and critical points and a normal boiling or sublimation point. The curves between those points are approximations. Water and carbon dioxide use measured melting curves. The other substances use a schematic melting curve with an exaggerated slope. Temperatures and pressures read from the diagram are rounded.",
     },
     Faq {
         q: "Why does carbon dioxide have no boiling point at 1 atm?",
@@ -4349,7 +4361,7 @@ const PHASE_DIAGRAM: &[Faq] = &[
     },
     Faq {
         q: "How do I draw a substance of my own?",
-        a: "Choose Custom and type the triple point and the critical point; the curves are drawn through them, with Clausius-Clapeyron (straight in ln P against 1/T) for vaporisation and sublimation. Choose the melting slope: negative leans the melting curve left like water, positive leans it right (drawn far steeper than a real one, so that it can be seen). You can also drag the two points on the diagram. A critical point that is not clearly above the triple point is refused with a note.",
+        a: "Choose Custom and enter the triple and critical points. Enter the normal melting and boiling temperatures to set where the boundaries cross 1 atm. With those fields blank, the schematic curves use the triple and critical points and your melting slope setting. You can also drag the triple and critical points on the diagram.",
     },
 ];
 
@@ -4378,6 +4390,10 @@ const SOLUBILITY_CURVES: &[Faq] = &[
 
 const EQUILIBRIUM_GRAPHS: &[Faq] = &[
     Faq {
+        q: "How do I start with a named reaction?",
+        a: "Use the Reaction menu to load the species, phases and coefficients for a named reaction. The starting concentrations and K are illustrative and editable. Choose Custom reaction to enter your own equation. You can set the forward reaction as exothermic or endothermic and use that enthalpy for each temperature change.",
+    },
+    Faq {
         q: "How is the equilibrium found, and is it exact?",
         a: "x is the amount of reaction (mol/L) as the equation is written: each reactant falls by its coefficient times x and each product rises by it, so x < 0 means the reaction ran in reverse. The equilibrium x is the root of K = (products) / (reactants) with every concentration at least 0, found numerically to full precision, for any coefficients from 1 to 4 and any K from 1e-30 to 1e30. Each printed value is that root rounded once, to the number of significant figures chosen. A quadratic is also solved by the formula, with the rejected root and the reason it is rejected.",
     },
@@ -4387,11 +4403,11 @@ const EQUILIBRIUM_GRAPHS: &[Faq] = &[
     },
     Faq {
         q: "Are the curves a real rate law?",
-        a: "No: they are schematic. The concentrations follow elementary mass-action kinetics (forward rate kf times the reactants' concentrations to their coefficients, reverse rate kr times the products'), with kf / kr = K and the time unit chosen so that the approach is finished by t = 5. The time axis is therefore in arbitrary units, and the rate graph is drawn relative to the faster starting rate. The plateau values printed and drawn are the exact equilibrium values, not the numbers from the curve.",
+        a: "No: they are schematic. The concentrations follow elementary mass-action kinetics (forward rate kf times the reactants' concentrations to their coefficients, reverse rate kr times the products'), with kf / kr = K and the time unit chosen so that the initial approach finishes at the time you enter. A stress during the initial approach starts from the concentrations at the event. The time axis is in arbitrary units, and the rate graph is drawn relative to the faster starting rate. The plateau values printed and drawn are the exact equilibrium values, not the numbers from the curve.",
     },
     Faq {
         q: "What disturbances can I apply, and how are they worked out?",
-        a: "At a chosen time, once equilibrium is reached, add or remove some of a species, change the volume (every concentration is divided by the factor) or change the temperature (K changes by the van 't Hoff equation, taking the enthalpy change as constant). Enable a second disturbance at least 6 time units after the first to apply it to the new equilibrium. A second temperature change starts from the temperature reached by the first. The key compares Q with K just after each event and solves for the new equilibrium. Removing more than is there removes all of it, with a note.",
+        a: "At a chosen time, add or remove some of a species, change the volume (every concentration is divided by the factor) or change the temperature (K changes by the van 't Hoff equation, taking the enthalpy change as constant). Apply up to three disturbances, with at least 6 time units between consecutive events. A later temperature change starts from the most recent temperature. The key compares Q with K just after each event and solves for the new equilibrium. Removing more than is there removes all of it, with a note.",
     },
     Faq {
         q: "What does the student copy leave out?",
@@ -4460,7 +4476,7 @@ const VSEPR_SHAPES: &[Faq] = &[
     },
     Faq {
         q: "What does a lone pair do to a bond angle?",
-        a: "A lone pair is held by only one nucleus, so its electron cloud spreads out more than a bonding pair, which is pulled between two nuclei. The repulsion order is lone pair–lone pair > lone pair–bonding pair > bonding pair–bonding pair. Adding a lone pair therefore squeezes the angle between the remaining bonds: NH3 has about 107° instead of 109.5°, and H2O about 104.5°. Two lone pairs squeeze harder than one. A double or triple bond also repels more than a single bond, but this ball-and-stick model draws single sticks only, so it does not show that effect. The lone pairs are always on the central atom in this figure; the terminal atoms have no lone pairs drawn, and each pair is drawn as two dots on a short dashed stick pointing where it sits.",
+        a: "A lone pair is held by only one nucleus, so its electron cloud spreads out more than a bonding pair, which is pulled between two nuclei. The repulsion order is lone pair–lone pair > lone pair–bonding pair > bonding pair–bonding pair. Adding a central lone pair therefore squeezes the angle between the remaining bonds: NH3 has about 107° instead of 109.5°, and H2O about 104.5°. Two lone pairs squeeze harder than one. A double or triple bond also repels more than a single bond. Each mark in the model represents one bonding domain. Show outer lone pairs in Appearance adds dots for terminal nonbonding electrons. The panel's geometry and lone-pair count refer to the centre.",
     },
     Faq {
         q: "Why is sulfur hexafluoride octahedral?",
@@ -4468,11 +4484,11 @@ const VSEPR_SHAPES: &[Faq] = &[
     },
     Faq {
         q: "Why is the electron-domain geometry not the same as the molecular shape?",
-        a: "The electron-domain geometry counts every electron domain around the central atom, bonding pairs and lone pairs alike, because they all repel. The molecular shape describes only where the atoms are, so it ignores the lone pairs. NH3 has four tetrahedral domains but a trigonal-pyramidal shape; H2O has four tetrahedral domains but is bent; XeF4 has six octahedral domains but is square planar; SF4 has five trigonal-bipyramidal domains but is a see-saw. The key prints both names; the student copy leaves both blank so the difference has to be worked out from the AX count and the lone pairs. The figure only draws an angle arc when the orthographic projection shows the printed 3-D angle on the page (within 0.4°); turning and tilting can foreshorten the sticks, and then the arc is left off and the panel still names the angle. The student copy draws no arc at all, because the angle is the answer it leaves blank.",
+        a: "The electron-domain geometry counts every electron domain around the central atom, bonding pairs and lone pairs alike, because they all repel. The molecular shape describes only where the atoms are, so it ignores the lone pairs. NH3 has four tetrahedral domains but a trigonal-pyramidal shape; H2O has four tetrahedral domains but is bent; XeF4 has six octahedral domains but is square planar; SF4 has five trigonal-bipyramidal domains but is a see-saw. The key prints both names and the student copy leaves both blank. Show shape name and Show electron geometry in Labels control those rows independently. AXE display keeps the notation by the formula, puts it in its own row with a blank in the student copy, or hides it. Drag the model to turn and tilt it, or type angles in View. Restore opening view returns to the molecule's starting orientation. Turning and tilting can foreshorten the bonds. Automatic angle labels appear on the model when the projection shows the stated 3-D angle within 0.4°. With Show bond angles on, type a short label in Labels to replace the automatic value for that angle. The student copy shows a blank on a custom angle arc so the label remains an answer. In Question, set Chart title to Text to give both copies a heading. None hides the heading and keeps the text.",
     },
     Faq {
         q: "Why does the model show no double bonds or resonance, and no real bond lengths?",
-        a: "It is a simplified ball-and-stick model, not a structural formula. Atoms are circles joined by single sticks, so bond order is not shown: a double bond, a triple bond and a delocalised resonance structure would all look like one stick here. The molecules in this figure are drawn with single bonds, and the sticks do not encode real bond lengths or bond energies; they are only long enough to separate the atoms. Each lone pair is a pair of dots on a short dashed stick pointing where the pair truly projects; when that projection lands on a bond, collapses to a point, sits behind a nearer atom or would put two pairs on top of each other, the pair is left off and the panel says so. It is not a full electron-density lobe and not a mark on the central ball. The angles are the VSEPR angles written into the coordinates, not measurements from a real molecule, and SF4's axial bonds are drawn at 90° for simplicity rather than bent slightly away from the lone pair.",
+        a: "The Bond drawing control in Appearance switches between ball-and-stick and wedge-and-dash. Solid wedges point toward you and hashed wedges point away. Each bond mark represents one bonding domain, independent of bond order. The Formula field accepts a single-centre molecule or ion such as CO2 or SO4 2-. It infers a bonding skeleton and uses idealized angles and schematic bond lengths. Lone-pair drawing offers dots on a short dashed stick or a shaded lobe enclosing both electrons. Show lone pairs controls visibility. The panel notes when a projection falls on a bond, collapses to a point, sits behind a nearer atom, or overlaps another pair. The angles are the VSEPR angles written into the coordinates, not measurements from a real molecule, and SF4's axial bonds are drawn at 90° for simplicity rather than bent slightly away from the lone pair.",
     },
 ];
 
@@ -4710,6 +4726,10 @@ const CIRCULAR_MOTION: &[Faq] = &[
     Faq {
         q: "Why is the tension different at the top and bottom?",
         a: "Gravity points down at both positions. At the top it helps supply the inward force, so the tension is m(v²/r − g) if the string is taut. At the bottom gravity points away from the centre, so the tension is m(v²/r + g). If v²/r is less than g at the top, the string goes slack.",
+    },
+    Faq {
+        q: "What holds up the conical pendulum?",
+        a: "The vertical component of tension balances the bob's weight. The horizontal component points toward the centre of the orbit and supplies its centripetal acceleration.",
     },
     Faq {
         q: "How do I make a worksheet?",

@@ -1,0 +1,35 @@
+{
+ "round": 1704,
+ "figure": "normal-curve",
+ "capability": "cap-02b",
+ "hypothesis": "An axis-label mode writes each tick as the mean with its signed standard-deviation offset. Evidence: changes:ticks=Mean and SD. Expected normal-curve +2.8 points.",
+ "started_at": "2026-11-27T23:37:34",
+ "git": "e67051a2",
+ "before": {
+  "figure": 49.5,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:45:03",
+ "after": {
+  "figure": 52.3,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:ticks=Mean and SD",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/4e8d72ca53bc4faa.png"
+   }
+  ]
+ },
+ "checker": "pass: Mean and SD labels the axis with the correct signed offsets, preserves student and Print behavior, and keeps ticks readable through ±4σ.",
+ "result": "hit",
+ "evidence": "19 focused figtest tests and SVG census passed with zero changed census IDs. Strict scoped probe passed. Task: reference 2 actions, app 3 unsuccessful before and 4 to finish after. Large nine-tick SVG and raster labels are readable.",
+ "next": "normal-curve cap-02c"
+}

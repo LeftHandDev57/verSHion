@@ -1,0 +1,35 @@
+{
+ "round": 1009,
+ "figure": "cladogram",
+ "capability": "cap-07c",
+ "hypothesis": "Print the current blank taxon names and numbered trait answers below the chart when the key is enabled. Evidence param:answer_key and a changes: fixture with writing lines. Expected cladogram +8.1.",
+ "started_at": "2026-11-28T02:16:37",
+ "git": "f788bd92",
+ "before": {
+  "figure": 91.9,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T03:24:40",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:{\"tree\":\"((Skate, Salmon)Bony skeleton, ((Turtle, Mouse)Amniotic membranes, Salamander)Limbs with digits)\",\"root_trait\":\"Vertebral elements\",\"clade_traits\":true,\"taxon_labels\":\"Blank lines\",\"trait_marks\":\"Blank lines\",\"answer_key\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-cladogram-1bf7cf818b5e57eb/.figures-parity/renders/cladogram/20235ff523ad43b2.png"
+   }
+  ]
+ },
+ "checker": "pass: Print answer key lists the answers beneath the worksheet in tip and trait-number order.",
+ "result": "hit",
+ "evidence": "Full figures suite: 3773 passed, 56 ignored, 0 failed. All 47 cladogram tests, share-link round trips, default-render census and strict probe pass. No census ids changed. Live reference hash matched. Reference 2 actions, verSHion 2 unfinished to 3 finished.",
+ "next": "target reached"
+}

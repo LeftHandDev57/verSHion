@@ -430,9 +430,89 @@ pub fn dashed_corrections(params: &BTreeMap<String, Json>, reference: &[u8]) -> 
     Some((out, notes))
 }
 
+/// Black, near black or a neutral gray: an edge colour, not a coloured measure line.
+fn neutral(c: &str) -> bool {
+    dark(c) || mid_gray(c)
+}
+
+/// The same parameters with every dashed neutral edge the reference draws as one unbroken stroke
+/// set solid (and, when it is gray, the colour of the drawing's visible edges), with one note per
+/// element; None when nothing was measured solid. The reverse slip of the one `dashed_corrections`
+/// fixes: a visible edge of a solid authored as a dashed hidden one, which the judge then accepted
+/// (round 48, hexagonal prism: one side edge dashed gray where the source prints it solid). Real
+/// dashes measured 5 to 26 separate runs on 36-91% ink across rounds 45-48; that edge measured one
+/// run on all of it. A polyline path changes only when every leg measures solid.
+pub fn solid_corrections(params: &BTreeMap<String, Json>, reference: &[u8]) -> Option<(BTreeMap<String, Json>, Vec<String>)> {
+    let (size, segs) = segments(params)?;
+    let dashed: Vec<&Seg> = segs.iter().filter(|s| !s.solid && neutral(&s.color)).collect();
+    if dashed.is_empty() || dashed.len() > 12 {
+        return None;
+    }
+    let anchors: Vec<&Seg> = segs.iter().filter(|s| s.solid && dark(&s.color)).collect();
+    if anchors.len() < 2 {
+        return None;
+    }
+    let page = Page::new(reference)?;
+    let fit = register(&page, size, &anchors)?;
+    let clear_ink = page.paper.saturating_sub(55);
+    // Unbroken at both levels: half way to the stroke's darkest ink, and clear ink.
+    let unbroken = |s: &Seg| {
+        let whole = |m: Option<(usize, f64)>| m.is_some_and(|(runs, share)| runs == 1 && share >= 0.97);
+        whole(profile(&page, &fit, s)) && whole(runs_at(&page, &fit, s, clear_ink))
+    };
+    let mut owners: Vec<(&'static str, usize)> = dashed.iter().filter(|s| unbroken(s)).map(|s| s.owner).collect();
+    owners.retain(|o| dashed.iter().filter(|s| s.owner == *o).all(|s| unbroken(s)));
+    owners.sort();
+    owners.dedup();
+    if owners.is_empty() {
+        return None;
+    }
+    let edge_color = anchors[0].color.clone();
+    let mut diagram = diagram_of(params)?;
+    let mut notes = Vec::new();
+    for (kind, i) in &owners {
+        let element = diagram.get_mut(*kind)?.as_array_mut()?.get_mut(*i)?;
+        element["style"] = Json::String("solid".into());
+        let gray = element.get("color").and_then(Json::as_str).is_some_and(mid_gray);
+        if gray {
+            element["color"] = Json::String(edge_color.clone());
+        }
+        let s = dashed.iter().find(|s| s.owner == (*kind, *i))?;
+        let what = match *kind { "paths" => "path", "lines" => "line", _ => "segment" };
+        notes.push(format!("Set solid by the source dash check: {what} {:?}→{:?} (dashed {}: the reference draws one unbroken stroke there).", s.from, s.to, s.color));
+    }
+    let mut out = params.clone();
+    out.insert("diagram".into(), match params.get("diagram")? {
+        Json::String(_) => Json::String(diagram.to_string()),
+        _ => diagram,
+    });
+    Some((out, notes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dashed_edge_over_an_unbroken_source_stroke_is_set_solid_and_real_dashes_are_kept() {
+        // The candidate dashes its gray back edge C→D.
+        let mut p = params();
+        p.insert("diagram".into(), Json::String(p["diagram"].as_str().unwrap().replace("\"color\":\"#888888\"", "\"color\":\"#888888\",\"style\":\"dashed\"")));
+        // The source draws that edge as one solid stroke: set solid, in the visible edges' colour.
+        let (fixed, notes) = solid_corrections(&p, &reference(false)).expect("corrected");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(notes[0].contains("\"C\"→\"D\""), "{notes:?}");
+        let d = diagram_of(&fixed).unwrap();
+        assert_eq!(d["segments"][2]["style"], "solid");
+        assert_eq!(d["segments"][2]["color"], "#000000");
+        // The source dashes it: nothing changes.
+        assert!(solid_corrections(&p, &reference(true)).is_none());
+        // A coloured (measure) line is never touched, and an unreadable reference says nothing.
+        let mut red = params();
+        red.insert("diagram".into(), Json::String(red["diagram"].as_str().unwrap().replace("\"color\":\"#888888\"", "\"color\":\"#ff0000\",\"style\":\"dashed\"")));
+        assert!(solid_corrections(&red, &reference(false)).is_none());
+        assert!(solid_corrections(&p, &[]).is_none());
+    }
 
     /// A reference with two black edges and one gray edge, drawn dashed or solid.
     fn reference(dashed: bool) -> Vec<u8> {
@@ -594,6 +674,7 @@ fn dash_check_over_saved_cases() {
                 },
             }
         }
+        println!("{spec}: solid={:?}", solid_corrections(&params, &image_bytes).map(|c| c.1));
         println!("{spec}: dash={:?} minus={:?} grid={}", solid_gray_over_dashes(&params, &image_bytes).len(),
             crate::figures::geometry_diagram::hidden_minus_signs(&p).unwrap_or_default().len(), hand_drawn_grid(&params).is_some());
     }

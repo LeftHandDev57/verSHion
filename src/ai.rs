@@ -1291,7 +1291,7 @@ pub fn convert_pages(pages: &[Vec<u8>], hint: &str, cfg: &AiCfg, progress: &(dyn
 /// The request that asks the figure agent to redraw one cropped picture. The question text is context only.
 fn figure_request(stem: &str, rejected: &str) -> String {
     let context = if stem.trim().is_empty() || stem == crate::ditto::UNRESOLVED_TASK { "(the task is not visible on the page)".to_string() } else { stem.to_string() };
-    let mut s = format!("Recreate only the printed figure in this worksheet crop. The question text below is context only and is NOT part of the picture: never use any of it as a title, label or caption unless that exact text is visibly printed inside the crop. Question context: {context}\n\nPreserve every given label, value, curve, point and scale exactly as printed, and keep blank graph axes blank. Do not solve the question or add answers, solution shading, highlights or a title the crop does not show; leave any answer, solution or title option off unless the crop shows it. Use a registered figure generator and render it before finishing; decline if it cannot faithfully represent the source.");
+    let mut s = format!("Recreate only the printed figure in this worksheet crop. The question text below is context only and is NOT part of the picture: never use any of it as a title, label or caption unless that exact text is visibly printed inside the crop. Question context: {context}\n\nPreserve every given label, value, curve, point and scale exactly as printed, and keep blank graph axes blank. Copy each label's letter case from the crop, in both directions: a printed lowercase u stays u and a printed capital Y stays Y, since the question names them that way. Do not solve the question or add answers, solution shading, highlights or a title the crop does not show; leave any answer, solution or title option off unless the crop shows it. Use a registered figure generator and render it before finishing; decline if it cannot faithfully represent the source.");
     if !rejected.is_empty() {
         s.push_str(&format!("\n\nYour previous figure was rejected: {rejected}. Redraw it from what is printed in the crop."));
     }
@@ -1306,6 +1306,17 @@ fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&st
     request.push_str("\nFor supplied scatter plots preserve marker size relative to grid spacing and visible mark-to-mark and mark-to-axis touching/overlap, as well as plotted positions. Do not move data points to compensate for marker sizes or frame proportions.");
     request.push_str("\nA padded crop can include, at its edges, ink that belongs to the page around this picture: a neighbouring option's axis letter or option label, a caption or prompt printed beside the figure (\"sec θ\", \"Find x\"), or question words. That is not part of this figure: draw only the ink of this picture's own figure. This picture's own labels stay, wherever they sit: its axis letters (an x or y at the end of its own axis), axis titles, tick labels, vertex and point names, and measures, even when they lie near the crop edge (holdout v18: answer graphs lost their own x labels).");
     request.push_str("\nCount the tick marks on each axis of the crop, including unlabelled minor ticks between numbered ones, and make the recreated axis show the same number of ticks at the same spacing; numbered labels alone do not fix the tick count.");
+    // Holdout v23: trig answer-option graphs lost the unnumbered ticks at y = 1 and -1 that tell the
+    // options apart; a scatter grid drew 10 small squares per unit where the page prints 5.
+    // Holdout v24, UW Math 124: a smooth printed graph redrawn as a coarse broken line gained corners
+    // at x = -4, 5 and 8, which read as places where f' is undefined.
+    // Holdout v28: dashed force arrows lost their heads, a dashed line at x = 7 became a grid line, and a
+    // parabola lost the arrowheads at its ends.
+    request.push_str(" Keep every arrowhead the picture prints, on dashed lines and at curve ends as well as on solid lines, since a head gives a direction or says the curve goes on. A dashed line drawn on a graph (an asymptote, a boundary, x = 7) is its own line in its own dash style, never folded into the grid.");
+    // Holdouts v24 and v27: answer-option graphs lost the italic "x" printed at the end of the x-axis.
+    request.push_str(" An axis letter printed at the end of an axis (an italic x or y) is a label of this picture: draw it in every graph that prints it, answer-option graphs included.");
+    request.push_str(" Draw a smooth printed curve smooth: use enough points (or a curve path) that it shows no corner, and put a corner or cusp only where the printed curve has one, since a corner changes where the function is differentiable.");
+    request.push_str(" An axis that prints no numbers still keeps every tick it shows: a short tick at 1 and -1 on an unnumbered axis marks the height that tells answer options apart. Likewise count the small grid squares between two numbered gridlines and draw that same number of subdivisions.");
     request.push_str("\nWhen source scale numbers are printed directly over gridlines without white backing, coordinate-grid's number_halo=false can preserve that grid/label contact. Read each sign literally; a nearby grid stub is not an extra minus sign. Use the option only to match the source, not to change supplied tick values.");
     request
 }
@@ -1438,13 +1449,30 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             }
         }
     }
+    // One printed picture several questions use gives each the same crop: draw it once and reuse
+    // the result (holdout v25, Kent State: one graph for 29 questions was redrawn 29 times and
+    // the last nine ran out of page time).
+    let owner = shared_crop_owners(&jobs);
+    let unique: Vec<usize> = (0..jobs.len()).filter(|&j| owner[j] == j).collect();
+    let unique_jobs: Vec<RedrawJob> = unique.iter().map(|&j| jobs[j].clone()).collect();
     #[cfg(not(target_arch = "wasm32"))]
     let started = std::time::Instant::now();
     #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-    let mut first = run_redraws(&jobs, cfg).await;
+    let mut first = run_redraws(&unique_jobs, cfg).await;
     #[cfg(not(target_arch = "wasm32"))]
-    retry_failed_redraws(&jobs, &mut first, started.elapsed().as_secs_f64(), cfg).await;
-    let mut results: Vec<Option<_>> = first.into_iter().map(|(out, _secs)| Some(out)).collect();
+    retry_failed_redraws(&unique_jobs, &mut first, started.elapsed().as_secs_f64(), cfg).await;
+    let mut ran: Vec<Option<RedrawOutcome>> = first.into_iter().map(|(out, _secs)| Some(out)).collect();
+    let mut results: Vec<Option<RedrawOutcome>> = (0..jobs.len()).map(|_| None).collect();
+    for j in 0..jobs.len() {
+        if owner[j] != j {
+            let at = unique.iter().position(|&u| u == owner[j]).expect("owner ran");
+            let label = &jobs[owner[j]].label;
+            results[j] = ran[at].as_ref().map(|orig| reused_redraw(orig, &jobs[j], label));
+        }
+    }
+    for (at, &j) in unique.iter().enumerate() {
+        results[j] = ran[at].take();
+    }
     for slot in slots {
         let trace = match slot {
             Slot::Done(trace) => trace,
@@ -1483,6 +1511,49 @@ const RETRY_PAGE_BUDGET_SECS: f64 = 900.0;
 thread_local! {
     /// When the page being converted on this thread started (set by `convert_page_in_async`).
     static PAGE_STARTED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// No model call made on this thread may run past this instant (see [`CallDeadline`]).
+    static CALL_DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Seconds into a page after which its model calls stop: every call is cut to the time left, and
+/// none starts with less than [`MIN_CALL_SECS`] to go. A redraw started before the 800 s start
+/// deadline makes several calls of up to 300 s each (draw, compare, redraw), so on its own it
+/// could still outrun the harness's 1200 s page budget (holdout v20, Pegasys cylinders: the page
+/// read in two minutes, then one redraw ran on past 1200 s and the page saved nothing). Cut off
+/// here, the redraw fails and keeps its source crop, and the page saves.
+#[cfg(not(target_arch = "wasm32"))]
+const PAGE_CALL_LIMIT_SECS: u64 = 1110;
+/// A model call is not started with less time than this left before the page's call deadline.
+#[cfg(not(target_arch = "wasm32"))]
+const MIN_CALL_SECS: u64 = 20;
+#[cfg(not(target_arch = "wasm32"))]
+const PAGE_TIME_LIMIT_CALL: &str = "not sent: the page reached its time limit for model calls";
+
+/// Sets this thread's model-call deadline until dropped, then restores the one before.
+#[cfg(not(target_arch = "wasm32"))]
+struct CallDeadline(Option<std::time::Instant>);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl CallDeadline {
+    fn for_page(page_started: std::time::Instant) -> Self {
+        let end = page_started + Duration::from_secs(PAGE_CALL_LIMIT_SECS);
+        CallDeadline(CALL_DEADLINE.with(|d| d.replace(Some(end))))
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for CallDeadline {
+    fn drop(&mut self) { CALL_DEADLINE.with(|d| d.set(self.0)); }
+}
+
+/// How long the next model call on this thread may take: the usual limit, cut to the time left
+/// before the thread's call deadline; an error when too little is left to start one.
+#[cfg(not(target_arch = "wasm32"))]
+fn call_timeout() -> Result<Duration, String> {
+    let Some(end) = CALL_DEADLINE.with(|d| d.get()) else { return Ok(TIMEOUT) };
+    let left = end.saturating_duration_since(std::time::Instant::now());
+    if left < Duration::from_secs(MIN_CALL_SECS) { return Err(PAGE_TIME_LIMIT_CALL.to_string()); }
+    Ok(left.min(TIMEOUT))
 }
 
 /// Which printed item a picture belongs to: a question split into one saved question per
@@ -1559,6 +1630,8 @@ async fn run_redraws(jobs: &[RedrawJob], cfg: &AiCfg) -> Vec<(RedrawOutcome, f64
         if page_started.is_some_and(|t| t.elapsed().as_secs_f64() > REDRAW_START_DEADLINE_SECS) {
             return ((None, out_of_time_redraw(job)), 0.0);
         }
+        // Worker threads do not share the page thread's deadline; each sets its own.
+        let _deadline = page_started.map(CallDeadline::for_page);
         let t = std::time::Instant::now();
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             block_on(redraw_crop_async(&job.crop, &job.context, job.printed_label.as_deref(), job.question, job.choice, cfg))
@@ -1600,6 +1673,30 @@ async fn run_redraws(jobs: &[RedrawJob], cfg: &AiCfg) -> Vec<(RedrawOutcome, f64
 /// a redraw started here still has time to finish).
 #[cfg(not(target_arch = "wasm32"))]
 const REDRAW_START_DEADLINE_SECS: f64 = 800.0;
+
+/// For each job, the first job whose question picture has the very same crop (itself when none
+/// earlier does). Answer pictures and empty crops are never shared.
+fn shared_crop_owners(jobs: &[RedrawJob]) -> Vec<usize> {
+    (0..jobs.len()).map(|j| {
+        let job = &jobs[j];
+        if job.choice.is_some() || job.crop.is_empty() { return j; }
+        (0..j).find(|&k| jobs[k].choice.is_none() && jobs[k].crop == job.crop).unwrap_or(j)
+    }).collect()
+}
+
+/// A question's result taken from the redraw of the same printed picture for question `from`.
+fn reused_redraw(orig: &RedrawOutcome, job: &RedrawJob, from: &str) -> RedrawOutcome {
+    match &orig.0 {
+        Some((img, spec)) => (Some((img.clone(), spec.clone())), FigureImportTrace { executions: Vec::new(), question_index: job.question, choice: None, sees: None, steps: Vec::new(),
+            spec: Some(spec.clone()), review: orig.1.review.clone(), accepted: true, note: format!("Same printed picture as question {from}; its accepted redraw is reused."), error: None, failure: None }),
+        None => {
+            let kind = orig.1.failure.as_ref().map(|f| f.kind).unwrap_or("generation_error");
+            let detail = format!("Same printed picture as question {from}, whose redraw did not succeed; the source crop was kept.");
+            (None, FigureImportTrace { executions: Vec::new(), question_index: job.question, choice: None, sees: None, steps: Vec::new(), spec: None, review: None, accepted: false,
+                note: String::new(), error: Some(detail.clone()), failure: Some(figure_failure::FigureFailure::new(kind, detail, None)) })
+        }
+    }
+}
 
 /// The trace of a redraw not started because the page reached its redraw deadline: the crop stays.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -1692,7 +1789,12 @@ pub fn transcribe_checked(bytes: &[u8], mime: &str, cfg: &AiCfg, prompt: &str) -
 
 #[cfg(not(target_arch = "wasm32"))]
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).http_status_as_error(false).build().into()
+    agent_within(TIMEOUT)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn agent_within(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build().into()
 }
 
 fn single_turn(prompt: &str, mime: &str, images: &[&[u8]]) -> Turn {
@@ -1865,8 +1967,9 @@ const REFUSED_RETRY_MS: u64 = 2000;
 /// One JSON POST, with the same error shapes for both providers; answers with the body.
 #[cfg(not(target_arch = "wasm32"))]
 fn post_json(url: &str, body: Value, key: Option<&str>) -> Result<Value, String> {
+    let timeout = call_timeout()?;
     let send = || {
-        let mut req = agent().post(url).header("Content-Type", "application/json");
+        let mut req = agent_within(timeout).post(url).header("Content-Type", "application/json");
         if let Some(k) = key {
             req = req.header("Authorization", &format!("Bearer {k}"));
         }
@@ -1988,7 +2091,11 @@ pub async fn convert_page_chat_async(bytes: &[u8], mime: &str, hint: &str, cfg: 
 /// page on its own (a single photo, or the page-only ablation).
 pub async fn convert_page_in_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>) -> Result<Converted, String> {
     #[cfg(not(target_arch = "wasm32"))]
-    PAGE_STARTED.with(|s| s.set(Some(std::time::Instant::now())));
+    let page_started = std::time::Instant::now();
+    #[cfg(not(target_arch = "wasm32"))]
+    PAGE_STARTED.with(|s| s.set(Some(page_started)));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _deadline = CallDeadline::for_page(page_started);
     let prompt = page_prompt(hint, context, page_no);
     let raw = crate::ditto::split_part_figures(&transcribe_checked_async(bytes, mime, cfg, &prompt).await?);
     let (raw, direction_review) = directions::review(raw,bytes,mime,cfg,page_no,context).await;
@@ -2139,6 +2246,10 @@ fn merge_continuation(prev: &mut Converted, next: &mut Converted, slot: usize, p
         (Kind::Short { sample: a }, Kind::Short { sample: b }) => {
             Kind::Short { sample: if a.trim().is_empty() { b.clone() } else { a.clone() } }
         }
+        // A true/false statement cut by the page break: the rest of its sentence comes as plain
+        // text and the host keeps its true/false form (holdout v22, Backer #23: "... the
+        // quadrilateral is a" / "parallelogram." was saved twice instead of joined).
+        (Kind::Tf { correct }, Kind::Short { sample }) if sample.trim().is_empty() => Kind::Tf { correct: *correct },
         (_, other) if open_host && !matches!(other, Kind::Short { .. }) => other.clone(),
         _ => return false,
     };
@@ -2295,6 +2406,46 @@ pub(crate) mod tests {
             assert!(redraw.is_none() && *secs == 0.0);
             assert_eq!(trace.failure.as_ref().map(|f| f.kind), Some("page_time_limit"));
         }
+    }
+
+    #[test]
+    fn one_printed_picture_shared_by_several_questions_is_redrawn_once_and_reused() {
+        // Holdout v25, Kent State: one graph serves 29 questions.
+        let job = |question: usize, crop: &[u8], choice: Option<ChoiceRef>| RedrawJob { question, choice, crop: crop.to_vec(), context: String::new(), printed_label: Some((question + 1).to_string()), label: (question + 1).to_string() };
+        let jobs = [job(0, b"graph", None), job(1, b"graph", None), job(2, b"other", None), job(3, b"graph", None), job(4, b"", None), job(5, b"", None),
+            job(6, b"graph", Some(ChoiceRef { part: None, choice: 0 }))];
+        assert_eq!(shared_crop_owners(&jobs), [0, 0, 2, 0, 4, 5, 6], "empty crops and answer pictures are never shared");
+        let spec = crate::model::FigureSpec { id: "coordinate-grid".into(), params: Default::default() };
+        let mut ok = figure_run(0);
+        ok.spec = Some(spec.clone());
+        let reused = reused_redraw(&(Some((crate::model::ImageRef::default(), spec.clone())), ok), &jobs[3], "1");
+        assert!(reused.0.is_some() && reused.1.accepted && reused.1.question_index == 3 && reused.1.note.contains("question 1"));
+        let failed = (None, out_of_time_redraw(&jobs[0]));
+        let reused = reused_redraw(&failed, &jobs[1], "1");
+        assert!(reused.0.is_none() && !reused.1.accepted);
+        assert_eq!(reused.1.failure.as_ref().map(|f| f.kind), Some("page_time_limit"));
+    }
+
+    #[test]
+    fn model_calls_stop_at_the_page_call_deadline_and_the_deadline_is_restored() {
+        use std::time::{Duration, Instant};
+        assert_eq!(call_timeout(), Ok(TIMEOUT), "no page, no deadline");
+        {
+            // A page started 1000 s ago: 110 s are left, so a call may take 110 s, not 300.
+            let _page = CallDeadline::for_page(Instant::now() - Duration::from_secs(1000));
+            let left = call_timeout().unwrap();
+            assert!(left <= Duration::from_secs(110) && left > Duration::from_secs(100), "{left:?}");
+            {
+                // A worker thread's redraw near the end: no call starts, and nothing is sent.
+                let _late = CallDeadline::for_page(Instant::now() - Duration::from_secs(PAGE_CALL_LIMIT_SECS - 5));
+                assert_eq!(call_timeout(), Err(PAGE_TIME_LIMIT_CALL.to_string()));
+                let started = Instant::now();
+                let err = post_json("http://127.0.0.1:9/v1/chat/completions", serde_json::json!({}), None).unwrap_err();
+                assert!(err.contains("time limit") && started.elapsed() < Duration::from_secs(1), "{err}");
+            }
+            assert!(call_timeout().unwrap() > Duration::from_secs(100), "the outer deadline is back");
+        }
+        assert_eq!(call_timeout(), Ok(TIMEOUT));
     }
 
     #[test]
@@ -2465,6 +2616,25 @@ pub(crate) mod tests {
         assert_eq!(next.doc.questions[4].stem, "Two.");
         assert_eq!(shared_lead(&["Find it.\na) one", "Find it.\nb) two"]), "Find it.");
         assert_eq!(shared_lead(&["a) one", "b) two"]), "");
+    }
+
+    #[test]
+    fn a_true_false_statement_cut_by_the_page_break_is_joined_and_stays_true_false() {
+        // Holdout v22, Backer #23: "... then the quadrilateral is a" / "parallelogram."
+        use crate::model::Kind;
+        let mut prev = page_of(vec![page_question("True or False\n\nA square is a parallelogram.", Kind::Tf { correct: false }),
+                page_question("True or False\n\nIf two consecutive angles of a quadrilateral are right angles, then the quadrilateral is a", Kind::Tf { correct: false })],
+            vec![saved(0, "22", Some(22), "saved", 0), saved(1, "23", Some(23), "saved", 1)]);
+        let mut cont = page_question("parallelogram.", short());
+        cont.topics.push(crate::ditto::CONTINUED_TOPIC.into());
+        let mut next = page_of(vec![cont, page_question("If a diagonal ...", Kind::Tf { correct: false })],
+            vec![saved(0, "continued", None, "saved_continued", 0), saved(1, "24", Some(24), "saved", 1)]);
+        assert!(join_page_break(&mut prev, &mut next, 1));
+        let host = &prev.doc.questions[1];
+        assert!(matches!(host.kind, Kind::Tf { .. }), "{:?}", host.kind);
+        assert!(host.stem.ends_with("the quadrilateral is a parallelogram."), "{}", host.stem);
+        assert_eq!(next.items[0].status, "merged_into_previous_page");
+        assert_eq!(next.doc.questions.len(), 1);
     }
 
     fn settings(provider: &str, model: &str, base: &str) -> Settings {

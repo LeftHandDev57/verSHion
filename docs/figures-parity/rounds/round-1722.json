@@ -1,0 +1,35 @@
+{
+ "round": 1722,
+ "figure": "normal-curve",
+ "capability": "cap-05c",
+ "hypothesis": "Add percentile as another per-mark label using the normal cumulative distribution below the marked x value. Keep its guide and the other marks in place.",
+ "started_at": "2026-11-28T09:03:30",
+ "git": "a76076d3",
+ "before": {
+  "figure": 88.8,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:14:40",
+ "after": {
+  "figure": 91.6,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"Percentile\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/0f3a2e94b1f3e1e2.png"
+   }
+  ]
+ },
+ "checker": "pass: The Mark label control shows the correct 69th percentile on the existing dotted guide.",
+ "result": "hit",
+ "evidence": "39 Normal Curve tests and registry SVG census passed with zero changed figure ids; strict probe passed; reference 4 actions, app 4 (unfinished) to 5 (finished); pixel comparison confirmed a label-only change.",
+ "next": "normal-curve cap-05d"
+}

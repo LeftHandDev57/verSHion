@@ -1,0 +1,50 @@
+{
+ "round": 1801,
+ "figure": "equilibrium-graphs",
+ "capability": "cap-01c",
+ "hypothesis": "Setting the forward reaction’s thermal behavior at the reaction level lets a teacher switch from exothermic to endothermic and see the response to heating reverse. Existing temperature-disturbance enthalpy inputs remain the default for saved values. Evidence: renders for both thermal directions and their heating responses; expected equilibrium-graphs +4.0 points.",
+ "started_at": "2026-11-27T20:32:22",
+ "git": "3deea5bb",
+ "before": {
+  "figure": 52.0,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T21:14:27",
+ "after": {
+  "figure": 56.0,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:reaction_heat=Exothermic",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/f6ce4a39b3d2a4a0.png"
+   },
+   {
+    "token": "changes:reaction_heat=Endothermic",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/350007c87973f2e5.png"
+   },
+   {
+    "token": "changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1,\"k\":5.0,\"init_b\":0.6,\"dist\":\"Change the temperature\",\"reaction_heat\":\"Exothermic\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/9d1b7b38cbad6da5.png"
+   },
+   {
+    "token": "changes:{\"name_a\":\"A\",\"name_b\":\"B\",\"name_c\":\"C\",\"coef_c\":1,\"k\":5.0,\"init_b\":0.6,\"dist\":\"Change the temperature\",\"reaction_heat\":\"Endothermic\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-equilibriu-7f87509cbe20be9b/.figures-parity/renders/round-1801/equilibrium-graphs/fac4815000f8f0f7.png"
+   }
+  ]
+ },
+ "checker": "pass: The Forward reaction control sets either enthalpy sign and produces the correct shift when heated.",
+ "result": "hit",
+ "evidence": "47 focused figtest tests passed including both temperature directions, the 12,000-case audit and round-trip tests; census passed with no changed IDs; scoped strict probe passed; task: reference 1 action, ours 4 to 2.",
+ "next": "equilibrium-graphs cap-02c"
+}
