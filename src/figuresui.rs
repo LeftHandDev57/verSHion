@@ -1187,7 +1187,7 @@ impl Workspace {
                     ui.add_space(12.0);
                 }
             });
-        if cue && out.state.offset.y + out.inner_rect.height() < out.content_size.y - 4.0 {
+        if cue && out.state.offset().y + out.inner_rect.height() < out.content_size.y - 4.0 {
             let (bar, _) = ui.allocate_exact_size(Vec2::new(out.inner_rect.width(), CUE_H), Sense::hover());
             crate::kit::more_below(ui, bar, "More figures below");
         }

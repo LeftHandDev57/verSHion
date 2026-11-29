@@ -1870,7 +1870,7 @@ fn column(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
     // A column may pin a one-line summary over that edge while scrolled (My Questions: its done
     // count and what is left), so the totals stay in view while the rows scroll under them.
     let sticky = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new((salt, "sticky"))));
-    if out.state.offset.y > 2.0 {
+    if out.state.offset().y > 2.0 {
         let r = out.inner_rect;
         let bg = ui.visuals().panel_fill;
         let p = ui.painter();
@@ -1905,7 +1905,7 @@ fn column(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
             }
         }
     }
-    let more = out.state.offset.y + out.inner_rect.height() < out.content_size.y - 4.0;
+    let more = out.state.offset().y + out.inner_rect.height() < out.content_size.y - 4.0;
     // The cue is also the way down: a press scrolls most of a screen.
     let sense = if more { egui::Sense::click() } else { egui::Sense::hover() };
     let (bar, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CUE_H), sense);
@@ -1914,7 +1914,7 @@ fn column(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
         let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Scroll down"));
         if resp.clicked() {
-            let y = (out.state.offset.y + out.inner_rect.height() * 0.8).min(out.content_size.y - out.inner_rect.height());
+            let y = (out.state.offset().y + out.inner_rect.height() * 0.8).min(out.content_size.y - out.inner_rect.height());
             ui.ctx().data_mut(|d| d.insert_temp(jump, y));
             ui.ctx().request_repaint();
         }
@@ -2591,7 +2591,7 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
             // field's position would change then, dropping focus (and with it Enter) mid-paste.
             let r = ui.add(egui::TextEdit::singleline(&mut st.ai_card_key).id_salt("mom_ai_card_key").password(!st.ai_key_shown).margin(egui::Margin::symmetric(10, 8))
                 .desired_width(ui.available_width()).hint_text("paste a key"));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "AI key"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "AI key"));
             // Write's blocked line can send the teacher straight here ("Go to the key box").
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("mom_key_field"), r.id));
             if ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new("mom_key_jump"))).unwrap_or(false) {
@@ -2894,7 +2894,7 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
         let description = ui.add(egui::TextEdit::multiline(&mut f.topic_text).desired_width(f32::INFINITY)
             .margin(egui::Margin::symmetric(12, 8))
             .desired_rows(3).hint_text("For example: Ask students to compare two linear graphs."));
-        description.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Describe the question"));
+        description.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Describe the question"));
         // Enter stays a new line (it is a paragraph box); Ctrl+Enter (⌘Enter on a Mac) sends it, as
         // in chat and mail apps, and says so under the box, where the hands already are.
         let send_key = description.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
@@ -3224,7 +3224,7 @@ fn more_options(ui: &mut Ui, st: &mut State) {
     field_label(ui, "Anything else? (optional)");
     let r = ui.add(egui::TextEdit::multiline(&mut f.extra).desired_rows(2).desired_width(f32::INFINITY)
         .hint_text("For example: use money amounts, or ask for the y-intercept too"));
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Anything else (optional)"));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Anything else (optional)"));
     // The saved writing preference shapes every question written: it sits with the options it
     // joins, where it can be read before writing, not only in the revise card afterwards.
     ui.add_space(6.0);
@@ -3234,7 +3234,7 @@ fn more_options(ui: &mut Ui, st: &mut State) {
         let field = ui.add(egui::TextEdit::multiline(&mut st.writing_preference)
             .desired_width(f32::INFINITY).desired_rows(3)
             .hint_text("For example: Keep worked solutions short and show units at each step."));
-        field.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Question writing preference"));
+        field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Question writing preference"));
         if field.changed() { st.preference_feedback = None; }
         if pageshell::outline(ui, "Save preference").clicked() {
             let preference = st.writing_preference.trim();
@@ -3311,7 +3311,7 @@ fn line_question_form(
             for (value, end) in range.iter_mut().zip(["from", "to"]) {
                 let response = ui.add(egui::DragValue::new(value).update_while_editing(false));
                 *edited |= response.drag_stopped() || (response.changed() && !response.dragged());
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::DragValue, true, format!("{name} {end}")));
+                response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, format!("{name} {end}")));
             }
             ui.end_row();
         }
@@ -3625,7 +3625,7 @@ fn question_video(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate:
             }
             let link = ui.add(egui::TextEdit::singleline(&mut current.video_link_draft)
                 .desired_width(f32::INFINITY).hint_text("Paste a video link"));
-            link.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Video link"));
+            link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Video link"));
             let can_attach = !working && !current.video_link_draft.trim().is_empty();
             if ui.add_enabled_ui(can_attach, |ui| pageshell::outline(ui, "Attach link")).inner.clicked() && can_attach {
                 match question_help::video_url(&current.video_link_draft) {
@@ -3636,7 +3636,7 @@ fn question_video(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate:
             ui.add_space(10.0);
             let topic = ui.add(egui::TextEdit::singleline(&mut current.video_search_topic)
                 .desired_width(f32::INFINITY).hint_text("Video topic (defaults to this question’s title)"));
-            topic.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Video search topic"));
+            topic.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Video search topic"));
             if ui.add_enabled(!working, egui::Button::new("Find a video with AI")).clicked() {
                 let topic = current.video_search_topic.trim();
                 search = Some(if topic.is_empty() { current.q.name.clone() } else { topic.into() });
@@ -3741,7 +3741,7 @@ fn question_follow_ups(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &c
                 .desired_width(f32::INFINITY).desired_rows(2)
                 .hint_text(format!("Or type a change, then press Rewrite It ({}). For example: “Keep the graph and add a second part.”",
                     ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter)))));
-            input.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, !working, "Question follow-up"));
+            input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, !working, "Question follow-up"));
             rewrite |= input.has_focus() && !current.follow_up_draft.trim().is_empty()
                 && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
             if rewrite {
@@ -4567,7 +4567,7 @@ fn advanced(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
                 "The IMathAS engine that checks questions. Start it with engine/run.sh."
             }).size(12.0));
             let r = ui.add(egui::TextEdit::singleline(&mut st.engine).desired_width(240.0).hint_text(DEFAULT_ENGINE));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Checker address"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Checker address"));
             if r.lost_focus() { let _ = crate::store::save_json("mom/engine.json", &st.engine); }
         });
     });
@@ -4602,7 +4602,7 @@ fn code_tab(ui: &mut Ui, ctx: &egui::Context, st: &mut State, working: bool) {
             let mut e = egui::TextEdit::multiline(text).desired_rows(rows).desired_width(f32::INFINITY);
             if code { e = e.code_editor(); }
             let r = ui.add(e);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, label));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, label));
             if r.changed() { changed = true; }
             ui.add_space(6.0);
         };
@@ -5582,10 +5582,10 @@ mod autoadd {
     fn login_form(ui: &mut Ui, p: &mut Poster) {
         ui.horizontal_wrapped(|ui| {
             let r = ui.add(egui::TextEdit::singleline(&mut p.user).desired_width(180.0).hint_text("Username"));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath username"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "MyOpenMath username"));
             let next = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let r = ui.add(egui::TextEdit::singleline(&mut p.pass).password(true).desired_width(180.0).hint_text("Password"));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath password"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "MyOpenMath password"));
             if next { r.request_focus(); }
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let ok = !p.user.trim().is_empty() && !p.pass.is_empty();
@@ -5757,7 +5757,7 @@ mod webhelper {
                 field_label(ui, "MyOpenMath access code");
                 let input = ui.add(egui::TextEdit::singleline(&mut p.token).id(code_id).password(true)
                     .desired_width(260.0).hint_text("Code from your D.A.D. administrator"));
-                input.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath access code"));
+                input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "MyOpenMath access code"));
                 if input.changed() {
                     update(|prefs| prefs.token = p.token.trim().to_owned());
                 }
@@ -5783,7 +5783,7 @@ mod webhelper {
                     field_label(ui, "Helper address");
                     let input = ui.add(egui::TextEdit::singleline(&mut p.server).desired_width(300.0)
                         .hint_text(if HOSTED_HELPER.is_empty() { "wss://…" } else { "Use the default connection" }));
-                    input.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Helper address"));
+                    input.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Helper address"));
                     if input.changed() { update(|prefs| prefs.server = p.server.clone()); }
                     if !p.server.trim().is_empty() && !valid_address(helper_address(&p.server)) {
                         ui.label(theme::muted("Use a secure wss:// address, or ws:// for a helper on this computer."));
