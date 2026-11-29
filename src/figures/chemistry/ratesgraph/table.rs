@@ -1,6 +1,6 @@
-use super::{fit_label_font, given_fmt, text_el, text_w, Doc, Params, Pt, Setup, MODES};
+use super::{fit_label_font, given_fmt, sig4, text_el, text_w, Doc, Params, Pt, Setup, MODES};
 
-pub(super) const KEY: &str = "data_table";
+pub(crate) const KEY: &str = "data_table";
 pub(super) const OPTIONS: [&str; 3] = ["Hidden", "Time and concentration", "Include transforms"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,12 +62,32 @@ impl DataTable {
             doc.raw(&text_el(cell_x(column), cell_y(0), header_font, "middle", "#111111", header, "data-table"));
         }
         for (row, &(time, concentration)) in samples.iter().enumerate() {
-            let values = [time, concentration, concentration.ln(), concentration.recip()];
+            let values = values(time, concentration);
             for (column, &value) in values[..headers.len()].iter().enumerate() {
                 doc.raw(&text_el(cell_x(column), cell_y(row + 1), font, "middle", "#111111", &given_fmt(value), "data-table"));
             }
         }
     }
+}
+
+fn values(time: f64, concentration: f64) -> [f64; 4] {
+    [time, concentration, concentration.ln(), concentration.recip()]
+}
+
+/// Like the reference, copy all four quantities even when only a subset is
+/// shown. Use plain numeric cells, including an ASCII minus for negative logs.
+pub(super) fn spreadsheet(setup: &Setup, samples: &[Pt]) -> String {
+    let measurements: Vec<_> = samples.iter().map(|&(time, concentration)| values(time, concentration)).collect();
+    let mut text = String::new();
+    for (index, header) in DataTable::Transforms.headers().iter().enumerate() {
+        if index > 0 { text.push('\n'); }
+        text.push_str(&setup.label(header));
+        for measurement in &measurements {
+            text.push('\t');
+            text.push_str(&sig4(measurement[index]).to_string());
+        }
+    }
+    text
 }
 
 fn row_height(font: f64) -> f64 {

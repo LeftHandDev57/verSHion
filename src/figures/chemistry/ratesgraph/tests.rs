@@ -830,6 +830,45 @@ fn axis_titles_are_independent_and_keep_automatic_units() {
     }
 }
 
+#[test]
+fn spreadsheet_copy_includes_numeric_samples_even_without_a_visible_table() {
+    let mut params = with(&[
+        s("mode", COMPARE), s("reactant_name", "D2O"), s("concentration_unit", "mol/L"),
+        s("time_unit", "Hours"), i("point_count", 5), b(SHOW_ANSWERS, false),
+    ]);
+    assert!(setup(&params).data_points().is_empty());
+    let hidden = spreadsheet_data(&params).unwrap();
+    let rows: Vec<Vec<_>> = hidden.lines().map(|line| line.split('\t').collect()).collect();
+    assert_eq!(rows.len(), 4);
+    for (row, label) in rows.iter().zip(["Time (h)", "[D₂O] (mol/L)", "ln [D₂O]", "1/[D₂O] (L/mol)"]) {
+        assert_eq!(row.len(), 6);
+        assert_eq!(row[0], label);
+        assert!(row[1..].iter().all(|cell| cell.parse::<f64>().is_ok_and(f64::is_finite)));
+    }
+    assert_eq!(rows[0][5], "30");
+    assert_eq!(rows[1][5], "0.04979");
+    assert_eq!(rows[2][5], "-3");
+    assert_eq!(rows[3][5], "20.09");
+
+    for style in table::OPTIONS {
+        params.set_s(table::KEY, style);
+        assert_eq!(spreadsheet_data(&params).as_deref(), Some(hidden.as_str()));
+    }
+    params.set_s("data_scatter", "5%");
+    resample(&mut params);
+    let scattered = spreadsheet_data(&params).unwrap();
+    assert_eq!(scattered.lines().next(), hidden.lines().next());
+    for (index, (time, concentration)) in setup(&params).data_points().into_iter().enumerate() {
+        let cells = [time, concentration, concentration.ln(), concentration.recip()];
+        for (line, value) in scattered.lines().zip(cells) {
+            let copied = line.split('\t').nth(index + 1).unwrap().parse::<f64>().unwrap();
+            assert_eq!(copied, sig4(value));
+        }
+    }
+    params.set_s("mode", RATE);
+    assert!(spreadsheet_data(&params).is_none());
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

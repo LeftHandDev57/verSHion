@@ -70,7 +70,7 @@
    "id": "cap-04b",
    "text": "Copy the data for a spreadsheet",
    "class": "output",
-   "evidence": "",
+   "evidence": "symbol:src/figures/chemistry/ratesgraph.rs:pub(crate) fn spreadsheet_data",
    "note": ""
   },
   {

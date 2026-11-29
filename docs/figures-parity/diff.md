@@ -94,7 +94,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 17 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
-| rate-law-graphs | `reaction-rate-graph` | 43 | 2 | 7 | — | 99 |
+| rate-law-graphs | `reaction-rate-graph` | 43 | 2 | 7 | — | 100 |
 | structure-editor | `organic-structure` | 9 | 0 | 4 | reference mentions click/drag; ours has no handles | 100 |
 | temperature-reading | `temperature-reading` | 10 | 1 | 5 | — | 100 |
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-29T03:30:35+00:00 · probe: 2026-11-28T19:30:35
+Generated: 2026-11-29T03:54:07+00:00 · probe: 2026-11-28T19:54:07
 
-**Pooled 93.4** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.5** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -214,8 +214,6 @@ Comparable with the frozen baseline: **yes**
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
   - cap-02j [interaction 2] Place a transformation's line or center on the grid with a preview — no evidence
-- `reaction-rate-graph`: 99 (70/71)
-  - cap-04b [output 1] Copy the data for a spreadsheet — no evidence
 - `circle`: 99 (161/163)
   - cap-01g [interaction 2] Drag any point on the figure, not only A — no evidence
 - `angles`: 100 (71/71)
@@ -271,6 +269,7 @@ Comparable with the frozen baseline: **yes**
 - `pyramid`: 100 (75/75)
 - `ray-diagram`: 100 (115/115)
 - `reaction-energy-diagram`: 100 (101/101)
+- `reaction-rate-graph`: 100 (71/71)
 - `rectangle`: 100 (86/86)
 - `regular-polygon`: 100 (79/79)
 - `ruler-reading`: 100 (62/62)

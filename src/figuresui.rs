@@ -4244,6 +4244,19 @@ fn param_control(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
     if entering_hold && ratesgraph::holds_first_half_life(p) {
         ratesgraph::capture_first_half_life(p);
     }
+    if fig == ratesgraph::ID && pd.key == ratesgraph::DATA_TABLE_KEY {
+        let id = ui.make_persistent_id("rate_graph_data_copied");
+        let now = ui.input(|input| input.time);
+        let copied = ui.ctx().data(|data| data.get_temp::<f64>(id)).is_some_and(|until| now < until);
+        let label = if copied { "Copied" } else { "Copy measurements" };
+        if chem_shell::outline_chip_icon(ui, lucide::COPY, label).clicked() {
+            if let Some(data) = ratesgraph::spreadsheet_data(p) {
+                ui.ctx().copy_text(data);
+                ui.ctx().data_mut(|state| state.insert_temp(id, now + 2.0));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
+            }
+        }
+    }
     // the reference's grey note under a control (ranges, what the answer key prints, typing tips)
     if !matches!(pd.kind, Kind::Bool) && theme::chem_skin() {
         if let Some(note) = figures::sections::note_after(fig, pd.key, p) {

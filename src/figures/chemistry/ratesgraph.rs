@@ -38,6 +38,7 @@ mod timeplots;
 mod titles;
 mod units;
 use table::DataTable;
+pub(crate) use table::KEY as DATA_TABLE_KEY;
 use titles::{AxisTitle, Placement, Quantity};
 use units::{ConcentrationUnit, TimeUnit};
 use timeplots::{draw_data_points, draw_transform, fit_data};
@@ -550,6 +551,10 @@ impl Setup {
         if self.mode == Mode::Rate || !(self.series.data() || self.table.visible()) {
             return Vec::new();
         }
+        self.measurements()
+    }
+
+    fn measurements(&self) -> Vec<Pt> {
         // Leave the last eighth of a zero-order reaction to the curve, so every
         // measured concentration is positive and both transforms fit their axes.
         let last = if self.kin.order == Order::Zero {
@@ -712,6 +717,12 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
 
 /// The givens after every repair.
 pub fn setup(p: &Params) -> Setup { read(p).0 }
+
+/// The concentration samples and both transforms, for pasting into a spreadsheet.
+pub(crate) fn spreadsheet_data(p: &Params) -> Option<String> {
+    let setup = setup(p);
+    (setup.mode != Mode::Rate).then(|| table::spreadsheet(&setup, &setup.measurements()))
+}
 
 /// Editor notes: what was clamped, refused, rounded or left out.
 pub fn warnings(p: &Params) -> Vec<String> { build(p).1.notes }

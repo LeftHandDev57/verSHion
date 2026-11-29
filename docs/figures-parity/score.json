@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-29T03:30:35+00:00",
- "probe_checked_at": "2026-11-28T19:30:35",
+ "generated_at": "2026-11-29T03:54:07+00:00",
+ "probe_checked_at": "2026-11-28T19:54:07",
  "comparable": true,
  "drift": [],
- "pooled": 93.4,
+ "pooled": 93.5,
  "mean": 92.7,
  "figures_scored": 91,
  "figures_built": 92,
@@ -1271,19 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 98.6,
-   "got": 70.0,
+   "score": 100.0,
+   "got": 71.0,
    "total": 71.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-04b",
-     "class": "output",
-     "weight": 1.0,
-     "text": "Copy the data for a spreadsheet",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "rectangle": {
    "score": 100.0,
