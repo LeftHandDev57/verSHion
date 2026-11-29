@@ -5714,8 +5714,9 @@ mod webhelper {
 
     fn open(question: Option<&crate::mom::MomQuestion>) -> Result<(), JsValue> {
         let w = web_sys::window().ok_or("no window")?;
-        if js_sys::Reflect::get(&w, &"dadBrowser".into())?.is_undefined() {
-            js_sys::eval(include_str!("mom/browserpanel.js"))?;
+        let helper = js_sys::Reflect::get(&w, &"dadBrowser".into())?;
+        if helper.is_undefined() {
+            return Err("The MyOpenMath browser panel did not load.".into());
         }
         let p = prefs();
         let o = js_sys::Object::new();
@@ -5732,7 +5733,6 @@ mod webhelper {
                 p.assessment = (a > 0.0).then_some(a as u64);
             })).into_js_value())?;
         }
-        let helper = js_sys::Reflect::get(&w, &"dadBrowser".into())?;
         let f: js_sys::Function = js_sys::Reflect::get(&helper, &"open".into())?.into();
         f.call1(&helper, &o)?;
         Ok(())
