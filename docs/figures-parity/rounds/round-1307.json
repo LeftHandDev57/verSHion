@@ -1,0 +1,45 @@
+{
+ "round": 1307,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-03b",
+ "hypothesis": "Add optional seeded relative scatter at 1%, 2%, and 5%. The scatter should change samples at fixed times, keep the exact model curve, and use the same measured concentrations in each transform.",
+ "started_at": "2026-11-28T08:56:29",
+ "git": "223dadb8",
+ "before": {
+  "figure": 52.1,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:05:49",
+ "after": {
+  "figure": 56.3,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"1%\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/acce65e7a65cfdde.png"
+   },
+   {
+    "token": "changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"2%\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a14fb670dd048f04.png"
+   },
+   {
+    "token": "changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"5%\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/33e9ef133ce51709.png"
+   }
+  ]
+ },
+ "checker": "pass: Data scatter applies all three levels to shared observations at fixed times, and None restores the exact data.",
+ "result": "hit",
+ "evidence": "31 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 8 actions, verSHion unavailable to 8 actions. Checked None and all three scatter levels, Student and grayscale Print.",
+ "next": "reaction-rate-graph cap-03c"
+}

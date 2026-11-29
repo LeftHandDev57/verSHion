@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-29T03:04:16+00:00 · probe: 2026-11-28T19:04:16
+Generated: 2026-11-29T04:09:20+00:00 · probe: 2026-11-28T20:09:20
 
-**Pooled 97.7** · mean 97.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 98.7** · mean 98.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -13,20 +13,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
   - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
   - cap-04a [control 3] Write the line's equation — no evidence
-- `reaction-rate-graph`: 41 (29/71)
-  - cap-03a [core 5] Draw the curve, 5 to 10 data points, or both — no evidence
-  - cap-01c [control 3] Keep the first half-life the same when the order changes — no evidence
-  - cap-03b [control 3] Scatter the data points by about 1, 2 or 5%, or not at all — no evidence
-  - cap-03c [control 3] Draw a fresh set of scattered data — no evidence
-  - cap-04a [control 3] Put a data table under the graphs: time and [A], or with ln[A] and 1/[A] too — no evidence
-  - cap-05a [control 3] Draw dashed guides at the first 1, 2 or 3 half-lives on the [A] graph — no evidence
-- `dot-plot`: 42 (20/48)
-  - cap-01b [core 5] Give the data as a frequency table: each value once with how many of it there are — no evidence
-  - cap-01c [core 5] Use fractions and mixed numbers such as 3/4 and 1 1/2 as values, with the number line numbered in fractions — no evidence
-  - cap-01d [version 3] Give students a blank number line to plot the data on — no evidence
-  - cap-02 [control 3] Draw X's instead of dots as the marks — no evidence
-  - cap-03c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
-  - cap-04d [control 3] Choose which ticks are numbered (every tick, every 2nd, 4th, 5th or 10th, or none) — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
@@ -63,6 +49,7 @@ Comparable with the frozen baseline: **yes**
 - `cylinder`: 100 (74/74)
 - `dna-protein-synthesis`: 100 (102/102)
 - `dot-and-cross`: 100 (56/56)
+- `dot-plot`: 100 (48/48)
 - `enzyme-kinetics`: 100 (85/85)
 - `equilibrium-graphs`: 100 (75/75)
 - `free-body-diagram`: 100 (67/67)
@@ -109,6 +96,7 @@ Comparable with the frozen baseline: **yes**
 - `pyramid`: 100 (75/75)
 - `ray-diagram`: 100 (115/115)
 - `reaction-energy-diagram`: 100 (101/101)
+- `reaction-rate-graph`: 100 (71/71)
 - `rectangle`: 100 (86/86)
 - `regular-polygon`: 100 (79/79)
 - `ruler-reading`: 100 (62/62)

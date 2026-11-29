@@ -1,0 +1,40 @@
+{
+ "round": 1320,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-07d",
+ "hypothesis": "Add chart title text, a printable blank title line, and a hidden title mode. Reserve room above every plot without changing data or breaking editing handles, and preserve the existing render with no title.",
+ "started_at": "2026-11-28T19:08:06",
+ "git": "e59fb6a6",
+ "before": {
+  "figure": 90.1,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T19:18:38",
+ "after": {
+  "figure": 94.4,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"title_style\":\"Text\",\"title\":\"Decomposition study\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/3becf630a561a2e3.png"
+   },
+   {
+    "token": "changes:title_style=Blank line",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/df1c282fbad8e754.png"
+   }
+  ]
+ },
+ "checker": "pass: Chart Title supports Text, Blank line, and None in the side panel and preserves the existing graph.",
+ "result": "hit",
+ "evidence": "40 figure tests and census_baseline passed in figtest; no census changes. Ref 5 actions and desktop 9. Independent review checked unchanged plot geometry, Student and Print, the wide title, and the Show answers control location.",
+ "next": "reaction-rate-graph cap-07e"
+}

@@ -161,6 +161,9 @@ pub fn dynamic_label(fig: &str, key: &str, p: &Params) -> Option<String> {
     if fig == chemistry::bond_energy::ID {
         return chemistry::bond_energy::control_label(key, p);
     }
+    if fig == chemistry::ratesgraph::ID {
+        return chemistry::ratesgraph::control_label(key, p);
+    }
     if fig != "predator-prey" {
         return None;
     }
@@ -777,6 +780,7 @@ pub fn float_text(fig: &str, key: &str, p: &Params) -> Option<String> {
         chemistry::equilibrium::ID => chemistry::equilibrium::axis_range_text(key, p),
         chemistry::bond_energy::ID => chemistry::bond_energy::float_text(key, p),
         chemistry::phasediagram::ID => chemistry::phasediagram::pressure_text(key, p),
+        chemistry::ratesgraph::ID if key == chemistry::ratesgraph::HALF_LIFE_KEY => Some(p.f(key).to_string()),
         "coordinate-grid" => math::grid_float_text(key, p),
         stats::dot_b10::ID => stats::dot_b10::axis_text(key, p).map(str::to_owned),
         _ => None,

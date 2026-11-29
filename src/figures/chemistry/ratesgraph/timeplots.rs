@@ -1,5 +1,5 @@
 //! The transformed time plots used to compare integrated rate laws.
-use super::{ax_title, axis, path_d, samples, text_el, text_w, Axis, Frame, Order, Pt, Setup, FONT};
+use super::{ax_title, axis, path_d, samples, text_el, text_w, Axis, Frame, Order, Placement, Pt, Quantity, Setup};
 use crate::figures::svg::Doc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,6 +9,13 @@ pub enum Transform {
 }
 
 impl Transform {
+    pub(super) fn quantity(self) -> Quantity {
+        match self {
+            Self::Log => Quantity::Log,
+            Self::Reciprocal => Quantity::Reciprocal,
+        }
+    }
+
     pub(super) fn value(self, concentration: f64) -> f64 {
         match self {
             Self::Log => concentration.ln(),
@@ -35,7 +42,7 @@ impl Transform {
         matches!((self, order), (Self::Log, Order::First) | (Self::Reciprocal, Order::Second))
     }
 
-    pub(super) fn axis(self, setup: &Setup) -> Axis {
+    pub(super) fn axis(self, setup: &Setup, data: &[Pt]) -> Axis {
         let kin = setup.kin;
         // For zero order, set a readable scale before the transform diverges at depletion.
         let scale_end = if kin.t_end().is_some() {
@@ -45,13 +52,14 @@ impl Transform {
         };
         let start = self.value(kin.a0);
         let end = self.value(kin.conc(scale_end));
-        match self {
+        let range = match self {
             Self::Log => {
                 let pad = 0.06 * (start - end);
                 axis(end - pad, start + pad, 5.0)
             }
             Self::Reciprocal => axis(0.0, end * 1.04, 5.0),
-        }
+        };
+        if setup.scatter > 0.0 { fit_data(range, data, Some(self), 5.0) } else { range }
     }
 
     fn curve_end(self, setup: &Setup, axis: &Axis) -> f64 {
@@ -84,7 +92,7 @@ pub(super) fn draw_transform(
     data: &[Pt],
 ) {
     let xa = &setup.xa;
-    let ya = transform.axis(setup);
+    let ya = transform.axis(setup, data);
     let fs = 12.0 * lab;
     let title_size = 14.0 * lab;
     let tick_width = ya.ticks.iter().map(|(_, text)| text_w(text, fs)).fold(0.0, f64::max);
@@ -117,27 +125,39 @@ pub(super) fn draw_transform(
 
     doc.line(left, top, left, bottom, ink, 1.6);
     doc.line(left, bottom, right, bottom, ink, 1.6);
-    for (v, label) in &xa.ticks {
+    for (v, label) in xa.ticks.iter().filter(|_| setup.axis_numbers) {
         let x = frame.px(*v);
         doc.line(x, bottom, x, bottom + 5.0, ink, 1.2);
         doc.raw(&text_el(x, bottom + 7.0 + 0.76 * fs, fs, "middle", tick, label, "axis"));
     }
-    for (v, label) in &ya.ticks {
+    for (v, label) in ya.ticks.iter().filter(|_| setup.axis_numbers) {
         let y = frame.py(*v);
         doc.line(left - 5.0, y, left, y, ink, 1.2);
         doc.raw(&text_el(left - 8.0, y + 0.36 * fs, fs, "end", tick, label, "axis"));
     }
-    let time_title = ax_title("Time", "s", xa.exp);
+    let time_title = setup.label(&ax_title("Time", "s", setup.axis_exponent(xa.exp)));
     let time_y = bottom + 16.0 + 1.2 * fs + 0.76 * title_size;
-    doc.raw(&text_el((left + right) / 2.0, time_y, title_size, "middle", ink, &time_title, "axis"));
+    setup.axis_title(Quantity::Time).draw(doc, &time_title, Placement {
+        at: ((left + right) / 2.0, time_y),
+        font: title_size, room: right - left, vertical: false, fit_automatic: false,
+        exponent: setup.axis_exponent(xa.exp),
+    });
     let (name, unit) = transform.title();
-    let y_title = ax_title(name, unit, ya.exp);
-    let tx = 4.0 + 0.84 * title_size;
-    let ty = (top + bottom) / 2.0;
-    doc.raw(&format!(
-        r#"<text x="{tx:.2}" y="{ty:.2}" font-size="{title_size:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{y_title}</text>"#,
-    ));
+    let y_title = setup.label(&ax_title(name, unit, setup.axis_exponent(ya.exp)));
+    setup.axis_title(transform.quantity()).draw(doc, &y_title, Placement {
+        at: (4.0 + 0.84 * title_size, (top + bottom) / 2.0),
+        font: title_size, room: bottom - top, vertical: true, fit_automatic: !setup.uses_default_labels(),
+        exponent: setup.axis_exponent(ya.exp),
+    });
     draw_data_points(doc, frame, data, Some(transform), print);
+}
+
+pub(super) fn fit_data(range: Axis, data: &[Pt], transform: Option<Transform>, tick_target: f64) -> Axis {
+    let (lo, hi) = data.iter().fold((range.lo, range.hi), |(lo, hi), &(_, concentration)| {
+        let y = transform.map_or(concentration, |transform| transform.value(concentration));
+        (lo.min(y), hi.max(y))
+    });
+    if lo < range.lo || hi > range.hi { axis(lo, hi, tick_target) } else { range }
 }
 
 pub(super) fn draw_data_points(doc: &mut Doc, frame: Frame, data: &[Pt], transform: Option<Transform>, print: bool) {

@@ -1,0 +1,50 @@
+{
+ "round": 1311,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-05a",
+ "hypothesis": "Keep all three zero-order guides and correct the worked time of the third, using 7[A]₀/(8k). Replay the one, two and three guide task with a zero-order check. Probe the counts and the zero-order key for an expected gain of 4.2 points.",
+ "started_at": "2026-11-28T09:41:12",
+ "git": "58b384a6",
+ "before": {
+  "figure": 64.8,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:47:50",
+ "after": {
+  "figure": 69.0,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:guide_count=1",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/780fa097c6646a5d.png"
+   },
+   {
+    "token": "changes:guide_count=2",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/5c04a92ae831cf89.png"
+   },
+   {
+    "token": "changes:guide_count=3",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/cf64225f77b1387f.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"order\":\"Zero\",\"guide_count\":\"3\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a5c1da2eba56a601.png"
+   }
+  ]
+ },
+ "checker": "pass: The Guide count control draws the first one, two, or three dashed guides on the concentration plot, and the zero-order key gives the correct third-guide time.",
+ "result": "hit",
+ "evidence": "34 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference and verSHion 8 actions. First-order guide captures are unchanged. The zero-order working now derives 8.75 s from 7[A]₀/(8k) and Student and Print passed independent review.",
+ "next": "reaction-rate-graph cap-05b"
+}

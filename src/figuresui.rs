@@ -4287,8 +4287,28 @@ impl Workspace {
 const PUNNETT_SPACE_EXTRA: f32 = 3.3;
 
 fn param_control(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    use figures::chemistry::ratesgraph;
+
     let row_top = ui.cursor().top();
+    let entering_hold = fig == ratesgraph::ID && pd.key == ratesgraph::RATE_INPUT
+        && !ratesgraph::holds_first_half_life(p);
     param_control_inner(ui, fig, pd, p);
+    if entering_hold && ratesgraph::holds_first_half_life(p) {
+        ratesgraph::capture_first_half_life(p);
+    }
+    if fig == ratesgraph::ID && pd.key == ratesgraph::DATA_TABLE_KEY {
+        let id = ui.make_persistent_id("rate_graph_data_copied");
+        let now = ui.input(|input| input.time);
+        let copied = ui.ctx().data(|data| data.get_temp::<f64>(id)).is_some_and(|until| now < until);
+        let label = if copied { "Copied" } else { "Copy measurements" };
+        if chem_shell::outline_chip_icon(ui, lucide::COPY, label).clicked() {
+            if let Some(data) = ratesgraph::spreadsheet_data(p) {
+                ui.ctx().copy_text(data);
+                ui.ctx().data_mut(|state| state.insert_temp(id, now + 2.0));
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(2));
+            }
+        }
+    }
     // the reference's grey note under a control (ranges, what the answer key prints, typing tips)
     if !matches!(pd.kind, Kind::Bool) && theme::chem_skin() {
         if let Some(note) = figures::sections::note_after(fig, pd.key, p) {
@@ -4382,6 +4402,8 @@ fn math_unit_dec(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params, label: &
 }
 
 fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    use figures::chemistry::ratesgraph;
+
     if fig == figures::chemistry::phasediagram::ID && pd.key == "letter_seed" {
         ui.horizontal_wrapped(|ui| {
             if ui.button(pd.label).clicked() {
@@ -4393,6 +4415,15 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         });
         return;
     }
+
+    if fig == ratesgraph::ID && pd.key == ratesgraph::SAMPLE_SEED {
+        let button = chem_shell::outline_chip_icon(ui, lucide::DICES, pd.label);
+        if button.on_hover_text(pd.hint).clicked() {
+            ratesgraph::resample(p);
+        }
+        return;
+    }
+
     let tight: f32 = if fig == "population-growth" && theme::chem_skin() {
         match pd.key {
             "growth" | "organism" => 2.0,
@@ -4708,6 +4739,9 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 if fig == "titration-curve" && pd.key == "common" && o == "Custom" {
                     return "Choose one…".to_string();
                 }
+                if fig == ratesgraph::ID && pd.key == "mode" {
+                    return ratesgraph::reactant_label(p, o);
+                }
                 // the nuclide's isotope list names each isotope with its natural abundance
                 if fig == figures::chemistry::nuclide::ID && pd.key == "isotope" {
                     return figures::chemistry::nuclide::isotope_label(o);
@@ -4754,6 +4788,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                 segmented(ui, opts, &mut cur);
             } else {
                 let chem = theme::chem_skin();
+                let mut clear_vsepr_formula = false;
                 ui.scope(|ui| {
                     if chem {
                         // the reference's 40 px select with 15.2 px text
@@ -4779,11 +4814,14 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
                                 if ui.selectable_value(&mut cur, o.to_string(), shown(o)).clicked()
                                     && fig == figures::chemistry::vsepr::ID && pd.key == "molecule"
                                 {
-                                    p.set_s("formula", "");
+                                    clear_vsepr_formula = true;
                                 }
                             }
                         });
                 });
+                if clear_vsepr_formula {
+                    p.set_s("formula", "");
+                }
             }
             if cur != radius_selection.unwrap_or_else(|| p.s(pd.key)) {
                 p.0.insert(pd.key.to_string(), Value::S(cur));

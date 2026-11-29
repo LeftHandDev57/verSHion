@@ -1,0 +1,50 @@
+{
+ "round": 1313,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-05b",
+ "hypothesis": "Place guide captions in their own rows so the comparison view keeps all three labels and a long time range keeps the original axis numbers. Replay all four styles on the comparison graph and confirm the dashed geometry is fixed.",
+ "started_at": "2026-11-28T10:01:50",
+ "git": "fb7d5a83",
+ "before": {
+  "figure": 69.0,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T10:14:50",
+ "after": {
+  "figure": 73.2,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"Times\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/5859222ec0d65b57.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"Half-life count\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/7edca114e1c07c74.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"Blank lines\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/55aa5d05051bcefa.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/9275f23854088f85.png"
+   }
+  ]
+ },
+ "checker": "pass: All four half-life label modes work in the comparison plot and preserve the dashed guides and axis numbers.",
+ "result": "hit",
+ "evidence": "35 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 11 actions, verSHion 12 actions. All captions fit the comparison and 120 s plots, and the guides and zero tick stay in place. Student and Print verified.",
+ "next": "reaction-rate-graph cap-06a"
+}

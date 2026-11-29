@@ -1,0 +1,40 @@
+{
+ "round": 1318,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-06c",
+ "hypothesis": "Support seconds, minutes and hours with consistent time, rate, guide, and table labels. Measure how the reference interprets the rate constant when changing time units and preserve the default seconds render.",
+ "started_at": "2026-11-28T18:50:11",
+ "git": "9855c946",
+ "before": {
+  "figure": 81.7,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T19:01:53",
+ "after": {
+  "figure": 85.9,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_unit\":\"Minutes\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/87c0c1a6fa7f6cee.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_unit\":\"Hours\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/c28e8eeb0ec72337.png"
+   }
+  ]
+ },
+ "checker": "pass: Seconds, Minutes and Hours update the time and rate labels while preserving the entered values, as in the reference.",
+ "result": "hit",
+ "evidence": "38 figure tests and census_baseline passed in figtest with zero census changes. Ref 3 actions and desktop 6. Independent review checked the 6.93 min half-life, unchanged numeric data, Student and Print. Regression test checks the combined zero-order tangent caption in hours.",
+ "next": "reaction-rate-graph cap-07a"
+}

@@ -1,0 +1,40 @@
+{
+ "round": 1309,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-04a",
+ "hypothesis": "Add an optional measured-data table beneath time graphs with time and concentration or with both transformed concentration columns. Use the plotted sample set for the rows, preserve the old render with the table off, and probe both variants for an expected gain of 4.2 points.",
+ "started_at": "2026-11-28T09:20:03",
+ "git": "2201b979",
+ "before": {
+  "figure": 60.6,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:32:06",
+ "after": {
+  "figure": 64.8,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:data_table=Time and concentration",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/2b3e2c96688db550.png"
+   },
+   {
+    "token": "changes:data_table=Include transforms",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/0b1f71295eb758c5.png"
+   }
+  ]
+ },
+ "checker": "pass: Both data table formats work beneath the comparison graphs and use the same measurements as the plots.",
+ "result": "hit",
+ "evidence": "33 reaction-rate-graph tests and census_baseline passed in figtest; census ids changed: none. Task: reference 5 actions, verSHion unavailable to 7 actions. The two table formats, shared observations, Student and grayscale Print verified.",
+ "next": "reaction-rate-graph cap-05a"
+}

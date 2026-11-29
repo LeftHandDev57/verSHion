@@ -1,0 +1,29 @@
+{
+ "round": 1305,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-01c",
+ "hypothesis": "A first-half-life lock captures the current value and recalculates k when the reaction order changes. A settable stored target will preserve the lock in a saved figure while the default keeps manual k.",
+ "started_at": "2026-11-28T08:32:20",
+ "git": "e7153ade",
+ "before": {
+  "figure": 47.9,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:47:47",
+ "after": {
+  "figure": 47.9,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: The new selector pushes the existing rate constant and initial concentration fields below the fold at the captured 1200×900 desktop size.",
+ "result": "miss",
+ "evidence": "All 30 reaction-rate-graph tests passed under figtest, and the census reported zero changed IDs. The reference took two order selections and verSHion took three actions with the opt-in lock. The working, student, and Print checks passed. Cleared provisional evidence after the default desktop layout regression was found.",
+ "next": "reaction-rate-graph cap-01c retry preserving access to the opening numeric inputs"
+}

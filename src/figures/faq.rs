@@ -4326,7 +4326,7 @@ const REACTION_RATE_GRAPH: &[Faq] = &[
     },
     Faq {
         q: "Is the half-life always constant?",
-        a: "Only for a first-order reaction: t\u{bd} = ln 2/k, the same however much A is left. For a zero-order reaction t\u{bd} = [A]\u{2080}/(2k), so each half-life is half as long as the one before; for a second-order reaction t\u{bd} = 1/(k[A]\u{2080}), so each one is twice as long as the one before. Dotted guides at [A]\u{2080}/2, [A]\u{2080}/4 and [A]\u{2080}/8 run out to the curve; the key drops them to the time axis, writes each time there and prints its working.",
+        a: "Only for a first-order reaction: t\u{bd} = ln 2/k, the same however much A is left. For a zero-order reaction t\u{bd} = [A]\u{2080}/(2k), so each half-life is half as long as the one before; for a second-order reaction t\u{bd} = 1/(k[A]\u{2080}), so each one is twice as long as the one before. Dotted guides at [A]\u{2080}/2, [A]\u{2080}/4 and [A]\u{2080}/8 run out to the curve; the key drops them to the time axis, writes each time there and prints its working. Choose First half-life in Set the rate by to hold this time as the order changes. The graph recalculates k to four significant figures.",
     },
     Faq {
         q: "How is the instantaneous rate found?",

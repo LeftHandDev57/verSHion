@@ -1360,9 +1360,17 @@ static VSEPR_SHAPES: [RefSection; 5] = [
     s("Question", &["show_answers", "title_style", "title"], ""),
 ];
 
+static REACTION_RATE_GRAPH: [RefSection; 4] = [
+    s("Values", &["mode", "order", "given", "k", "first_half_life", "a0", "rate_input", "time_series", "data_table", "point_count", "data_scatter", "sample_seed", "tmax", "guide_count", "guide_labels", "t_tan", "a_rate"], ""),
+    s("Labels and text", &["reactant_name", "title_style", "title", "time_title_style", "time_title_text", "concentration_title_style", "concentration_title_text", "log_title_style", "log_title_text", "reciprocal_title_style", "reciprocal_title_text", "rate_title_style", "rate_title_text"], ""),
+    s("Appearance", &["concentration_unit", "time_unit", "dec", "style", "label_size"], ""),
+    s("Show and hide", &["half_lives", "tangent", "initial", "product", "grid", "axis_numbers", "readout", "show_answers"], ""),
+];
+
 pub fn reference(id: &str) -> Option<&'static [RefSection]> {
     Some(match id {
         "cladogram" => &CLADOGRAM,
+        super::chemistry::ratesgraph::ID => &REACTION_RATE_GRAPH,
         "chromatography" => &CHROMATOGRAPHY,
         "electrochemical-cells" => &ELECTROCHEMICAL_CELLS,
         "vsepr-shapes" => &VSEPR_SHAPES,

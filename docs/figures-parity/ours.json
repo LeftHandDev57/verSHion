@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T03:04:15+00:00",
-  "src_mtime": 1795921388.790111,
-  "git": "c4972807+dirty",
+  "built_at": "2026-11-29T04:06:43+00:00",
+  "src_mtime": 1795924804.201326,
+  "git": "c158dde4+dirty",
   "figures": 213
  },
  "figures": {
@@ -18298,6 +18298,53 @@
      "default": "Concentration vs time"
     },
     {
+     "key": "reactant_name",
+     "label": "Reactant",
+     "kind": "text",
+     "options": [],
+     "default": "A"
+    },
+    {
+     "key": "title_style",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "title",
+     "label": "Chart title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "concentration_unit",
+     "label": "Concentration unit",
+     "kind": "choice",
+     "options": [
+      "M",
+      "mol/L",
+      "mol dm⁻³"
+     ],
+     "default": "M"
+    },
+    {
+     "key": "time_unit",
+     "label": "Time unit",
+     "kind": "choice",
+     "options": [
+      "Seconds",
+      "Minutes",
+      "Hours"
+     ],
+     "default": "Seconds"
+    },
+    {
      "key": "order",
      "label": "Order of the reaction",
      "kind": "choice",
@@ -18326,11 +18373,28 @@
      "default": "0.1"
     },
     {
+     "key": "first_half_life",
+     "label": "First half-life (s)",
+     "kind": "float",
+     "options": [],
+     "default": "6.931"
+    },
+    {
      "key": "a0",
      "label": "Initial concentration [A]₀ (M)",
      "kind": "float",
      "options": [],
      "default": "1.0"
+    },
+    {
+     "key": "rate_input",
+     "label": "Set the rate by",
+     "kind": "choice",
+     "options": [
+      "Rate constant",
+      "First half-life"
+     ],
+     "default": "Rate constant"
     },
     {
      "key": "time_series",
@@ -18344,11 +18408,41 @@
      "default": "Curve"
     },
     {
+     "key": "data_table",
+     "label": "Data table",
+     "kind": "choice",
+     "options": [
+      "Hidden",
+      "Time and concentration",
+      "Include transforms"
+     ],
+     "default": "Hidden"
+    },
+    {
      "key": "point_count",
      "label": "Data point count",
      "kind": "int",
      "options": [],
      "default": "8"
+    },
+    {
+     "key": "data_scatter",
+     "label": "Data scatter",
+     "kind": "choice",
+     "options": [
+      "None",
+      "1%",
+      "2%",
+      "5%"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "sample_seed",
+     "label": "Resample data",
+     "kind": "int",
+     "options": [],
+     "default": "0"
     },
     {
      "key": "tmax",
@@ -18363,6 +18457,31 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "guide_count",
+     "label": "Guide count",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "1",
+      "2",
+      "3"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "guide_labels",
+     "label": "Guide labels",
+     "kind": "choice",
+     "options": [
+      "Standard",
+      "Times",
+      "Half-life count",
+      "Blank lines",
+      "None"
+     ],
+     "default": "Standard"
     },
     {
      "key": "tangent",
@@ -18402,6 +18521,13 @@
     {
      "key": "grid",
      "label": "Grid lines",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "axis_numbers",
+     "label": "Axis numbers",
      "kind": "bool",
      "options": [],
      "default": "true"
@@ -18447,6 +18573,96 @@
       "Small"
      ],
      "default": "Medium"
+    },
+    {
+     "key": "time_title_style",
+     "label": "Time axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "time_title_text",
+     "label": "Time title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "concentration_title_style",
+     "label": "Concentration axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "concentration_title_text",
+     "label": "Concentration title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "log_title_style",
+     "label": "Log axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "log_title_text",
+     "label": "Log title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "reciprocal_title_style",
+     "label": "Reciprocal axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "reciprocal_title_text",
+     "label": "Reciprocal title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "rate_title_style",
+     "label": "Rate axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "rate_title_text",
+     "label": "Rate title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     }
    ],
    "handle_list": [
@@ -39326,11 +39542,28 @@
    "blurb": "A dot plot of a data list: one dot per value, stacked above a number line, with optional mean and median marks.",
    "params": [
     {
+     "key": "data_form",
+     "label": "Data as",
+     "kind": "choice",
+     "options": [
+      "List of values",
+      "Values and counts"
+     ],
+     "default": "List of values"
+    },
+    {
      "key": "data",
      "label": "Numbers",
      "kind": "data",
      "options": [],
      "default": "5, 6, 6, 7, 7, 7, 8, 8, 8, 8, 9, 9, 9, 10, 10, 11, 12"
+    },
+    {
+     "key": "data_table",
+     "label": "Value and count",
+     "kind": "data",
+     "options": [],
+     "default": ""
     },
     {
      "key": "group",
@@ -39368,8 +39601,56 @@
      "default": "1.0"
     },
     {
+     "key": "numbers",
+     "label": "Numbers",
+     "kind": "choice",
+     "options": [
+      "Every tick",
+      "Every 2nd tick",
+      "Every 4th tick",
+      "Every 5th tick",
+      "Every 10th tick",
+      "No numbers"
+     ],
+     "default": "Every tick"
+    },
+    {
+     "key": "left_end",
+     "label": "Left end",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Triangle arrow",
+      "Line arrow",
+      "Circle"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "right_end",
+     "label": "Right end",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Triangle arrow",
+      "Line arrow",
+      "Circle"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "mark_shape",
+     "label": "Marks",
+     "kind": "choice",
+     "options": [
+      "Dots",
+      "X's"
+     ],
+     "default": "Dots"
+    },
+    {
      "key": "dot_size",
-     "label": "Dot size",
+     "label": "Mark size",
      "kind": "choice",
      "options": [
       "Small",
@@ -39380,7 +39661,7 @@
     },
     {
      "key": "marks",
-     "label": "Mark",
+     "label": "Mean or median",
      "kind": "choice",
      "options": [
       "None",
@@ -39391,15 +39672,37 @@
      "default": "None"
     },
     {
+     "key": "title_mode",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
      "key": "title",
-     "label": "Title",
+     "label": "Title text",
      "kind": "text",
      "options": [],
      "default": ""
     },
     {
+     "key": "x_title_mode",
+     "label": "Axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
      "key": "x_title",
-     "label": "Horizontal axis title",
+     "label": "Axis title text",
      "kind": "text",
      "options": [],
      "default": ""
