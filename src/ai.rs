@@ -3250,7 +3250,7 @@ pub(crate) mod tests {
     #[test]
     fn an_ollama_cloud_key_is_tried_with_a_one_token_chat_not_the_public_model_list() {
         // Ollama Cloud's model list answers any key, so testing against it said "accepted" for every key.
-        let cfg = AiCfg { provider: "cloud".into(), base: OLLAMA_CLOUD_BASE.into(), model: "gpt-oss:20b".into(), think: None };
+        let cfg = AiCfg { provider: "cloud".into(), base: OLLAMA_CLOUD_BASE.into(), model: "gpt-oss:20b".into(), ..AiCfg::default() };
         let (url, body) = probe(&cfg, OLLAMA_CLOUD_BASE);
         assert_eq!(url, format!("{OLLAMA_CLOUD_BASE}/chat/completions"));
         let body = body.expect("a POST with a body");
@@ -3258,9 +3258,9 @@ pub(crate) mod tests {
         assert_eq!(body["model"], "gpt-oss:20b");
         assert_eq!(body["stream"], false);
         // The others are unchanged: OpenRouter's /key route, everyone else's model list, all GETs.
-        let or = AiCfg { provider: "openrouter".into(), base: "https://openrouter.ai/api/v1".into(), model: "m".into(), think: None };
+        let or = AiCfg { provider: "openrouter".into(), base: "https://openrouter.ai/api/v1".into(), model: "m".into(), ..AiCfg::default() };
         assert_eq!(probe(&or, "https://openrouter.ai/api/v1"), ("https://openrouter.ai/api/v1/key".to_string(), None));
-        let custom = AiCfg { provider: "custom".into(), base: "http://x/v1".into(), model: "m".into(), think: None };
+        let custom = AiCfg { provider: "custom".into(), base: "http://x/v1".into(), model: "m".into(), ..AiCfg::default() };
         assert_eq!(probe(&custom, "http://x/v1"), ("http://x/v1/models".to_string(), None));
     }
 
