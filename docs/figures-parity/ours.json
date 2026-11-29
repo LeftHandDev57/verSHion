@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T03:01:16+00:00",
-  "src_mtime": 1795921082.178502,
-  "git": "9855c946+dirty",
+  "built_at": "2026-11-29T03:06:47+00:00",
+  "src_mtime": 1795921417.9315195,
+  "git": "c55a4f87+dirty",
   "figures": 213
  },
  "figures": {
@@ -18438,6 +18438,13 @@
     {
      "key": "grid",
      "label": "Grid lines",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "axis_numbers",
+     "label": "Axis numbers",
      "kind": "bool",
      "options": [],
      "default": "true"

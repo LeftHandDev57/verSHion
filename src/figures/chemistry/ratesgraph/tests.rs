@@ -693,6 +693,38 @@ fn time_units_interpret_entered_values_and_update_all_display_units() {
     assert!(!all_text(&student).contains("t = 2 s"));
 }
 
+#[test]
+fn sketch_axes_hide_numbering_while_preserving_plots_and_grid() {
+    for mode in MODES {
+        let mut params = with(&[s("mode", mode), f("a0", 1e-6)]);
+        let (numbered, numbered_report) = build(&params);
+        params.set_b("axis_numbers", false);
+        let (sketch, report) = build(&params);
+        assert_eq!(report.kin, numbered_report.kin);
+        assert_eq!(report.halves, numbered_report.halves);
+        let geometry = |svg: &str| {
+            svg.split('<').filter(|element| {
+                element.starts_with("path ") || element.contains(r#"data-o="grid""#)
+            }).map(str::to_owned).collect::<Vec<_>>()
+        };
+        assert_eq!(geometry(&sketch), geometry(&numbered));
+        assert!(sketch.contains(r#"data-o="grid""#));
+        let axes: Vec<_> = texts(&sketch).into_iter().filter(|label| label.kind == "axis").collect();
+        assert_eq!(axes.len(), if mode == COMPARE { 6 } else { 2 });
+        assert!(axes.iter().all(|label| !label.text.contains("× 10")));
+        assert!(!sketch.contains(r#"stroke-width="1.2" data-o="axis""#));
+
+        params.set_b("grid", false);
+        assert!(!build(&params).0.contains(r#"data-o="grid""#));
+    }
+    let sketch = svg_of(&[b("axis_numbers", false), s("guide_count", "3"), s("guide_labels", "Half-life count")]);
+    assert!(all_text(&sketch).contains("3 half-lives"));
+    let mut legacy = with(&[]);
+    let numbered = build(&legacy).0;
+    legacy.0.remove("axis_numbers");
+    assert_eq!(build(&legacy).0, numbered);
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

@@ -112,7 +112,7 @@
    "id": "cap-07a",
    "text": "Number the axes, or draw sketch graphs without numbers",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:axis_numbers=false + changes:{\"mode\":\"Compare rate-law plots\",\"axis_numbers\":false}",
    "note": ""
   },
   {

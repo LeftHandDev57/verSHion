@@ -118,21 +118,21 @@ pub(super) fn draw_transform(
 
     doc.line(left, top, left, bottom, ink, 1.6);
     doc.line(left, bottom, right, bottom, ink, 1.6);
-    for (v, label) in &xa.ticks {
+    for (v, label) in xa.ticks.iter().filter(|_| setup.axis_numbers) {
         let x = frame.px(*v);
         doc.line(x, bottom, x, bottom + 5.0, ink, 1.2);
         doc.raw(&text_el(x, bottom + 7.0 + 0.76 * fs, fs, "middle", tick, label, "axis"));
     }
-    for (v, label) in &ya.ticks {
+    for (v, label) in ya.ticks.iter().filter(|_| setup.axis_numbers) {
         let y = frame.py(*v);
         doc.line(left - 5.0, y, left, y, ink, 1.2);
         doc.raw(&text_el(left - 8.0, y + 0.36 * fs, fs, "end", tick, label, "axis"));
     }
-    let time_title = setup.label(&ax_title("Time", "s", xa.exp));
+    let time_title = setup.label(&ax_title("Time", "s", setup.axis_exponent(xa.exp)));
     let time_y = bottom + 16.0 + 1.2 * fs + 0.76 * title_size;
     doc.raw(&text_el((left + right) / 2.0, time_y, title_size, "middle", ink, &time_title, "axis"));
     let (name, unit) = transform.title();
-    let y_title = setup.label(&ax_title(name, unit, ya.exp));
+    let y_title = setup.label(&ax_title(name, unit, setup.axis_exponent(ya.exp)));
     let y_title_font = if setup.uses_default_labels() { title_size } else { fit_label_font(&y_title, title_size, bottom - top) };
     let tx = 4.0 + 0.84 * title_size;
     let ty = (top + bottom) / 2.0;

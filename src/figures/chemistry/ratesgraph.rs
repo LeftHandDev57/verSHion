@@ -127,6 +127,7 @@ fn params() -> Vec<ParamDef> {
         ParamDef::bool("product", "Product curve [P]", false).hint("[P] = [A]₀ − [A], for A → P"),
         ParamDef::float("a_rate", "Rate marked at [A] (M)", 0.0, A_HI, 0.01, 0.0).hint("Rate vs concentration only; 0 for half of [A]₀"),
         ParamDef::bool("grid", "Grid lines", true),
+        ParamDef::bool("axis_numbers", "Axis numbers", true).hint("Turn off the numeric scales for a sketch. Grid lines and guide captions have separate controls."),
         ParamDef::bool("readout", "Working under the graph", true),
         ParamDef::int("dec", "Decimal places", 1, 4, 2),
         answers_param().hint("Off keeps the axes, the curve and the guides, and turns the half-lives, rates, slope and intercept into blanks (and the order and k, when the curve is the given)"),
@@ -498,6 +499,7 @@ pub struct Setup {
     pub initial: bool,
     pub product: bool,
     pub grid: bool,
+    axis_numbers: bool,
     pub readout: bool,
     pub dec: usize,
     series: TimeSeries,
@@ -525,6 +527,10 @@ impl Setup {
 
     fn uses_default_labels(&self) -> bool {
         self.reactant == "A" && self.concentration_unit == ConcentrationUnit::Molar && self.time_unit == TimeUnit::Seconds
+    }
+
+    fn axis_exponent(&self, exponent: i32) -> i32 {
+        if self.axis_numbers { exponent } else { 0 }
     }
 
     /// The same positive concentration samples feed each time plot and its table.
@@ -676,6 +682,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         initial: bo(p, "initial", false),
         product: bo(p, "product", false),
         grid: bo(p, "grid", true),
+        axis_numbers: bo(p, "axis_numbers", true),
         readout: bo(p, "readout", true),
         dec,
         series: time_series(p),
@@ -1043,12 +1050,13 @@ pub fn build(p: &Params) -> (String, Report) {
     // ---- the axes for the mode
     let a0 = kin.a0;
     let x1 = st.x1;
+    let time_title = ax_title("Time", "s", st.axis_exponent(st.xa.exp));
     let (xa, ya, x_title, y_title) = match st.mode {
         Mode::Conc => {
             let ya = axis(0.0, a0 * 1.06, 6.0);
             let name = if st.product { "Concentration" } else { "[A]" };
-            let t = ax_title(name, "M", ya.exp);
-            (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
+            let t = ax_title(name, "M", st.axis_exponent(ya.exp));
+            (st.xa.clone(), ya, time_title, t)
         }
         Mode::Linear => {
             let (ya, name, unit) = match order {
@@ -1065,21 +1073,21 @@ pub fn build(p: &Params) -> (String, Report) {
             } else {
                 ya
             };
-            let t = ax_title(name, unit, ya.exp);
-            (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
+            let t = ax_title(name, unit, st.axis_exponent(ya.exp));
+            (st.xa.clone(), ya, time_title, t)
         }
         Mode::Transformed(transform) => {
             let ya = transform.axis(&st, data_points);
             let (name, unit) = transform.title();
-            let t = ax_title(name, unit, ya.exp);
-            (st.xa.clone(), ya, ax_title("Time", "s", st.xa.exp), t)
+            let t = ax_title(name, unit, st.axis_exponent(ya.exp));
+            (st.xa.clone(), ya, time_title, t)
         }
         Mode::Rate => {
             let xa = axis(0.0, a0, 5.0);
             let top = match order { Order::Zero => 1.3 * kin.k, Order::First => kin.k * xa.hi * 1.06, Order::Second => kin.k * xa.hi * xa.hi * 1.06 };
             let ya = axis(0.0, top, 6.0);
-            let t = ax_title("Rate", "M/s", ya.exp);
-            (xa.clone(), ya, ax_title("[A]", "M", xa.exp), t)
+            let t = ax_title("Rate", "M/s", st.axis_exponent(ya.exp));
+            (xa.clone(), ya, ax_title("[A]", "M", st.axis_exponent(xa.exp)), t)
         }
     };
     let x_title = st.label(&x_title);
@@ -1195,7 +1203,7 @@ pub fn build(p: &Params) -> (String, Report) {
                         if ans && show_times[n as usize - 1] {
                             anns.push(('x', xc, xs(t), format!("hl{n}v")));
                         }
-                    } else if let Some(caption) = st.guide_labels.caption(n, || xs(t), ans) {
+                    } else if let Some(caption) = st.guide_labels.caption(n, || at_axis(t, dec, st.axis_exponent(xa.exp)), ans) {
                         let half_width = text_w(&caption, fs_ax) / 2.0;
                         let center = xc.clamp(half_width + 3.0, w - half_width - 3.0);
                         let row = caption_rows.iter()
@@ -1498,14 +1506,14 @@ pub fn build(p: &Params) -> (String, Report) {
     };
     let ann_boxes: Vec<(Bx, f64)> = anns.iter().map(|a| ann_box(a)).collect();
     let clear_of_anns = |b: Bx| !ann_boxes.iter().any(|(ab, _)| hits(pad(b, 2.5), *ab));
-    for (v, label) in &xa.ticks {
+    for (v, label) in xa.ticks.iter().filter(|_| st.axis_numbers) {
         let x = px(*v);
         if x > right + 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{x:.2}" y1="{bottom:.2}" x2="{x:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, bottom + 5.0));
         let tw_ = text_w(label, fs_ax);
         if clear_of_anns((x - tw_ / 2.0, x + tw_ / 2.0, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax)) { d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis")); }
     }
-    for (v, label) in &ya.ticks {
+    for (v, label) in ya.ticks.iter().filter(|_| st.axis_numbers) {
         let y = py(*v);
         if y < top - 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{:.2}" y1="{y:.2}" x2="{left:.2}" y2="{y:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, left - 5.0));
@@ -1514,7 +1522,7 @@ pub fn build(p: &Params) -> (String, Report) {
         if clear_of_anns((left - 8.0 - tw_, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax)) { d.raw(&text_el(left - 8.0, yb, fs_ax, "end", tick_c, label, "axis")); }
     }
     let ng = jobs.len();
-    for (i, (a, (_, at))) in anns.iter().zip(&ann_boxes).enumerate() {
+    for (i, (a, (_, at))) in anns.iter().zip(&ann_boxes).filter(|_| st.axis_numbers).enumerate() {
         let (x, y, anchor) = if a.0 == 'x' { (*at, base_a, "middle") } else { (left - 8.0, *at, "end") };
         if a.0 == 'x' {
             d.raw(&format!(r##"<line x1="{:.2}" y1="{bottom:.2}" x2="{:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##, a.1, a.1, bottom + 4.0));
