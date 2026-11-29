@@ -4,6 +4,7 @@
 
 fn main() {
     println!("cargo:rerun-if-env-changed=VERSHION_POOL_URL");
+    println!("cargo:rerun-if-env-changed=VERSHION_LHD_AUTH");
     println!("cargo:rerun-if-env-changed=VERSHION_LEGAL_URL");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=DAD_WEB_BROWSER_HELPER_URL");
