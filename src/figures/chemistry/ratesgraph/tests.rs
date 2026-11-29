@@ -725,6 +725,53 @@ fn sketch_axes_hide_numbering_while_preserving_plots_and_grid() {
     assert_eq!(build(&legacy).0, numbered);
 }
 
+#[test]
+fn chart_title_modes_preserve_plot_geometry_and_handle_positions() {
+    for mode in MODES {
+        let mut params = with(&[s("mode", mode), s("title", "Decomposition & rate")]);
+        let (opening, before) = build(&params);
+        assert!(!opening.contains(r#"data-o="chart-title""#));
+        params.set_s("title_style", "Text");
+        let (text, titled) = build(&params);
+        assert_eq!(title_of(&text), "Decomposition & rate");
+        assert!(texts(&text).iter().any(|item| item.kind == "chart-title" && item.text == "Decomposition & rate"));
+        let band = super::super::frame::title_band(&params);
+        assert_eq!(titled.frame.top() - before.frame.top(), band);
+        assert_eq!(titled.frame.bottom() - before.frame.bottom(), band);
+        assert_eq!(titled.kin, before.kin);
+        assert_eq!(titled.halves, before.halves);
+        for (old, new) in [(before.start, titled.start), (before.half, titled.half), (before.rate_pt, titled.rate_pt)] {
+            assert_eq!(new.is_some(), old.is_some());
+            if let (Some((x, y)), Some((new_x, new_y))) = (old, new) {
+                assert_eq!(new_x, x);
+                assert!((new_y - y - band).abs() < 1e-9);
+            }
+        }
+
+        params.set_s("title_style", "Blank line");
+        params.set_b(SHOW_ANSWERS, false);
+        let (blank, _) = build(&params);
+        assert!(blank.split('<').any(|item| item.starts_with("line ") && item.contains(r#"data-o="chart-title""#)));
+        assert!(!blank.contains("Decomposition"));
+        params.set_b(SHOW_ANSWERS, true);
+        params.set_s("title_style", "None");
+        assert_eq!(build(&params).0, opening);
+    }
+    let wide = svg_of(&[
+        s("title_style", "Text"),
+        s("title", "不同初始浓度对反应速率和半衰期的影响：不同温度下过氧化氢的分解反应"),
+    ]);
+    let item = texts(&wide).into_iter().find(|item| item.kind == "chart-title").unwrap();
+    let (left, right, _, _) = Glyphs::new().ink(&item).unwrap();
+    assert!(left > 3.0 && right < crate::figures::svg_size(&wide).0 - 3.0);
+
+    let defs = params();
+    let sections = crate::figures::layout::sections(ID, &defs, None);
+    assert!(sections.iter().any(|section| {
+        section.title == "Show and hide" && section.items.iter().any(|&i| defs[i].key == SHOW_ANSWERS)
+    }));
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

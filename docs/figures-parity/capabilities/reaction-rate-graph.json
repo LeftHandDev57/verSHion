@@ -133,7 +133,7 @@
    "id": "cap-07d",
    "text": "Give the chart a title as text, a blank line, or none",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"title_style\":\"Text\",\"title\":\"Decomposition study\"} + changes:title_style=Blank line + param-choice:title_style=None",
    "note": ""
   },
   {

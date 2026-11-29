@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T03:06:47+00:00",
-  "src_mtime": 1795921417.9315195,
-  "git": "c55a4f87+dirty",
+  "built_at": "2026-11-29T03:18:18+00:00",
+  "src_mtime": 1795922120.9762447,
+  "git": "e59fb6a6+dirty",
   "figures": 213
  },
  "figures": {
@@ -18238,6 +18238,24 @@
      "kind": "text",
      "options": [],
      "default": "A"
+    },
+    {
+     "key": "title_style",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "title",
+     "label": "Chart title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "concentration_unit",

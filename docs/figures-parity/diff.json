@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-29T03:06:48+00:00",
+ "generated_at": "2026-11-29T03:18:24+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6753,6 +6753,8 @@
    "params": [
     "mode",
     "reactant_name",
+    "title_style",
+    "title",
     "concentration_unit",
     "time_unit",
     "order",
@@ -6783,7 +6785,7 @@
     "style",
     "label_size"
    ],
-   "param_count": 31,
+   "param_count": 33,
    "handles": 2,
    "label_drag": false,
    "show_answers": true,

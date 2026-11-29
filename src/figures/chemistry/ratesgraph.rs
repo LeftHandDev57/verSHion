@@ -98,6 +98,8 @@ fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
         ParamDef::text("reactant_name", "Reactant", "A").hint("Enter a name or a formula such as H2O2"),
+        ParamDef::choice("title_style", "Chart title", &super::frame::TITLE3, "None"),
+        ParamDef::text("title", "Chart title text", ""),
         ParamDef::choice("concentration_unit", "Concentration unit", &units::CONCENTRATIONS, units::CONCENTRATIONS[0]),
         ParamDef::choice("time_unit", "Time unit", &units::TIMES, units::TIMES[0])
             .hint("Time values and the rate constant are interpreted in the selected unit"),
@@ -278,6 +280,7 @@ pub fn relevant(key: &str, p: &Params) -> bool {
         SAMPLE_SEED => shows_measurements() && scatter_fraction(p) > 0.0,
         "guide_count" | "guide_labels" => (mode.is_empty() || mode == MODES[0] || mode == COMPARE) && bo(p, "half_lives", true),
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
+        "title" => p.s("title_style") == "Text",
         _ => true,
     }
 }
@@ -733,6 +736,12 @@ pub(super) fn fit_label_font(text: &str, font: f64, available: f64) -> f64 {
     font * (available / text_w(text, font)).min(1.0)
 }
 
+fn fit_user_title_font(text: &str, font: f64, available: f64) -> f64 {
+    let wide_glyph_budget = text.chars().filter(|c| !c.is_ascii() && !c.is_whitespace()).count() as f64;
+    let width = text_w(text, font) + 0.55 * font * wide_glyph_budget;
+    font * (available / width).min(1.0)
+}
+
 /// The ink of a label of `n` lines, `w` wide: brackets and subscripts reach a little past cap height and baseline.
 pub(super) fn ink(c: &Cand, w: f64, fs: f64, lh: f64, n: usize) -> Bx {
     let (l, r) = match c.1 { "end" => (c.0 - w, c.0), "middle" => (c.0 - w / 2.0, c.0 + w / 2.0), _ => (c.0, c.0 + w) };
@@ -1044,7 +1053,8 @@ pub fn build(p: &Params) -> (String, Report) {
     let panel_width = if compare { 390.0 } else { 640.0 };
     let panel_height = if compare { 310.0 } else { 400.0 };
     let w = (panel_width * (1.0 + 0.45 * (lab - 1.0))).round();
-    let ph = (panel_height * (1.0 + 0.3 * (lab - 1.0))).round();
+    let title_h = super::frame::title_band(p) * lab;
+    let ph = (panel_height * (1.0 + 0.3 * (lab - 1.0))).round() + title_h;
     let canvas_width = if compare { w * 3.0 } else { w };
 
     // ---- the axes for the mode
@@ -1114,7 +1124,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let l = (18.0 + 1.12 * fs_t + ytw).round();
     let last_xt = xa.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
     let r = (16.0f64).max(last_xt / 2.0 + 8.0).round();
-    let t = (14.0 * lab).round();
+    let t = (14.0 * lab).round() + title_h;
     let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0).round();
     let fr = Frame { w, h: ph, l, r, t, b: bm, x0: xa.lo, x1: xa.hi, y0: ya.lo, y1: ya.hi };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
@@ -1462,15 +1472,31 @@ pub fn build(p: &Params) -> (String, Report) {
     let h = (ph + caption_h + table_h + legend_h + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
 
     let mut d = Doc::new(canvas_width, h);
+    let figure_name = if title_h > 0.0 && p.s("title_style") != "Blank line" {
+        p.s("title").trim()
+    } else {
+        "Reaction rate graph"
+    };
     if compare {
         let desc = "Concentration, natural log of concentration, and reciprocal concentration side by side against time.";
         if st.reactant == "A" {
-            d.describe("Reaction rate graph", desc);
+            d.describe(figure_name, desc);
         } else {
-            d.describe("Reaction rate graph", &format!("{desc} Reactant: {}.", st.reactant));
+            d.describe(figure_name, &format!("{desc} Reactant: {}.", st.reactant));
         }
     } else {
-        d.describe("Reaction rate graph", &describe(&st, ans, &drawn, &legend));
+        d.describe(figure_name, &describe(&st, ans, &drawn, &legend));
+    }
+    if title_h > 0.0 {
+        let center = canvas_width / 2.0;
+        if p.s("title_style") == "Blank line" {
+            let half_width = (canvas_width * 0.25).min(160.0 * lab);
+            let y = title_h * 0.70;
+            d.raw(&format!(r##"<line x1="{:.2}" x2="{:.2}" y1="{y:.2}" y2="{y:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="chart-title"/>"##, center - half_width, center + half_width));
+        } else {
+            let size = fit_user_title_font(figure_name, 20.0 * lab, canvas_width - 40.0);
+            d.raw(&text_el(center, title_h * 0.75, size, "middle", ink_c, figure_name, "chart-title"));
+        }
     }
     // grid, guides, curves and tangents, markers, axes, labels
     if st.grid {

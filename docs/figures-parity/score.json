@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-29T03:06:48+00:00",
- "probe_checked_at": "2026-11-28T19:06:48",
+ "generated_at": "2026-11-29T03:18:24+00:00",
+ "probe_checked_at": "2026-11-28T19:18:24",
  "comparable": true,
  "drift": [],
  "pooled": 93.4,
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 90.1,
-   "got": 64.0,
+   "score": 94.4,
+   "got": 67.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-07d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Give the chart a title as text, a blank line, or none",
-     "why": "no evidence"
-    },
     {
      "id": "cap-07e",
      "class": "control",
