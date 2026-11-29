@@ -128,7 +128,7 @@ pub(super) fn draw_transform(
         doc.line(left - 5.0, y, left, y, ink, 1.2);
         doc.raw(&text_el(left - 8.0, y + 0.36 * fs, fs, "end", tick, label, "axis"));
     }
-    let time_title = ax_title("Time", "s", xa.exp);
+    let time_title = setup.label(&ax_title("Time", "s", xa.exp));
     let time_y = bottom + 16.0 + 1.2 * fs + 0.76 * title_size;
     doc.raw(&text_el((left + right) / 2.0, time_y, title_size, "middle", ink, &time_title, "axis"));
     let (name, unit) = transform.title();

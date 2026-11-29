@@ -105,7 +105,7 @@
    "id": "cap-06c",
    "text": "Measure time in seconds, minutes or hours",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mode\":\"Compare rate-law plots\",\"time_unit\":\"Minutes\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\"} + changes:{\"mode\":\"Compare rate-law plots\",\"time_unit\":\"Hours\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\"} + param-choice:time_unit=Seconds",
    "note": ""
   },
   {

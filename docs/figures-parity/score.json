@@ -1,6 +1,6 @@
 {
- "generated_at": "2026-11-29T02:49:55+00:00",
- "probe_checked_at": "2026-11-28T18:49:55",
+ "generated_at": "2026-11-29T03:01:21+00:00",
+ "probe_checked_at": "2026-11-28T19:01:21",
  "comparable": true,
  "drift": [],
  "pooled": 93.3,
@@ -1271,18 +1271,11 @@
    "gaps": []
   },
   "reaction-rate-graph": {
-   "score": 81.7,
-   "got": 58.0,
+   "score": 85.9,
+   "got": 61.0,
    "total": 71.0,
    "unclassified": 0,
    "gaps": [
-    {
-     "id": "cap-06c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Measure time in seconds, minutes or hours",
-     "why": "no evidence"
-    },
     {
      "id": "cap-07a",
      "class": "control",

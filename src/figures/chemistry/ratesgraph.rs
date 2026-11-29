@@ -37,7 +37,7 @@ mod table;
 mod timeplots;
 mod units;
 use table::DataTable;
-use units::ConcentrationUnit;
+use units::{ConcentrationUnit, TimeUnit};
 use timeplots::{draw_data_points, draw_transform, fit_data};
 pub use timeplots::Transform;
 
@@ -99,9 +99,11 @@ fn params() -> Vec<ParamDef> {
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
         ParamDef::text("reactant_name", "Reactant", "A").hint("Enter a name or a formula such as H2O2"),
         ParamDef::choice("concentration_unit", "Concentration unit", &units::CONCENTRATIONS, units::CONCENTRATIONS[0]),
+        ParamDef::choice("time_unit", "Time unit", &units::TIMES, units::TIMES[0])
+            .hint("Time values and the rate constant are interpreted in the selected unit"),
         ParamDef::choice("order", "Order of the reaction", &ORDERS, ORDERS[1]),
         ParamDef::choice("given", "The student copy gives", &GIVENS, GIVENS[0]).hint("Order and k given: students find the half-life and the rates. Curve given: the order and k are printed on the key only, and students find them from the graph"),
-        ParamDef::float("k", "Rate constant k", 0.0, K_HI, 0.001, K_DEFAULT).hint("The units depend on reaction order and the concentration unit. The rate constant is kept to 4 significant figures."),
+        ParamDef::float("k", "Rate constant k", 0.0, K_HI, 0.001, K_DEFAULT).hint("The units depend on reaction order and the selected concentration and time units. The rate constant is kept to 4 significant figures."),
         ParamDef::float(HALF_LIFE_KEY, "First half-life (s)", HALF_LIFE_LO, T_HI, 0.0, 6.931),
         ParamDef::float("a0", "Initial concentration [A]₀ (M)", 0.0, A_HI, 0.01, A_DEFAULT),
         ParamDef::choice(RATE_INPUT, "Set the rate by", &RATE_INPUTS, RATE_INPUTS[0])
@@ -232,15 +234,19 @@ pub(crate) fn reactant_label(p: &Params, label: &str) -> String {
 
 pub(crate) fn control_label(key: &str, p: &Params) -> Option<String> {
     let unit = ConcentrationUnit::read(p);
+    let time = TimeUnit::read(p);
     let label = match key {
         "a0" => "Initial concentration [A]₀ (M)",
         "a_rate" => "Rate marked at [A] (M)",
-        "k" if unit != ConcentrationUnit::Molar => {
-            return Some(format!("Rate constant k ({})", unit.format(reaction_order(p).k_units())));
+        "tmax" => "Time shown (s)",
+        "t_tan" => "Tangent at t (s)",
+        HALF_LIFE_KEY => "First half-life (s)",
+        "k" if unit != ConcentrationUnit::Molar || time != TimeUnit::Seconds => {
+            return Some(format!("Rate constant k ({})", time.format(&unit.format(reaction_order(p).k_units()))));
         }
         _ => return None,
     };
-    Some(reactant_label(p, &unit.format(label)))
+    Some(reactant_label(p, &time.format(&unit.format(label))))
 }
 
 fn reaction_order(p: &Params) -> Order {
@@ -501,6 +507,7 @@ pub struct Setup {
     table: DataTable,
     reactant: String,
     concentration_unit: ConcentrationUnit,
+    time_unit: TimeUnit,
 }
 
 impl Setup {
@@ -509,11 +516,15 @@ impl Setup {
     }
 
     pub(super) fn label(&self, text: &str) -> String {
-        self.species(&self.concentration_unit.format(text))
+        self.species(&self.format_units(text))
+    }
+
+    fn format_units(&self, text: &str) -> String {
+        self.time_unit.format(&self.concentration_unit.format(text))
     }
 
     fn uses_default_labels(&self) -> bool {
-        self.reactant == "A" && self.concentration_unit == ConcentrationUnit::Molar
+        self.reactant == "A" && self.concentration_unit == ConcentrationUnit::Molar && self.time_unit == TimeUnit::Seconds
     }
 
     /// The same positive concentration samples feed each time plot and its table.
@@ -674,6 +685,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         table: DataTable::from_params(p),
         reactant,
         concentration_unit: ConcentrationUnit::read(p),
+        time_unit: TimeUnit::read(p),
     };
     (st, n)
 }
@@ -875,7 +887,7 @@ pub(super) fn wrap(s: &str, fs: f64, max_w: f64) -> Vec<String> {
     let all: Vec<&str> = s.split(' ').filter(|w| !w.is_empty()).collect();
     let sup_ten = |w: &str| w.trim_start_matches('(').starts_with("10") && w.chars().any(|c| "⁻⁰¹²³⁴⁵⁶⁷⁸⁹".contains(c));
     for (i, w) in all.iter().enumerate() {
-        let unit = matches!(w.trim_end_matches(|c: char| c == '.' || c == ',' || c == ':' || c == ';' || c == ')'), "s" | "M" | "M/s" | "1/s" | "1/M" | "1/(M" | "mol/L" | "mol" | "dm⁻³" | "dm³" | "L" | "L⁻¹" | "mol⁻¹" | "s⁻¹" | "L/mol");
+        let unit = matches!(w.trim_end_matches(|c: char| c == '.' || c == ',' || c == ':' || c == ';' || c == ')'), "s" | "M" | "M/s" | "1/s" | "1/M" | "1/(M" | "mol/L" | "mol" | "dm⁻³" | "dm³" | "L" | "L⁻¹" | "mol⁻¹" | "s⁻¹" | "L/mol" | "min" | "h" | "M/min" | "M/h" | "min⁻¹" | "h⁻¹");
         let times = *w == "×" && all.get(i + 1).is_some_and(|n| sup_ten(n));
         let ten = sup_ten(w) && i > 0 && all[i - 1] == "×";
         match words.last_mut() { Some(l) if unit || times || ten => { l.push(' '); l.push_str(w); } _ => words.push(w.to_string()) }
@@ -1001,7 +1013,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let ans = bo(p, SHOW_ANSWERS, true);
     let dec = st.dec;
     let res = |v: f64| res_fmt(v, dec);
-    let ku = st.concentration_unit.format(order.k_units());
+    let ku = st.format_units(order.k_units());
 
     let ink_c = "#111111";
     let tick_c = "#444444";
@@ -1275,7 +1287,8 @@ pub fn build(p: &Params) -> (String, Report) {
                                     let (qa, qb) = ((px(pa.0), py(pa.1)), (px(pb.0), py(pb.1)));
                                     let feature = if over { "tan_flat" } else { "tan" };
                                     strokes.push(Stroke { pts: vec![qa, qb], sty: s_t, kind: "tangent", feat: feature.into() });
-                                    legend.push((s_t, if ans { st.concentration_unit.format(&format!("Tangent at t = {tts} s: slope = {slope_s} M/s")) } else { format!("Tangent at t = {tts} s") }, false));
+                                    let caption = if ans { format!("Tangent at t = {tts} s: slope = {slope_s} M/s") } else { format!("Tangent at t = {tts} s") };
+                                    legend.push((s_t, st.format_units(&caption), false));
                                     seg = Some((qa, qb));
                                 }
                                 _ => notes.push(format!("The tangent at t = {tts} s is too short to draw inside the graph; only its point is marked.")),
@@ -1286,7 +1299,8 @@ pub fn build(p: &Params) -> (String, Report) {
                         // legend gives its slope: a slope written on the plot beside a steep tangent near the axis
                         // would sit nearer the curve or a guide than its own line
                         if seg.is_none() && !shared_tangent {
-                            legend.push((s_t, if ans { st.concentration_unit.format(&format!("The point at t = {tts} s: slope = {slope_s} M/s")) } else { format!("The point at t = {tts} s") }, true));
+                            let caption = if ans { format!("The point at t = {tts} s: slope = {slope_s} M/s") } else { format!("The point at t = {tts} s") };
+                            legend.push((s_t, st.format_units(&caption), true));
                         }
                         tan_pt = Some((xt, yt));
                         drawn.tangent = true;
@@ -1308,7 +1322,8 @@ pub fn build(p: &Params) -> (String, Report) {
                             } else {
                                 "Initial-rate tangent".into()
                             };
-                            legend.push((s_i, if ans { st.concentration_unit.format(&format!("{name}: slope = {} M/s", res(m))) } else { name }, false));
+                            let caption = if ans { format!("{name}: slope = {} M/s", res(m)) } else { name };
+                            legend.push((s_i, st.format_units(&caption), false));
                         }
                     }
                 }

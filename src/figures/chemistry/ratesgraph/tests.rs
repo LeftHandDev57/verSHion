@@ -652,6 +652,47 @@ fn concentration_units_relabel_axes_rates_and_tables_without_rescaling() {
     assert!(notes.contains("there is no M to react"));
 }
 
+#[test]
+fn time_units_interpret_entered_values_and_update_all_display_units() {
+    for (unit, symbol) in [("Minutes", "min"), ("Hours", "h")] {
+        for (order, k_unit) in [
+            ("Zero", format!("mol dm⁻³ {symbol}⁻¹")),
+            ("First", format!("{symbol}⁻¹")),
+            ("Second", format!("dm³ mol⁻¹ {symbol}⁻¹")),
+        ] {
+            let mut params = with(&[
+                s("mode", COMPARE), s("order", order), s("concentration_unit", "mol dm⁻³"),
+                s(table::KEY, table::OPTIONS[2]), f("t_tan", 2.0), b("tangent", true),
+            ]);
+            let baseline = setup(&params);
+            params.set_s("time_unit", unit);
+            let (svg, report) = build(&params);
+            assert_eq!(report.kin, baseline.kin);
+            assert_eq!(setup(&params).data_points(), baseline.data_points());
+            let labels = all_text(&svg);
+            assert_eq!(labels.lines().filter(|text| *text == format!("Time ({symbol})")).count(), 4);
+            assert!(report.readout[0].contains(&format!(" {k_unit};")));
+            assert!(report.readout.iter().any(|line| line.contains(&format!("{} {symbol}.", res_fmt(report.kin.half_life(), 2)))));
+            assert_eq!(control_label("k", &params).unwrap(), format!("Rate constant k ({k_unit})"));
+            for (key, label) in [("tmax", "Time shown"), ("t_tan", "Tangent at t"), (HALF_LIFE_KEY, "First half-life")] {
+                assert_eq!(control_label(key, &params).unwrap(), format!("{label} ({symbol})"));
+            }
+            params.set_s("mode", RATE);
+            assert!(all_text(&build(&params).0).contains(&format!("Rate (mol dm⁻³ {symbol}⁻¹)")));
+        }
+    }
+    let mut params = with(&[]);
+    let expected = build(&params).0;
+    params.0.remove("time_unit");
+    assert_eq!(build(&params).0, expected);
+    let student = svg_of(&[
+        s("time_unit", "Hours"), s("order", "Zero"), s("time_series", "Data points"),
+        b("initial", true), b("tangent", true), f("t_tan", 2.0), b(SHOW_ANSWERS, false),
+    ]);
+    assert!(all_text(&student).contains("t = 2 h"));
+    assert!(!all_text(&student).contains("t = 2 s"));
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()
