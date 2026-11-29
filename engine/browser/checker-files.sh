@@ -28,6 +28,15 @@ cp "$SRC"/javascript/*.js "$S/javascript/"
 cp -r "$SRC/javascript/mathjax4" "$S/javascript/"
 cp -r "$SRC/mathquill" "$SRC/iconfonts" "$SRC/img" "$S/"
 cp -r "$SRC/assess2/vue" "$S/assess2/"
+# Serve Vite's modern browser check as a normal module so the player works under script-src 'self'.
+PLAYER="$S/assess2/vue/js/index.js"
+sed -E "s|import'data:text/javascript,\"js/index\.js\?v=[^\"]*\";if\(!import\.meta\.resolve\)throw Error\(\"import\.meta\.resolve not supported\"\)'|import'./modern-browser.js'|" "$PLAYER" > "$PLAYER.csp"
+if ! cmp -s "$PLAYER" "$PLAYER.csp"; then
+  mv "$PLAYER.csp" "$PLAYER"
+  printf '%s\n' 'if (!import.meta.resolve) throw Error("import.meta.resolve not supported");' > "$(dirname "$PLAYER")/modern-browser.js"
+else
+  rm "$PLAYER.csp"
+fi
 cp "$SRC"/*.css "$S/"
 cp "$SRC/license.txt" "$OUT/IMathAS-LICENSE.txt"
 echo "checker files: $(du -sh "$OUT/imathas-engine.zip" | cut -f1) PHP, $(du -sh "$S" | cut -f1) page files ($(find "$S" -type f | wc -l))"
