@@ -573,9 +573,14 @@ fn reactant_names_and_formulas_label_the_same_reaction() {
     let original_samples = setup(&params).data_points();
     for (input, display) in [
         ("H2O2", "H₂O₂"),
+        ("D2O", "D₂O"),
+        ("T2O", "T₂O"),
+        ("A2", "A₂"),
+        ("X2", "X₂"),
         ("CuSO4·5H2O", "CuSO₄·5H₂O"),
         ("CuSO4.5H2O", "CuSO₄·5H₂O"),
         ("Fe3+", "Fe³⁺"),
+        ("Fe3 +", "Fe³⁺"),
         ("NH4+", "NH₄⁺"),
         ("SO4^2-", "SO₄²⁻"),
         ("[Fe(CN)6]3-", "[Fe(CN)₆]³⁻"),

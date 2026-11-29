@@ -20,6 +20,12 @@ fn atom(symbol: &str) -> bool {
     ELEMENTS.iter().any(|entry| entry.0 == symbol)
 }
 
+fn formula_symbol(symbol: &str) -> bool {
+    // D and T name hydrogen isotopes, and single letters such as A and X
+    // also stand for unidentified species in rate-law problems.
+    matches!(symbol.as_bytes(), [b'A'..=b'Z']) || atom(symbol)
+}
+
 fn charge_suffix(text: &str) -> (&str, &str, Option<char>) {
     let Some((index, sign)) = text.char_indices().last() else { return (text, "", None); };
     let sign = match sign {
@@ -27,7 +33,7 @@ fn charge_suffix(text: &str) -> (&str, &str, Option<char>) {
         '-' | '−' | '⁻' => '⁻',
         _ => return (text, "", None),
     };
-    let stem = &text[..index];
+    let stem = text[..index].trim_end();
     let prefix = stem.trim_end_matches(|c: char| c.is_ascii_digit() || SUPERSCRIPT_DIGITS.contains(c));
     let magnitude = &stem[prefix.len()..];
     if let Some(body) = prefix.strip_suffix('^').or_else(|| prefix.strip_suffix(' ')) {
@@ -64,7 +70,7 @@ fn formula(text: &str) -> Option<String> {
                     if let Some(lower) = chars.next_if(|c| c.is_ascii_lowercase()) {
                         symbol.push(lower);
                     }
-                    if !atom(&symbol) {
+                    if !formula_symbol(&symbol) {
                         return None;
                     }
                     display.push_str(&symbol);
