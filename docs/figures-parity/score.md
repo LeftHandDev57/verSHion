@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-29T02:33:14+00:00 · probe: 2026-11-28T18:33:13
+Generated: 2026-11-29T02:44:50+00:00 · probe: 2026-11-28T18:44:49
 
-**Pooled 95.6** · mean 95.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 96.0** · mean 95.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -41,13 +41,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
   - cap-02d [control 3] Leave the ticks unnumbered — no evidence
   - cap-02e [control 3] Add a second row of numbers under the first — no evidence
-- `probability-tree`: 65 (49/75)
-  - cap-02e [version 3] Leave a single probability empty for students to fill in — no evidence
-  - cap-03b [control 3] Write path names run together (HT) — no evidence
-  - cap-03d [control 3] Multiply fraction branches out to a fraction in lowest terms — no evidence
-  - cap-04a [version 3] Show, blank (for students) or hide the outcomes, set on its own — no evidence
-  - cap-04c [version 3] Show, blank (for students) or hide the path names, set on its own — no evidence
-  - cap-05a [control 3] Grow the tree top to bottom instead of left to right — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
@@ -121,6 +114,7 @@ Comparable with the frozen baseline: **yes**
 - `population-growth`: 100 (131/131)
 - `predator-prey`: 100 (96/96)
 - `prism`: 100 (94/94)
+- `probability-tree`: 100 (75/75)
 - `projectile-motion`: 100 (74/74)
 - `pulley`: 100 (102/102)
 - `punnett-square`: 100 (90/90)

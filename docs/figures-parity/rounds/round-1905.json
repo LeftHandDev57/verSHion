@@ -1,0 +1,35 @@
+{
+ "round": 1905,
+ "figure": "probability-tree",
+ "capability": "cap-03d",
+ "hypothesis": "Provide reduced fractional products when every probability along the path is a fraction. Keep decimal display for existing trees unless the teacher chooses fraction products. Evidence changes with fractional stages and fraction_products=true. Expected probability-tree +4.0.",
+ "started_at": "2026-11-28T08:36:50",
+ "git": "cd4e1eea",
+ "before": {
+  "figure": 73.3,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:45:36",
+ "after": {
+  "figure": 77.3,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"first\":\"H 2/4, T 2/4\",\"second\":\"H 2/4, T 2/4\",\"fraction_products\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1905/probability-tree/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-probabilit-7e11f2b48a606e9d/.figures-parity/renders/round-1905/probability-tree/c5cfc2d018d574e8.png"
+   }
+  ]
+ },
+ "checker": "pass: The Work out toggle reduces all four fractional path probabilities to 1/4 and preserves student blanks and grey-only Print.",
+ "result": "hit",
+ "evidence": "Focused figtest 13/13; all-figure census pass; zero census changes. Reference: four probability edits. verSHion: equivalent seeded inputs, one panel opening before (stopped), one opening and one toggle after.",
+ "next": "probability-tree cap-04a"
+}

@@ -2821,7 +2821,7 @@ const VENN_DIAGRAM: &[Faq] = &[
 const PROBABILITY_TREE: &[Faq] = &[
     Faq {
         q: "How do I enter the branches?",
-        a: "Each stage is a list of outcomes with their probabilities, separated by commas: Rain 0.3, Dry 0.7. Use a decimal, percent, fraction, or a single letter for an unknown probability. Paths through an unknown have blank products. The second stage is one line used after every first-stage outcome, or one line per first-stage outcome, in order, when the probabilities change (such as drawing without replacement). For the third and fourth stages, enter one line to use after every outcome of the preceding stage.",
+        a: "Each stage is a list of outcomes with their probabilities, separated by commas: Rain 0.3, Dry 0.7. Use a decimal, percent, fraction, or a single letter for an unknown probability. Enter _ in place of a probability to leave a blank. Paths through an unknown or blank probability have blank products. The second stage is one line used after every first-stage outcome, or one line per first-stage outcome, in order, when the probabilities change (such as drawing without replacement). For the third and fourth stages, enter one line to use after every outcome of the preceding stage.",
     },
     Faq {
         q: "What does Work out each path show?",
@@ -2833,7 +2833,7 @@ const PROBABILITY_TREE: &[Faq] = &[
     },
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The tree stays and the path probabilities are left as blank lines. Tick Leave the branch probabilities blank in the student copy as well to have students fill in the branches. Student + key saves both copies.",
+        a: "Turn off Show answers. The tree stays and the path probabilities are left as blank lines. Tick Leave the branch probabilities blank in the student copy as well to have students fill in the branches. Click a branch or path label in the preview to blank that label. Click the blank to restore it. Student + key saves both copies.",
     },
     Faq {
         q: "How big can the tree be?",

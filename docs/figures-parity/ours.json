@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T02:33:08+00:00",
-  "src_mtime": 1795919477.0469944,
-  "git": "d376f2f1+dirty",
+  "built_at": "2026-11-29T02:44:48+00:00",
+  "src_mtime": 1795920203.957832,
+  "git": "c0b3a8a7+dirty",
   "figures": 213
  },
  "figures": {
@@ -38193,8 +38193,44 @@
      "default": "true"
     },
     {
+     "key": "fraction_products",
+     "label": "Reduce fractional path probabilities",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "blank_probs",
      "label": "Leave the branch probabilities blank in the student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "outcome_labels",
+     "label": "Outcomes",
+     "kind": "choice",
+     "options": [
+      "Show",
+      "Blank",
+      "Hide"
+     ],
+     "default": "Show"
+    },
+    {
+     "key": "path_names",
+     "label": "Path names",
+     "kind": "choice",
+     "options": [
+      "Show",
+      "Blank",
+      "Hide"
+     ],
+     "default": "Show"
+    },
+    {
+     "key": "compact_paths",
+     "label": "Join path names without commas",
      "kind": "bool",
      "options": [],
      "default": "false"
@@ -38203,6 +38239,58 @@
      "key": "title",
      "label": "Title",
      "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "start_label",
+     "label": "Start label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_1",
+     "label": "Stage 1 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_2",
+     "label": "Stage 2 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_3",
+     "label": "Stage 3 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "stage_title_4",
+     "label": "Stage 4 title",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "direction",
+     "label": "Direction",
+     "kind": "choice",
+     "options": [
+      "Left to right",
+      "Top to bottom"
+     ],
+     "default": "Left to right"
+    },
+    {
+     "key": "blank_labels",
+     "label": "Individual blanks",
+     "kind": "long",
      "options": [],
      "default": ""
     },
@@ -38235,8 +38323,149 @@
      "default": "true"
     }
    ],
-   "handle_list": [],
-   "handles": false,
+   "handle_list": [
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank branch probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank branch probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank branch probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank branch probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank branch probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank branch probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank outcome"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank outcome"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank outcome"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank outcome"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank outcome"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank outcome"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path name"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path name"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path name"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path probability"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path name"
+    },
+    {
+     "actions": [
+      "click"
+     ],
+     "edit": null,
+     "tip": "Blank path probability"
+    }
+   ],
+   "handles": true,
    "label_drag": false,
    "show_answers": true,
    "style": true,

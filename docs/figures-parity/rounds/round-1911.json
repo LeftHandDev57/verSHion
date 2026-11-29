@@ -1,0 +1,29 @@
+{
+ "round": 1911,
+ "figure": "probability-tree",
+ "capability": "cap-04i",
+ "hypothesis": "Place clickable zones on the labels in the actual diagram. A click blanks exactly its label, and a second click restores it. Opening handle evidence covers outcomes, branch probabilities, path names, and path probabilities. Expected probability-tree +2.7.",
+ "started_at": "2026-11-28T10:05:20",
+ "git": "24d9baf3",
+ "before": {
+  "figure": 97.3,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T11:08:47",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "interaction",
+  "renders": []
+ },
+ "checker": "pass: Preview clicks blank and restore individual outcomes, branch probabilities, path names, and path probabilities.",
+ "result": "hit",
+ "evidence": "Figtest: 22 probability-tree, 7 share, and 5 interaction tests pass with four test threads. Census passes with no changed IDs in this round. Strict probe passes; 23 prior renders are byte-identical. Task: reference 5 clicks, verSHion 1 ineffective click before and 5 successful clicks after. Initial checker found a blank moving when a stage was added; fixed with branch-path identity and independently rechecked.",
+ "next": "target reached"
+}

@@ -19,7 +19,7 @@ mod hypothesis;
 pub(crate) mod histogram;
 mod normal;
 pub(crate) mod ogive;
-mod prob_tree;
+pub(super) mod prob_tree;
 mod residual;
 mod samplingdist;
 pub(crate) mod scatter;

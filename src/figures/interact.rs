@@ -69,6 +69,8 @@ pub struct Handle {
     pub pos: Pt,
     /// Half extent of the hit area in SVG units (min visual size is enforced on screen).
     pub half: Pt,
+    /// Use the supplied bounds even at small scales, for adjacent targets in a diagram.
+    pub exact_hit: bool,
     pub shape: Shape,
     pub cursor: Cursor,
     pub tip: String,
@@ -92,7 +94,7 @@ pub struct Handle {
 
 impl Handle {
     fn base(pos: Pt, shape: Shape, cursor: Cursor, tip: &str) -> Self {
-        Handle { pos, half: (7.0, 7.0), shape, cursor, tip: tip.to_string(), drag: None, click: None, scroll: None, click_at: None, hover_at: None, edit: None, edit_at: None, label_drag: false }
+        Handle { pos, half: (7.0, 7.0), exact_hit: false, shape, cursor, tip: tip.to_string(), drag: None, click: None, scroll: None, click_at: None, hover_at: None, edit: None, edit_at: None, label_drag: false }
     }
     /// Round knob that drives params when dragged.
     pub fn knob(pos: Pt, tip: &str, f: impl Fn(&mut Params, Pt) + Send + Sync + 'static) -> Self {
@@ -112,6 +114,10 @@ impl Handle {
     /// Clickable rectangle (width/height in SVG units) such as a cell, bond or toggle.
     pub fn zone(centre: Pt, size: Pt, tip: &str, f: impl Fn(&mut Params) + Send + Sync + 'static) -> Self {
         Handle { half: (size.0 / 2.0, size.1 / 2.0), click: Some(Arc::new(f)), ..Handle::base(centre, Shape::Zone, Cursor::Pointer, tip) }
+    }
+    pub fn with_exact_hit(mut self) -> Self {
+        self.exact_hit = true;
+        self
     }
     /// Clickable area (width/height in SVG units) whose click is told where it landed. Drawn under
     /// the knobs like any zone, so a knob inside it still wins its own clicks and drags.
@@ -188,9 +194,12 @@ pub fn hit_order(hs: &[Handle]) -> Vec<usize> {
     v
 }
 
-/// A handle's hit box half extent in SVG units at `k` screen px per SVG unit: its own, but never under 9 px on screen (5 for a
-/// movable label, whose box is its text).
+/// A handle's hit box half extent in SVG units at `k` screen px per SVG unit.
+/// Most handles have a 9 px minimum on screen, or 5 px for a movable label.
 pub fn hit_half(h: &Handle, k: f64) -> Pt {
+    if h.exact_hit {
+        return h.half;
+    }
     let min = if h.label_drag { 5.0 } else { 9.0 };
     let k = if k > 0.0 { k } else { 1.0 };
     ((h.half.0 * k).max(min) / k, (h.half.1 * k).max(min) / k)
@@ -207,6 +216,7 @@ pub fn pick(hs: &[Handle], q: Pt, k: f64) -> Option<usize> {
 /// Each subject module contributes via its own `handles(id, p, size) -> Option<Vec<Handle>>`.
 pub fn handles_for(id: &str, p: &Params, size: Pt) -> Vec<Handle> {
     if id == super::sequences::ID { return super::sequences::handles(p); }
+    if id == "probability-tree" { return super::stats::prob_tree::handles(p); }
     let mut hs = super::complex::handles(id, p, size)
         .or_else(|| super::physics::handles(id, p, size))
         .or_else(|| super::biology::handles(id, p, size))
@@ -438,7 +448,7 @@ mod tests {
         "journal-entry", "kirchhoff-loops", "leaf-cross-section", "lever", "loan-amortisation", "logic-circuit", "lorenz", "magnetic-field", "map-scale",
         "marketing-funnel", "maslow", "monopoly", "moon-seasons", "motion-map", "music-staff", "network-topology",
         "normal-curve", "nuclide-notation", "number-base", "ogive", "org-chart", "organic-structure", "organiser", "orthographic", "osmosis", "pendulum", "periodic-table", "perspective-grid",
-        "photosynthesis", "piano-keyboard", "pie-chart", "plate-boundaries", "plot-arc", "polar-grid", "population-pyramid", "ppf", "probability-tree", "protractor", "pv-diagram",
+        "photosynthesis", "piano-keyboard", "pie-chart", "plate-boundaries", "plot-arc", "polar-grid", "population-pyramid", "ppf", "protractor", "pv-diagram",
         "rc-curve", "recursion-tree", "refraction", "rejection-region", "residual-plot", "rhythm-counting",
         "roller-coaster", "sampling-distribution", "scatterplot", "segment-addition", "sentence-diagram", "sine-cosine", "slope-triangle", "soil-texture", "sorting-passes", "spring", "standing-wave", "state-machine",
         "stem-and-leaf", "strata", "structure-chart", "supply-demand", "swot", "t-account", "time-value",

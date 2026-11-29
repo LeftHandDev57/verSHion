@@ -63,7 +63,7 @@
    "id": "cap-02e",
    "text": "Leave a single probability empty for students to fill in",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:first=Rain _, Dry 0.7",
    "note": "blank_probs blanks every branch probability at once (cap-04b)"
   },
   {
@@ -77,7 +77,7 @@
    "id": "cap-03b",
    "text": "Write path names run together (HT)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:compact_paths=true",
    "note": ""
   },
   {
@@ -91,14 +91,14 @@
    "id": "cap-03d",
    "text": "Multiply fraction branches out to a fraction in lowest terms",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"first\":\"H 2/4, T 2/4\",\"second\":\"H 2/4, T 2/4\",\"fraction_products\":true}",
    "note": "products are written as decimals (fmt4)"
   },
   {
    "id": "cap-04a",
    "text": "Show, blank (for students) or hide the outcomes, set on its own",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:outcome_labels=Blank + changes:outcome_labels=Hide",
    "note": "merged at round-0 review with cap-04e (owner: one capability per label kind)"
   },
   {
@@ -112,7 +112,7 @@
    "id": "cap-04c",
    "text": "Show, blank (for students) or hide the path names, set on its own",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:path_names=Blank + changes:path_names=Hide",
    "note": "merged at round-0 review with cap-04g (owner: one capability per label kind)"
   },
   {
@@ -126,28 +126,28 @@
    "id": "cap-04i",
    "text": "Click any single label on the figure to make it a blank",
    "class": "interaction",
-   "evidence": "",
+   "evidence": "handle:click:Blank outcome + handle:click:Blank branch probability + handle:click:Blank path name + handle:click:Blank path probability",
    "note": "no handles"
   },
   {
    "id": "cap-05a",
    "text": "Grow the tree top to bottom instead of left to right",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:direction=Top to bottom",
    "note": ""
   },
   {
    "id": "cap-05b",
    "text": "Write a label at the start of the tree",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:start_label=Start here",
    "note": "the root is a dot"
   },
   {
    "id": "cap-05c",
    "text": "Write a title over each stage",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"stage_title_1\":\"First toss\",\"stage_title_2\":\"Second toss\"}",
    "note": ""
   },
   {
