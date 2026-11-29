@@ -276,7 +276,8 @@ pub fn draw_nav_icon_k(
         NavIcon::Home => hand::HOME,
         NavIcon::Banks => hand::BANKS,
         NavIcon::Exams => hand::EXAMS,
-        NavIcon::Import => hand::IMPORT,
+        // Into the app: the arrow points down into the tray (the up arrow read as upload or export).
+        NavIcon::Import => hand::DOWNLOAD,
         NavIcon::Figures => hand::FIGURES,
         NavIcon::Grade => hand::GRADE,
         NavIcon::Help => hand::HELP,
@@ -284,7 +285,8 @@ pub fn draw_nav_icon_k(
         NavIcon::Pencil => hand::EDIT,
         NavIcon::Plus => hand::ADD,
         NavIcon::Info => hand::INFO,
-        NavIcon::Shared => hand::SHARED,
+        // A paper plane (sending a copy on): two people read as Users or Class, not sharing.
+        NavIcon::Shared => hand::PUBLISH,
         NavIcon::Account => hand::PERSON,
     };
     hand::paint_glyph(painter, c, glyph, 16.0 * k, c_col);
@@ -805,7 +807,7 @@ impl crate::App {
             }
         }
         if !matches!(self.screen, crate::Screen::Mom) {
-            crate::momui::leave();
+            crate::momui::leave(matches!(self.screen, crate::Screen::Settings));
         }
         match &self.screen {
             crate::Screen::Mom => self.draw_mom(ctx),
@@ -1260,13 +1262,13 @@ fn dock_item(
     // flag for it (`WidgetInfo::selected`) makes every item a toggle button.
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), label));
     if active {
-        ui.painter().rect_filled(rect, CornerRadius::same(13), theme::highlighter());
+        ui.painter().rect_filled(rect, CornerRadius::same(13), theme::dock_active());
     } else if resp.hovered() {
         ui.painter().rect_filled(rect, CornerRadius::same(13), theme::dock_text().gamma_multiply(0.12));
     }
     dock_focus_ring(ui, rect, &resp);
     let (icon_c, text_c) = if active {
-        (theme::on_highlighter(), theme::on_highlighter())
+        (theme::on_dock_active(), theme::on_dock_active())
     } else {
         (theme::dock_text(), theme::dock_text())
     };
@@ -1597,7 +1599,8 @@ impl crate::App {
         let exam = (0, NavIcon::Plus, "New exam", "Start from a blank page", !fresh);
         let bank = (1, NavIcon::Banks, "New bank", "A shelf for questions", fresh);
         // Named for what it reads, so it doesn't sound like the dock's Import (question code).
-        let import = (2, NavIcon::Import, "Import into a question bank", "Spreadsheets, quiz exports, photos", false);
+        // Says files can be dropped here too (Home takes drops), so dragging one is no guess.
+        let import = (2, NavIcon::Import, "Import into a question bank", "Pick or drop spreadsheets, quiz exports", false);
         let tiles: [(usize, NavIcon, &str, &str, bool); 3] = if fresh { [bank, exam, import] } else { [exam, bank, import] };
         let mut tile_hit: Option<usize> = None;
         // A narrow window keeps the three actions on one row of equal compact tiles, so the
@@ -2089,14 +2092,15 @@ impl crate::App {
             ui.label(theme::serif("Help & community").size(18.0));
             ui.add_space(4.0);
             ui.label(theme::muted(
-                "Something wrong? Use Report in the dock, on any page. The contact form reaches us directly, known issues are listed on GitHub, and a coffee helps keep D.A.D free.",
+                "Something wrong? Press Report in the dock, on any page, or contact us.",
             ));
             ui.add_space(10.0);
             // What a teacher comes here for first (a question), the coffee last; the desktop
             // download only where it is news, in the browser. Reporting a problem is the dock's
             // Report item, on every page: a second button here opened the same dialog.
             ui.horizontal_wrapped(|ui| {
-                if crate::pageshell::outline(ui, &format!("{}  Contact us", egui_phosphor::regular::ENVELOPE_SIMPLE)).clicked() {
+                // The way to reach a person is the one filled button; the rest are quieter.
+                if crate::pageshell::primary(ui, &format!("{}  Contact us", egui_phosphor::regular::ENVELOPE_SIMPLE)).clicked() {
                     crate::platform::open_contact();
                 }
                 if crate::pageshell::outline(ui, &format!("{}  Known issues", egui_phosphor::regular::LIST_BULLETS)).clicked() {
@@ -2295,6 +2299,15 @@ impl crate::App {
             if crate::ai::clean_key(buf).len() >= 8 && let Some(problem) = crate::ai::key_shape_problem(&cfg.provider, buf) {
                 ui.label(egui::RichText::new(problem).color(crate::theme::red()).size(13.0));
             }
+            // The page where the key is made, as in the Your AI card.
+            let key_page = match cfg.provider.as_str() {
+                "cloud" => Some(("Get a free key on ollama.com", "https://ollama.com/settings/keys")),
+                "openrouter" => Some(("Get a key on openrouter.ai", "https://openrouter.ai/settings/keys")),
+                _ => None,
+            };
+            if let Some((label, url)) = key_page && crate::kit::link(ui, label, true).clicked() {
+                crate::platform::open_url(url);
+            }
             if crate::platform::help_clip_name(&cfg.provider).is_some() {
                 let label = format!("{}  Watch how to get a key", egui_phosphor::regular::PLAY_CIRCLE);
                 if crate::pageshell::outline(ui, &label).clicked() {
@@ -2366,8 +2379,12 @@ impl crate::App {
 
     pub fn draw_settings(&mut self, ctx: &egui::Context) {
         use crate::{kit, pageshell};
-        shell_frame(self, ctx, true, |app, ui| {
-          {
+        #[cfg(not(target_arch = "wasm32"))]
+        let show_sidebar = !crate::momui::browser_workspace_full();
+        #[cfg(target_arch = "wasm32")]
+        let show_sidebar = true;
+        shell_frame(self, ctx, show_sidebar, |app, ui| {
+          crate::momui::settings_workspace(ui, |ui| {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // Wider than the other pages' 980: at 980 the page left a dead strip of grid right of
                 // its column on a desktop window.
@@ -2384,8 +2401,9 @@ impl crate::App {
                 // The section that can unblock the core job first; the optional sharing account last.
                 let items = [
                     pageshell::NavItem { icon: crate::handicons::SPARKLE, label: "AI" },
-                    pageshell::NavItem { icon: egui_phosphor::regular::KEY, label: "MyOpenMath login" },
-                    pageshell::NavItem { icon: crate::handicons::DOWNLOAD, label: "My Questions" },
+                    pageshell::NavItem { icon: egui_phosphor::regular::KEY, label: if cfg!(target_arch = "wasm32") { "MyOpenMath" } else { "Password manager" } },
+                    // A shelf, not the download tray Import and Share use: one icon, one meaning.
+                    pageshell::NavItem { icon: crate::handicons::BANKS, label: "My Questions" },
                     pageshell::NavItem { icon: crate::handicons::HELP, label: "Help & community" },
                     pageshell::NavItem { icon: crate::handicons::PERSON, label: "D.A.D account (optional)" },
                 ];
@@ -2454,31 +2472,28 @@ impl crate::App {
                     crate::share::shared_ui::account_reasons_inline(ui, if narrow_window { 3.0 } else { 20.0 });
                 });
                 }
-                SETTINGS_MOM => {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    crate::momui::connection_settings(ui);
-                    #[cfg(target_arch = "wasm32")]
-                    pageshell::card(ui, |ui| {
-                        pageshell::heading(ui, "MyOpenMath login");
-                        ui.label(theme::muted("In the browser, D.A.D adds questions through the MyOpenMath helper on the Add to MyOpenMath step, signed in as you already are."));
-                    });
-                }
+                SETTINGS_MOM => crate::momui::connection_settings(ui),
                 SETTINGS_STORAGE => {
                 pageshell::card(ui, |ui| {
                     pageshell::heading(ui, "My Questions storage");
-                    ui.add(egui::Label::new(theme::muted("Worksheet drafts and completed questions are stored in My Questions. The desktop app also keeps publication receipts so an interrupted attachment can resume.")).wrap());
-                    ui.add(egui::Label::new(theme::muted(store::backend_label()).monospace()).wrap());
+                    // What it is in a teacher's words; where it lives is behind Open data folder (and
+                    // its hover), not printed as a path.
+                    ui.add(egui::Label::new(theme::muted("Your questions and worksheet drafts are kept on this computer. Back them up to move them to another computer or keep a copy. On the other computer, open Import and choose the backup file.")).wrap());
                     // A backup keeps approvals, requests and worksheet sources; Share's download is
                     // only the questions, for another teacher.
-                    if pageshell::outline(ui, "Back Up My Questions").on_hover_text("Saves every question with its approval and history, to restore on another computer").clicked()
-                        && let Err(error) = crate::momui::export_my_questions()
-                    {
-                        app.toast_err(format!("Could not back up My Questions: {error}"));
-                    }
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if pageshell::outline(ui, "Open data folder").clicked() {
-                        crate::platform::open_path(&store::store_dir());
-                    }
+                    // One row, as Help & community's buttons are.
+                    ui.horizontal_wrapped(|ui| {
+                        // Backing up is what this section is for: the filled one; the folder is beside it.
+                        if pageshell::primary(ui, "Back Up My Questions").on_hover_text("Saves every question with its approval and history, to restore on another computer").clicked()
+                            && let Err(error) = crate::momui::export_my_questions()
+                        {
+                            app.toast_err(format!("Could not back up My Questions: {error}"));
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if pageshell::outline(ui, "Open data folder").on_hover_text(store::backend_label()).clicked() {
+                            crate::platform::open_path(&store::store_dir());
+                        }
+                    });
                     ui.add_space(8.0);
                     crate::momui::advanced_setting(ui);
                 });
@@ -2506,6 +2521,16 @@ impl crate::App {
                     // D.A.D AI needs a school server; until one is signed in it sits with the IT options.
                     let technical_list: Vec<(&str, &str)> = [("ollama", "Ollama (local)"), ("workers", "D.A.D relay"), ("custom", "Custom endpoint")]
                         .into_iter().chain((!crate::momui::dad_ai_offered()).then_some(("account", "D.A.D AI (school server)"))).collect();
+                    // Which of these work here already and which need a key, so a teacher needn't press
+                    // each one to find out.
+                    let works = |p: &str| -> bool {
+                        if p == "account" { return crate::ai::account_ai_ready(); }
+                        let mut s = app.settings.clone();
+                        s.ai_provider = p.to_string();
+                        crate::ai::AiCfg::from(&s).has_key_or_needs_none()
+                    };
+                    // Read once, before a chip press can change the settings.
+                    let ok: Vec<bool> = main.iter().map(|(val, _)| works(val)).collect();
                     ui.horizontal_wrapped(|ui| {
                         for (val, label) in &main {
                             if kit::chip_toggle(ui, label, app.settings.ai_provider == *val).clicked() {
@@ -2518,19 +2543,22 @@ impl crate::App {
                             app.settings.ai_model.clear();
                         }
                     });
-                    let technical = technical_list.iter().any(|(v, _)| app.settings.ai_provider == *v);
-                    egui::CollapsingHeader::new(theme::muted("Other AIs (for IT or your own server)").size(12.5))
-                        .id_salt("settings_ai_technical")
-                        .default_open(technical)
-                        .show(ui, |ui| {
-                            ui.horizontal_wrapped(|ui| {
-                                for (val, label) in &technical_list {
-                                    if kit::chip_toggle(ui, label, app.settings.ai_provider == *val).clicked() {
-                                        app.settings.ai_provider = val.to_string();
-                                    }
-                                }
-                            });
-                        });
+                    {
+                        let mut ready = Vec::new();
+                        let mut needs = Vec::new();
+                        for ((_, name), works) in main.iter().zip(&ok) {
+                            if *works { ready.push(*name) } else { needs.push(*name) }
+                        }
+                        // Only the ready ones by name; the rest are "the others", so the line isn't
+                        // a second copy of the chips to map back onto them.
+                        let join = |v: &[&str]| match v { [one] => one.to_string(), [a, b] => format!("{a} and {b}"), _ => format!("{} and {}", v[..v.len() - 1].join(", "), v[v.len() - 1]) };
+                        let line = match (ready.is_empty(), needs.is_empty()) {
+                            (false, false) => format!("Ready here: {}. The others need a key or sign-in.", join(&ready)),
+                            (false, true) => format!("All ready here: {}.", join(&ready)),
+                            (true, _) => "None is ready yet: each needs a key or sign-in.".to_string(),
+                        };
+                        ui.add(egui::Label::new(theme::muted(line).size(12.0)).wrap());
+                    }
                     ui.add_space(6.0);
                     let cli = matches!(app.settings.ai_provider.as_str(), "claude-cli" | "codex-cli");
                     if app.settings.ai_provider == "custom" || app.settings.ai_provider == "workers" {
@@ -2593,18 +2621,21 @@ impl crate::App {
                         ui.label(theme::text("Uses your subscription on this computer. There is nothing else to set up."));
                         if app.settings.ai_provider == "claude-cli" {
                             ui.add_space(6.0);
-                            ui.horizontal(|ui| {
-                                ui.label(theme::text("Model"));
-                                let picks = [("sonnet", "Sonnet (recommended)"), ("opus", "Opus (slower, strongest)"), ("haiku", "Haiku (fastest)")];
-                                let cur = picks.iter().find(|p| p.0 == app.settings.ai_model).map_or(picks[0].1, |p| p.1);
-                                egui::ComboBox::from_id_salt("settings_claude_model").selected_text(cur).width(240.0).show_ui(ui, |ui| {
-                                    for (id, label) in picks {
-                                        if ui.selectable_label(app.settings.ai_model == id, label).clicked() {
-                                            app.settings.ai_model = id.to_string();
+                            // Folded like the other AIs' model (Stage B): Sonnet works, so the choice
+                            // is one level down, named, not an open menu in the AI card.
+                            let picks = [("sonnet", "Sonnet (recommended)"), ("opus", "Opus (slower, strongest)"), ("haiku", "Haiku (fastest)")];
+                            let cur = picks.iter().find(|p| p.0 == app.settings.ai_model).map_or(picks[0].1, |p| p.1);
+                            egui::CollapsingHeader::new(theme::muted(format!("Model: {cur} · Change")).size(12.5))
+                                .id_salt("settings_claude_model_fold")
+                                .show(ui, |ui| {
+                                    egui::ComboBox::from_id_salt("settings_claude_model").selected_text(cur).width(240.0).show_ui(ui, |ui| {
+                                        for (id, label) in picks {
+                                            if ui.selectable_label(app.settings.ai_model == id, label).clicked() {
+                                                app.settings.ai_model = id.to_string();
+                                            }
                                         }
-                                    }
+                                    });
                                 });
-                            });
                         }
                     } else if app.settings.ai_provider == "account" {
                         // The server chooses the model and holds the key; the picker would show another provider's default.
@@ -2619,6 +2650,21 @@ impl crate::App {
                             .id_salt("settings_ai_model")
                             .show(ui, |ui| app.draw_model_picker(ui, ctx));
                     }
+                    // The technical AIs last, so the chosen AI's own line sits right under its chip.
+                    ui.add_space(6.0);
+                    let technical = technical_list.iter().any(|(v, _)| app.settings.ai_provider == *v);
+                    egui::CollapsingHeader::new(theme::muted("Other AIs (for IT or your own server)").size(12.5))
+                        .id_salt("settings_ai_technical")
+                        .default_open(technical)
+                        .show(ui, |ui| {
+                            ui.horizontal_wrapped(|ui| {
+                                for (val, label) in &technical_list {
+                                    if kit::chip_toggle(ui, label, app.settings.ai_provider == *val).clicked() {
+                                        app.settings.ai_provider = val.to_string();
+                                    }
+                                }
+                            });
+                        });
                     if !cli {
                         ui.add_space(6.0);
                         // Where the key is looked for (environment variables, files) is for IT.
@@ -2666,7 +2712,7 @@ impl crate::App {
                     },
                 );
             });
-          }
+          });
         });
     }
 

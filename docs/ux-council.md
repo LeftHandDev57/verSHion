@@ -11,6 +11,81 @@ Repo: `/home/shuff57/Documents/GitHub/D.A.D`. Stage A is in commit `3b47865d`, p
 | A, perception and layout | Aesthetic-Usability, Proximity, Von Restorff, Fitts | 6.0 | 8.6 / 8.6 (R3). Re-checked on the Stage B tree: Opus 8.8. DeepSeek 8.1 before the Try it fixes listed below. |
 | B, decisions and memory | Cognitive Load, Hick, Miller, Serial Position, Tesler | 6.6 / 6.0 | 8.9 / about 8.0, a plateau; the owner stopped here |
 
+## Scorecard (`ux-council` skill)
+
+This file is the ledger for the `ux-council` skill (agent-evo): its Stage A–D sections are Phases A–D. Run 1 was grade-only (no changes) on `dad/engine` at `68f8b4a2`, 2026-11-27. The panel was Claude Opus 5.5 (effort high) and DeepSeek V4.1 Flash (OpenCode, variant high), the same two models as the stages.
+
+| Run | Phase | Opus 5.5 | DeepSeek V4.1 Flash | Mean |
+|---|---|---|---|---|
+| 2026-11-27 | A, perception and layout | 6.8 | 6.5 | 6.7 |
+| 2026-11-27 | B, decisions and memory | 7.1 | 6.3 | 6.7 |
+| 2026-11-27 | C, familiar patterns and forgiving input | 6.8 | 7.4 | 7.1 |
+| 2026-11-27 | D, time, progress and the end | 7.0 | 7.8 | 7.4 |
+| 2026-11-27, run 2 | A after rounds 1 and 2 | R1 7.2, R2 7.2 | R1 7.4, R2 6.7 | R1 7.3, R2 6.95: a plateau; the owner approved and locked it |
+| 2026-11-27, run 2 | B after rounds 2 and 3 (round 1 void: a missed scripted tap) | R2 7.2, R3 7.6 | R2 7.7, R3 7.8 | R2 7.45, R3 7.7: three rounds; the owner approved and locked it |
+| 2026-11-27, run 2 | C after rounds 1 to 3 | R1 7.3, R2 8.2, R3 7.8 | R1 7.8, R2 7.6, R3 8.0 | R1 7.55, R2 7.9, R3 7.9: a plateau; the owner approved and locked it |
+| 2026-11-27, run 2 | D after rounds 1 to 3 | R1 7.6, R2 8.1, R3 7.9 | R1 7.0, R2 7.6, R3 7.0 (two of R3's top gaps were misreads) | R1 7.3, R2 7.85, R3 7.45: three rounds; the owner kept all and locked it |
+
+**Run 2 final scorecard** (2026-11-27, `dad/engine` at `a21351dd`). Same panel, scenes and grade-all mode as run 1, so the two compare directly:
+
+| Phase | Start (run 1) | Opus 5.5 | DeepSeek V4.1 Flash | Mean | Weakest law: top gap |
+|---|---|---|---|---|---|
+| A, perception and layout | 6.7 | 7.6 | 7.0 | **7.3** | Fitts 6.8. Delete is a small text link about 55 px from Open. Disabled buttons have three different looks. |
+| B, decisions and memory | 6.7 | 8.0 | 8.0 | **8.0** | Cognitive Load 7.0. Try it's heading is the raw "Name - Description". The Needs fixing reason "3/2 … reduced fraction" reads as contradictory. |
+| C, familiar patterns and forgiving input | 7.1 | 8.6 | 8.3 | **8.4** | Jakob 8.5. Show key is a text line, not an eye in the field. An OpenRouter key still shows Ollama's key help. |
+| D, time, progress and the end | 7.4 | 8.6 | 7.9 | **8.2** | Doherty 8.0. The step pills grey out while writing. The bar sits at its first dot for the first stage. |
+
+Phase A is the one below 8 and the place to start next. A small bug the final grade found: "or drop a photo" shows beside the picture button while the AI isn't ready.
+
+**These numbers do not compare with the stage scores above.** The stages graded each stage's own scenes, one stage at a time. This grade covers 29 scenes across the whole app, graded against all four phases together. The scenes include the older screens, a narrow window, no AI set up, pasted input, a write in progress and an error. Use this table as the starting point for the next run.
+
+Void and re-graded: the first C and D scores were voided. One scripted click missed Import (C03), and the seeded store had no remembered assessment name (D04). Both scenes were captured again, and both members graded C and D again on the full set. One gap in DeepSeek's D grade is a misread: it says step 3 has no tick on the finish, but it does.
+
+Found by run 1 (not fixed; carry forward):
+- ~~**Postel:** a key shaped for another service (OpenRouter's `sk-or-…`, with a label and spaces) pasted into the Ollama Cloud box gets no warning. Enter then shows "✔ Ollama Cloud accepted the key". Both members ranked this first in C.~~ Fixed 2026-11-27 on `dad/key-check`, merged as `b1d9279b`. A key that plainly belongs to OpenRouter, Anthropic or OpenAI is now named as soon as it is pasted into the Ollama Cloud box. An Ollama Cloud key is tested with a 1-token chat request: Ollama's model list is public and had answered any key. A bad key is now turned down and put back for checking. Marked images: `~/.cache/dad-ux-council/2026-11-27/keyfix/`. **Not yet ported** to verSHion's `merge/dad-into-vershion`; the owner chose to port it later. Not re-graded by the panel.
+- **Doherty:** while a question is written, every Open and Delete in My Questions turns grey with no reason given, and the progress card shows one line with no stages.
+- **Fitts and Jakob:** the Course level list opens detached, above and to the right of its field, over the page title (B03).
+- **Cognitive Load:** Settings, My Questions shows the raw data-folder path and a sentence about "publication receipts".
+- **Zeigarnik:** My Questions lists questions in the order they were made, so "Needs fixing" is last and under the fold. The "1 to review · 1 to fix" counts can't be pressed.
+- **Layout:** at 860 px wide a lone "My Questions" heading floats above the form, and the Your AI card drops below it (A09). Report is missing from the dock on first open (A01).
+
+Captures, stores and scripts: `~/.cache/dad-ux-council/2026-11-27/`. `scenes.py <outdir> [ids]` recaptures any scene from `target/debug/vershion`, using a scratch HOME and a local fake AI. Each member's lines are in `grade-r0/out/`, and the voided ones are in `grade-r0/void/`.
+
+**Run 3 final scorecard** (2026-11-28, `dad/engine` at `28f4b031`). The panel was Claude Opus 5.5 (effort high) and GPT-6.2 Sol (Codex, reasoning high), on the same 29 scenes in grade-all mode. "Start" is this panel's own grade before run 3 (B–D were graded after Phase A was locked). Run 2's final scores came from a different panel, so they are shown for reference only.
+
+| Phase | Run 2 final (Opus / DeepSeek) | Run 3 start | Opus 5.5 | GPT-6.2 Sol | Mean | Weakest law: top gap |
+|---|---|---|---|---|---|---|
+| A, perception and layout | 7.3 | 7.4 | 8.1 | 7.9 | **8.0** | Fitts 7.25. The count links and More below cues are short targets, about 16–22 px. |
+| B, decisions and memory | 8.0 | 8.05 | 8.6 | 8.0 | **8.3** | Cognitive Load 7.5. Convert's Your AI card names Claude, then says Codex reads worksheets. |
+| C, familiar patterns and forgiving input | 8.4 | 8.1 | 8.6 | 8.8 | **8.7** | Jakob 8.25. After Import's plain-problem fallback, Write a Question From It has no keyboard cue. |
+| D, time, progress and the end | 8.2 | 8.15 | 8.6 | 8.8 | **8.7** | Goal-Gradient 8.25. The pinned totals' hairline still cuts the first row's title. The pinned counts aren't links. |
+
+C and D reached 8.5. A and B didn't: A needs bigger targets (Fitts), and B needs one AI name per job on Convert. Phase D's final fixes (the caption, header, Back to It and Dismiss, ring spinner) were graded here for the first time.
+
+Carry forward from run 3's grade:
+- **A:**
+  - Taller count links and More below rows (32 px).
+  - Try it's card scrollbar is heavier than the quiet bar.
+  - The two columns' More below cues sit at different heights.
+  - The Figures search field's edge is faint.
+- **B:**
+  - Convert: say which AI writes and which reads worksheets.
+  - B02: make "Paste your Ollama Cloud key" focus the key field.
+  - The Course level list needs a visible scrollbar when it overflows.
+  - Settings' readiness line repeats all four AI names.
+- **C:**
+  - Import from a MyOpenMath link (the link has the qsetid).
+  - The wrong-key help is six blocks.
+  - Open in Your Browser has no external-link mark.
+- **D:**
+  - The pinned header's line still cuts a row title.
+  - The pinned counts aren't links.
+  - Back to It shows even when the description is already on screen.
+  - "Not written yet" shares the amber dot with Needs review.
+  - Stop is only reachable through Show.
+
+Captures, both members' lines and the locks the panel read: `~/.cache/dad-ux-council/2026-11-27/final-run3/`.
+
 ## Stage A: locked layout (`3b47865d`)
 
 - **Questions, step 1.** Order: description, then Course and Topic side by side, then **Write My Question** with the reference-picture button beside it, then a closed "More options" that shows how many options are set. [Primary action under the eye; fewer things to see at once.]
@@ -22,6 +97,19 @@ Repo: `/home/shuff57/Documents/GitHub/D.A.D`. Stage A is in commit `3b47865d`, p
 - **Report lives in the dock at every width.** No floating pill.
 - **Header and dock state.** Each page header is the title on the left and the wordmark right-aligned to the content edge. Import and Share light up their dock items on the older pages. Home hides counts that are zero.
 - Grade hides its floating action button until an exam exists.
+
+## Phase A, run 2: locked (2026-11-27, `dad/council-a`)
+
+Push-to-8 run, same panel. It stopped at a plateau (6.7, then 7.3, then 6.95) and the owner approved it. Marked images: `~/.cache/dad-ux-council/2026-11-27/phase-a/`. Still open for A: the Figures grid's three right edges, the solid gold active dock item, two different disabled looks (Looks Good's tan fill and Rewrite It's outline), a top fade when a column is scrolled, and Delete as a text link.
+
+- **My Questions status is a coloured dot and the word** (`kit::status_tag`), not a filled chip. The words and colours are the Stage D ones; Needs review uses `theme::on_attention`. [Von Restorff: Open is the action; the status is read]
+- **Hover and open states keep the card fill and get a 1.5 px accent edge.** The light theme's `hover_bg` is a green tint (`#ecf2e6`). [Stage A: tan marks disabled controls only]
+- **`momui::dropdown` caps its list to the room below the field** (or above, when there's more room there), at most 520 px, and scrolls. [the list stays attached to the field it changes]
+- **Narrow window (under 900 px):** "↓ My Questions" sits on the step row beside New Question; the stray label is gone. When the AI isn't ready, the Your AI card comes above the form. [Proximity: the fix is on screen]
+- **Your AI card key field:** a key that's turned down and looks like another site's key gets one message under the field, with that cause first. Save Key is the filled button once the box has a key. [one filled button per state; one message]
+- **Import:** the paste boxes have `control_edges` and a 12×8 inset, like the Questions description. [inputs look like inputs]
+- **Settings, My Questions:** Back Up and Open data folder share one row. Try it's gate says "Try it as a student first, with either button above."
+- **The quiet scrollbar** is 3 px, a lighter handle, and 9 px in from the column edge. [the card's edge stays whole]
 
 ## Stage B: locked decisions (`648f9c57`)
 
@@ -55,10 +143,235 @@ Repo: `/home/shuff57/Documents/GitHub/D.A.D`. Stage A is in commit `3b47865d`, p
   - The "Account optional" note appears on the account section only.
 - **Words:** "D.A.D AI", "Sign In to D.A.D", and "D.A.D account". Error text points to "Settings, then D.A.D account".
 
+## Phase B, run 2: locked (2026-11-27, `dad/council-b`)
+
+The run went 6.7 → void → 7.45 → 7.7, and the owner approved it. Marked images: `~/.cache/dad-ux-council/2026-11-27/phase-b/`. Still open for B:
+- The picture button's reason shows only on hover.
+- The rate-limit error offers no retry and no other AI.
+- My Questions repeats beside Convert, Import and Share.
+- The course list can run past the window with no cue.
+- Settings' AI chips don't show which AIs are ready.
+
+- **First open with no AI ready and none chosen** shows "Pick how D.A.D writes your questions" with the plain list, not a key form for an AI the app picked (owner decision 2026-11-27). The recommended choice is the filled button: D.A.D AI where it's offered, otherwise Ollama Cloud, marked "Recommended". Write's gate says "Pick an AI in the Your AI card first." An AI that's ready is still picked on its own (`auto_ai`). [Tesler: the app carries the setup]
+- **My Questions order:** to fix, then to review, then ready to add, then in MyOpenMath. Saved order holds within each group. Each row shows MyOpenMath's name before " - " as its title, and the description as a quiet line under it. The question on screen shows "On screen" instead of Open. During a job, a line says why Open and Delete wait. [Serial position; Miller]
+- **Your AI card:**
+  - An OpenRouter key in the Ollama box gets one line ("This is an OpenRouter key, not an Ollama key."). Its one action is the filled "Use This Key With OpenRouter", which switches the AI and keeps the key; Save Key and Enter are withheld for it.
+  - "Get a free key on ollama.com" (or openrouter.ai) comes before the video, in the card and in Settings.
+  - While the AI isn't ready, the other AIs are one-press buttons with their needs.
+  - "Models and other AIs: Settings, then AI" shows only once the AI works.
+  [Tesler; one action]
+- **Plain words:**
+  - Settings › My Questions: "Your questions and worksheet drafts are kept on this computer…". The path is in Open data folder's hover.
+  - Claude's model sits under "Model: … · Change".
+  - Convert's card says "PDF, Word, text or photos.", with which AI reads, Word with equations and the local copy under "How D.A.D reads worksheets". Claude's red warning still shows.
+  - Help says "Something wrong? Press Report in the dock, on any page, or contact us." Contact us is the filled button.
+  [Cognitive load]
+- **Smaller changes:**
+  - The writing card quotes what was asked (or "Change: …").
+  - Share rows show the status dot and a small Download.
+  - The course list has "Integrated Math" and "Traditional courses" headings; the order and indexes are unchanged.
+  - Disabled Rewrite It says "Pick a change above, or type one below, then press Rewrite It."
+  - Step 3 opens with "✔ Approved and saved. Last step: choose where it goes.", with the short name on its own line.
+  - The disabled picture button explains itself in its hover text.
+
+## Phase C, run 2: locked (2026-11-27, `dad/council-c`)
+
+The run went 7.1 → 7.55 → 7.9 → 7.9, and the owner approved it. Marked images: `~/.cache/dad-ux-council/2026-11-27/phase-c/`. Still open for C:
+- A pasted MyOpenMath link could open the question editor itself (the link has the question ID).
+- Figures and Home take drops without saying so.
+- The second Import box isn't focused after Ctrl+Enter.
+- A misread paste (words or a link) has no "import it as it is".
+- Import's dock icon now matches My Questions' storage icon.
+
+Capture tooling: the QA hook (`App::raw_input_hook`) reports the window as focused while `VERSHION_SCRIPT` runs. Under Xvfb the window never has OS focus, and egui's `has_focus()` then ignored every scripted Ctrl+Enter. Teachers aren't affected.
+
+- **A reply pasted from an AI chat (it has ``` fences)** is cleaned in the box to its code, with "Removed the AI chat's own words around the code: this is the code D.A.D will import. · Undo" (`import_original`). If the code has no question text, the hint is "Now paste the question's text" and suggests asking the chat for it. [Postel: what's imported is what's shown]
+- **Import:**
+  - The box is labelled "Or paste a question".
+  - A pasted link gets numbered steps ("…paste it in the box above, in place of the link"), and Open It in Your Browser empties the box.
+  - Code without question text gets "Now paste the question's text", naming MyOpenMath's box labelled Question Text.
+  [Postel]
+- **Shortcuts are shown where they work:**
+  - "Ctrl+Enter writes it" right-aligned under the description box.
+  - "or Ctrl+Enter" beside each Import into My Questions.
+  - "Ctrl+N" beside New Question.
+  [Jakob]
+- **Your AI card:**
+  - Enter on an OpenRouter key presses "Use This Key With OpenRouter", and the card then says "✔ Now using OpenRouter with the key you pasted (its label and spaces removed)."
+  - A pasted key that came with a label or spaces shows "D.A.D drops the label and spaces that came with the key when it saves."
+  [Postel]
+- **Familiar shapes:**
+  - The dock's Import uses `hand::DOWNLOAD` (the arrow points into the tray).
+  - The first-run notice has a corner × named "Close"; Esc and a click outside also close it.
+  - "or drop a photo on this window" sits beside Add a reference picture when that button can be used.
+  [Jakob]
+
+## Phase D, run 2: locked (2026-11-27, `dad/council-d`)
+
+The run went 7.4 → 7.3 → 7.85 → 7.45. The owner kept all three rounds. Marked images: `~/.cache/dad-ux-council/2026-11-27/phase-d/`. Still open for D:
+- The bar sits at its first dot for the first stage, so it can look stalled.
+- There's no Stop away from Questions.
+- The dock's "Writing…" has no motion.
+- The busy error gives no countdown.
+- Show on the being-written row does nothing while its card is on screen.
+- The rows' generic Open doesn't say what's left.
+
+- **The writing card** shows a thin bar with "N of 3 stages done" and all three stages from the start: Write it (or Rewrite it), Test it with 3 sets of random numbers, Ready to try. Each is marked ✔ done, current (spinner) or to come (○). A detail line shows only when it says more than the stage name. [Goal-Gradient; Doherty]
+- **My Questions:**
+  - A question being written heads the list: "Being written · stage · m:ss" with Show.
+  - "✔ N of M in MyOpenMath".
+  - Needs fixing rows show the first problem the check found.
+  - The paused-rows note names the job and Stop.
+  [Zeigarnik]
+- **A busy AI on step 1** is a calm gate line, not red: "The AI is busy right now. Wait a minute and press Write My Question again, or use a different AI." It has a "Use a Different AI" button that opens the Your AI card, and Show details. There's no second retry button (Write My Question is the retry). `form::plain_error` says "Wait a minute and press it again, or use a different AI." [Peak-End]
+- **The finish** quotes the short name and has no New Question in the step row, so Write Another Question is its one next step. Step 3's connect card says "Last added to <place>." in strong text (`Poster::last_place`). [Peak-End; Goal-Gradient]
+
+## Phase A, run 3: locked (2026-11-28, `dad/council3-a`)
+
+Push-to-8.5 run with Opus 5.5 and GPT-6.2 Sol, both at high. Phase A went 7.4 → 7.4 → 7.6, reaching 7.6 from both members, and the owner locked it.
+
+- **One disabled look:** a disabled filled or outlined button uses `pageshell::unavailable_colors`, and so does a paused Delete. [Aesthetic-Usability: a disabled look only on disabled controls]
+- **My Questions rows:**
+  - The status sits in a 112 px slot, so every Open starts on one edge.
+  - A hairline separates the rows.
+  - Delete is a painted 32 × 32 trash button named "Delete", matched to Open and well apart from it. It still asks first.
+  - During a job the status stays at full strength; only Open and Delete pause.
+  [Fitts; Proximity]
+- **Scrolling:**
+  - Scrolled columns fade into the page at the top.
+  - Import and Share use `column()`, with the quiet bar and the clickable More below cue.
+  - The quiet bar is 3 px, light and 9 px in.
+  - Figures' grid and its cue end on the search row's edge: no 18 px allowance, 8 px held back for card frames, measured.
+  [Stage A: one shared right edge]
+- **Page frame:**
+  - New Question meets the column edge, with Ctrl+N to its left.
+  - Show key sits on the key field's label row.
+  - Choose question files is filled while nothing is pasted or chosen.
+  - Share's Download follows its question.
+  - More options is a 32 px row.
+  - The step pills keep their look during a job (presses are ignored).
+  - "or drop a photo" shows only when the AI is ready.
+
+## Phase B, run 3: locked (2026-11-28, `dad/council3-b`)
+
+Same panel, starting from the clean set. Phase B went 8.05 → 7.9 → 8.35 → 8.1. The owner kept round 3, minus its two changes both members disliked, so the final version wasn't regraded.
+
+- **Write's blocked line names what's missing:**
+  - Pick an AI.
+  - Paste your Ollama Cloud / OpenRouter key.
+  - Sign in to D.A.D.
+  - Use your pasted key with OpenRouter.
+  [Tesler: a blocked action says why and points at the fix]
+- **The Your AI key form starts with where to get a key** (the ollama.com or openrouter.ai link), then a field labelled for that AI ("Paste your Ollama key here"), with Show key on its label row. "needs a key" is in the warning colour. The field has a fixed id (`mom_ai_card_key`), so focus and Enter survive Show key appearing. The OpenRouter switch says it needs a few dollars of credit. [Tesler; Cognitive Load]
+- **Plain words:**
+  - Try it's heading is the short name, with the description on a quiet line.
+  - Try it's instruction is one line.
+  - The common check failure reads "The answer is wrong for every set of numbers tried." (`plain_problem`), in quiet text beside the red dot.
+  - The My Questions summary runs in row order (to fix, to review, ready).
+  [Cognitive Load; Miller]
+- **Step 3:** with a remembered place, it says only "Last added to …" and "Connect, and D.A.D picks it again." (it does).
+- **Share:** "Download N ready questions" (in MyOpenMath, or approved and passing) is filled. "Download all questions" is quieter and says it includes drafts.
+- **Settings:**
+  - A line under the AI chips says which are ready here and which need a key or sign-in.
+  - Other AIs are folded last.
+  - Back Up My Questions is filled, and the card says how to restore.
+  - The checkbox has 3:1 edges.
+- **Smaller changes:**
+  - Convert's Your AI card says "Worksheets are read by Codex on this computer."
+  - A disabled picture button says "This AI can't read pictures".
+  - The being-written row reads "Writing it · 0:03".
+  - The paused-rows note says to press Show, then Stop.
+
+## Phase C, run 3: locked (2026-11-28, `dad/council3-c`)
+
+Phase C went 8.1 → 8.2 → 8.2 → 8.05, a plateau. The owner locked it. Still open, as features:
+- Import a question from its MyOpenMath link (the link carries the question ID, and D.A.D signs in to MyOpenMath).
+- Import code that has no question text.
+- Take SVG/PNG drops on Figures, with a cue.
+- A scroll cue inside long dropdowns.
+
+- **Focus is visible and lands where the next keystroke goes:**
+  - A focused text field has a 2 px edge (`selection.stroke`); hover is a 1 px edge, so it never reads as focus.
+  - After Ctrl+Enter raises the second Import box, the cursor moves into it.
+  - Both Import boxes (`mom_import_paste`, `mom_import_second`) and the key box have fixed ids, so focus survives rows coming and going.
+  [Jakob]
+- **Familiar shapes:**
+  - The dock's Share is the paper plane (`hand::PUBLISH`).
+  - Figures' search uses `kit::search_field`, with its magnifier.
+  - Settings' My Questions has the shelf icon.
+  - Home's import tile says "Pick or drop spreadsheets, quiz exports".
+  [Jakob]
+- **Forgiving input:**
+  - A pasted link's first step says to go to the question's editor, or to ask its author for its Common Control and Question Text boxes.
+  - An OpenRouter key in the Ollama box is named in the warning colour, with "or press Enter in the key box" and a line for anyone who meant Ollama Cloud.
+  - The header says "key not saved yet" once a key is typed.
+  [Postel]
+- **QA hook:** a scripted run reports window focus to its end.
+
+## Phase D, run 3: locked (2026-11-28, `dad/council3-d`)
+
+Phase D went 8.15 → 8.3 → 8.2 → 8.1. The owner kept round 3 with four fixes: the locked caption wording back, a solid pinned header, Back to It and Dismiss on the failed row, and a ring spinner. That final version wasn't regraded. Marked images: `~/.cache/dad-ux-council/2026-11-27/phase-d/fix/`.
+
+- **The writing card:**
+  - The bar creeps on within a stage with time, never past 85 % of the stage.
+  - Under the bar: "N of 3 stages done · m:ss so far". This is the run-2 wording with the time added, not "Stage N of 3".
+  - The current stage's mark is a turning three-quarter ring of fixed length, so it never shows as a dot.
+  [Doherty; Goal-Gradient]
+- **My Questions:**
+  - Questions in MyOpenMath show a ✔, not the waiting dot (also in Share).
+  - Each count is a link to the first question of its group.
+  - The counts fill lines by measured width, so no "·" starts or ends a line.
+  - Needs review rows say "Try it as a student, then approve it."
+  - Opening a saved question scrolls the list back to its top.
+  [Goal-Gradient; Zeigarnik]
+- **Pinned totals:** while My Questions is scrolled, its done count and what's left (in the list's own words, on two lines) sit in a solid header. The header has the card's outline and a hairline under it, and a short fade below where rows pass beneath. [Goal-Gradient]
+- **A failed write is unfinished work:**
+  - It heads My Questions as "Not written yet", with the first sentence of why and a "N not written yet" count link.
+  - Its "Back to It" button goes to the description, where Write My Question is the one retry.
+  - A quiet Dismiss clears the row and the message, and keeps the description.
+  [Zeigarnik; Peak-End]
+- **The finish** says the question is also kept in My Questions, marked In MyOpenMath. [Peak-End]
+
+## Phases A and B, run 3 pass: locked (2026-11-28, `dad/council3-ab`)
+
+A second pass on A and B only, same panel; C and D stayed locked. A went 8.0 → 8.1 → 8.15 → 7.95, B 8.3 → void → 8.3 → 8.25. Three B grades were voided for broken captures (taps moved or dropped under heavy load) and regraded. The owner kept round 3, plus a scrollbar fix made after grading (not graded). Marked images: `~/.cache/dad-ux-council/2026-11-27/phase-ab/`.
+
+- **Targets:**
+  - My Questions' counts are 28 px pills with the card fill and an accent outline, set apart by space (no middots).
+  - The More below rows are 30 px, and the two columns' cues share one bottom edge: the gap before a cue fits inside the column's height.
+  - Dismiss and Change AI are 32 px rows.
+  - Number of parts has 32 px choices.
+  - The first-run notice's close is a visible round button.
+  [Fitts]
+- **One loud thing:**
+  - The current dock item is a cream pill with forest ink, not gold.
+  - Hints under buttons that wait on an ordinary step ("Try it as a student first", "Pick a change above") are quiet grey text with a neutral icon; amber stays for real blockers.
+  - Rewrite It, unavailable, has the one unavailable look (no disabled-Ui fade).
+  [Von Restorff; Aesthetic-Usability]
+- **The quiet scroll handle** is 3 px and light in every state but a drag. Figures' search field has the 3:1 control edge. [Aesthetic-Usability]
+- **Groups said once:**
+  - My Questions labels each group above its first row: To fix, To review, Ready to add, In MyOpenMath, with counts.
+  - Share lists "Ready to share (N)", then "Drafts (N)". Drafts have no row Download; "Download all questions" carries them, with its note under it.
+  [Miller; Proximity]
+- **The way to the fix:**
+  - Write's blocked line for a missing key or AI is itself the link: it focuses the key box or the recommended AI.
+  - Both ways to get a key sit above the field, then one line on what a key is for.
+  - "This AI can't read pictures" offers a quiet Change AI.
+  - Opening More options brings its heading to the top of the view.
+  [Tesler; Proximity]
+- **Plain words:**
+  - Convert: "Claude writes the questions. Codex, also on this computer, reads the worksheet pages."
+  - Settings names only the ready AIs: "Ready here: … The others need a key or sign-in." The chips stay plain (the owner's Phase B call, kept).
+  - The Course level list shows a thin solid scrollbar when it overflows.
+  [Cognitive Load; Hick]
+
+Still open: the Convert card still leaves unclear which AI Change replaces (both members); the C05 wrong-key help is several stacked notes (a C lock); D06's pinned header can cut a row title while its Open shows.
+
 ## Choices already decided (don't reopen as new findings)
 
 - **D.A.D AI is gated** on `dad_ai_offered()`. Without a server it led to a dead-end server form. DeepSeek wanted it as the first chip whenever it's offered; it isn't first yet.
 - **"Try with text controls" stays as a quiet link.** DeepSeek wanted it removed from the happy path.
+- **Report joins the dock once the first-run notice is closed.** The notice has its own "Report an issue" link (2026-11-27).
 - **Settings opens on AI,** the thing most teachers come for.
 
 ## Still open, not done (carry forward; may resurface)
@@ -182,7 +495,7 @@ Open:
 - **Stop adding is hard to hit.** With a saved login an add takes 1–2 s, so most presses landed after Save. **Owner decision (2026-11-25): pause just before Save so Stop can land.** Built on `dad/stop-adding`: a publish waits `poster::SAVE_HOLD` (2.5 s) after it has found Save, counting down in the panel beside "Stop adding" ("Adding it to MyOpenMath in 2… Press Stop adding to cancel."). A press in that window saves nothing and shows the muted "Stopped before saving. Nothing was added to MyOpenMath." The finish after a publish is unchanged, 2.5 s later. The editor takes 3.6–4.5 s to open and fill first, so a whole publish is about 6–7 s; `SAVE_HOLD` is the one constant to change.
 - ~~A revision has the same name as its original, so My Questions shows two identical titles told apart only by their chips.~~ Fixed on `dad/revision-titles`, see below.
 - In a worktree the checker files (`engine/browser/dist`) are missing; point `DAD_ENGINE_FILES` at the installed copy.
-- Test leftovers for the owner to delete: questions 1992176, 1992209 and 1992297 (from the Stop adding proof, 2026-11-25) in "D.A.D test", and three test rows in My Questions.
+- ~~Test leftovers: questions 1992176, 1992209 and 1992297 in "D.A.D test", and three test rows in My Questions.~~ Deleted 2026-11-26 at the owner's request: the three questions on MyOpenMath (each ID searched again and gone) and the three rows and their publication records in the local My Questions store.
 
 ### Revision titles (`dad/revision-titles`): owner decision (2026-11-25) and what changed
 

@@ -1037,11 +1037,8 @@ impl Workspace {
                 if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
                     self.link_open = !self.link_open;
                 }
-                ui.add(
-                    TextEdit::singleline(&mut self.search)
-                        .hint_text("Search figures…")
-                        .desired_width(180.0),
-                );
+                // The app's one search box, with its magnifier, so it reads as search once typed in.
+                crate::kit::search_field(ui, &mut self.search, 180.0, "Search figures…");
             });
             }
         });
@@ -1070,8 +1067,7 @@ impl Workspace {
             let row = |ui: &mut Ui, this: &mut Self| {
                 crate::momui::control_edges(ui);
                 // As tall as the buttons beside it.
-                ui.add(TextEdit::singleline(&mut this.search).hint_text("Search figures…").desired_width(220.0)
-                    .min_size(Vec2::new(220.0, 36.0)).vertical_align(Align::Center));
+                crate::kit::search_field(ui, &mut this.search, 220.0, "Search figures…");
                 let actions = |ui: &mut Ui, this: &mut Self| {
                     if ghost(ui, "Import SVG/PNG…").clicked() {
                         this.import_open = !this.import_open;
@@ -1154,11 +1150,11 @@ impl Workspace {
         let mut picked = None;
         // On the page (not the modal) the grid ends in a "More below" strip while it continues, so a
         // row cut at the window edge reads as a scroll, not a rendering fault.
-        const CUE_H: f32 = 22.0;
+        const CUE_H: f32 = 30.0;
         let cue = !self.modal && max_h > 200.0;
         let out = ScrollArea::vertical()
             .id_salt("figs_browser")
-            .max_height(if cue { max_h - CUE_H } else { max_h })
+            .max_height(if cue { max_h - CUE_H - ui.spacing().item_spacing.y } else { max_h })
             .auto_shrink([!self.modal, true])
             .show(ui, |ui| {
                 if list.is_empty() {
@@ -1166,7 +1162,12 @@ impl Workspace {
                     ui.label(theme::muted("No figures match.").size(13.0));
                     return;
                 }
-                let avail = ui.available_width() - 18.0; // vertical scrollbar allowance
+                // The scroll area's own width already leaves room for a bar that needs it; taking
+                // 18 more ended the cards short of the search row and the wordmark (Stage A: one
+                // shared right edge).
+                // A row of cards comes out 8 px wider than the widths given (each card's frame draws
+                // outside its width), so 8 is held back to land on the shared edge (measured).
+                let avail = ui.available_width() - 8.0;
                 let cols = ((avail + 12.0) / (CARD_W + 12.0)).floor().max(1.0) as usize;
                 let mut budget = 10u8;
                 // Cards flex to fill the row (no blank strip at wide sizes).
@@ -1187,7 +1188,7 @@ impl Workspace {
                 }
             });
         if cue && out.state.offset.y + out.inner_rect.height() < out.content_size.y - 4.0 {
-            let (bar, _) = ui.allocate_exact_size(Vec2::new(out.inner_rect.width() - 18.0, CUE_H), Sense::hover());
+            let (bar, _) = ui.allocate_exact_size(Vec2::new(out.inner_rect.width(), CUE_H), Sense::hover());
             crate::kit::more_below(ui, bar, "More figures below");
         }
         if let Some(i) = picked {

@@ -259,10 +259,19 @@ fn import_questions(ui: &mut Ui, st: &mut State) {
         request_destination(ui.ctx(), Destination::Convert);
     }
     ui.add_space(12.0);
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    // The page's column: the quiet bar and the clickable More below cue, as on Questions.
+    column(ui, "mom_import_page", |ui| {
         pageshell::card(ui, |ui| {
+            // Inputs look like inputs: the same 3:1 edges as the Questions form.
+            control_edges(ui);
             if ui.horizontal_wrapped(|ui| {
-                    let r = pageshell::outline(ui, "Choose question files");
+                    // With nothing pasted or chosen, picking files is the one available action, so it is
+                    // the filled one; once there is something to import, Import is.
+                    let r = if st.import_source.trim().is_empty() && st.question_files.is_empty() {
+                        pageshell::primary(ui, "Choose question files")
+                    } else {
+                        pageshell::outline(ui, "Choose question files")
+                    };
                     drop_hint(ui);
                     r
                 }).inner.clicked()
@@ -285,11 +294,37 @@ fn import_questions(ui: &mut Ui, st: &mut State) {
                 });
             }
             if let Some(i) = remove { st.question_files.remove(i); }
-            let caption = ui.label(theme::strong("Or paste question code"));
-            let paste = ui.add(egui::TextEdit::multiline(&mut st.import_source).desired_width(f32::INFINITY).desired_rows(5)
+            // It takes more than code (a chat reply, a problem in words), so the label says "a question".
+            let caption = ui.label(theme::strong("Or paste a question"));
+            // Fixed ids for both boxes: the rows around them come and go with the hint, and an id
+            // taken from position would change, losing focus (and the focus moved to the second box).
+            let paste = ui.add(egui::TextEdit::multiline(&mut st.import_source).id_salt("mom_import_paste").desired_width(f32::INFINITY).desired_rows(5)
+                .margin(egui::Margin::symmetric(12, 8))
                 .hint_text("MyOpenMath code, a reply from an AI chat, or a problem in your own words"))
                 .labelled_by(caption.id);
-            if paste.changed() { st.import_hint = None; }
+            if paste.changed() {
+                st.import_hint = None;
+                // A reply pasted from an AI chat is cleaned in the box itself, so what will be
+                // imported is what is shown; the reply as pasted stays one press away.
+                if st.import_source.contains("```") {
+                    let code = fenced_or_raw(&st.import_source);
+                    if !code.trim().is_empty() {
+                        st.import_original = Some(std::mem::replace(&mut st.import_source, code));
+                    }
+                } else {
+                    st.import_original = None;
+                }
+            }
+            let from_chat = st.import_original.is_some();
+            if from_chat {
+                let undo = ui.horizontal_wrapped(|ui| {
+                    ui.label(theme::muted("Removed the AI chat's own words around the code: this is the code D.A.D will import.").size(12.5));
+                    crate::kit::link(ui, "Undo", false).clicked()
+                }).inner;
+                if undo {
+                    if let Some(original) = st.import_original.take() { st.import_source = original; }
+                }
+            }
             // Esc backs out of a hint the last press raised; nothing typed is lost.
             if st.import_hint.is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) { st.import_hint = None; }
             let paste_send = paste.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
@@ -297,9 +332,15 @@ fn import_questions(ui: &mut Ui, st: &mut State) {
             // a question from words), that step's button is the one.
             let waiting = st.import_hint.is_some();
             let can_import = !busy(st) && (!st.question_files.is_empty() || !st.import_source.trim().is_empty());
-            if !waiting && (pageshell::primary_on(ui, "Import into My Questions", can_import).clicked() || paste_send && can_import)
-            {
-                import_drafts(st);
+            let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter));
+            if !waiting {
+                // The shortcut other apps use to send, shown beside the button it presses.
+                let pressed = ui.horizontal(|ui| {
+                    let r = pageshell::primary_on(ui, "Import into My Questions", can_import).clicked();
+                    ui.label(theme::muted(format!("or {shortcut}")).size(12.0));
+                    r
+                }).inner;
+                if (pressed || paste_send) && can_import { import_drafts(st); }
             }
             match st.import_hint.clone() {
                 Some(NotAQuestion::Words(words)) => {
@@ -322,30 +363,49 @@ fn import_questions(ui: &mut Ui, st: &mut State) {
                 Some(NotAQuestion::Link(url)) => {
                     ui.add_space(8.0);
                     ui.add(egui::Label::new(theme::strong("That's a link. D.A.D can't read web pages.").size(14.0)).wrap());
-                    let how = if url.contains("myopenmath.com") {
-                        "Open the question in MyOpenMath's question editor, copy its Common Control box and paste it above, then copy its Question Text box into the second box that appears."
+                    // Steps, one per line, that stay on screen while the teacher is in the browser.
+                    let steps: &[&str] = if url.contains("myopenmath.com") {
+                        &["1. Open the link (the button below) and go to that question's editor in MyOpenMath. Not your question? Ask its author for its Common Control and Question Text boxes.",
+                          "2. Copy its Common Control box and paste it in the box above, in place of the link.",
+                          "3. D.A.D then shows a second box for its Question Text."]
                     } else {
-                        "If it's a worksheet, save or print it as a PDF and drop the PDF on Convert. If it's MyOpenMath question code, copy the code itself and paste it above."
+                        &["If it's a worksheet: save or print it as a PDF and drop the PDF on Convert.",
+                          "If it's MyOpenMath question code: copy the code itself and paste it above, in place of the link."]
                     };
-                    ui.add(egui::Label::new(theme::muted(how).size(13.0)).wrap());
+                    for step in steps { ui.add(egui::Label::new(theme::muted(*step).size(13.0)).wrap()); }
                     if pageshell::primary(ui, "Open It in Your Browser").clicked() {
                         ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                        // The link has done its job: empty the box so the code pasted next replaces it.
+                        st.import_source.clear();
                     }
                 }
                 Some(hint @ (NotAQuestion::ControlOnly(_) | NotAQuestion::QtextOnly(_))) => {
                     ui.add_space(8.0);
                     let (title, why) = if matches!(hint, NotAQuestion::ControlOnly(_)) {
-                        ("Now paste MyOpenMath's Question Text box", "The code above has no Question Text. In MyOpenMath's editor it is the box under Common Control.")
+                        // Where the missing half lives depends on where the code came from.
+                        if from_chat {
+                            ("Now paste the question's text", "The code above has no Question Text. Ask the AI chat for the question's text too and paste it here, or paste MyOpenMath's Question Text box.")
+                        } else {
+                            ("Now paste the question's text", "The code above has no Question Text. In MyOpenMath's question editor it is the box labelled Question Text, under Common Control.")
+                        }
                     } else {
                         ("Now paste MyOpenMath's Common Control box", "The text above is a Question Text box: it shows answer boxes but sets nothing. In MyOpenMath's editor, Common Control is the box above it.")
                     };
                     let caption = ui.label(theme::strong(title));
                     ui.add(egui::Label::new(theme::muted(why).size(13.0)).wrap());
-                    let other = ui.add(egui::TextEdit::multiline(&mut st.import_qtext).desired_width(f32::INFINITY).desired_rows(3))
+                    let other = ui.add(egui::TextEdit::multiline(&mut st.import_qtext).id_salt("mom_import_second").desired_width(f32::INFINITY).desired_rows(3)
+                        .margin(egui::Margin::symmetric(12, 8)))
                         .labelled_by(caption.id);
+                    // The next paste goes here, so the cursor does too (not left in the first box).
+                    if std::mem::take(&mut st.import_focus_second) { other.request_focus(); }
                     let ok = !busy(st) && !st.import_qtext.trim().is_empty();
                     let send = other.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
-                    if (pageshell::primary_on(ui, "Import into My Questions", ok).clicked() || send) && ok {
+                    let pressed = ui.horizontal(|ui| {
+                        let r = pageshell::primary_on(ui, "Import into My Questions", ok).clicked();
+                        ui.label(theme::muted(format!("or {shortcut}")).size(12.0));
+                        r
+                    }).inner;
+                    if (pressed || send) && ok {
                         import_drafts(st);
                     }
                 }
@@ -486,6 +546,7 @@ fn import_drafts(st: &mut State) {
                 if q.qtext.trim().is_empty() {
                     if std::ptr::eq(file, &paste) {
                         st.import_hint = Some(not_a_question(&src));
+                        st.import_focus_second = true;
                     } else {
                         unfinished.push((file.name.clone(), src));
                     }
@@ -505,6 +566,7 @@ fn import_drafts(st: &mut State) {
         let (name, src) = &unfinished[0];
         st.import_source = src.clone();
         st.import_hint = Some(not_a_question(src));
+        st.import_focus_second = true;
         // The other chosen files are in (or were duplicates): clear the list so a second press
         // does not bring them in again, and the half question's box is the one next step.
         let _ = name;
@@ -537,31 +599,109 @@ fn import_drafts(st: &mut State) {
     st.error = (!errors.is_empty()).then(|| errors.join("\n"));
 }
 
+/// A check problem in a teacher's words: the checker's own terms ("seed", "IMathAS") are for the AI
+/// that repairs the question, not for the row a teacher reads.
+fn plain_problem(problem: &str) -> String {
+    // The checker's most common finding, said in one short line (the full sentence doubled the row).
+    if problem.starts_with("The answer the code computes is not right") {
+        return "The answer is wrong for every set of numbers tried.".into();
+    }
+    problem
+        .replace(", at every seed", " for every set of numbers it was tested with")
+        .replace(" at every seed", " for every set of numbers it was tested with")
+        .replace("at some seeds", "for some sets of numbers")
+        .replace("IMathAS", "MyOpenMath")
+}
+
+/// A saved question's state in words and colour, the same four as My Questions.
+fn share_status(s: &Saved, published: &std::collections::HashSet<String>) -> (&'static str, egui::Color32) {
+    if published.contains(&s.id) { ("In MyOpenMath", theme::green()) }
+    else if !s.passed && !s.needs_check { (saved_status(s), theme::red()) }
+    else if s.reviewed { ("Ready to add", theme::accent_col()) }
+    else { (saved_status(s), theme::on_attention()) }
+}
+
 fn share_questions(ui: &mut Ui, st: &mut State) {
     pageshell::title(ui, "", "Share MyOpenMath questions",
         "Download a D.A.D package another teacher can import with Import.");
     ui.add_space(12.0);
     let mut export = None;
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    let mut export_ready: Option<Vec<Saved>> = None;
+    // The page's column: the quiet bar and the clickable More below cue, as on Questions.
+    column(ui, "mom_share_page", |ui| {
         pageshell::card(ui, |ui| {
             if st.library.questions.is_empty() {
                 ui.label(theme::muted("Create, convert, or import a question to share it here."));
-            } else if pageshell::primary(ui, "Download all questions").clicked() {
-                export = Some(st.library.questions.as_slice());
+            } else {
+                // The questions ready to share come first; "all" includes drafts still being fixed or
+                // reviewed, so it is the quieter choice and says so.
+                if st.published.is_none() { st.published = Some(published_ids()); }
+                let ready: Vec<Saved> = st.library.questions.iter()
+                    .filter(|s| st.published.as_ref().is_some_and(|p| p.contains(&s.id)) || (s.reviewed && s.passed))
+                    .cloned().collect();
+                ui.horizontal_top(|ui| {
+                    if pageshell::primary_on(ui, &format!("Download {} ready question{}", ready.len(), if ready.len() == 1 { "" } else { "s" }), !ready.is_empty()).clicked() && !ready.is_empty() {
+                        export_ready = Some(ready.clone());
+                    }
+                    // The note sits under the button it describes.
+                    ui.vertical(|ui| {
+                        if pageshell::outline(ui, "Download all questions").clicked() {
+                            export = Some(st.library.questions.as_slice());
+                        }
+                        ui.label(theme::muted("Includes drafts still being fixed or reviewed.").size(12.0));
+                    });
+                });
             }
-            for draft in &st.library.questions {
+            if st.published.is_none() { st.published = Some(published_ids()); }
+            let published = st.published.clone().unwrap_or_default();
+            // Ready to share first, then drafts, each under its own heading, so the two download
+            // buttons map straight onto the list.
+            let is_ready = |s: &Saved| published.contains(&s.id) || (s.reviewed && s.passed);
+            let mut listed: Vec<&Saved> = st.library.questions.iter().collect();
+            listed.sort_by_key(|s| !is_ready(s));
+            let n_ready = listed.iter().filter(|s| is_ready(s)).count();
+            let mut last: Option<bool> = None;
+            for draft in listed {
+                let group = is_ready(draft);
+                if last != Some(group) {
+                    ui.add_space(if last.is_none() { 8.0 } else { 14.0 });
+                    let head = if group { format!("Ready to share ({n_ready})") } else { format!("Drafts ({})", st.library.questions.len() - n_ready) };
+                    ui.label(theme::strong(head).size(13.0));
+                    last = Some(group);
+                }
                 ui.push_id(&draft.id, |ui| {
                     ui.separator();
                     let q = MomQuestion::parse(&draft.src);
-                    ui.add(egui::Label::new(theme::strong(q.name)).wrap());
-                    // Share only downloads: opening a question is My Questions' job.
-                    if pageshell::outline(ui, "Download question").clicked() { export = Some(std::slice::from_ref(draft)); }
+                    // The name leads, the description is quieter (as in My Questions), and one
+                    // question's download is a small action on its own row, so Download all stays
+                    // the page's one large button.
+                    let (title, about) = q.name.split_once(" - ").map_or((q.name.as_str(), ""), |(t, a)| (t.trim(), a.trim()));
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Label::new(theme::strong(title)).wrap());
+                        // Its state, as in My Questions, so a question that needs fixing isn't sent
+                        // on by mistake.
+                        let (status, color) = share_status(draft, &published);
+                        if published.contains(&draft.id) { crate::kit::status_done_w(ui, status, color, 0.0); } else { crate::kit::status_tag(ui, status, color); }
+                        // Download right after what it downloads, not across the full width.
+                        // Share only downloads: opening a question is My Questions' job.
+                        // Ready ones only: a draft still being fixed goes with "Download all
+                        // questions", which says it includes drafts.
+                        if group {
+                            ui.add_space(8.0);
+                            if crate::kit::tertiary(ui, egui_phosphor::regular::DOWNLOAD_SIMPLE, "Download", 32.0).clicked() {
+                                export = Some(std::slice::from_ref(draft));
+                            }
+                        }
+                    });
+                    if !about.is_empty() { ui.add(egui::Label::new(theme::muted(about).size(12.0)).wrap()); }
                 });
             }
             if let Some(note) = &st.lib_note { ui.label(theme::muted(note)); }
             error_box(ui, st);
         });
     });
+    let ready_owned = export_ready;
+    let export = export.or(ready_owned.as_deref());
     if let Some(questions) = export {
         match export_shared_questions(questions) {
             Ok(true) => { st.error = None; st.lib_note = Some("Question package saved.".into()); }
@@ -750,6 +890,8 @@ struct State {
     #[cfg(not(target_arch = "wasm32"))]
     browser: crate::mom::desktop_browser::Panel,
     #[cfg(not(target_arch = "wasm32"))]
+    settings_browser: Option<Arc<Mutex<Option<Result<&'static str, String>>>>>,
+    #[cfg(not(target_arch = "wasm32"))]
     focus_student_review: bool,
     #[cfg(not(target_arch = "wasm32"))]
     student_text_mode: bool,
@@ -763,6 +905,16 @@ struct State {
     ai_choice: usize,
     /// A choice made in the card, applied to the app's settings after the frame.
     ai_pick: Option<AiPick>,
+    /// The teacher (or the first-open pick) has chosen an AI; read once a frame from `AI_PICKED`.
+    ai_chosen: bool,
+    /// An AI-chat reply as it was pasted into Import, before the box was cleaned to its code (Undo).
+    import_original: Option<String>,
+    /// The Import hint just appeared: put the cursor in its second box, where the next paste goes.
+    import_focus_second: bool,
+    /// A saved question was just opened: scroll My Questions back to its top.
+    side_to_top: bool,
+    /// A My Questions count was pressed: scroll to the first question of that group (0 fix, 1 review, 2 ready).
+    jump_to_group: Option<u8>,
     /// "Keep my current AI" was pressed.
     ai_keep: bool,
     /// The first-open check that picks a working AI by itself has run.
@@ -787,16 +939,28 @@ pub(crate) fn browser_workspace_open() -> bool {
     { false }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn browser_workspace_full() -> bool {
+    use crate::mom::desktop_browser::Layout;
+    ST.with(|state| {
+        let state = state.borrow();
+        state.browser.surface().is_some() && state.browser.layout() == Layout::Full
+    })
+}
+
 /// Called every frame from the screen router; hides the browser build's preview when another
 /// screen is showing.
-pub fn leave() {
+pub fn leave(_settings: bool) {
     #[cfg(target_arch = "wasm32")]
     overlay::hide();
     ST.with(|state| {
         let mut state = state.borrow_mut();
         if state.inited { collect(&mut state); }
         #[cfg(not(target_arch = "wasm32"))]
-        if state.browser.surface().is_some() { state.browser.close(); }
+        if state.browser.surface().is_some() && !(_settings && state.settings_browser.is_some()) {
+            state.browser.close();
+            state.settings_browser = None;
+        }
     });
 }
 
@@ -956,6 +1120,7 @@ impl crate::App {
         let cfg = crate::ai::AiCfg::from(&self.settings);
         // Asked once: until the teacher picks an AI (or keeps the one set up), the card stays open.
         let chosen = crate::store::load_json::<bool>(AI_PICKED).unwrap_or(false);
+        st.ai_chosen = chosen;
         // D.A.D picks the AI itself (Tesler): the one already set up when it can run, else an AI on
         // this computer. Only when none is ready does the card stay open and ask.
         if !chosen && !st.ai_auto_checked {
@@ -967,53 +1132,27 @@ impl crate::App {
             }
         }
         #[cfg(not(target_arch = "wasm32"))]
-        let browser_open = st.browser.surface().is_some();
+        if st.browser.surface().is_none() && crate::mom::desktop_browser::manual_sign_in() {
+            st.browser.open(crate::mom::desktop_browser::Surface::Transfer);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let browser_full = st.browser.surface().is_some()
+            && st.browser.layout() == crate::mom::desktop_browser::Layout::Full;
         #[cfg(target_arch = "wasm32")]
-        let browser_open = false;
-        crate::screens::shell_frame(self, ctx, !browser_open, |_app, ui| {
+        let browser_full = false;
+        crate::screens::shell_frame(self, ctx, !browser_full, |_app, ui| {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(surface) = st.browser.surface() {
-                browser_workspace(ui, &mut st, surface);
+                browser_layout(ui, st.browser.layout(), |ui, browser| {
+                    if browser {
+                        if st.browser.surface() == Some(surface) { browser_workspace(ui, &mut st, surface); }
+                    } else {
+                        question_workspace(ui, ctx, &mut st, &cfg, chosen);
+                    }
+                });
                 return;
             }
-            // Taken now, never saved for later: a press replayed after a job ends would replace
-            // what the job just made. Import and Share open while a job runs (it keeps going);
-            // Convert waits, and the writing card says so.
-            {
-                let requested = ctx.data_mut(|data| {
-                    let id = egui::Id::new("dad_destination_request");
-                    let result = data.get_temp::<Destination>(id);
-                    data.remove::<Destination>(id);
-                    result
-                });
-                // Only jobs a page swap would break hold Convert back; a quick check lets it through.
-                // A worksheet job lives on Convert, so Convert always opens to it.
-                let working = busy(&st) && st.job.lock().map(|j| matches!(j.what, "Writing" | "Revising" | "MyOpenMath")).unwrap_or(false);
-                match requested {
-                    Some(Destination::Import | Destination::Share) => st.tool_page = requested,
-                    Some(Destination::Convert) if working => {
-                        st.tool_page = None;
-                        st.wait_note = Some("Convert is free once this is done. Press Stop to go now.".into());
-                    }
-                    Some(Destination::Convert) => {
-                        st.tool_page = None;
-                        st.worksheet_mode = true;
-                        st.step = Step::Describe;
-                        st.scroll_to_question = true;
-                    }
-                    Some(Destination::Questions) => {
-                        st.tool_page = None;
-                        if st.step == Step::Describe { st.worksheet_mode = false; }
-                    }
-                    None => {}
-                }
-            }
-            match st.tool_page {
-                Some(Destination::Import) => { import_questions(ui, &mut st); return; }
-                Some(Destination::Share) => { share_questions(ui, &mut st); return; }
-                _ => {}
-            }
-            page(ui, ctx, &mut st, &cfg, chosen);
+            question_workspace(ui, ctx, &mut st, &cfg, chosen);
         });
         if let Some(p) = st.ai_pick.take() {
             self.settings.ai_provider = p.provider.to_string();
@@ -1036,6 +1175,47 @@ impl crate::App {
         JOB_LABEL.with(|l| l.set(None));
         ST.with(|s| *s.borrow_mut() = st);
     }
+}
+
+fn question_workspace(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
+    // Taken now, never saved for later: a press replayed after a job ends would replace
+    // what the job just made. Import and Share open while a job runs (it keeps going);
+    // Convert waits, and the writing card says so.
+    {
+        let requested = ctx.data_mut(|data| {
+            let id = egui::Id::new("dad_destination_request");
+            let result = data.get_temp::<Destination>(id);
+            data.remove::<Destination>(id);
+            result
+        });
+        // Only jobs a page swap would break hold Convert back; a quick check lets it through.
+        // A worksheet job lives on Convert, so Convert always opens to it.
+        let working = busy(st) && st.job.lock().map(|j| matches!(j.what, "Writing" | "Revising" | "MyOpenMath")).unwrap_or(false);
+        match requested {
+            Some(Destination::Import | Destination::Share) => st.tool_page = requested,
+            Some(Destination::Convert) if working => {
+                st.tool_page = None;
+                st.wait_note = Some("Convert is free once this is done. Press Stop to go now.".into());
+            }
+            Some(Destination::Convert) => {
+                st.tool_page = None;
+                st.worksheet_mode = true;
+                st.step = Step::Describe;
+                st.scroll_to_question = true;
+            }
+            Some(Destination::Questions) => {
+                st.tool_page = None;
+                if st.step == Step::Describe { st.worksheet_mode = false; }
+            }
+            None => {}
+        }
+    }
+    match st.tool_page {
+        Some(Destination::Import) => { import_questions(ui, st); return; }
+        Some(Destination::Share) => { share_questions(ui, st); return; }
+        _ => {}
+    }
+    page(ui, ctx, st, cfg, chosen);
 }
 
 /// Take a finished job's result into the screen state.
@@ -1549,11 +1729,37 @@ fn field_label(ui: &mut Ui, text: &str) {
 
 /// A dropdown of `labels`; returns true when the choice changed.
 fn dropdown(ui: &mut Ui, id: &str, labels: &[&str], cur: &mut usize, width: f32) -> bool {
+    dropdown_grouped(ui, id, labels, cur, width, &[])
+}
+
+/// [`dropdown`] with quiet, unselectable headings before some entries: `heads` pairs an entry's
+/// index with the heading drawn above it.
+fn dropdown_grouped(ui: &mut Ui, id: &str, labels: &[&str], cur: &mut usize, width: f32, heads: &[(usize, &str)]) -> bool {
     let before = *cur;
     let shown = labels.get(*cur).copied().unwrap_or("");
-    // Tall enough that a course's whole topic list (and "Other" at its end) shows without scrolling.
-    egui::ComboBox::from_id_salt(id).selected_text(shown).width(width).height(520.0).show_ui(ui, |ui| {
+    // Up to 520 tall, so a course's whole topic list (and "Other" at its end) shows without
+    // scrolling where there is room. A list taller than the room below its field was moved beside
+    // the field, over the page title, so it is capped to the room below (or above, when that is
+    // all there is) and scrolls: it stays attached to the field it changes.
+    let screen = ui.ctx().content_rect();
+    let field_top = ui.cursor().min.y;
+    let below = screen.max.y - (field_top + 36.0) - 16.0;
+    let above = field_top - screen.min.y - 16.0;
+    let room = if below >= 200.0 || below >= above { below } else { above };
+    let height = room.clamp(120.0, 520.0);
+    // A list that scrolls shows its bar at all times (thin, solid), so a cut-off last entry reads
+    // as "more below", not as the end of the list.
+    let bar: egui::style::StyleModifier = (|s: &mut egui::Style| {
+        s.spacing.scroll = egui::style::ScrollStyle::solid();
+        s.spacing.scroll.bar_width = 5.0;
+        s.visuals.widgets.inactive.bg_fill = theme::muted_col().gamma_multiply(0.6);
+    }).into();
+    egui::ComboBox::from_id_salt(id).selected_text(shown).width(width).height(height).popup_style(bar).show_ui(ui, |ui| {
         for (i, l) in labels.iter().enumerate() {
+            if let Some((_, head)) = heads.iter().find(|(at, _)| *at == i) {
+                if i > 0 { ui.add_space(4.0); }
+                ui.label(theme::muted(*head).size(11.5));
+            }
             ui.selectable_value(cur, i, *l);
         }
     });
@@ -1574,12 +1780,11 @@ fn questions_header(ui: &mut Ui, worksheet: bool) {
 fn page(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
     questions_header(ui, st.worksheet_mode && st.step == Step::Describe);
     ui.add_space(12.0);
-    steps(ui, st);
-    ui.add_space(12.0);
     let wide = ui.available_width() >= 900.0;
-    if !wide && ui.link("My Questions").clicked() {
-        st.jump_library = true;
-    }
+    // Narrow, My Questions sits under the form: the way down to it is a command on the step row,
+    // beside New Question, not a stray label above the form.
+    steps(ui, st, !wide);
+    ui.add_space(12.0);
     if wide {
         let side_w = 320.0;
         ui.horizontal_top(|ui| {
@@ -1595,14 +1800,25 @@ fn page(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiCfg
             ui.add_space(16.0);
             ui.allocate_ui_with_layout(egui::vec2(side_w, ui.available_height()), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.x = spacing;
+                if std::mem::take(&mut st.side_to_top) {
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("mom_side", "more_below_jump")), 0.0f32));
+                }
                 column(ui, "mom_side", |ui| side_column(ui, ctx, st, cfg, chosen));
             });
         });
     } else {
+        // An AI that isn't ready blocks Write, and the form says to finish it in the Your AI card:
+        // stacked, that card comes first so the fix is on screen. A ready AI stays under the form.
+        let fix_first = st.step == Step::Describe && !busy(st) && !ai_ready(cfg)
+            && !(!st.worksheet_mode && st.form.line_variant.as_ref().is_some_and(|line| line.enabled));
         column(ui, "mom_stack", |ui| {
+            if fix_first {
+                ai_card(ui, st, cfg, chosen);
+                ui.add_space(12.0);
+            }
             main(ui, ctx, st, cfg);
             ui.add_space(12.0);
-            side_column(ui, ctx, st, cfg, chosen);
+            if fix_first { side(ui, ctx, st) } else { side_column(ui, ctx, st, cfg, chosen) }
         });
     }
 }
@@ -1626,6 +1842,8 @@ pub fn advanced_setting(ui: &mut Ui) {
         if !st.inited { st.advanced = crate::store::load_json(ADVANCED).unwrap_or(false); }
         ui.scope(|ui| {
             square_checks(ui);
+            // The box's edge at 3:1, like every other control.
+            control_edges(ui);
             if ui.checkbox(&mut st.advanced, "Show advanced tools on the Questions page (question code, test log, checker)").changed() {
                 let _ = crate::store::save_json(ADVANCED, &st.advanced);
             }
@@ -1636,13 +1854,57 @@ pub fn advanced_setting(ui: &mut Ui) {
 /// One scrolling column of the Questions page: the quiet scroller (no rail in the gutter at rest)
 /// over a short cue strip that says "More below" while the column really continues.
 fn column(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
-    const CUE_H: f32 = 22.0;
+    // A 30 px row: the cue is pressed to scroll, so it is a target, not a caption.
+    const CUE_H: f32 = 30.0;
     let jump = egui::Id::new((salt, "more_below_jump"));
-    let mut area = egui::ScrollArea::vertical().id_salt(salt).max_height((ui.available_height() - CUE_H).max(80.0)).auto_shrink([false, true]);
+    // The cue and the gap before it fit inside the column's height: overrunning it by the item
+    // gap grew the row, so the next column got 8 px more and the two cues sat at different heights.
+    let gap = ui.spacing().item_spacing.y;
+    let mut area = egui::ScrollArea::vertical().id_salt(salt).max_height((ui.available_height() - CUE_H - gap).max(80.0)).auto_shrink([false, true]);
     if let Some(y) = ui.ctx().data_mut(|d| d.remove_temp::<f32>(jump)) {
         area = area.vertical_scroll_offset(y);
     }
     let out = crate::kit::quiet_scroll_area(ui, area, add);
+    // Scrolled down, the top edge fades into the page, so a card cut there reads as scrolled
+    // past, not broken (the bottom has its More below cue).
+    // A column may pin a one-line summary over that edge while scrolled (My Questions: its done
+    // count and what is left), so the totals stay in view while the rows scroll under them.
+    let sticky = ui.ctx().data(|d| d.get_temp::<String>(egui::Id::new((salt, "sticky"))));
+    if out.state.offset.y > 2.0 {
+        let r = out.inner_rect;
+        let bg = ui.visuals().panel_fill;
+        let p = ui.painter();
+        let lines: Vec<&str> = sticky.as_deref().map(|s| s.lines().filter(|l| !l.is_empty()).collect()).unwrap_or_default();
+        let band = if lines.is_empty() { 0.0 } else { 22.0 + 18.0 * lines.len() as f32 };
+        if !lines.is_empty() {
+            // A solid header with a hairline under it, so the rows plainly pass beneath it
+            // instead of showing half-faded behind its text.
+            let card = theme::card();
+            // The card's own outline continues round the header (its top scrolled away).
+            let head = egui::Rect::from_min_size(r.min, egui::vec2(r.width(), band));
+            let round = egui::CornerRadius { nw: 12, ne: 12, sw: 0, se: 0 };
+            p.rect_filled(head, round, card);
+            p.with_clip_rect(head.expand2(egui::vec2(1.0, 0.0))).rect_stroke(head.with_max_y(head.bottom() + 20.0), round, egui::Stroke::new(1.0, theme::edge()), egui::StrokeKind::Inside);
+            p.hline(head.x_range().shrink(21.0), head.bottom(), egui::Stroke::new(1.0, theme::edge()));
+            // A short fade under the line, so a row cut there softens instead of slicing.
+            // 24 px: tall enough to cover a cut line, so a half row never shows at full strength.
+            for i in 0..16 {
+                let a = (255.0 * (1.0 - i as f32 / 16.0)) as u8;
+                let c = egui::Color32::from_rgba_unmultiplied(card.r(), card.g(), card.b(), a);
+                p.rect_filled(egui::Rect::from_min_size(egui::pos2(r.left() + 1.0, head.bottom() + 1.0 + i as f32 * 1.5), egui::vec2(r.width() - 2.0, 1.5)), 0.0, c);
+            }
+            // In line with the rows' content (inside the card's padding).
+            for (i, line) in lines.iter().enumerate() {
+                p.text(egui::pos2(r.left() + 21.0, r.top() + 20.0 + 18.0 * i as f32), egui::Align2::LEFT_CENTER, *line, egui::FontId::new(12.5, theme::semibold()), theme::text_col());
+            }
+        } else {
+            for i in 0..12 {
+                let a = (230.0 * (1.0 - i as f32 / 12.0)) as u8;
+                let c = egui::Color32::from_rgba_unmultiplied(bg.r(), bg.g(), bg.b(), a);
+                p.rect_filled(egui::Rect::from_min_size(egui::pos2(r.left(), r.top() + i as f32 * 2.0), egui::vec2(r.width(), 2.0)), 0.0, c);
+            }
+        }
+    }
     let more = out.state.offset.y + out.inner_rect.height() < out.content_size.y - 4.0;
     // The cue is also the way down: a press scrolls most of a screen.
     let sense = if more { egui::Sense::click() } else { egui::Sense::hover() };
@@ -1659,8 +1921,24 @@ fn column(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui)) {
     }
 }
 
+/// A My Questions count as a quiet pill: a 28 px target with a light fill that deepens under the
+/// pointer, its text and arrow in the link colour.
+fn count_pill(ui: &mut Ui, text: &str) -> egui::Response {
+    let col = theme::accent_col();
+    let g = ui.painter().layout_no_wrap(text.to_owned(), egui::FontId::new(crate::kit::ty::META, theme::semibold()), col);
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2((g.size().x + 17.0 + 20.0).ceil(), 28.0), egui::Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    // The card fill with an accent outline, like Open: a grey fill read as unavailable.
+    let fill = if resp.hovered() { theme::hover_bg() } else { theme::card() };
+    ui.painter().rect(rect, 14.0, fill, egui::Stroke::new(1.0, theme::accent_col()), egui::StrokeKind::Inside);
+    ui.painter().galley(egui::pos2(rect.left() + 10.0, rect.center().y - g.size().y / 2.0), g, col);
+    crate::handicons::paint_glyph(ui.painter(), egui::pos2(rect.right() - 16.5, rect.center().y + 0.5), egui_phosphor::regular::ARROW_RIGHT, 13.0, col);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, text));
+    resp
+}
+
 /// The three steps across the top; a step opens once the one before it is done.
-fn steps(ui: &mut Ui, st: &mut State) {
+fn steps(ui: &mut Ui, st: &mut State, narrow: bool) {
     let has_q = st.current.is_some();
     // The last step closes out once a receipt says this question is in MyOpenMath.
     if st.published.is_none() { st.published = Some(published_ids()); }
@@ -1672,16 +1950,34 @@ fn steps(ui: &mut Ui, st: &mut State) {
             // A step behind the teacher shows a tick, so the row says how far along they are.
             let done = match step { Step::Describe => has_q, Step::Try => reviewed, Step::Copy => in_mom };
             let label = if done && (st.step != step || step == Step::Copy) { format!("✔ {}   {name}", i + 1) } else { format!("{}   {name}", i + 1) };
-            let r = ui.add_enabled_ui(open && !busy(st), |ui| step_pill(ui, &label, st.step == step)).inner;
-            if r.clicked() { st.step = step; }
+            // During a job the pills keep their look (the page isn't frozen); they just don't move.
+            let r = ui.add_enabled_ui(open, |ui| step_pill(ui, &label, st.step == step)).inner;
+            if r.clicked() && !busy(st) { st.step = step; }
         }
-        // A command, not a step: it sits apart from the progress pills, at the row's far end.
-        if has_q && !busy(st) && ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::N));
-            crate::kit::tertiary(ui, egui_phosphor::regular::PLUS, "New Question", 36.0)
-                .on_hover_text(format!("Start a new question ({shortcut}). Your course and question options stay picked"))
-        }).inner.clicked() {
-            start_new_question(st);
+        // Commands, not steps: they sit apart from the progress pills, at the row's far end.
+        let jump = narrow && !st.library.questions.is_empty();
+        // On the finish, Write Another Question is the one next step; a second "new" in the corner
+        // would compete with it.
+        let finish = st.step == Step::Copy && in_mom && !st.add_elsewhere;
+        let has_q = has_q && !finish;
+        if (has_q && !busy(st)) || jump {
+            let (new, down) = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let new = (has_q && !busy(st)).then(|| {
+                    let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::N));
+                    // The button meets the column edge; its shortcut sits just left of it, as Ctrl+Enter
+                    // is shown under each box.
+                    let pressed = crate::kit::tertiary(ui, egui_phosphor::regular::PLUS, "New Question", 36.0)
+                        .on_hover_text(format!("Start a new question ({shortcut}). Your course and question options stay picked"))
+                        .clicked();
+                    ui.label(theme::muted(&shortcut).size(11.5));
+                    pressed
+                });
+                let down = jump.then(|| crate::kit::tertiary(ui, egui_phosphor::regular::ARROW_DOWN, "My Questions", 36.0)
+                    .on_hover_text("Go down to your saved questions").clicked());
+                (new.unwrap_or(false), down.unwrap_or(false))
+            }).inner;
+            if new { start_new_question(st); }
+            if down { st.jump_library = true; }
         }
     });
 }
@@ -1700,7 +1996,7 @@ fn main(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiCfg
     st.failed_unseen = false;
     let what = st.job.lock().map(|j| j.what).unwrap_or("");
     if busy(st) && matches!(what, "Writing" | "Revising") {
-        leave();
+        leave(false);
         // Stopping a revision keeps the question as it was; stopping a write goes back to its description.
         if writing(ui, st) {
             stop_job(st);
@@ -1713,12 +2009,12 @@ fn main(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiCfg
     } else {
         match st.step {
             Step::Describe => {
-                leave();
+                leave(false);
                 if std::mem::take(&mut st.scroll_to_question) { ui.scroll_to_cursor(Some(egui::Align::Min)); }
                 if st.worksheet_mode { worksheet_form(ui, ctx, st, cfg); } else { describe(ui, ctx, st, cfg); }
             }
             Step::Try => try_it(ui, ctx, st, cfg),
-            Step::Copy => { leave(); copy_step(ui, ctx, st) }
+            Step::Copy => { leave(false); copy_step(ui, ctx, st) }
         }
     }
     advanced(ui, ctx, st, cfg);
@@ -1747,14 +2043,20 @@ fn worksheet_form(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate:
     let mut convert = None;
     pageshell::card(ui, |ui| {
         pageshell::heading(ui, "Upload a math or science worksheet");
-        ui.add(egui::Label::new(theme::muted("PDF, Word, text, or photos. Upload Word worksheets with equations or diagrams as PDFs.").size(13.0)).wrap());
+        ui.add(egui::Label::new(theme::muted("PDF, Word, text or photos.").size(13.0)).wrap());
         // Said before the upload, not after it fails.
         if cfg.provider == "claude-cli" {
             ui.add(egui::Label::new(RichText::new("Claude on this computer can't read PDFs or photos. Upload a Word or text file, or pick another AI under Your AI.").color(theme::red()).size(13.0)).wrap());
-        } else if rerouted {
-            ui.add(egui::Label::new(theme::muted("Worksheets are read with Codex on this computer, because Claude can't read pages as pictures.").size(13.0)).wrap());
         }
-        ui.add(egui::Label::new(theme::muted("D.A.D keeps a local copy of the pages it reads so you can compare them with the drafts.").size(13.0)).wrap());
+        // How it is read (which AI, the local copy, Word with equations) is there before the upload
+        // (Stage B), one level down: the card itself is the one thing to do.
+        egui::CollapsingHeader::new(theme::muted("How D.A.D reads worksheets").size(12.5)).id_salt("mom_ws_how").show(ui, |ui| {
+            if rerouted {
+                ui.add(egui::Label::new(theme::muted("Codex on this computer reads them, because Claude can't read pages as pictures.").size(12.5)).wrap());
+            }
+            ui.add(egui::Label::new(theme::muted("Word worksheets with equations or diagrams read best saved as PDFs.").size(12.5)).wrap());
+            ui.add(egui::Label::new(theme::muted("D.A.D keeps a copy of the pages it reads, so you can compare them with the drafts.").size(12.5)).wrap());
+        });
         ui.add_space(8.0);
         if working {
             ui.horizontal(|ui| {
@@ -2167,30 +2469,82 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
     if st.key_check_msg.as_ref().is_some_and(|(p, _, _)| *p != cfg.provider) { st.key_check_msg = None; }
     let ready = ai_ready(cfg);
     let open = st.ai_open || !chosen || !ready;
+    let choosing = !ready && !chosen;
     pageshell::card(ui, |ui| {
         control_edges(ui);
         ui.horizontal_wrapped(|ui| {
             ui.label(theme::strong("Your AI").size(15.0));
+            if choosing {
+                ui.label(theme::muted("not chosen yet").size(13.0));
+                return;
+            }
             // Readiness and a plain name: a model id is one more thing to ignore here.
             ui.label(theme::text(ai_name(cfg)).size(14.0));
             let change = chosen && ready && !open;
             if !ready {
-                let need = if cfg.provider == "account" { "needs you to sign in" } else { "needs a key" };
-                ui.label(RichText::new(need).color(theme::red()).size(13.0));
+                // A setup step, not an error: the warning colour, as Write's gate line uses.
+                // Once a key is typed in, the card no longer says it needs one: it isn't saved yet.
+                let need = if cfg.provider == "account" { "needs you to sign in" } else if !st.ai_card_key.trim().is_empty() { "key not saved yet" } else { "needs a key" };
+                ui.label(RichText::new(need).color(theme::on_attention()).size(13.0));
             }
             // A real button at the card's edge, not a small link: it changes every question written.
             if change && ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| crate::kit::secondary(ui, "Change", 32.0)).inner.clicked() {
                 st.ai_open = true;
             }
         });
+        // A key turned down that also looks like another site's key is said once, under the key
+        // field, with that cause first; the top line would only repeat it in other words.
+        let shape_problem = (crate::ai::clean_key(&st.ai_card_key).len() >= 8)
+            .then(|| crate::ai::key_shape_problem(&cfg.provider, &st.ai_card_key)).flatten();
+        let turned_down = st.key_check_msg.as_ref().is_some_and(|(_, _, bad)| *bad);
         if st.key_check.as_ref().is_some_and(|(p, _, _)| *p == cfg.provider) {
             ui.label(theme::muted("Checking the key…").size(12.0));
-        } else if let Some((_, msg, bad)) = &st.key_check_msg {
+        } else if let Some((_, msg, bad)) = &st.key_check_msg
+            && !(*bad && shape_problem.is_some())
+        {
             let color = if *bad { theme::red() } else { theme::green() };
             ui.add(egui::Label::new(RichText::new(msg).color(color).size(12.0)).wrap());
         }
+        // On Convert, which AI reads the worksheet, said where the AI is named (Claude can't read
+        // pages as pictures, so Codex reads them when it is installed).
+        if st.worksheet_mode && st.step == Step::Describe && cfg.provider == "claude-cli" && ready {
+            // Two AIs at work: each named with its job, so Change plainly means the writer.
+            let line = if local.contains(&"codex-cli") { "Claude writes the questions. Codex, also on this computer, reads the worksheet pages." } else { "Claude can't read PDFs or photos: upload Word or text, or change AI." };
+            ui.add(egui::Label::new(theme::muted(line).size(12.5)).wrap());
+        }
         if !open { return; }
         ui.add_space(4.0);
+        // Nothing ready and nothing chosen yet (a new computer): the teacher picks how D.A.D writes,
+        // from the same plain list as Settings, instead of meeting a key form for an AI the app
+        // chose for them. Picking one shows that AI's own setup (its key, or a sign-in) here.
+        if choosing {
+            ui.add(egui::Label::new(theme::text("Pick how D.A.D writes your questions. You can change it later.").size(13.0)).wrap());
+            ui.add_space(8.0);
+            // One recommendation, filled: D.A.D AI where it is offered (no key), else Ollama Cloud
+            // (a free key). The others stay as quieter choices.
+            let all = plain_ais(&local);
+            let recommended = all.iter().position(|a| a.0 == "account").or_else(|| all.iter().position(|a| a.0 == "cloud"));
+            for (i, (provider, name, need, model)) in all.into_iter().enumerate() {
+                let pick = if Some(i) == recommended {
+                    let r = pageshell::primary(ui, name);
+                    // "Go to the AI choices" on Write's blocked line lands here.
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("mom_key_field"), r.id));
+                    if ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new("mom_key_jump"))).unwrap_or(false) {
+                        r.request_focus();
+                        r.scroll_to_me(Some(egui::Align::Center));
+                    }
+                    ui.add(egui::Label::new(theme::muted(format!("Recommended. {need}")).size(12.0)).wrap());
+                    r
+                } else {
+                    let r = crate::kit::secondary(ui, name, 36.0);
+                    ui.add(egui::Label::new(theme::muted(need).size(12.0)).wrap());
+                    r
+                };
+                if pick.clicked() { st.ai_pick = Some(AiPick { provider, model: model.into(), key: None }); }
+                ui.add_space(8.0);
+            }
+            return;
+        }
         if !ready && cfg.provider == "account" {
             ui.add(egui::Label::new(theme::muted("D.A.D AI needs no key: sign in once and it uses your account's credits.").size(12.0)).wrap());
             if crate::kit::secondary(ui, "Sign In to D.A.D", 36.0).clicked() { st.open_account = true; }
@@ -2198,27 +2552,110 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
         } else if !ready && cfg.uses_key() {
             // The fix for the AI in use, right here: its key, not a trip to Settings.
             let rejected = st.key_check_msg.as_ref().is_some_and(|(_, _, bad)| *bad) && !st.ai_card_key.is_empty();
-            field_label(ui, if rejected { "Check the key" } else { "Paste its key" });
-            if let Some(need) = plain_ais(&local).into_iter().find(|a| a.0 == cfg.provider).map(|a| a.2) {
+            // First where to get a key (a teacher can't paste one they don't have yet), then the field.
+            // The page where the key is made is one press away; an OpenRouter key already pasted
+            // here needs no help getting an Ollama key (the switch is the way).
+            let key_page = match cfg.provider.as_str() {
+                "cloud" => Some(("Get a free key on ollama.com", "https://ollama.com/settings/keys")),
+                "openrouter" => Some(("Get a key on openrouter.ai", "https://openrouter.ai/settings/keys")),
+                _ => None,
+            };
+            let foreign = cfg.provider != "openrouter" && crate::ai::key_owner(&crate::ai::clean_key(&st.ai_card_key)) == Some("OpenRouter");
+            if let Some((label, url)) = key_page && !foreign {
+                ui.add_space(6.0);
+                if crate::kit::link(ui, label, true).clicked() { crate::platform::open_url(url); }
+                // Both ways to get a key together, before the field (the video was under Save Key).
+                if crate::platform::help_clip_name(&cfg.provider).is_some() && crate::kit::link(ui, "Watch how to get a key", false).clicked() {
+                    crate::platform::open_help_video(&cfg.provider);
+                }
+                // What a key is, for a teacher who hasn't met one.
+                let site = if cfg.provider == "cloud" { "free Ollama" } else { "OpenRouter" };
+                ui.add(egui::Label::new(theme::muted(format!("The key is a password for your {site} account: it lets D.A.D write questions with it.")).size(12.0)).wrap());
+            }
+            // The label row carries Show key, right beside the field it reveals.
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                ui.label(theme::strong(if rejected { "Check the key" } else if cfg.provider == "cloud" { "Paste your Ollama key here" } else if cfg.provider == "openrouter" { "Paste your OpenRouter key here" } else { "Paste its key" }).size(14.0));
+                if !st.ai_card_key.is_empty() {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if crate::kit::link(ui, if st.ai_key_shown { "Hide key" } else { "Show key" }, false).clicked() {
+                            st.ai_key_shown = !st.ai_key_shown;
+                        }
+                    });
+                }
+            });
+            ui.add_space(2.0);
+            let need_line = plain_ais(&local).into_iter().find(|a| a.0 == cfg.provider).map(|a| a.2);
+            // Stacked: the side column is narrow, and a key row side by side ran past its edge.
+            // A fixed id: Show key appears above the field once a key is in, and an id taken from the
+            // field's position would change then, dropping focus (and with it Enter) mid-paste.
+            let r = ui.add(egui::TextEdit::singleline(&mut st.ai_card_key).id_salt("mom_ai_card_key").password(!st.ai_key_shown).margin(egui::Margin::symmetric(10, 8))
+                .desired_width(ui.available_width()).hint_text("paste a key"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "AI key"));
+            // Write's blocked line can send the teacher straight here ("Go to the key box").
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("mom_key_field"), r.id));
+            if ui.ctx().data_mut(|d| d.remove_temp::<bool>(egui::Id::new("mom_key_jump"))).unwrap_or(false) {
+                r.request_focus();
+                r.scroll_to_me(Some(egui::Align::Center));
+            }
+            // What the key is, under the field while it is empty (the label sits right on the field
+            // it names; once a key is in, what matters is whether it fits).
+            if let Some(need) = need_line && st.ai_card_key.is_empty() && key_page.is_none() {
                 ui.add(egui::Label::new(theme::muted(need).size(12.0)).wrap());
             }
-            // Stacked: the side column is narrow, and a key row side by side ran past its edge.
-            let r = ui.add(egui::TextEdit::singleline(&mut st.ai_card_key).password(!st.ai_key_shown).margin(egui::Margin::symmetric(10, 8))
-                .desired_width(ui.available_width()).hint_text("paste a key"));
-            // A key is pasted once, not typed from memory: let the teacher see what went in.
-            if !st.ai_card_key.is_empty() && crate::kit::link(ui, if st.ai_key_shown { "Hide key" } else { "Show key" }, false).clicked() {
-                st.ai_key_shown = !st.ai_key_shown;
-            }
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "AI key"));
             // Whatever came with the paste (a "Key:" label, quotes, a line break) is dropped on save;
             // a key from another site is named before it is saved, not when writing fails.
             // Named once there is enough to judge, not after the first character.
-            if crate::ai::clean_key(&st.ai_card_key).len() >= 8 && let Some(problem) = crate::ai::key_shape_problem(&cfg.provider, &st.ai_card_key) {
-                ui.add(egui::Label::new(RichText::new(problem).color(theme::red()).size(12.0)).wrap());
+            let switch_to_openrouter = cfg.provider != "openrouter"
+                && crate::ai::key_owner(&crate::ai::clean_key(&st.ai_card_key)) == Some("OpenRouter");
+            if let Some(problem) = &shape_problem {
+                let name = ai_name(cfg);
+                // With the switch on offer, one line naming the cause; the button carries the fix.
+                let text = if switch_to_openrouter { format!("This is an OpenRouter key, not an {name} key.").replace("an Ollama Cloud", "an Ollama") }
+                    else if turned_down { format!("{name} turned this key down. {problem}") } else { problem.clone() };
+                // Understood and fixable (the switch below) is a warning, not an error: the error red
+                // is kept for a key that was turned down with no way forward.
+                let color = if switch_to_openrouter { theme::on_attention() } else { theme::red() };
+                ui.add(egui::Label::new(RichText::new(text).color(color).size(12.0)).wrap());
+                // An OpenRouter key pasted here can go where it works in one press: switch the AI
+                // and keep the key, instead of a sentence that sends the teacher to find OpenRouter.
+                let key = crate::ai::clean_key(&st.ai_card_key);
+                // The switch is then the next step, so it is the filled button and Save Key steps back.
+                // Enter in the key box presses the one action on offer, as Enter does in a form.
+                let enter_here = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let switch_pressed = switch_to_openrouter && {
+                    // The shortcut beside the action it presses.
+                    // On its own line: beside the button it ran past the narrow column.
+                    let pressed = pageshell::primary(ui, "Use This Key With OpenRouter").clicked();
+                    ui.label(theme::muted("or press Enter in the key box").size(12.0));
+                    pressed || enter_here
+                };
+                if switch_to_openrouter {
+                    ui.add(egui::Label::new(theme::muted("OpenRouter needs a few dollars of credit on the account. Meant to use Ollama Cloud? Paste an Ollama key instead.").size(12.0)).wrap());
+                }
+                if switch_pressed
+                {
+                    let model = plain_ais(&local).into_iter().find(|a| a.0 == "openrouter").map_or("", |a| a.3);
+                    st.ai_pick = Some(AiPick { provider: "openrouter", model: model.into(), key: Some(key) });
+                    st.ai_card_key.clear();
+                    // Said where the key was pasted, so the press (or Enter) visibly did something.
+                    st.key_check_msg = Some(("openrouter".into(), "✔ Now using OpenRouter with the key you pasted (its label and spaces removed).".into(), false));
+                }
+            }
+            // After the cause (which sits right under the field): showing the key, and what cleaning did
+            // (a label, quotes or spaces pasted with it are dropped on save, not stored as the key).
+            let cleaned = crate::ai::clean_key(&st.ai_card_key);
+            if !cleaned.is_empty() && cleaned != st.ai_card_key.trim() {
+                ui.add(egui::Label::new(theme::muted("D.A.D drops the label and spaces that came with the key when it saves.").size(12.0)).wrap());
             }
             let ok = !crate::ai::clean_key(&st.ai_card_key).is_empty();
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if (ui.add_enabled_ui(ok, |ui| crate::kit::secondary(ui, "Save Key", 36.0)).inner.clicked() || enter) && ok {
+            // With a key in the box, saving it is the next step (Write waits on it), so Save Key is
+            // the page's one filled button; empty, it is the quiet disabled one.
+            // A key that belongs to OpenRouter isn't saved here: the switch above is its one action.
+            let save = if switch_to_openrouter { None } else if ok { Some(pageshell::primary(ui, "Save Key")) } else { Some(ui.add_enabled_ui(false, |ui| crate::kit::secondary(ui, "Save Key", 36.0)).inner) };
+            let enter = enter && !switch_to_openrouter;
+            if (save.is_some_and(|s| s.clicked()) || enter) && ok {
                 match crate::ai::set_key(&cfg.provider, Some(&st.ai_card_key)) {
                     Ok(()) => {
                         let sent = crate::ai::clean_key(&st.ai_card_key);
@@ -2244,7 +2681,7 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
                     Err(error) => st.error = Some(format!("Could not save the key: {error}")),
                 }
             }
-            if crate::platform::help_clip_name(&cfg.provider).is_some() && crate::kit::link(ui, "Watch how to get a key", false).clicked() {
+            if !switch_to_openrouter && (key_page.is_none() || foreign) && crate::platform::help_clip_name(&cfg.provider).is_some() && crate::kit::link(ui, "Watch how to get a key", false).clicked() {
                 crate::platform::open_help_video(&cfg.provider);
             }
             ui.add_space(8.0);
@@ -2261,6 +2698,19 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
         // use is being set up, they wait one level down so the visible path is one.
         let mut others_ui = |ui: &mut Ui| {
             let others: Vec<_> = plain_ais(&local).into_iter().filter(|a| a.0 != cfg.provider).collect();
+            // While this AI isn't set up, each other AI is one press, with what it needs: the same
+            // list as the first-open choice, not a menu plus a second confirm.
+            if !ready {
+                for (provider, name, need, model) in others {
+                    if crate::kit::secondary(ui, name, 36.0).clicked() {
+                        st.ai_pick = Some(AiPick { provider, model: model.into(), key: None });
+                        st.ai_choice = 0;
+                    }
+                    ui.add(egui::Label::new(theme::muted(need).size(12.0)).wrap());
+                    ui.add_space(6.0);
+                }
+                return;
+            }
             if others.is_empty() {
                 if ready && chosen && crate::kit::secondary(ui, "Done", 36.0).clicked() { st.ai_open = false; }
             } else {
@@ -2295,8 +2745,11 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
         } else {
             egui::CollapsingHeader::new(theme::muted("Use a different AI instead").size(13.0)).id_salt("mom_ai_others").show(ui, |ui| others_ui(ui));
         }
-        ui.add_space(8.0);
-        ui.label(theme::muted("Models and other AIs: Settings, then AI.").size(12.0));
+        // Settings is the next stop once this AI works; while it is being set up, the fix is here.
+        if ready {
+            ui.add_space(8.0);
+            ui.label(theme::muted("Models and other AIs: Settings, then AI.").size(12.0));
+        }
     });
 }
 
@@ -2443,8 +2896,12 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
             .desired_rows(3).hint_text("For example: Ask students to compare two linear graphs."));
         description.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Describe the question"));
         // Enter stays a new line (it is a paragraph box); Ctrl+Enter (⌘Enter on a Mac) sends it, as
-        // in chat and mail apps.
+        // in chat and mail apps, and says so under the box, where the hands already are.
         let send_key = description.has_focus() && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+        let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+            ui.label(theme::muted(format!("{shortcut} writes it")).size(11.5));
+        });
         // Question code pasted here would go to the AI as a description; Import is where it belongs.
         if matches!(not_a_question(&f.topic_text), NotAQuestion::Link(_)) {
             ui.add(egui::Label::new(theme::muted("That's a link: the AI can't open web pages. Describe the question in words, or bring a MyOpenMath question in with Import.").size(12.0)).wrap());
@@ -2470,7 +2927,20 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
                 // A level, not the MyOpenMath course picked in step 3.
                 field_label(ui, "Course level");
                 let names: Vec<&str> = COURSES.iter().map(|c| c.0).collect();
-                if ai_dropdown(ui, "mom_course", &names, &mut f.course, pair_w) { f.topic = Topic::Ai; f.fix(); }
+                // Two pathways in one list: each under its own heading, so a teacher scans only theirs.
+                // (Indexes into the full list, after "Let the AI choose".)
+                let integrated = names.iter().position(|n| n.starts_with("Integrated")).map(|i| i + 1);
+                let traditional = names.iter().position(|n| !n.starts_with("Integrated")).map(|i| i + 1);
+                let heads: Vec<(usize, &str)> = integrated.map(|i| (i, "Integrated Math"))
+                    .into_iter().chain(traditional.map(|i| (i, "Traditional courses"))).collect();
+                let mut all = vec![AI_CHOOSES];
+                all.extend_from_slice(&names);
+                let mut k = f.course.map(|i| i + 1).unwrap_or(0);
+                if dropdown_grouped(ui, "mom_course", &all, &mut k, pair_w, &heads) {
+                    f.course = k.checked_sub(1);
+                    f.topic = Topic::Ai;
+                    f.fix();
+                }
             });
             // Without a course the Topic menu has nothing to list: it appears once a course is picked.
             if f.course.is_none() { return; }
@@ -2498,7 +2968,16 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
             // Write waits for a worksheet job; say which, and where it is.
             Some("D.A.D is working on your worksheet. Write is free when it finishes; see Convert.")
         } else if !ai_ready(cfg) {
-            Some("Your AI isn't ready yet: finish it in the Your AI card.")
+            // Nothing chosen yet, there is nothing to finish: the card asks for a pick.
+            Some(if !st.ai_chosen { "Pick an AI in the Your AI card first." }
+                // The card already offers the way forward for an OpenRouter key: point at it.
+                else if cfg.provider != "openrouter" && crate::ai::key_owner(&crate::ai::clean_key(&st.ai_card_key)) == Some("OpenRouter") {
+                    "Use your pasted key with OpenRouter in the Your AI card to start writing."
+                }
+                else if cfg.provider == "account" { "Sign in to D.A.D in the Your AI card first." }
+                else if cfg.provider == "cloud" { "Paste your Ollama Cloud key in the Your AI card first." }
+                else if cfg.provider == "openrouter" { "Paste your OpenRouter key in the Your AI card first." }
+                else { "Your AI isn't ready yet: finish it in the Your AI card." })
         } else if st.topic_image.is_some() {
             picture_blocked.then_some("Choose an AI that can read uploaded pictures, or describe the topic in words.")
         } else {
@@ -2512,11 +2991,27 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
                 .on_hover_text(format!("Or press {shortcut} in the description")).clicked() || send_key || now)
                 && missing.is_none() && !working;
             ui.add_space(12.0);
-            if ui.add_enabled_ui(!working && !picture_blocked, |ui| crate::kit::tertiary(ui, egui_phosphor::regular::IMAGE, "Add a reference picture", 36.0)).inner.clicked() {
+            // Why it can't be used is on the button itself (hover), not a sentence in the main line
+            // of sight on every visit.
+            if ui.add_enabled_ui(!working && !picture_blocked, |ui| crate::kit::tertiary(ui, egui_phosphor::regular::IMAGE, "Add a reference picture", 36.0)).inner
+                .on_disabled_hover_text("Claude on this computer can't read pictures. To use a picture, change Your AI to one that can.")
+                .clicked() {
                 match crate::platform::pick_question_image() {
                     Ok(file) => picked = file,
                     Err(error) => st.topic_image_error = Some(error),
                 }
+            }
+            // A blocked action says why in one short line (the hover has the full sentence).
+            if picture_blocked && st.topic_image.is_none() {
+                ui.label(theme::muted("This AI can't read pictures").size(12.0));
+                // The way forward, not only the reason: Your AI opens with the other choices.
+                if crate::kit::quiet_link_h(ui, "Change AI", 32.0).on_hover_text("Open Your AI to pick one that reads pictures").clicked() {
+                    st.ai_open = true;
+                }
+            }
+            if st.topic_image.is_none() && !picture_blocked && !working && ai_ready(cfg) {
+                // As Convert and Import say: a photo can be dropped here too.
+                ui.label(theme::muted("or drop a photo on this window").size(12.0));
             }
             if let Some(image) = &st.topic_image {
                 ui.label(theme::muted(&image.name));
@@ -2524,8 +3019,6 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
                     st.topic_image = None;
                     st.topic_image_error = None;
                 }
-            } else if picture_blocked {
-                ui.label(theme::muted("Claude on this computer can't read pictures.").size(12.0));
             }
             write
         }).inner;
@@ -2555,14 +3048,61 @@ fn describe(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::A
             let setup = (st.form.clone(), image);
             write_question(st, ctx, cfg, request, None, Some(setup));
         }
-        if let Some(why) = missing { crate::kit::gated_reason(ui, why); }
-        error_box(ui, st);
+        if let Some(why) = missing {
+            // A missing key or AI is one press away: the line itself puts the cursor on the fix
+            // (the key box, or the recommended AI), with no second line saying it again.
+            let key_missing = !ai_ready(cfg) && st.ai_chosen && cfg.uses_key() && cfg.provider != "account";
+            let none_picked = !ai_ready(cfg) && !st.ai_chosen;
+            let target = ui.ctx().data(|d| d.get_temp::<egui::Id>(egui::Id::new("mom_key_field"))).is_some();
+            if (key_missing || none_picked) && target {
+                let hover = if none_picked { "Go to the AI choices" } else { "Go to the key box" };
+                if crate::kit::gated_reason_go(ui, why).on_hover_text(hover).clicked() {
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("mom_key_jump"), true));
+                    ui.ctx().request_repaint();
+                }
+            } else {
+                crate::kit::gated_reason(ui, why);
+            }
+        }
+        // A busy AI is a wait, not a failure: said calmly, with the retry and the way round it.
+        if st.error.as_deref().is_some_and(|e| form::plain_error(e).starts_with("The AI is busy")) {
+            let raw = st.error.clone().unwrap_or_default();
+            ui.add_space(8.0);
+            // Write My Question above is the retry (one button for it, not two), named here; the way
+            // round a busy AI is the other choice, as a button.
+            crate::kit::gated_reason(ui, "The AI is busy right now. Wait a minute and press Write My Question again, or use a different AI.");
+            if crate::kit::secondary(ui, "Use a Different AI", 32.0).clicked() {
+                st.error = None;
+                st.ai_open = true;
+            }
+            egui::CollapsingHeader::new(theme::muted("Show details").size(12.0)).id_salt("mom_busy_details").show(ui, |ui| {
+                ui.add(egui::Label::new(theme::muted(&raw).size(12.0)).wrap());
+            });
+        } else {
+            error_box(ui, st);
+        }
 
         ui.add_space(12.0);
         let set = more_options_set(&st.form);
         let more = if set == 0 { "More options".to_string() } else { format!("More options ({set} set)") };
-        egui::CollapsingHeader::new(theme::strong(more).size(14.0)).id_salt("mom_more_options").show(ui, |ui| {
-            more_options(ui, st);
+        // A 32 px row to press, not just its text.
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = 32.0;
+            let reveal = egui::Id::new("mom_more_options_reveal");
+            let r = egui::CollapsingHeader::new(theme::strong(more).size(14.0)).id_salt("mom_more_options").show(ui, |ui| {
+                more_options(ui, st);
+            });
+            // Just opened: scroll so the heading sits at the top and what it holds fills the view
+            // below it (its controls sat under the fold), for as long as the opening takes.
+            let now = ui.input(|i| i.time);
+            if ui.ctx().data(|d| d.get_temp::<f64>(reveal)).is_some_and(|t| now - t < 0.5) {
+                r.header_response.scroll_to_me(Some(egui::Align::Min));
+                ui.ctx().request_repaint();
+            }
+            if r.header_response.clicked() && r.openness < 0.5 {
+                let now = ui.input(|i| i.time);
+                ui.ctx().data_mut(|d| d.insert_temp(reveal, now));
+            }
         });
     });
 }
@@ -2591,7 +3131,8 @@ fn more_options_set(f: &Form) -> usize {
 pub(crate) fn control_edges(ui: &mut Ui) {
     let w = &mut ui.visuals_mut().widgets;
     w.inactive.bg_stroke = egui::Stroke::new(1.0, theme::edge());
-    w.hovered.bg_stroke = egui::Stroke::new(1.0, theme::edge());
+    // Hover reads as "this one", by its edge (the theme keeps the card fill under the pointer).
+    w.hovered.bg_stroke = egui::Stroke::new(1.0, theme::accent_col());
 }
 
 /// Checkboxes in this `ui` draw square: the theme's radius 12 turns a 13 px box into a circle that
@@ -2712,6 +3253,9 @@ fn part_count_picker(ui: &mut Ui, form: &mut Form) {
     let mut mode = if form.part_range.is_some() { 2 } else if form.part_count.is_some() { 1 } else { 0 };
     let before = mode;
     ui.horizontal_wrapped(|ui| {
+        // Each choice a 32 px row, well apart, so a press lands on the one meant.
+        ui.spacing_mut().interact_size.y = 32.0;
+        ui.spacing_mut().item_spacing.x = 22.0;
         ui.radio_value(&mut mode, 0, AI_CHOOSES);
         ui.radio_value(&mut mode, 1, "Exact number");
         ui.radio_value(&mut mode, 2, "Range");
@@ -2801,12 +3345,28 @@ fn error_box(ui: &mut Ui, st: &State) {
     }
 }
 
+/// How far a write has got, from its log: 0 writing, 1 testing (or fixing), 2 passed.
+fn write_stage(st: &State) -> usize {
+    let said: Vec<String> = st.log.iter().filter_map(|line| form::plain_progress(line, MAX_TRIES)).collect();
+    if said.iter().any(|p| p.starts_with("It works")) { 2 }
+    else if said.iter().any(|p| p.starts_with("Testing") || p.starts_with("Found a problem")) { 1 }
+    else { 0 }
+}
+
 /// True when the teacher pressed Stop.
 fn writing(ui: &mut Ui, st: &State) -> bool {
     let mut stop = false;
     let revising = st.job.lock().map(|j| j.what == "Revising").unwrap_or(false);
     pageshell::card(ui, |ui| {
         pageshell::heading(ui, if revising { "Rewriting your question" } else { "Writing your question" });
+        // What was asked stays on screen while the AI works, so nobody has to remember it (the form
+        // is put away during a write).
+        let asked = if revising { st.current.as_ref().map(|c| c.follow_up_pending.trim().to_string()).unwrap_or_default() } else { st.form.topic_text.trim().to_string() };
+        if !asked.is_empty() {
+            let short: String = asked.chars().take(160).collect();
+            let quote = if short.len() < asked.len() { format!("“{}…”", short.trim_end()) } else { format!("“{short}”") };
+            ui.add(egui::Label::new(theme::muted(if revising { format!("Change: {quote}") } else { quote }).size(13.0)).wrap());
+        }
         ui.add_space(6.0);
         let mut said: Vec<String> = Vec::new();
         for line in &st.log {
@@ -2814,14 +3374,46 @@ fn writing(ui: &mut Ui, st: &State) -> bool {
                 if said.last() != Some(&p) { said.push(p); }
             }
         }
-        if said.is_empty() { said.push("Writing your question…".into()); }
-        if revising && said[0] == "Writing your question…" { said[0] = "Rewriting your question…".into(); }
-        let last = said.len() - 1;
-        for (i, p) in said.iter().enumerate().skip(said.len().saturating_sub(5)) {
+        // Every stage from the start, the done ones ticked and the next ones still to come, so the
+        // teacher sees how far along it is and what is left, not one line that changes.
+        let stage = write_stage(st);
+        let names = [if revising { "Rewrite it" } else { "Write it" }, "Test it with 3 sets of random numbers", "Ready to try"];
+        // A bar for how much is done (not "Step 1 of 3", which the page's own steps already say).
+        // Within a stage the bar creeps on with time (never past 85 % of the stage), so a long first
+        // stage doesn't sit at one dot looking stalled; the words stay exact.
+        let elapsed = (ui.input(|i| i.time) - st.write_started).max(0.0) as f32;
+        let within = if stage < names.len() { (1.0 - (-elapsed / 12.0).exp()).min(0.85) } else { 0.0 };
+        ui.add(egui::ProgressBar::new((stage as f32 + within) / names.len() as f32).desired_width(320.0).desired_height(8.0)
+            .fill(theme::accent_col()).corner_radius(3.0));
+        // How many stages are done (the locked wording) and the time so far, right by the bar.
+        let el = elapsed as u64;
+        ui.label(theme::muted(format!("{} of {} stages done · {}:{:02} so far", stage.min(names.len()), names.len(), el / 60, el % 60)).size(12.5));
+        for (i, name) in names.iter().enumerate() {
             ui.horizontal(|ui| {
-                if i == last { ui.spinner(); ui.label(theme::strong(p).size(15.0)); }
-                else { ui.label(RichText::new("✔").color(theme::green())); ui.label(theme::muted(p).size(14.0)); }
+                // One 18 px slot for the mark, so the three names share a left edge.
+                let (slot, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                if i < stage {
+                    ui.painter().text(slot.center(), egui::Align2::CENTER_CENTER, "✔", egui::FontId::proportional(14.0), theme::green());
+                    ui.label(theme::muted(*name).size(14.0));
+                } else if i == stage {
+                    // A three-quarter ring that turns: its length never changes, so no moment of
+                    // it reads as a dot (egui's spinner shrinks to one mid-cycle).
+                    let t = ui.input(|i| i.time) as f32 * 4.0;
+                    let pts: Vec<egui::Pos2> = (0..=24).map(|k| { let a = t + k as f32 / 24.0 * 4.7; slot.center() + 7.0 * egui::vec2(a.cos(), a.sin()) }).collect();
+                    ui.painter().add(egui::Shape::line(pts, egui::Stroke::new(2.2, theme::accent_col())));
+                    ui.ctx().request_repaint();
+                    ui.label(theme::strong(*name).size(15.0));
+                } else {
+                    ui.painter().circle_stroke(slot.center(), 4.5, egui::Stroke::new(1.2, theme::muted_col()));
+                    ui.label(theme::muted(*name).size(14.0));
+                }
             });
+        }
+        // What is happening inside the current stage, when it says more than the stage's name.
+        if let Some(detail) = said.last()
+            && !detail.starts_with("Writing your question") && !detail.starts_with("Testing it with")
+        {
+            ui.add(egui::Label::new(theme::muted(detail).size(13.0)).wrap());
         }
         ui.add_space(8.0);
         // Past the usual minute, the line says so with the time, instead of repeating the estimate.
@@ -2867,7 +3459,11 @@ fn try_it(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiC
             ui.add(egui::Label::new(RichText::new(why).color(theme::red()).size(14.0)).wrap());
             ui.add_space(6.0);
         }
-        ui.add(egui::Label::new(theme::serif(if c.q.name.is_empty() { "Your question" } else { &c.q.name }).size(20.0)).wrap());
+        // The short name as the heading, the description as a quieter line: MyOpenMath's whole
+        // "Name - Description" made a two-line heading to read before anything else.
+        let (title, about) = c.q.name.split_once(" - ").map_or((c.q.name.as_str(), ""), |(t, a)| (t.trim(), a.trim()));
+        ui.add(egui::Label::new(theme::serif(if title.is_empty() { "Your question" } else { title }).size(20.0)).wrap());
+        if !about.is_empty() { ui.add(egui::Label::new(theme::muted(about).size(13.0)).wrap()); }
         ui.add_space(6.0);
         if let Some(location) = &c.worksheet_source {
             ui.add(egui::Label::new(theme::strong(format!("Worksheet transcription · {location}"))).wrap());
@@ -2933,9 +3529,10 @@ fn try_it(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiC
         let preview_help = if c.worksheet_source.is_some() {
             "Open the student preview, answer the question, and compare the wording, values, and worked solution with your worksheet."
         } else if c.q.detailed_solution_field().is_empty() {
-            "Answer the question and select Submit Question. Check any written help or attached video in the student preview."
+            // One short line before the one button (the preview itself shows the rest).
+            "Answer it as a student would."
         } else {
-            "Answer the question and select Submit Question. Open the Written Example to check the solution, or try a similar question."
+            "Answer it as a student would, then check the worked solution."
         };
         ui.add(egui::Label::new(theme::muted(preview_help).size(13.0)).wrap());
         ui.add_space(6.0);
@@ -2990,7 +3587,9 @@ fn try_it(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &crate::ai::AiC
                 if let Some(c) = st.current.as_mut() { c.preview_confirmed = true; }
                 approve(st);
             }
-            if !seen { crate::kit::gated_reason(ui, "Open the student preview first."); }
+            // Names the section above (either of its buttons counts), so the reason points at
+            // something on screen.
+            if !seen { crate::kit::gated_hint(ui, "Try it as a student first, with either button above."); }
         }
 
         error_box(ui, st);
@@ -3120,9 +3719,19 @@ fn question_follow_ups(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &c
                 ui.add_space(8.0);
                 let can_send = !current.follow_up_draft.trim().is_empty();
                 let shortcut = ui.ctx().format_shortcut(&egui::KeyboardShortcut::new(egui::Modifiers::COMMAND, egui::Key::Enter));
-                rewrite = ui.add_enabled_ui(can_send, |ui| pageshell::outline(ui, "Rewrite It")).inner
-                    .on_hover_text(format!("Or press {shortcut} in the box below")).clicked() && can_send;
+                // Not wrapped in a disabled Ui: egui fades everything inside one, so it read lighter
+                // than Looks Good's unavailable look on the same card.
+                rewrite = if can_send {
+                    pageshell::outline(ui, "Rewrite It").on_hover_text(format!("Or press {shortcut} in the box below")).clicked()
+                } else {
+                    pageshell::unavailable(ui, "Rewrite It", 40.0, "Pick a change above, or type one below, first.");
+                    false
+                };
             });
+            // A disabled button says what it waits for.
+            if current.follow_up_draft.trim().is_empty() {
+                crate::kit::gated_hint(ui, "Pick a change above, or type one below, then press Rewrite It.");
+            }
             egui::CollapsingHeader::new(theme::muted("More changes").size(13.0)).id_salt("mom_more_changes").show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for change in [Change::Story, Change::Wording, Change::Solution, Change::AddPart] { chip(ui, change, current); }
@@ -3182,6 +3791,89 @@ fn current_original(st: &State) -> Option<&worksheet::OriginalPage> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+fn browser_layout(ui: &mut Ui, layout: crate::mom::desktop_browser::Layout, mut draw: impl FnMut(&mut Ui, bool)) {
+    use crate::mom::desktop_browser::Layout;
+    let bounds = ui.available_rect_before_wrap();
+    match layout {
+        Layout::Full => draw(ui, true),
+        Layout::Floating => {
+            draw(ui, false);
+            let size = egui::vec2((bounds.width() * 0.65).clamp(320.0, 620.0), (bounds.height() * 0.72).clamp(240.0, 500.0))
+                .min((bounds.size() - egui::vec2(24.0, 65.0)).max(egui::vec2(1.0, 1.0)));
+            egui::Window::new("Embedded browser")
+                .id(egui::Id::new("dad_floating_browser"))
+                .default_pos(bounds.right_bottom() - size - egui::vec2(18.0, 54.0))
+                .constrain_to(bounds)
+                .fixed_size(size)
+                .collapsible(false)
+                .show(ui.ctx(), |ui| draw(ui, true));
+        }
+        Layout::Split => {
+            let axis = usize::from(bounds.width() < 760.0);
+            let id = ui.id().with("browser_split");
+            let mut fraction = ui.ctx().data(|data| data.get_temp::<f32>(id)).unwrap_or(0.48);
+            let split = bounds.min[axis] + bounds.size()[axis] * fraction;
+            let mut gutter = bounds;
+            gutter.min[axis] = split - 5.0;
+            gutter.max[axis] = split + 5.0;
+            let divider = ui.interact(gutter, id, egui::Sense::drag()).on_hover_cursor(
+                if axis == 0 { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical }
+            );
+            if divider.dragged() && bounds.size()[axis] > 0.0 {
+                fraction = (fraction + divider.drag_delta()[axis] / bounds.size()[axis]).clamp(0.25, 0.75);
+                ui.ctx().data_mut(|data| data.insert_temp(id, fraction));
+            }
+            let mut left = bounds;
+            let mut right = bounds;
+            left.max[axis] = gutter.min[axis].max(bounds.min[axis]);
+            right.min[axis] = gutter.max[axis].min(bounds.max[axis]);
+            ui.painter().rect_filled(gutter.shrink(4.0), 1.0, theme::border());
+            for (pane, browser) in [(left, false), (right, true)] {
+                ui.scope_builder(egui::UiBuilder::new().id_salt(("browser_pane", browser)).max_rect(pane), |ui| {
+                    ui.set_clip_rect(ui.clip_rect().intersect(pane));
+                    draw(ui, browser);
+                });
+            }
+        }
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn browser_layout_keeps_both_panes_visible_in_split_view() {
+    use crate::mom::desktop_browser::Layout;
+    for (width, axis) in [(1200.0, 0), (600.0, 1)] {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 760.0))),
+            ..Default::default()
+        };
+        let mut panes = [None; 2];
+        let mut output = egui::Context::default().run_ui(input, |ui| {
+            browser_layout(ui, Layout::Split, |pane, browser| panes[usize::from(browser)] = Some(pane.max_rect()));
+        });
+        output.textures_delta.clear();
+        let [Some(workspace), Some(browser)] = panes else { panic!("both panes must be drawn") };
+        assert!(workspace.max[axis] < browser.min[axis]);
+        assert!(workspace.is_positive() && browser.is_positive());
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn browser_layout_buttons(ui: &mut Ui, browser: &mut crate::mom::desktop_browser::Panel) {
+    use crate::mom::desktop_browser::Layout;
+    for (mode, label, hint) in [
+        (Layout::Floating, "PiP", "Float the browser over your workspace"),
+        (Layout::Split, "Split", "Show the browser beside your workspace"),
+        (Layout::Full, "Full", "Fill the workspace with the browser"),
+    ] {
+        if ui.selectable_label(browser.layout() == mode, label).on_hover_text(hint).clicked() {
+            browser.set_layout(mode);
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn browser_workspace(ui: &mut Ui, st: &mut State, surface: crate::mom::desktop_browser::Surface) {
     use crate::mom::desktop_browser::Surface;
     let student = surface == Surface::Student;
@@ -3196,12 +3888,13 @@ fn browser_workspace(ui: &mut Ui, st: &mut State, surface: crate::mom::desktop_b
     let player_visible = !disconnected && if st.student_text_mode { st.student_text.is_some() } else { st.browser.has_page() };
     let can_approve = student && !working && player_visible && st.error.is_none()
         && st.current.as_ref().is_some_and(|c| c.preview_opened && c.passed == Some(true));
-    let escape = ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    let approve_key = can_approve && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
+    let keys = st.browser.keyboard_active(ui.ctx());
+    let escape = keys && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let approve_key = keys && can_approve && ui.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter));
     let mut back = false;
     let mut approved = false;
     let mut reload = false;
-    let mut toggle_view = student && st.student_url.is_some() && !working
+    let mut toggle_view = keys && student && st.student_url.is_some() && !working
         && ui.input_mut(|input| input.consume_key(egui::Modifiers::ALT, egui::Key::T));
     ui.horizontal_wrapped(|ui| {
         let adding = !student && working && st.job.lock().map(|j| j.what == "MyOpenMath").unwrap_or(false);
@@ -3211,6 +3904,12 @@ fn browser_workspace(ui: &mut Ui, st: &mut State, surface: crate::mom::desktop_b
         // A real stop: the add pauses just before Save and checks this through the pause.
         if back && adding { crate::mom::poster::STOP_BEFORE_SAVE.store(true, std::sync::atomic::Ordering::SeqCst); }
         ui.label(theme::serif(surface.title()).size(22.0));
+        browser_layout_buttons(ui, &mut st.browser);
+        if adding && crate::mom::desktop_browser::manual_sign_in()
+            && pageshell::primary(ui, "Continue transfer").clicked()
+        {
+            crate::mom::desktop_browser::continue_transfer();
+        }
         if adding {
             // The pause before Save says so in plain sight, next to the button that cancels it.
             match st.log.last().filter(|l| crate::mom::poster::is_save_hold(l)) {
@@ -3384,7 +4083,8 @@ fn copy_step(ui: &mut Ui, ctx: &egui::Context, st: &mut State) {
     #[cfg(not(target_arch = "wasm32"))]
     if in_mom && !st.add_elsewhere {
         let receipt = c.saved_id.as_deref().and_then(receipt_for);
-        let name = c.q.name.trim().to_string();
+        // The short name: the full "Name - Description" pushed the place to the end of two lines.
+        let name = c.q.name.trim().split_once(" - ").map_or(c.q.name.trim(), |(t, _)| t.trim()).to_string();
         let revision = c.revised_from;
         st.poster.load();
         pageshell::card(ui, |ui| {
@@ -3398,6 +4098,8 @@ fn copy_step(ui: &mut Ui, ctx: &egui::Context, st: &mut State) {
             ui.add(egui::Label::new(theme::text(line).size(14.0)).wrap());
             if let Some(revision) = &revision { ui.label(theme::muted(revision.line(timestamp())).size(12.0)); }
             if let Some(p) = &receipt { ui.label(theme::muted(format!("MyOpenMath question ID {}", p.question)).size(12.0)); }
+            // Where else it is: the end says the work is kept, not only where it went.
+            ui.label(theme::muted("It's also kept in My Questions, marked In MyOpenMath.").size(12.0));
             ui.add_space(8.0);
             ui.horizontal_wrapped(|ui| {
                 finish_actions(ui, st);
@@ -3414,12 +4116,14 @@ fn copy_step(ui: &mut Ui, ctx: &egui::Context, st: &mut State) {
     let _ = in_mom;
     // Which question this is, and that this is the short last step.
     let name = c.q.name.trim();
+    // One short sentence, then the question's short name on its own quieter line: the name
+    // wrapped inside the sentence made it hard to read.
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new("✔ Approved and saved.").color(theme::green()).size(14.0));
-        ui.label(theme::muted("Last step: choose where").size(14.0));
-        if !name.is_empty() { ui.label(theme::strong(name).size(15.0)); }
-        ui.label(theme::muted(if name.is_empty() { "it goes." } else { "goes." }).size(14.0));
+        ui.label(theme::muted("Last step: choose where it goes.").size(14.0));
     });
+    let short = name.split_once(" - ").map_or(name, |(t, _)| t.trim());
+    if !short.is_empty() { ui.label(theme::strong(short).size(14.0)); }
     ui.add_space(6.0);
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -3429,7 +4133,7 @@ fn copy_step(ui: &mut Ui, ctx: &egui::Context, st: &mut State) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = ctx;
-        webhelper::card(ui, st);
+        webhelper::card(ui, st.current.as_ref().map(|current| &current.q));
         ui.add_space(12.0);
     }
     let Some(c) = st.current.as_ref() else { return };
@@ -3514,6 +4218,9 @@ fn manual_copy(ui: &mut Ui, st: &mut State, fields: &[(&str, String, &str)], men
 }
 
 fn open_saved(st: &mut State, saved: Saved) {
+    // The list goes back to its top, so its heading and done count are in view at the question's
+    // finish (it stayed wherever the teacher had scrolled to find the row).
+    st.side_to_top = true;
     st.tool_page = None;
     st.add_elsewhere = false;
     #[cfg(not(target_arch = "wasm32"))]
@@ -3564,45 +4271,224 @@ fn side(ui: &mut Ui, ctx: &egui::Context, st: &mut State) {
             else { review += 1 }
         }
         // Finished on its own line, then what is left, so neither breaks mid-phrase.
-        if done > 0 { ui.label(RichText::new(format!("✔ {done} in MyOpenMath")).color(theme::green()).size(12.5)); }
-        let parts: Vec<String> = [(ready, "ready to add"), (review, "to review"), (fix, "to fix")]
-            .into_iter().filter(|(n, _)| *n > 0).map(|(n, what)| format!("{n} {what}")).collect();
-        if !parts.is_empty() && st.library.questions.len() > 1 { ui.label(theme::muted(parts.join(" · ")).size(12.5)); }
-        for s in &st.library.questions {
+        // Counted against the whole list, so the progress has an end in sight.
+        let total = st.library.questions.len();
+        if done > 0 { ui.label(RichText::new(format!("✔ {done} of {total} in MyOpenMath")).color(theme::green()).size(12.5)); }
+        // In the rows' own order (to fix, to review, ready), so the counts map straight onto them.
+        // The same totals, pinned over the column's top while it is scrolled (see `column`).
+        {
+            // The list's own words, on two lines so they fit the narrow column.
+            let mut rest: Vec<String> = Vec::new();
+            for (n, what) in [(fix, "to fix"), (review, "to review"), (ready, "ready to add")] { if n > 0 { rest.push(format!("{n} {what}")); } }
+            let summary = format!("✔ {done} of {} in MyOpenMath\n{}", st.library.questions.len(), rest.join(" · "));
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(("mom_side", "sticky")), summary));
+        }
+        // Each count is a link to its first question, so picking up the next one isn't a scan.
+        let not_written = (!busy(st) && st.current.is_none() && st.error.is_some() && !st.form.topic_text.trim().is_empty()) as usize;
+        let mut parts: Vec<(u8, String)> = [(0u8, fix, "to fix"), (1, review, "to review"), (2, ready, "ready to add")]
+            .into_iter().filter(|(_, n, _)| *n > 0).map(|(g, n, what)| (g, format!("{n} {what}"))).collect();
+        // A write that failed counts as unfinished work too (it heads the list; the link goes there).
+        if not_written > 0 { parts.insert(0, (9, format!("{not_written} not written yet"))); }
+        if !parts.is_empty() && st.library.questions.len() > 1 {
+            // Lines are filled by measured width, so a separator never ends or starts a line.
+            let max_w = ui.available_width();
+            // Each count a quiet pill (text, arrow and padding), set apart by space, not middots.
+            let w_of = |ui: &Ui, t: &str| ui.painter().layout_no_wrap(t.to_owned(), egui::FontId::new(crate::kit::ty::META, theme::semibold()), theme::accent_col()).size().x + 17.0 + 20.0;
+            let sep_w = 6.0;
+            let mut lines: Vec<Vec<usize>> = vec![Vec::new()];
+            let mut used = 0.0;
+            for (i, (_, text)) in parts.iter().enumerate() {
+                let w = w_of(ui, text);
+                let cur = lines.last_mut().unwrap();
+                if !cur.is_empty() && used + sep_w + w > max_w { lines.push(vec![i]); used = w; }
+                else { used += if cur.is_empty() { w } else { sep_w + w }; cur.push(i); }
+            }
+            ui.scope(|ui| {
+                // Each count a 28 px pill (pressed to jump), 6 px apart, rows 6 px apart.
+                ui.spacing_mut().interact_size.y = 28.0;
+                ui.spacing_mut().item_spacing.y = 6.0;
+                for line in lines {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 6.0;
+                        for &i in &line {
+                            let (group, text) = &parts[i];
+                            if count_pill(ui, text).on_hover_text("Go to the first one").clicked() { st.jump_to_group = Some(*group); }
+                        }
+                    });
+                }
+            });
+        }
+        // A write that failed (a busy AI, a dropped connection) is unfinished work too: its request
+        // heads the list with Try Again, so it isn't only on the form that happens to be open.
+        if !busy(st) && st.current.is_none() && st.error.is_some() && !st.form.topic_text.trim().is_empty() {
+            if st.jump_to_group == Some(9) { st.jump_to_group = None; ui.scroll_to_cursor(Some(egui::Align::Min)); }
+            ui.add_space(10.0);
+            let asked = st.form.topic_text.trim();
+            let title: String = asked.chars().take(60).collect::<String>() + if asked.chars().count() > 60 { "…" } else { "" };
+            ui.add(egui::Label::new(theme::strong(title).size(14.0)).wrap());
+            // Why it stopped, in the same plain words as the message on the form.
+            if let Some(e) = &st.error {
+                let why = form::plain_error(e);
+                let first = why.split(". ").next().unwrap_or(&why).trim_end_matches('.').to_string();
+                ui.add(egui::Label::new(theme::muted(format!("{first}.")).size(12.0)).wrap());
+            }
+            ui.horizontal(|ui| {
+                crate::kit::status_tag_w(ui, "Not written yet", theme::on_attention(), 112.0);
+                ui.add_space(8.0);
+                // Back to the description, where Write My Question is the one retry.
+                if crate::kit::secondary(ui, "Back to It", 32.0).on_hover_text("Go back to the description; press Write My Question to try again").clicked() {
+                    request_destination(ui.ctx(), Destination::Questions);
+                }
+                ui.add_space(6.0);
+                // Not wanted after all: the row and the message go; the description stays in the box.
+                if crate::kit::link_h(ui, "Dismiss", false, 32.0).on_hover_text("Remove this row and the error message (the description stays in the box)").clicked() {
+                    st.error = None;
+                }
+            });
+        }
+        // A question being written is unfinished work too: it heads the list, with the way back to it.
+        let writing_now = st.job.lock().map(|j| j.busy && matches!(j.what, "Writing" | "Revising")).unwrap_or(false);
+        if writing_now {
+            ui.add_space(10.0);
+            let asked = st.form.topic_text.trim();
+            let title: String = if asked.is_empty() { "Your new question".into() } else { asked.chars().take(60).collect::<String>() + if asked.chars().count() > 60 { "…" } else { "" } };
+            ui.add(egui::Label::new(theme::strong(title).size(14.0)).wrap());
+            ui.horizontal(|ui| {
+                // Where it has got and for how long, so from another page it doesn't look frozen.
+                let stage = ["Writing it", "Testing it", "Almost ready"][write_stage(st).min(2)];
+                let secs = (ui.input(|i| i.time) - st.write_started).max(0.0) as u64;
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                crate::kit::status_tag(ui, &format!("{stage} · {}:{:02}", secs / 60, secs % 60), theme::accent_col());
+                ui.add_space(8.0);
+                if crate::kit::secondary(ui, "Show", 32.0).on_hover_text("Go to its progress, with Stop").clicked() {
+                    request_destination(ui.ctx(), Destination::Questions);
+                }
+            });
+        }
+        // The rows below grey out during a job: say why, so they don't look broken.
+        if busy(st) && !st.library.questions.is_empty() {
+            ui.add_space(4.0);
+            let what = st.job.lock().map(|j| j.what).unwrap_or("");
+            let job = match what { "Writing" => "the question being written is done", "Revising" => "the rewrite is done", "MyOpenMath" => "the add to MyOpenMath is done", _ => "the worksheet job is done" };
+            ui.add(egui::Label::new(theme::muted(format!("Open and Delete wait until {job}. To stop it, press Show, then Stop.")).size(12.0)).wrap());
+        }
+        // What needs the teacher comes first (to fix, to review, ready to add), finished work last:
+        // the question most in need of a look is never the one under the fold. Saved order within each.
+        let rank = |s: &Saved| if published.contains(&s.id) { 3 } else if !s.passed && !s.needs_check { 0 } else if s.reviewed { 2 } else { 1 };
+        let mut order: Vec<usize> = (0..st.library.questions.len()).collect();
+        order.sort_by_key(|&i| rank(&st.library.questions[i]));
+        let on_screen = st.current.as_ref().and_then(|c| c.saved_id.clone());
+        // Each group under a quiet heading in the counts' own words, so where a group starts is
+        // read once, not worked out from each row's dot (as Share's lists are labelled).
+        let heads = [("To fix", fix), ("To review", review), ("Ready to add", ready), ("In MyOpenMath", done)];
+        let mut last_rank: Option<u8> = None;
+        for s in order.iter().map(|&i| &st.library.questions[i]) {
+            // A count above was pressed: bring the first question of its group into view.
+            if st.jump_to_group == Some(rank(s)) {
+                st.jump_to_group = None;
+                ui.scroll_to_cursor(Some(egui::Align::Min));
+            }
+            let first_of_group = last_rank != Some(rank(s));
+            if first_of_group && st.library.questions.len() > 1 {
+                let (head, n) = heads[rank(s) as usize];
+                ui.add_space(if last_rank.is_none() { 12.0 } else { 18.0 });
+                ui.label(RichText::new(format!("{head} ({n})")).family(theme::bold_family()).size(11.5).color(theme::muted_col()));
+            }
+            last_rank = Some(rank(s));
             let q = MomQuestion::parse(&s.src);
             let name = if q.name.is_empty() { "Untitled question".to_string() } else { q.name.clone() };
-            ui.add_space(6.0);
-            ui.add(egui::Label::new(theme::text(&name).size(14.0)).wrap());
+            // MyOpenMath's "Name - Description": the name is what tells rows apart, so it leads and
+            // the description follows, quieter, on its own line.
+            let (title, about) = name.split_once(" - ").map_or((name.as_str(), ""), |(t, a)| (t.trim(), a.trim()));
+            // Entries apart from each other by clearly more than an entry's own lines are, with a
+            // hairline between them, so each row reads as one unit.
+            // A group's first row sits under its heading; the hairline goes between rows.
+            if first_of_group && st.library.questions.len() > 1 {
+                ui.add_space(4.0);
+            } else {
+                ui.add_space(10.0);
+                let (line, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
+                ui.painter().hline(line.x_range(), line.center().y, egui::Stroke::new(1.0, theme::border()));
+                ui.add_space(10.0);
+            }
+            ui.add(egui::Label::new(theme::strong(title).size(14.0)).wrap());
+            if !about.is_empty() {
+                ui.add(egui::Label::new(theme::muted(about).size(12.0)).wrap());
+            }
             if let Some(revision) = &s.revised_from {
                 ui.add(egui::Label::new(theme::muted(revision.line(timestamp())).size(12.0)).wrap());
             }
             if let Some(source) = &s.worksheet_source {
                 ui.add(egui::Label::new(theme::muted(source).size(12.0)).wrap());
             }
-            ui.add_enabled_ui(!busy(st), |ui| ui.horizontal(|ui| {
+            // What failed, on the row, so the teacher can choose which to take on without opening each.
+            // What is left on a question that waits for review, as the fix rows say what failed.
+            if s.passed && !s.reviewed && !published.contains(&s.id) {
+                ui.add(egui::Label::new(theme::muted("Try it as a student, then approve it.").size(12.0)).wrap());
+            }
+            if !s.passed && !s.needs_check && let Some(problem) = s.problems.first() {
+                let problem = plain_problem(problem);
+                let short: String = problem.chars().take(160).collect();
+                let text = if short.len() < problem.len() { format!("{}…", short.trim_end()) } else { short };
+                // Quiet text: the red dot already marks the row; a red sentence pulled the eye from
+                // the page's own job (Convert, Import).
+                ui.add(egui::Label::new(theme::muted(text).size(12.0)).wrap());
+            }
+            let paused = busy(st);
+            ui.horizontal(|ui| {
                 // Finished work reads as finished: a question already in MyOpenMath says so.
-                let (status, fill, fg) = if published.contains(&s.id) {
-                    ("In MyOpenMath", theme::accent_faded(), theme::green())
+                // A dot and a word, not a filled chip: the status is read, Open is pressed, and a
+                // chip as tall as Open drew the eye from it.
+                let (status, fg) = if published.contains(&s.id) {
+                    ("In MyOpenMath", theme::green())
                 } else if !s.passed && !s.needs_check {
-                    (saved_status(s), theme::error_wash(), theme::red())
+                    (saved_status(s), theme::red())
                 } else if s.reviewed {
-                    ("Ready to add", theme::accent_faded(), theme::accent_col())
+                    ("Ready to add", theme::accent_col())
                 } else {
-                    (saved_status(s), theme::highlighter(), theme::on_highlighter())
+                    (saved_status(s), theme::on_attention())
                 };
-                crate::kit::pill(ui, status, fill, fg);
-                ui.add_space(4.0);
-                if crate::kit::secondary(ui, "Open", 32.0).clicked() { open = Some(s.clone()); }
+                // One slot for the word, so every row's Open starts on the same edge.
+                // The status stays at full strength during a job (it is still true); only the
+                // controls after it pause.
+                // Finished work wears a tick, not the same dot as work still waiting.
+                if published.contains(&s.id) { crate::kit::status_done_w(ui, status, fg, 112.0); } else { crate::kit::status_tag_w(ui, status, fg, 112.0); }
+                ui.add_space(8.0);
+                ui.add_enabled_ui(!paused, |ui| {
+                // The question already on screen says so, instead of offering to open it again.
+                if on_screen.as_deref() == Some(s.id.as_str()) {
+                    ui.add_sized(egui::vec2(0.0, 32.0), egui::Label::new(theme::muted("On screen").size(12.5)));
+                } else if crate::kit::secondary(ui, "Open", 32.0).clicked() { open = Some(s.clone()); }
                 // Delete sits at the far end of the row, away from Open.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if st.confirm_delete.as_deref() == Some(s.id.as_str()) {
                         if crate::kit::secondary(ui, "Keep it", 32.0).clicked() { st.confirm_delete = None; }
                         if crate::kit::danger_text_button(ui, "Yes, delete").clicked() { delete = Some(s.id.clone()); }
-                    } else if ui.add(egui::Button::new(RichText::new("Delete").color(theme::muted_col())).frame(false).min_size(egui::vec2(0.0, 32.0))).clicked() {
+                    // A real 32 px target with its icon, quiet and at the far end from Open; it still asks
+                    // before anything is removed.
+                    } else if {
+                        // A 32 x 32 icon button drawn like Open (same height, corners and edge, and the
+                        // one unavailable look when paused), kept small so it sits well apart from
+                        // Open in the narrow column. Named "Delete" for screen readers and on hover.
+                        let enabled = ui.is_enabled();
+                        let (rect, del) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), if enabled { egui::Sense::click() } else { egui::Sense::hover() });
+                        let (fill, edge, fg) = if enabled {
+                            (if del.hovered() { theme::hover_bg() } else { theme::card() }, theme::edge(), theme::ink())
+                        } else {
+                            let (f, t, e) = pageshell::unavailable_colors();
+                            (f, e, t)
+                        };
+                        ui.painter().rect(rect, egui::CornerRadius::same(12), fill, egui::Stroke::new(1.0, edge), egui::StrokeKind::Inside);
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, egui_phosphor::regular::TRASH, theme::icon_font(16.0), fg);
+                        del.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, "Delete"));
+                        let del = if enabled { del.on_hover_cursor(egui::CursorIcon::PointingHand) } else { del };
+                        del.on_hover_text("Delete this question (D.A.D asks first)").clicked() && enabled
+                    } {
                         st.confirm_delete = Some(s.id.clone());
                     }
                 });
-            }));
+                });
+            });
         }
         if let Some(s) = open {
             open_saved(st, s);
@@ -4204,6 +5090,10 @@ mod autoadd {
         user: String,
         pass: String,
         has_login: Option<bool>,
+        offer_login: bool,
+        editing_login: bool,
+        saved_username: Option<String>,
+        login_message: Option<Result<&'static str, String>>,
     }
 
     impl Poster {
@@ -4221,6 +5111,11 @@ mod autoadd {
         }
 
         /// "Course · Assessment" by name, when D.A.D has read that course's assessments.
+        /// The place last published to, by name (remembered across restarts).
+        pub(super) fn last_place(&self) -> Option<String> {
+            self.prefs.place.as_ref().map(|(_, _, name)| name.clone())
+        }
+
         pub(super) fn place_name(&self, cid: u64, aid: u64) -> Option<String> {
             let live = (|| {
                 let course = self.courses.iter().find(|course| course.id == cid)?;
@@ -4247,7 +5142,9 @@ mod autoadd {
         ctx.request_repaint();
     }
 
-    /// Signed in, by the saved password or by the teacher in the window (waits up to 10 minutes).
+    static OFFER_SAVE_LOGIN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// Reuses the session, tries a saved login, or waits for the teacher to return control.
     fn ensure_signed_in(t: &mut LiveTab, job: &Arc<Mutex<Job>>, ctx: &egui::Context) -> Result<(), String> {
         log(job, ctx, "Opening MyOpenMath…");
         if poster::signed_in(t)? { return Ok(()); }
@@ -4257,22 +5154,51 @@ mod autoadd {
             log(job, ctx, "The saved login didn't work.");
         }
         desktop_browser::set_manual_sign_in(true);
-        log(job, ctx, "Sign in to MyOpenMath in the browser panel. D.A.D continues when you are signed in.");
+        log(job, ctx, "Sign in to MyOpenMath in the browser panel, then choose Continue transfer.");
         let result = (|| {
             let started = std::time::Instant::now();
-            while desktop_browser::transfer_open() && desktop_browser::manual_sign_in()
+            let mut popup: Option<LiveTab> = None;
+            let mut previous_origin = None;
+            while desktop_browser::manual_sign_in()
                 && started.elapsed() < Duration::from_secs(600)
             {
-                if poster::wait_signed_in(t, Duration::from_secs(1))? {
-                    return if desktop_browser::manual_sign_in() { Ok(()) } else { Err("Sign-in canceled.".into()) };
+                if !t.alive() { return Err("The browser closed during sign-in.".into()); }
+                let current_popup = t.login_popup(popup.as_ref());
+                if let Some(page) = current_popup.as_ref() {
+                    if popup.as_ref().is_none_or(|old| !old.same_connection(page)) {
+                        desktop_browser::start_screencast(page, f64::from(ctx.pixels_per_point()));
+                    }
                 }
+                popup = current_popup;
+                desktop_browser::set_login_popup(popup.clone());
+                let origin = popup.as_ref().unwrap_or(t).origin();
+                if previous_origin != origin {
+                    if let Some(site) = origin.as_deref() {
+                        log(job, ctx, &format!("Sign in at {site}, then choose Continue transfer."));
+                    }
+                    previous_origin = origin;
+                }
+                if desktop_browser::continue_requested() {
+                    match popup.as_ref().unwrap_or(t).flush_input().and_then(|()| poster::session_ready(t)) {
+                        Ok(true) if desktop_browser::manual_sign_in() => {
+                            OFFER_SAVE_LOGIN.store(true, std::sync::atomic::Ordering::Release);
+                            return Ok(());
+                        }
+                        Ok(true) => return Err("Sign-in canceled.".into()),
+                        Ok(false) => log(job, ctx, "MyOpenMath sign-in is incomplete. Finish signing in, then choose Continue transfer."),
+                        Err(error) => log(job, ctx, &error),
+                    }
+                    desktop_browser::clear_continue_request();
+                }
+                std::thread::sleep(Duration::from_millis(250));
             }
-            if desktop_browser::transfer_open() && desktop_browser::manual_sign_in() {
+            if desktop_browser::manual_sign_in() {
                 Err("Sign-in timed out. Connect to MyOpenMath to try again.".into())
             } else {
                 Err("Sign-in canceled.".into())
             }
         })();
+        desktop_browser::set_login_popup(None);
         desktop_browser::set_manual_sign_in(false);
         result
     }
@@ -4296,7 +5222,7 @@ mod autoadd {
         let ctx = ctx.clone();
         run_bg(async move {
             log(&job, &ctx, "Reading the assessments…");
-            let r = tab(&ctx).and_then(|mut t| poster::assessments(&mut t, cid));
+            let r = tab(&ctx).and_then(|mut t| { ensure_signed_in(&mut t, &job, &ctx)?; poster::assessments(&mut t, cid) });
             finish(&job, &ctx, Outcome::Assessments(cid, r));
         });
     }
@@ -4319,7 +5245,7 @@ mod autoadd {
                 let (j, c) = (job.clone(), ctx.clone());
                 let mut progress = |l: &str| log(&j, &c, l);
                 if let Some(path) = path.as_deref().filter(|_| publish) {
-                    poster::publish_question(&mut t, cid, aid, &q, path, &mut progress)
+                    poster::publish_question(&mut t, cid, aid, &q, path, &mut progress, &poster::STOP_BEFORE_SAVE)
                 } else {
                     poster::preview_question(&mut t, cid, aid, &q, &mut progress)
                 }
@@ -4355,6 +5281,7 @@ mod autoadd {
     }
 
     pub fn assessments_in(st: &mut State, cid: u64, r: Result<Vec<Assessment>, String>) {
+        st.browser.close();
         if st.poster.prefs.course != Some(cid) { return; }
         match r {
             Ok(a) => { st.poster.assessments = a; st.poster.assessments_for = Some(cid); }
@@ -4386,7 +5313,16 @@ mod autoadd {
             pageshell::heading(ui, "Add it to MyOpenMath for me");
             ui.add_space(4.0);
             if st.poster.courses.is_empty() {
-                ui.add(egui::Label::new(theme::muted("Connect to MyOpenMath in D.A.D. Pick a course and assessment to preview or publish the question.").size(13.0)).wrap());
+                // With a remembered place, that is all there is to say before the button.
+                if st.poster.last_place().is_none() {
+                    ui.add(egui::Label::new(theme::muted("Connect to MyOpenMath in D.A.D. Pick a course and assessment to preview or publish the question.").size(13.0)).wrap());
+                }
+                // Where the last one went, so the last step looks as short as it is.
+                if let Some(place) = st.poster.last_place() {
+                    // Connecting picks the same place again (the pickers start on the remembered one).
+                    ui.add(egui::Label::new(theme::strong(format!("Last added to {place}.")).size(13.5)).wrap());
+                    ui.add(egui::Label::new(theme::muted("Connect, and D.A.D picks it again.").size(12.5)).wrap());
+                }
                 ui.add_space(8.0);
                 if ui.add_enabled_ui(!working, |ui| pageshell::primary(ui, "Connect to MyOpenMath")).inner.clicked() {
                     start_connect(st, ctx);
@@ -4515,16 +5451,104 @@ mod autoadd {
                 None => {}
             }
             ui.add_space(8.0);
-            login_box(ui, st, false);
+            let offer = OFFER_SAVE_LOGIN.swap(false, std::sync::atomic::Ordering::AcqRel);
+            if offer && poster::saved_login().is_none() {
+                st.poster.offer_login = true;
+            }
+            if st.poster.offer_login {
+                ui.label("Save your MyOpenMath login for future transfers.");
+                login_box(ui, st, true);
+                if st.poster.has_login == Some(true) || ui.link("Skip for now").clicked() {
+                    st.poster.pass.clear();
+                    st.poster.offer_login = false;
+                }
+            } else {
+                login_box(ui, st, false);
+            }
         });
     }
 
     pub(super) fn connection(ui: &mut Ui, st: &mut State) {
         pageshell::card(ui, |ui| {
-            pageshell::heading(ui, "MyOpenMath connection");
-            ui.add(egui::Label::new(theme::muted("Save your instructor login here, or sign in through the browser panel when adding a question.").size(13.0)).wrap());
-            // The Settings section exists for this one control: open, not one more click away.
-            login_box(ui, st, true);
+            pageshell::heading(ui, "Password manager");
+            ui.label(theme::muted("Save a direct MyOpenMath login in this computer’s keychain for automatic sign-in."));
+            let p = &mut st.poster;
+            if p.has_login.is_none() || (p.has_login == Some(true) && p.saved_username.is_none()) {
+                p.saved_username = poster::saved_login().map(|(user, _)| user);
+                p.has_login = Some(p.saved_username.is_some());
+            }
+            ui.add_space(12.0);
+            pageshell::heading(ui, "MyOpenMath");
+            ui.label(theme::muted(crate::mom::poster::MOM));
+            if let Some(username) = &p.saved_username {
+                ui.label(format!("Saved login · {username}"));
+            } else {
+                ui.label("No password saved");
+            }
+            if p.editing_login {
+                login_form(ui, p);
+                if pageshell::outline(ui, "Cancel").clicked() {
+                    p.user.clear();
+                    p.pass.clear();
+                    p.editing_login = false;
+                }
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    let label = if p.saved_username.is_some() { "Update saved login" } else { "Add login" };
+                    if pageshell::primary(ui, label).clicked() {
+                        p.user = p.saved_username.clone().unwrap_or_default();
+                        p.pass.clear();
+                        p.login_message = None;
+                        p.editing_login = true;
+                    }
+                    if p.saved_username.is_some() && pageshell::outline(ui, "Remove saved login").clicked() {
+                        forget_login(p);
+                    }
+                });
+            }
+            if let Some(message) = &p.login_message {
+                match message {
+                    Ok(message) => { ui.label(theme::muted(*message)); }
+                    Err(error) => { ui.colored_label(theme::red(), error); }
+                }
+            }
+            ui.add_space(12.0);
+            ui.separator();
+            pageshell::heading(ui, "Browser session");
+            ui.add_enabled_ui(!busy(st), |ui| ui.horizontal_wrapped(|ui| {
+                let open = pageshell::outline(ui, "Open MyOpenMath browser").clicked();
+                let sign_out = pageshell::outline(ui, "Sign out of MyOpenMath").clicked();
+                let test = pageshell::primary_on(ui, "Test saved login", st.poster.has_login == Some(true)).clicked();
+                if open || sign_out || test {
+                    let ctx = ui.ctx().clone();
+                    st.browser.open(Surface::Transfer);
+                    let status = Arc::new(Mutex::new(None));
+                    st.settings_browser = Some(status.clone());
+                    run_bg(async move {
+                        let result = tab(&ctx).and_then(|mut page| {
+                            if sign_out {
+                                poster::sign_out(&mut page)?;
+                                return Ok("This browser is signed out. Your saved login is still in the keychain.");
+                            }
+                            let signed_in = poster::signed_in(&mut page)?;
+                            if !test {
+                                return Ok("Use Log Out on the MyOpenMath page to end this browser session.");
+                            }
+                            if signed_in {
+                                return Ok("This browser is already signed in. Log out on the page, then run the test again.");
+                            }
+                            let (user, password) = poster::saved_login().ok_or("No MyOpenMath login is saved.")?;
+                            if poster::sign_in_with(&mut page, &user, &password)? {
+                                Ok("Signed in successfully with your saved MyOpenMath login.")
+                            } else {
+                                Err("MyOpenMath did not accept the saved login. Check it or sign in on the page.".into())
+                            }
+                        });
+                        *status.lock().unwrap() = Some(result);
+                        ctx.request_repaint();
+                    });
+                }
+            }));
         });
     }
 
@@ -4537,30 +5561,44 @@ mod autoadd {
             if p.has_login == Some(true) {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("✔ A MyOpenMath login is saved.").color(theme::green()));
-                    if ui.link("Forget it").clicked() {
-                        p.result = Some(poster::store_login(None).map(|_| "Forgotten.".to_string()));
-                        p.has_login = Some(false);
-                    }
+                    if ui.link("Forget it").clicked() { forget_login(p); }
                 });
-                return;
+            } else {
+                login_form(ui, p);
             }
-            ui.horizontal(|ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut p.user).desired_width(180.0).hint_text("Username"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath username"));
-                // Enter in the username goes on to the password, as sign-in forms do.
-                let next = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let r = ui.add(egui::TextEdit::singleline(&mut p.pass).password(true).desired_width(180.0).hint_text("Password"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath password"));
-                if next { r.request_focus(); }
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                let ok = !p.user.trim().is_empty() && !p.pass.is_empty();
-                if (pageshell::primary_on(ui, "Save Login", ok).clicked() || enter) && ok {
-                    let r = poster::store_login(Some((p.user.trim(), &p.pass)));
-                    p.pass.clear();
-                    p.has_login = Some(r.is_ok());
-                    p.result = Some(r.map(|_| "Login saved in the keychain.".to_string()));
+            if let Some(Err(error)) = &p.login_message { ui.colored_label(theme::red(), error); }
+        });
+    }
+
+    fn forget_login(p: &mut Poster) {
+        let result = poster::store_login(None);
+        if result.is_ok() {
+            p.has_login = Some(false);
+            p.saved_username = None;
+        }
+        p.login_message = Some(result.map(|_| "Saved login removed."));
+    }
+
+    fn login_form(ui: &mut Ui, p: &mut Poster) {
+        ui.horizontal_wrapped(|ui| {
+            let r = ui.add(egui::TextEdit::singleline(&mut p.user).desired_width(180.0).hint_text("Username"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath username"));
+            let next = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let r = ui.add(egui::TextEdit::singleline(&mut p.pass).password(true).desired_width(180.0).hint_text("Password"));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath password"));
+            if next { r.request_focus(); }
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let ok = !p.user.trim().is_empty() && !p.pass.is_empty();
+            if (pageshell::primary_on(ui, "Save login", ok).clicked() || enter) && ok {
+                let result = poster::store_login(Some((p.user.trim(), &p.pass)));
+                p.pass.clear();
+                if result.is_ok() {
+                    p.has_login = Some(true);
+                    p.saved_username = Some(p.user.trim().to_owned());
+                    p.editing_login = false;
                 }
-            });
+                p.login_message = Some(result.map(|_| "Login saved in the keychain."));
+            }
         });
     }
 }
@@ -4568,6 +5606,61 @@ mod autoadd {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn connection_settings(ui: &mut Ui) {
     ST.with(|state| autoadd::connection(ui, &mut state.borrow_mut()));
+}
+
+pub(crate) fn settings_workspace(ui: &mut Ui, draw: impl FnOnce(&mut Ui)) {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let layout = ST.with(|state| {
+            let state = state.borrow();
+            state.settings_browser.as_ref().map(|_| state.browser.layout())
+        });
+        if let Some(layout) = layout {
+            let mut draw = Some(draw);
+            browser_layout(ui, layout, |ui, browser| {
+                if browser { settings_browser(ui); }
+                else if let Some(draw) = draw.take() { draw(ui); }
+            });
+            return;
+        }
+    }
+    draw(ui);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn settings_browser(ui: &mut Ui) {
+    use crate::mom::desktop_browser::Surface;
+
+    ST.with(|state| {
+        let mut st = state.borrow_mut();
+        let status = st.settings_browser.as_ref().and_then(|result| {
+            result.lock().ok()?.clone()
+        });
+        let working = status.is_none();
+        let back = ui.horizontal_wrapped(|ui| {
+            let back = ui.add_enabled_ui(!working, |ui| pageshell::outline(ui, "Back to settings")).inner.clicked();
+            ui.label(theme::serif(Surface::Transfer.title()).size(22.0));
+            browser_layout_buttons(ui, &mut st.browser);
+            back
+        }).inner;
+        if !working && (back || (st.browser.keyboard_active(ui.ctx())
+            && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))) {
+            st.browser.close();
+            st.settings_browser = None;
+            return;
+        }
+        let message = match &status {
+            Some(Ok(message)) => *message,
+            Some(Err(error)) => error.as_str(),
+            None => "Opening MyOpenMath…",
+        };
+        st.browser.show(ui, working, Some(message));
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn connection_settings(ui: &mut Ui) {
+    webhelper::card(ui, None);
 }
 
 /// "Add it to MyOpenMath for me" in the web app: the helper server's browser (src/mom/browserd.rs),
@@ -4579,13 +5672,29 @@ mod webhelper {
     use wasm_bindgen::JsValue;
 
     const PREFS: &str = "mom/helper.json";
+    const HOSTED_HELPER: &str = match option_env!("DAD_WEB_BROWSER_HELPER_URL") {
+        Some(url) => url,
+        None => "",
+    };
+
+    fn helper_address(custom: &str) -> &str {
+        if custom.trim().is_empty() { HOSTED_HELPER } else { custom.trim() }
+    }
+
+    fn valid_address(address: &str) -> bool {
+        let Ok(url) = url::Url::parse(address) else { return false };
+        url.has_host() && url.username().is_empty() && url.password().is_none()
+            && url.query().is_none() && url.fragment().is_none()
+            && (url.scheme() == "wss" || (url.scheme() == "ws"
+                && matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))))
+    }
 
     #[derive(Serialize, Deserialize, Clone)]
     #[serde(default)]
     pub struct Prefs { server: String, token: String, course: Option<u64>, assessment: Option<u64> }
 
     impl Default for Prefs {
-        fn default() -> Prefs { Prefs { server: "ws://127.0.0.1:8793".into(), token: String::new(), course: None, assessment: None } }
+        fn default() -> Prefs { Prefs { server: String::new(), token: String::new(), course: None, assessment: None } }
     }
 
     thread_local! { static PREFS_NOW: RefCell<Option<Prefs>> = const { RefCell::new(None) }; }
@@ -4603,7 +5712,7 @@ mod webhelper {
         });
     }
 
-    fn open(src: &str, name: &str) -> Result<(), JsValue> {
+    fn open(question: Option<&crate::mom::MomQuestion>) -> Result<(), JsValue> {
         let w = web_sys::window().ok_or("no window")?;
         if js_sys::Reflect::get(&w, &"dadBrowser".into())?.is_undefined() {
             js_sys::eval(include_str!("mom/browserpanel.js"))?;
@@ -4611,52 +5720,75 @@ mod webhelper {
         let p = prefs();
         let o = js_sys::Object::new();
         let set = |k: &str, v: JsValue| js_sys::Reflect::set(&o, &k.into(), &v);
-        set("server", p.server.clone().into())?;
+        set("server", helper_address(&p.server).into())?;
         set("token", p.token.clone().into())?;
-        set("question", src.into())?;
-        set("name", name.into())?;
-        if let Some(c) = p.course { set("course", (c as f64).into())?; }
-        if let Some(a) = p.assessment { set("assessment", (a as f64).into())?; }
-        set("onTarget", Closure::<dyn FnMut(f64, f64)>::new(|c: f64, a: f64| update(|p| {
-            p.course = Some(c as u64);
-            if a > 0.0 { p.assessment = Some(a as u64); }
-        })).into_js_value())?;
+        if let Some(question) = question {
+            set("question", question.emit().into())?;
+            set("name", question.name.as_str().into())?;
+            if let Some(c) = p.course { set("course", (c as f64).into())?; }
+            if let Some(a) = p.assessment { set("assessment", (a as f64).into())?; }
+            set("onTarget", Closure::<dyn FnMut(f64, f64)>::new(|c: f64, a: f64| update(|p| {
+                p.course = Some(c as u64);
+                p.assessment = (a > 0.0).then_some(a as u64);
+            })).into_js_value())?;
+        }
         let helper = js_sys::Reflect::get(&w, &"dadBrowser".into())?;
         let f: js_sys::Function = js_sys::Reflect::get(&helper, &"open".into())?.into();
         f.call1(&helper, &o)?;
         Ok(())
     }
 
-    pub fn card(ui: &mut Ui, st: &mut State) {
+    pub(super) fn card(ui: &mut Ui, question: Option<&crate::mom::MomQuestion>) {
         let mut p = prefs();
         pageshell::card(ui, |ui| {
-            pageshell::heading(ui, "Add it to MyOpenMath for me");
-            ui.add_space(4.0);
-            ui.add(egui::Label::new(theme::muted("The MyOpenMath helper opens MyOpenMath in a window here and puts the question into the assessment you pick. You can watch it work and take over at any time; the first time, you sign in to MyOpenMath in that window.").size(13.0)).wrap());
-            ui.add_space(8.0);
-            let ready = !p.server.trim().is_empty() && p.token.trim().len() >= 8;
-            if pageshell::primary_on(ui, "Open the MyOpenMath Helper", ready).clicked() && ready {
-                if let Some(c) = st.current.as_ref() {
-                    if let Err(e) = open(&c.q.emit(), &c.q.name) {
-                        st.note = Some(format!("The helper could not open: {e:?}"));
-                    }
+            pageshell::heading(ui, if question.is_some() { "Add to MyOpenMath" } else { "MyOpenMath connection" });
+            ui.add_space(6.0);
+            if !valid_address(helper_address(&p.server)) && p.server.trim().is_empty() {
+                ui.label(theme::muted("MyOpenMath transfer needs to be set up first. Ask the person who runs D.A.D. for the connection details."));
+            } else if question.is_some() {
+                ui.label(theme::muted("Choose where to add your question. If MyOpenMath asks you to sign in, do it here and choose Continue transfer."));
+            } else {
+                ui.label(theme::muted("Connect to MyOpenMath to sign in. D.A.D. remembers the browser session for future transfers."));
+            }
+            let configured = p.token.trim().len() >= 8;
+            let code_id = ui.make_persistent_id("mom_helper_access_code");
+            if !configured || ui.memory(|memory| memory.has_focus(code_id)) {
+                ui.add_space(8.0);
+                field_label(ui, "MyOpenMath access code");
+                let input = ui.add(egui::TextEdit::singleline(&mut p.token).id(code_id).password(true)
+                    .desired_width(260.0).hint_text("Code from your D.A.D. administrator"));
+                input.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "MyOpenMath access code"));
+                if input.changed() {
+                    update(|prefs| prefs.token = p.token.trim().to_owned());
                 }
             }
-            if !ready { crate::kit::gated_reason(ui, "Enter the helper's access code below first."); }
+
+            let ready = valid_address(helper_address(&p.server)) && p.token.trim().len() >= 8;
+            ui.add_space(8.0);
+            let error_id = ui.make_persistent_id("mom_helper_open_error");
+            if pageshell::primary_on(ui, "Connect to MyOpenMath", ready).clicked() {
+                let message = open(question).err().map(|e| format!("Could not open MyOpenMath: {e:?}"));
+                ui.data_mut(|data| data.insert_temp(error_id, message));
+            }
+            if let Some(message) = ui.data(|data| data.get_temp::<Option<String>>(error_id).flatten()) {
+                ui.colored_label(theme::red(), message);
+            }
+            if configured && ui.link("Change access code").clicked() {
+                update(|prefs| prefs.token.clear());
+            }
+
             ui.add_space(6.0);
-            egui::CollapsingHeader::new(theme::muted("Helper settings").size(13.0)).id_salt("mom_helper_cfg").default_open(!ready).show(ui, |ui| {
-                field_label(ui, "Access code");
-                let r = ui.add(egui::TextEdit::singleline(&mut p.token).password(true).desired_width(260.0).hint_text("From whoever runs your helper"));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Helper access code"));
-                let changed_token = r.changed();
-                field_label(ui, "Helper address");
-                let r = ui.add(egui::TextEdit::singleline(&mut p.server).desired_width(260.0));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Helper address"));
-                if changed_token || r.changed() {
-                    let (server, token) = (p.server.clone(), p.token.clone());
-                    update(|q| { q.server = server; q.token = token; });
-                }
-            });
+            egui::CollapsingHeader::new(theme::muted("Advanced connection settings"))
+                .id_salt("mom_helper_cfg").show(ui, |ui| {
+                    field_label(ui, "Helper address");
+                    let input = ui.add(egui::TextEdit::singleline(&mut p.server).desired_width(300.0)
+                        .hint_text(if HOSTED_HELPER.is_empty() { "wss://…" } else { "Use the default connection" }));
+                    input.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Helper address"));
+                    if input.changed() { update(|prefs| prefs.server = p.server.clone()); }
+                    if !p.server.trim().is_empty() && !valid_address(helper_address(&p.server)) {
+                        ui.label(theme::muted("Use a secure wss:// address, or ws:// for a helper on this computer."));
+                    }
+                });
         });
     }
 }
