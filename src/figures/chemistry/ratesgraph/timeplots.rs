@@ -132,8 +132,8 @@ pub(super) fn draw_transform(
     let time_y = bottom + 16.0 + 1.2 * fs + 0.76 * title_size;
     doc.raw(&text_el((left + right) / 2.0, time_y, title_size, "middle", ink, &time_title, "axis"));
     let (name, unit) = transform.title();
-    let y_title = setup.species(&ax_title(name, unit, ya.exp));
-    let y_title_font = if setup.reactant == "A" { title_size } else { fit_label_font(&y_title, title_size, bottom - top) };
+    let y_title = setup.label(&ax_title(name, unit, ya.exp));
+    let y_title_font = if setup.uses_default_labels() { title_size } else { fit_label_font(&y_title, title_size, bottom - top) };
     let tx = 4.0 + 0.84 * title_size;
     let ty = (top + bottom) / 2.0;
     doc.raw(&format!(

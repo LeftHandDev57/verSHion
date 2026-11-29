@@ -42,7 +42,7 @@ impl DataTable {
         if !self.visible() {
             return;
         }
-        let headers: Vec<String> = self.headers().iter().map(|label| setup.species(label)).collect();
+        let headers: Vec<String> = self.headers().iter().map(|label| setup.label(label)).collect();
         let row_height = row_height(font);
         let preferred_width = headers.iter().map(|header| text_w(header, font) + font).fold(9.0 * font, f64::max);
         let cell_width = ((width - 40.0) / headers.len() as f64).min(preferred_width);

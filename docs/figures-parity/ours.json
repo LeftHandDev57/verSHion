@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T02:34:44+00:00",
-  "src_mtime": 1795919444.7466683,
-  "git": "b7d3b034+dirty",
+  "built_at": "2026-11-29T02:49:50+00:00",
+  "src_mtime": 1795920375.5372527,
+  "git": "83592cff+dirty",
   "figures": 213
  },
  "figures": {
@@ -18238,6 +18238,17 @@
      "kind": "text",
      "options": [],
      "default": "A"
+    },
+    {
+     "key": "concentration_unit",
+     "label": "Concentration unit",
+     "kind": "choice",
+     "options": [
+      "M",
+      "mol/L",
+      "mol dm⁻³"
+     ],
+     "default": "M"
     },
     {
      "key": "order",

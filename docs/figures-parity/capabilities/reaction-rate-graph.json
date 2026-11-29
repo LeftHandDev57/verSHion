@@ -98,7 +98,7 @@
    "id": "cap-06b",
    "text": "Write concentrations in M, mol/L or mol dm⁻³",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mode\":\"Compare rate-law plots\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol/L\",\"order\":\"Second\"} + changes:{\"mode\":\"Compare rate-law plots\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\",\"order\":\"Second\"} + param-choice:concentration_unit=M",
    "note": ""
   },
   {

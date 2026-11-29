@@ -617,6 +617,41 @@ fn reactant_names_and_formulas_label_the_same_reaction() {
     assert_eq!(build(&params).0, original);
 }
 
+#[test]
+fn concentration_units_relabel_axes_rates_and_tables_without_rescaling() {
+    for (unit, reciprocal, rate, second_order) in [
+        ("mol/L", "L/mol", "mol L⁻¹ s⁻¹", "L mol⁻¹ s⁻¹"),
+        ("mol dm⁻³", "dm³ mol⁻¹", "mol dm⁻³ s⁻¹", "dm³ mol⁻¹ s⁻¹"),
+    ] {
+        for (order, k_unit) in [("Zero", rate), ("First", "1/s"), ("Second", second_order)] {
+            let mut params = with(&[s("mode", COMPARE), s("order", order), s(table::KEY, table::OPTIONS[2])]);
+            let baseline = setup(&params);
+            params.set_s("concentration_unit", unit);
+            let (svg, report) = build(&params);
+            assert_eq!(baseline.kin, report.kin);
+            assert_eq!(baseline.data_points(), setup(&params).data_points());
+            let labels = all_text(&svg);
+            assert_eq!(labels.lines().filter(|text| *text == format!("[A] ({unit})")).count(), 2);
+            assert!(labels.contains(&format!("1/[A] ({reciprocal})")));
+            assert!(report.readout[0].contains(&format!(" {k_unit};")));
+            assert_eq!(control_label("k", &params).unwrap(), format!("Rate constant k ({k_unit})"));
+            assert_eq!(control_label("a0", &params).unwrap(), format!("Initial concentration [A]₀ ({unit})"));
+            params.set_s("mode", RATE);
+            let (rate_svg, rate_report) = build(&params);
+            assert!(all_text(&rate_svg).contains(&format!("Rate ({rate})")));
+            assert!(rate_report.readout.iter().any(|line| line.contains(&format!(" {rate}"))));
+        }
+    }
+    let mut legacy = with(&[]);
+    let default_svg = build(&legacy).0;
+    legacy.0.remove("concentration_unit");
+    assert_eq!(build(&legacy).0, default_svg);
+    let invalid = with(&[s("reactant_name", "M"), s("concentration_unit", "mol/L"), f("k", 0.0), f("a0", 0.0)]);
+    let notes = build(&invalid).1.notes.join("\n");
+    assert!(notes.contains("would mean M is never used up"));
+    assert!(notes.contains("there is no M to react"));
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()
