@@ -1,7 +1,7 @@
 {
- "checked_at": "2026-11-28T19:18:24",
- "ours_built_at": "2026-11-29T03:18:18+00:00",
- "git": "e59fb6a6+dirty",
+ "checked_at": "2026-11-28T19:30:35",
+ "ours_built_at": "2026-11-29T03:30:29+00:00",
+ "git": "c625d2a7+dirty",
  "figures": {
   "motion-graphs": {
    "caps": {
@@ -21238,12 +21238,12 @@
       {
        "token": "changes:order=Zero",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/416a417e2718eafd.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/defa44c0a8f3af74.png"
       },
       {
        "token": "changes:order=Second",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/46487e0adc831e35.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/cee6515c4d26f6db.png"
       }
      ]
     },
@@ -21255,12 +21255,12 @@
       {
        "token": "changes:a0=2",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/28c936a91c43d49b.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/f358f0c745f7194b.png"
       },
       {
        "token": "changes:k=0.05",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/9ca7860fe0c6b7df.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/45aaa81fcefda0f1.png"
       }
      ]
     },
@@ -21272,12 +21272,12 @@
       {
        "token": "changes:{\"rate_input\":\"First half-life\",\"first_half_life\":5}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/af7c04289a972db7.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/efadd74876f5e013.png"
       },
       {
        "token": "changes:{\"rate_input\":\"First half-life\",\"first_half_life\":5,\"order\":\"Second\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ba856fb19ab35704.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/aa81782da0bfb994.png"
       }
      ]
     },
@@ -21289,7 +21289,7 @@
       {
        "token": "changes:mode=Compare rate-law plots",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b91546c184d6405a.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/22245c6921f90fcf.png"
       }
      ]
     },
@@ -21301,12 +21301,12 @@
       {
        "token": "changes:mode=ln [A] vs time",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a1e913b0dbd0d86a.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/f114a681a8b6e52a.png"
       },
       {
        "token": "changes:mode=1/[A] vs time",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/db31e056c796505e.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/c8c9f5dfcfd3717c.png"
       }
      ]
     },
@@ -21318,17 +21318,17 @@
       {
        "token": "changes:time_series=Data points",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/abc39302e964b7ac.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a6f30f8a08f15d99.png"
       },
       {
        "token": "changes:time_series=Curve and data points",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/4092e7ef5efe1d8e.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/2aeb5a377404b6bc.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_series\":\"Data points\",\"point_count\":5}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ca1788ef9c4a52e8.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/4929bda8ac817eb9.png"
       }
      ]
     },
@@ -21340,17 +21340,17 @@
       {
        "token": "changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"1%\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/9a3f8cae1ad9f5c0.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ebc78e7cf9c9c160.png"
       },
       {
        "token": "changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"2%\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ab97f4b00cca3850.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/c3298745a23e3acd.png"
       },
       {
        "token": "changes:{\"time_series\":\"Curve and data points\",\"data_scatter\":\"5%\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/12f2c94ffb87ffd2.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/543b995d09752bc6.png"
       }
      ]
     },
@@ -21362,7 +21362,7 @@
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_series\":\"Curve and data points\",\"data_scatter\":\"5%\",\"sample_seed\":1}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/2f68c19a6afee620.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/4e85bc68227af0c6.png"
       }
      ]
     },
@@ -21374,12 +21374,12 @@
       {
        "token": "changes:data_table=Time and concentration",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b2e357ea9a7a64c4.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/8ad4cf937585ab54.png"
       },
       {
        "token": "changes:data_table=Include transforms",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b89289b81870ea66.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/e042e69d832c3e5d.png"
       }
      ]
     },
@@ -21397,22 +21397,22 @@
       {
        "token": "changes:guide_count=1",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/38e37aaef44cdb16.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/c2687048a2c9f860.png"
       },
       {
        "token": "changes:guide_count=2",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/4d809356cbfcb1dd.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/2249f1a5ebe51566.png"
       },
       {
        "token": "changes:guide_count=3",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/0e7bc862bf9e81c5.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/765a6cb2aefc462a.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"order\":\"Zero\",\"guide_count\":\"3\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/33eb555cd085f522.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/4da909a256d5241f.png"
       }
      ]
     },
@@ -21424,22 +21424,22 @@
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"Times\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/8817e0efc59ca07f.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/30985d8d6181cb72.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"Half-life count\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a777820230c0a0cb.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ddafda671be02ae9.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"Blank lines\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/83b2f61d183c866d.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/905a1d0bd810d3ed.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"guide_count\":\"3\",\"guide_labels\":\"None\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/e55d9c526c9ef8d7.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/9f34bed0cb72b967.png"
       }
      ]
     },
@@ -21451,32 +21451,32 @@
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"reactant_name\":\"D2O\",\"data_table\":\"Include transforms\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/e415a8b3c80e510f.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/27d02a3dcce9d2ef.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"reactant_name\":\"X2\",\"data_table\":\"Include transforms\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/63146a70842c113f.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/d5af12b786718808.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"reactant_name\":\"H2O2\",\"data_table\":\"Include transforms\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/87bfced67bcd199e.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/28fb9663b96679d1.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"reactant_name\":\"hydrogen peroxide\",\"data_table\":\"Include transforms\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/14101543f9b31b14.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/59202f8663786b48.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"reactant_name\":\"CuSO4·5H2O\",\"data_table\":\"Include transforms\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/7d2ee21f8c618ccd.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/4d4e6d6f7696a971.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"reactant_name\":\"Fe3+\",\"data_table\":\"Include transforms\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/6fc19a31aba4d974.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/87fa06d6a740b72b.png"
       }
      ]
     },
@@ -21488,12 +21488,12 @@
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol/L\",\"order\":\"Second\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/570c73420a30fd03.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/3012fbc27e03e1bd.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\",\"order\":\"Second\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b072c2542e0849d9.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/417461d3a61d7156.png"
       }
      ]
     },
@@ -21505,12 +21505,12 @@
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_unit\":\"Minutes\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/16facfbb37e70af2.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/145db467d9afa8b2.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_unit\":\"Hours\",\"data_table\":\"Include transforms\",\"concentration_unit\":\"mol dm⁻³\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ede9ce5b835401f4.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/7f61479ac3ad96c7.png"
       }
      ]
     },
@@ -21522,12 +21522,12 @@
       {
        "token": "changes:axis_numbers=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/cb12f20ebe2b202a.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a9847d1589c38636.png"
       },
       {
        "token": "changes:{\"mode\":\"Compare rate-law plots\",\"axis_numbers\":false}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/6b3a1c861ce1922a.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ec27cb36bc7edcab.png"
       }
      ]
     },
@@ -21539,7 +21539,7 @@
       {
        "token": "changes:grid=false",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/ee4624ba3cb38985.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/a85e880dc0ffc1a4.png"
       }
      ]
     },
@@ -21551,7 +21551,7 @@
       {
        "token": "changes:style=Print",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b10dbcc5ae037519.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/29fdb7c33d9368df.png"
       }
      ]
     },
@@ -21563,20 +21563,31 @@
       {
        "token": "changes:{\"title_style\":\"Text\",\"title\":\"Decomposition study\"}",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/3becf630a561a2e3.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/d425dcea63295af0.png"
       },
       {
        "token": "changes:title_style=Blank line",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/df1c282fbad8e754.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/7bc512c14e42a16c.png"
       }
      ]
     },
     "cap-07e": {
-     "pass": false,
-     "why": "no evidence",
+     "pass": true,
+     "why": "ok",
      "class": "control",
-     "renders": []
+     "renders": [
+      {
+       "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_title_text\":\"Elapsed time\",\"concentration_title_style\":\"Blank line\",\"log_title_style\":\"None\",\"reciprocal_title_text\":\"Reciprocal concentration\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b9766ad307a512c2.png"
+      },
+      {
+       "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_title_style\":\"Blank line\",\"concentration_title_text\":\"Reactant concentration\",\"log_title_text\":\"Log concentration\",\"reciprocal_title_style\":\"None\"}",
+       "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/6814cae83b7474b9.png"
+      }
+     ]
     },
     "cap-07f": {
      "pass": true,
@@ -21586,7 +21597,7 @@
       {
        "token": "changes:label_size=Large",
        "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
-       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/826c6bc664ba58f1.png"
+       "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/0108cee0a2c97d69.png"
       }
      ]
     }

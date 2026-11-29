@@ -94,7 +94,7 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 | phase-diagram | `phase-diagram` | 31 | 3 | 7 | — | 17 |
 | photoelectron-spectrum | `photoelectron-spectrum` | 18 | 1 | 6 | reference has a student version; ours has no show_answers | 100 |
 | potential-energy-diagram | `reaction-energy-diagram` | 60 | 3 | 7 | — | 100 |
-| rate-law-graphs | `reaction-rate-graph` | 33 | 2 | 7 | — | 94 |
+| rate-law-graphs | `reaction-rate-graph` | 43 | 2 | 7 | — | 99 |
 | structure-editor | `organic-structure` | 9 | 0 | 4 | reference mentions click/drag; ours has no handles | 100 |
 | temperature-reading | `temperature-reading` | 10 | 1 | 5 | — | 100 |
 | titration-curve | `titration-curve` | 46 | 2 | 5 | — | 100 |
@@ -124,9 +124,9 @@ The click/drag column is a keyword hint. The ledger and the round's task run are
 
 Our figures with no reference page: 122
 
-Generated: 2026-11-29T03:18:24+00:00 · probe: 2026-11-28T19:18:24
+Generated: 2026-11-29T03:30:35+00:00 · probe: 2026-11-28T19:30:35
 
-**Pooled 93.4** · mean 92.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 93.4** · mean 92.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -210,13 +210,12 @@ Comparable with the frozen baseline: **yes**
   - cap-06 [control 3] Label the glass rod, paper, solvent front, pencil line, solvent and beaker — no evidence
 - `pendulum`: 93 (42/45)
   - cap-04 [control 3] Letter the swing's three positions A, B and C, each letter editable — no evidence
-- `reaction-rate-graph`: 94 (67/71)
-  - cap-07e [control 3] Give each axis title as text, a blank line, or none — no evidence
-  - cap-04b [output 1] Copy the data for a spreadsheet — no evidence
 - `torque`: 97 (90/93)
   - cap-06d [control 3] Draw the forces holding the beam up — no evidence
 - `transformations`: 98 (120/122)
   - cap-02j [interaction 2] Place a transformation's line or center on the grid with a preview — no evidence
+- `reaction-rate-graph`: 99 (70/71)
+  - cap-04b [output 1] Copy the data for a spreadsheet — no evidence
 - `circle`: 99 (161/163)
   - cap-01g [interaction 2] Drag any point on the figure, not only A — no evidence
 - `angles`: 100 (71/71)

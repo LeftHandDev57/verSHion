@@ -140,7 +140,7 @@
    "id": "cap-07e",
    "text": "Give each axis title as text, a blank line, or none",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"mode\":\"Compare rate-law plots\",\"time_title_text\":\"Elapsed time\",\"concentration_title_style\":\"Blank line\",\"log_title_style\":\"None\",\"reciprocal_title_text\":\"Reciprocal concentration\"} + changes:{\"mode\":\"Compare rate-law plots\",\"time_title_style\":\"Blank line\",\"concentration_title_text\":\"Reactant concentration\",\"log_title_text\":\"Log concentration\",\"reciprocal_title_style\":\"None\"}",
    "note": ""
   },
   {

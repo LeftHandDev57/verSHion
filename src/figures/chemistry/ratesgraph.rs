@@ -35,8 +35,10 @@ use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subjec
 mod species;
 mod table;
 mod timeplots;
+mod titles;
 mod units;
 use table::DataTable;
+use titles::{AxisTitle, Placement, Quantity};
 use units::{ConcentrationUnit, TimeUnit};
 use timeplots::{draw_data_points, draw_transform, fit_data};
 pub use timeplots::Transform;
@@ -95,7 +97,7 @@ pub fn defs() -> Vec<FigureDef> {
 }
 
 fn params() -> Vec<ParamDef> {
-    vec![
+    let mut params = vec![
         ParamDef::choice("mode", "Graph", &MODES, MODES[0]),
         ParamDef::text("reactant_name", "Reactant", "A").hint("Enter a name or a formula such as H2O2"),
         ParamDef::choice("title_style", "Chart title", &super::frame::TITLE3, "None"),
@@ -135,7 +137,9 @@ fn params() -> Vec<ParamDef> {
         answers_param().hint("Off keeps the axes, the curve and the guides, and turns the half-lives, rates, slope and intercept into blanks (and the order and k, when the curve is the given)"),
         svg::style_param(),
         svg::label_size_param(),
-    ]
+    ];
+    params.extend(titles::params());
+    params
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -281,7 +285,7 @@ pub fn relevant(key: &str, p: &Params) -> bool {
         "guide_count" | "guide_labels" => (mode.is_empty() || mode == MODES[0] || mode == COMPARE) && bo(p, "half_lives", true),
         "product" => p.s("mode") == MODES[2] || time_series(p).curve(),
         "title" => p.s("title_style") == "Text",
-        _ => true,
+        _ => titles::relevant(key, p),
     }
 }
 
@@ -513,6 +517,7 @@ pub struct Setup {
     reactant: String,
     concentration_unit: ConcentrationUnit,
     time_unit: TimeUnit,
+    axis_titles: [AxisTitle; 5],
 }
 
 impl Setup {
@@ -534,6 +539,10 @@ impl Setup {
 
     fn axis_exponent(&self, exponent: i32) -> i32 {
         if self.axis_numbers { exponent } else { 0 }
+    }
+
+    fn axis_title(&self, quantity: Quantity) -> &AxisTitle {
+        &self.axis_titles[quantity as usize]
     }
 
     /// The same positive concentration samples feed each time plot and its table.
@@ -696,6 +705,7 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         reactant,
         concentration_unit: ConcentrationUnit::read(p),
         time_unit: TimeUnit::read(p),
+        axis_titles: titles::read(p),
     };
     (st, n)
 }
@@ -1102,6 +1112,16 @@ pub fn build(p: &Params) -> (String, Report) {
     };
     let x_title = st.label(&x_title);
     let y_title = st.label(&y_title);
+    let (x_quantity, y_quantity) = match st.mode {
+        Mode::Conc => (Quantity::Time, Quantity::Concentration),
+        Mode::Linear => (Quantity::Time, match order {
+            Order::Zero => Quantity::Concentration,
+            Order::First => Quantity::Log,
+            Order::Second => Quantity::Reciprocal,
+        }),
+        Mode::Transformed(transform) => (Quantity::Time, transform.quantity()),
+        Mode::Rate => (Quantity::Concentration, Quantity::Rate),
+    };
     let guide_fraction = |n: u32| {
         let divisor = 1u32 << n;
         let label = st.species(&format!("[A]₀/{divisor}"));
@@ -1562,13 +1582,16 @@ pub fn build(p: &Params) -> (String, Report) {
         let group = ng + anns.len() + index;
         d.raw(&format!(r##"<text x="{x:.2}" y="{caption_y:.2}" font-size="{fs_ax:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" data-o="label" data-f="hl{n}v" data-g="{group}">{}</text>"##, esc(caption)));
     }
-    let x_title_font = if st.uses_default_labels() { fs_t } else { fit_label_font(&x_title, fs_t, right - left) };
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + caption_h, x_title_font, "middle", ink_c, &x_title, "axis"));
-    {
-        let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
-        let y_title_font = if st.uses_default_labels() { fs_t } else { fit_label_font(&y_title, fs_t, bottom - top) };
-        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{y_title_font:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(&y_title)));
-    }
+    st.axis_title(x_quantity).draw(&mut d, &x_title, Placement {
+        at: ((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + caption_h),
+        font: fs_t, room: right - left, vertical: false, fit_automatic: !st.uses_default_labels(),
+        exponent: st.axis_exponent(xa.exp),
+    });
+    st.axis_title(y_quantity).draw(&mut d, &y_title, Placement {
+        at: (4.0 + 0.84 * fs_t, (top + bottom) / 2.0),
+        font: fs_t, room: bottom - top, vertical: true, fit_automatic: !st.uses_default_labels(),
+        exponent: st.axis_exponent(ya.exp),
+    });
     for (gi, ((vi, c), jb)) in best_out.iter().zip(&jobs).enumerate() {
         for (k, line) in jb.variants[*vi].iter().enumerate() {
             d.raw(&halo_el(c.0, c.2 + k as f64 * lh, fs_lab, c.1, jb.color, line, &jb.own, gi));

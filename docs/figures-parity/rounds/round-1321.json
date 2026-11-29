@@ -1,0 +1,40 @@
+{
+ "round": 1321,
+ "figure": "reaction-rate-graph",
+ "capability": "cap-07e",
+ "hypothesis": "Give each plotted quantity its own axis-title setting for custom text, an answer line, or no title. Preserve automatic labels derived from species and units when no custom text is entered.",
+ "started_at": "2026-11-28T19:18:46",
+ "git": "c625d2a7",
+ "before": {
+  "figure": 94.4,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T19:31:13",
+ "after": {
+  "figure": 98.6,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_title_text\":\"Elapsed time\",\"concentration_title_style\":\"Blank line\",\"log_title_style\":\"None\",\"reciprocal_title_text\":\"Reciprocal concentration\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/b9766ad307a512c2.png"
+   },
+   {
+    "token": "changes:{\"mode\":\"Compare rate-law plots\",\"time_title_style\":\"Blank line\",\"concentration_title_text\":\"Reactant concentration\",\"log_title_text\":\"Log concentration\",\"reciprocal_title_style\":\"None\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-reaction-r-93a2911a69473ea5/.figures-parity/renders/reaction-rate-graph/6814cae83b7474b9.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can set each plotted quantity’s axis title to text, a blank line, or none while preserving the scale of numbered axes.",
+ "result": "hit",
+ "evidence": "41 figure tests and census_baseline passed in figtest with zero census changes. Ref 5 actions and desktop 12. Independent review verified the mixed title styles, Student and Print, and scientific scale markers for a fast reaction.",
+ "next": "reaction-rate-graph cap-04b"
+}

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T03:18:18+00:00",
-  "src_mtime": 1795922120.9762447,
-  "git": "e59fb6a6+dirty",
+  "built_at": "2026-11-29T03:30:29+00:00",
+  "src_mtime": 1795922843.2711377,
+  "git": "c625d2a7+dirty",
   "figures": 213
  },
  "figures": {
@@ -18508,6 +18508,96 @@
       "Small"
      ],
      "default": "Medium"
+    },
+    {
+     "key": "time_title_style",
+     "label": "Time axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "time_title_text",
+     "label": "Time title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "concentration_title_style",
+     "label": "Concentration axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "concentration_title_text",
+     "label": "Concentration title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "log_title_style",
+     "label": "Log axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "log_title_text",
+     "label": "Log title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "reciprocal_title_style",
+     "label": "Reciprocal axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "reciprocal_title_text",
+     "label": "Reciprocal title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "rate_title_style",
+     "label": "Rate axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "rate_title_text",
+     "label": "Rate title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     }
    ],
    "handle_list": [

@@ -772,6 +772,64 @@ fn chart_title_modes_preserve_plot_geometry_and_handle_positions() {
     }));
 }
 
+#[test]
+fn axis_titles_are_independent_and_keep_automatic_units() {
+    let mut params = with(&[
+        s("mode", COMPARE), s("time_unit", "Minutes"), s("concentration_unit", "mol/L"),
+    ]);
+    let automatic = build(&params).0;
+    for (prefix, label, auto, count) in [
+        ("time", "Elapsed time", "Time (min)", 3),
+        ("concentration", "Reactant concentration", "[A] (mol/L)", 1),
+        ("log", "Log concentration", "ln [A]", 1),
+        ("reciprocal", "Reciprocal concentration", "1/[A] (L/mol)", 1),
+    ] {
+        let text_key = format!("{prefix}_title_text");
+        let style_key = format!("{prefix}_title_style");
+        assert!(all_text(&automatic).lines().any(|line| line == auto));
+        params.set_s(&text_key, label);
+        let (custom, report) = build(&params);
+        assert_eq!(all_text(&custom).lines().filter(|line| *line == label).count(), count);
+        assert_eq!(report.halves, build(&with(&[s("mode", COMPARE)])).1.halves);
+        params.set_s(&style_key, "Blank line");
+        params.set_b(SHOW_ANSWERS, false);
+        let blank = build(&params).0;
+        assert_eq!(blank.matches(r#"data-o="axis-title""#).count(), count);
+        assert!(!all_text(&blank).contains(label));
+        params.set_b(SHOW_ANSWERS, true);
+        params.set_s(&style_key, "None");
+        let hidden = build(&params).0;
+        assert!(!hidden.contains(r#"data-o="axis-title""#));
+        assert!(!all_text(&hidden).lines().any(|line| line == auto || line == label));
+        params.0.remove(&style_key);
+        params.0.remove(&text_key);
+        assert_eq!(build(&params).0, automatic);
+    }
+    params.set_s("mode", RATE);
+    params.set_s("concentration_title_text", "Reactant");
+    params.set_s("rate_title_text", "Reaction speed");
+    let rate = all_text(&build(&params).0);
+    assert!(rate.lines().any(|line| line == "Reactant"));
+    assert!(rate.lines().any(|line| line == "Reaction speed"));
+
+    for style in ["Text", "Blank line", "None"] {
+        let mut scaled = with(&[
+            f("k", 100_000.0), f("a0", 1e-6),
+            s("time_title_style", style), s("time_title_text", "Time in seconds"),
+            s("concentration_title_style", style), s("concentration_title_text", "Reactant"),
+        ]);
+        let (numbered, report) = build(&scaled);
+        assert_ne!(report.x_exp, 0);
+        assert_ne!(report.y_exp, 0);
+        let markers: Vec<_> = texts(&numbered).into_iter().filter(|item| item.kind == "axis-scale").collect();
+        assert_eq!(markers.len(), 2);
+        assert!(markers.iter().any(|item| item.rot.is_none() && item.text == format!("× 10{}", sup(report.x_exp))));
+        assert!(markers.iter().any(|item| item.rot.is_some() && item.text == format!("× 10{}", sup(report.y_exp))));
+        scaled.set_b("axis_numbers", false);
+        assert!(!build(&scaled).0.contains(r#"data-o="axis-scale""#));
+    }
+}
+
 /// The pixel points of a path as data values through the report's frame.
 fn to_data(pts: &[Pt], fr: &Frame) -> Vec<Pt> {
     pts.iter()

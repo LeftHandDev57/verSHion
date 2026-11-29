@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-11-29T03:18:24+00:00",
+ "generated_at": "2026-11-29T03:30:35+00:00",
  "spec_generated_at": "2026-11-27T21:30:07+00:00",
  "figures": [
   {
@@ -6783,9 +6783,19 @@
     "dec",
     "show_answers",
     "style",
-    "label_size"
+    "label_size",
+    "time_title_style",
+    "time_title_text",
+    "concentration_title_style",
+    "concentration_title_text",
+    "log_title_style",
+    "log_title_text",
+    "reciprocal_title_style",
+    "reciprocal_title_text",
+    "rate_title_style",
+    "rate_title_text"
    ],
-   "param_count": 33,
+   "param_count": 43,
    "handles": 2,
    "label_drag": false,
    "show_answers": true,

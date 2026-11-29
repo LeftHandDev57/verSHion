@@ -1,6 +1,6 @@
 //! The transformed time plots used to compare integrated rate laws.
-use super::{ax_title, axis, fit_label_font, path_d, samples, text_el, text_w, Axis, Frame, Order, Pt, Setup, FONT};
-use crate::figures::svg::{esc, Doc};
+use super::{ax_title, axis, path_d, samples, text_el, text_w, Axis, Frame, Order, Placement, Pt, Quantity, Setup};
+use crate::figures::svg::Doc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Transform {
@@ -9,6 +9,13 @@ pub enum Transform {
 }
 
 impl Transform {
+    pub(super) fn quantity(self) -> Quantity {
+        match self {
+            Self::Log => Quantity::Log,
+            Self::Reciprocal => Quantity::Reciprocal,
+        }
+    }
+
     pub(super) fn value(self, concentration: f64) -> f64 {
         match self {
             Self::Log => concentration.ln(),
@@ -130,16 +137,18 @@ pub(super) fn draw_transform(
     }
     let time_title = setup.label(&ax_title("Time", "s", setup.axis_exponent(xa.exp)));
     let time_y = bottom + 16.0 + 1.2 * fs + 0.76 * title_size;
-    doc.raw(&text_el((left + right) / 2.0, time_y, title_size, "middle", ink, &time_title, "axis"));
+    setup.axis_title(Quantity::Time).draw(doc, &time_title, Placement {
+        at: ((left + right) / 2.0, time_y),
+        font: title_size, room: right - left, vertical: false, fit_automatic: false,
+        exponent: setup.axis_exponent(xa.exp),
+    });
     let (name, unit) = transform.title();
     let y_title = setup.label(&ax_title(name, unit, setup.axis_exponent(ya.exp)));
-    let y_title_font = if setup.uses_default_labels() { title_size } else { fit_label_font(&y_title, title_size, bottom - top) };
-    let tx = 4.0 + 0.84 * title_size;
-    let ty = (top + bottom) / 2.0;
-    doc.raw(&format!(
-        r#"<text x="{tx:.2}" y="{ty:.2}" font-size="{y_title_font:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"#,
-        esc(&y_title),
-    ));
+    setup.axis_title(transform.quantity()).draw(doc, &y_title, Placement {
+        at: (4.0 + 0.84 * title_size, (top + bottom) / 2.0),
+        font: title_size, room: bottom - top, vertical: true, fit_automatic: !setup.uses_default_labels(),
+        exponent: setup.axis_exponent(ya.exp),
+    });
     draw_data_points(doc, frame, data, Some(transform), print);
 }
 
