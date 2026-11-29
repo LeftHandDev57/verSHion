@@ -1,8 +1,8 @@
 # Figures parity score
 
-Generated: 2026-11-29T02:48:41+00:00 · probe: 2026-11-28T18:48:41
+Generated: 2026-11-29T03:04:16+00:00 · probe: 2026-11-28T19:04:16
 
-**Pooled 96.8** · mean 96.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 97.7** · mean 97.3 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
@@ -27,13 +27,6 @@ Comparable with the frozen baseline: **yes**
   - cap-02 [control 3] Draw X's instead of dots as the marks — no evidence
   - cap-03c [version 3] Put a blank line in place of the chart or axis title for students — no evidence
   - cap-04d [control 3] Choose which ticks are numbered (every tick, every 2nd, 4th, 5th or 10th, or none) — no evidence
-- `normal-curve`: 42 (45/107)
-  - cap-04f [core 5] Find a region's bound from its area, as invNorm does — no evidence
-  - cap-01b [control 3] Tick the axis out to 4 standard deviations either side instead of 3 — no evidence
-  - cap-02b [control 3] Number the ticks as mu, mu ± sigma, mu ± 2 sigma … — no evidence
-  - cap-02c [version 3] Put blank lines under the ticks for students to fill in — no evidence
-  - cap-02d [control 3] Leave the ticks unnumbered — no evidence
-  - cap-02e [control 3] Add a second row of numbers under the first — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
@@ -90,6 +83,7 @@ Comparable with the frozen baseline: **yes**
 - `micropipette-reading`: 100 (28/28)
 - `motion-graphs`: 100 (89/89)
 - `motion-map`: 100 (87/87)
+- `normal-curve`: 100 (107/107)
 - `nuclide-notation`: 100 (78/78)
 - `number-line`: 100 (71/71)
 - `ogive`: 100 (75/75)

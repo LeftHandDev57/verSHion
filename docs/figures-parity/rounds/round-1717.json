@@ -1,0 +1,35 @@
+{
+ "round": 1717,
+ "figure": "normal-curve",
+ "capability": "cap-04i",
+ "hypothesis": "Each region can format its existing area as a percent. The default remains a probability, and both formats use the same area calculation for every region shape and input mode.",
+ "started_at": "2026-11-28T08:01:31",
+ "git": "0e21f5e8",
+ "before": {
+  "figure": 77.6,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:12:29",
+ "after": {
+  "figure": 80.4,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:area_display=Percent",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/9f01944fe3035ec8.png"
+   }
+  ]
+ },
+ "checker": "pass: The Percent control changes only the selected region’s area label, matches the reference value, and preserves student and Print behavior.",
+ "result": "hit",
+ "evidence": "33 Normal Curve tests, 7 share-link tests, 5 saved-start tests, and the registry SVG census passed with zero changed figure ids. Strict Normal Curve probe passed. Task reference 4 actions, app 4 (unfinished) to 5 (finished).",
+ "next": "normal-curve cap-04j"
+}

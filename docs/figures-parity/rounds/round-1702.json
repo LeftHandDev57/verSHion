@@ -1,0 +1,29 @@
+{
+ "round": 1702,
+ "figure": "normal-curve",
+ "capability": "cap-01b",
+ "hypothesis": "An axis option for four standard deviations adds the two outer ticks and leaves the three-deviation opening state intact. Evidence: the alternate tick extent changes the render. Expected normal-curve +2.8 points.",
+ "started_at": "2026-11-27T23:11:34",
+ "git": "482e32be",
+ "before": {
+  "figure": 46.7,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:25:41",
+ "after": {
+  "figure": 46.7,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": false,
+  "why": "no evidence",
+  "class": "control",
+  "renders": []
+ },
+ "checker": "fail: Selecting 4 SD clips the `z = −4.1` cutoff label at the left edge.",
+ "result": "miss",
+ "evidence": "17 Normal Curve tests and the SVG census passed, with zero changed census IDs. Provisional strict probe passed at 49.5 before the evidence was withdrawn after the checker found clipping. Task: reference 2 actions, app 2 unsuccessful actions before and 3 actions to finish after.",
+ "next": "Retry normal-curve cap-01b with room for bound and tick labels."
+}

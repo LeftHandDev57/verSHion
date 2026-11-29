@@ -2127,7 +2127,7 @@ const SCATTERPLOT: &[Faq] = &[
 const NORMAL_CURVE: &[Faq] = &[
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The curve and the shaded region stay and the probability is hidden, so students find the area. Student + key saves both versions.",
+        a: "Turn off Show answers. The curve and shading stay. The student finds the area from the bounds, or finds the bounds from the given area. Student + key saves both versions.",
     },
     Faq {
         q: "What is the 68-95-99.7 rule?",
@@ -2135,7 +2135,7 @@ const NORMAL_CURVE: &[Faq] = &[
     },
     Faq {
         q: "Should I give the bounds as values or z-scores?",
-        a: "Use x values for a real measurement such as an exam score, and z-scores for a standard normal question. A z-score is the number of standard deviations a value is above (positive) or below (negative) the mean.",
+        a: "Use x values for a measurement and z-scores for signed distances from the mean in standard deviations. To calculate a cutoff, choose Area and enter a decimal, fraction or percent. Between and Outside find two cutoffs equally far from the mean.",
     },
     Faq {
         q: "What do Below, Above, Between and Outside shade?",

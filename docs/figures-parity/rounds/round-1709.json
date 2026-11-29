@@ -1,0 +1,35 @@
+{
+ "round": 1709,
+ "figure": "normal-curve",
+ "capability": "cap-02f",
+ "hypothesis": "Extend both tails equally for a typed outside tick and show its numeric label to ten decimal places when needed. Verify the edge cases and the existing typed-tick task.",
+ "started_at": "2026-11-28T00:21:26",
+ "git": "6128a4ea",
+ "before": {
+  "figure": 60.7,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:30:37",
+ "after": {
+  "figure": 63.6,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"extra_ticks\":\"62.5, 137.5, 330/2, 1/3\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/458861efd4c3df4d.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can add correctly placed ticks, including fractions and outliers, while keeping the mean centered.",
+ "result": "hit",
+ "evidence": "22 focused figtest tests and the registry SVG census passed with zero changed census IDs. Strict scoped probe passed. Task: reference 2 actions, app 5 to 5, with the edge examples correcting symmetric extent and fraction precision.",
+ "next": "normal-curve cap-03a"
+}

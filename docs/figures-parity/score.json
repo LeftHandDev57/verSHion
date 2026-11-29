@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-29T02:48:41+00:00",
- "probe_checked_at": "2026-11-28T18:48:41",
+ "generated_at": "2026-11-29T03:04:16+00:00",
+ "probe_checked_at": "2026-11-28T19:04:16",
  "comparable": true,
  "drift": [],
- "pooled": 96.8,
- "mean": 96.6,
+ "pooled": 97.7,
+ "mean": 97.3,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -389,152 +389,11 @@
    "gaps": []
   },
   "normal-curve": {
-   "score": 42.1,
-   "got": 45.0,
+   "score": 100.0,
+   "got": 107.0,
    "total": 107.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-04f",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Find a region's bound from its area, as invNorm does",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Tick the axis out to 4 standard deviations either side instead of 3",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Number the ticks as mu, mu ± sigma, mu ± 2 sigma …",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Put blank lines under the ticks for students to fill in",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Leave the ticks unnumbered",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add a second row of numbers under the first",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02f",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add more ticks at values you type",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw a line up to the curve at each standard deviation",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Make the standard-deviation lines solid rather than dashed",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the percent in each section by the empirical rule (34%, 13.5%, 2.35% …)",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the exact percent in each section",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04g",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Shade up to four regions on one curve",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04i",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write a region's area as a percent",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04j",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave a region's area as a blank line for students",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Mark a value with a dotted line up to the curve, labelled with the value",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with its z-score",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with its percentile rank",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Label a marked value with your own text",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Show a density axis",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Put a blank line in place of the chart or axis title for students",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "nuclide-notation": {
    "score": 100.0,

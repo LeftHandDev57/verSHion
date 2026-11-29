@@ -1,0 +1,35 @@
+{
+ "round": 1711,
+ "figure": "normal-curve",
+ "capability": "cap-03b",
+ "hypothesis": "A guide-style choice changes only the standard-deviation guides from dashed to solid. Existing figures keep their dashed or guides-off render. Expected +2.8 points.",
+ "started_at": "2026-11-28T00:44:39",
+ "git": "842d3cb5",
+ "before": {
+  "figure": 66.4,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T00:54:26",
+ "after": {
+  "figure": 69.2,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"sd_guides\":true,\"sd_guide_style\":\"Solid\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/b91e37c1b9b3f278.png"
+   }
+  ]
+ },
+ "checker": "pass: The Guide style control switches standard-deviation guides from dashed to solid and preserves the shading bounds.",
+ "result": "hit",
+ "evidence": "24 focused figtest tests and the SVG census passed, zero changed census IDs. Strict scoped probe passed. Task: reference 2 actions, app 3 before and 4 to finish after. Isolated PNGs and a regression test verify that only the guide dash pattern changes.",
+ "next": "normal-curve cap-03c"
+}

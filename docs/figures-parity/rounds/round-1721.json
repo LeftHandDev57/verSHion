@@ -1,0 +1,35 @@
+{
+ "round": 1721,
+ "figure": "normal-curve",
+ "capability": "cap-05b",
+ "hypothesis": "Give each populated mark its own label choice for the entered x value or the z-score computed from the distribution. The dotted guide remains at the same x value.",
+ "started_at": "2026-11-28T08:51:59",
+ "git": "025a7438",
+ "before": {
+  "figure": 86.0,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:03:30",
+ "after": {
+  "figure": 88.8,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"mark_1\":\"107.5\",\"mark_display_1\":\"z-score\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/de3b93313e2276fd.png"
+   }
+  ]
+ },
+ "checker": "pass: The Mark label control correctly displays `z = 0.5` at 107.5 and preserves the dotted guide.",
+ "result": "hit",
+ "evidence": "38 Normal Curve tests and registry SVG census passed with zero changed figure ids; strict probe passed; reference 4 actions, app 4 (unfinished) to 5 (finished); pixel comparison confirmed a label-only change.",
+ "next": "normal-curve cap-05c"
+}

@@ -1,0 +1,50 @@
+{
+ "round": 1701,
+ "figure": "normal-curve",
+ "capability": "cap-04f",
+ "hypothesis": "Neutral ink and a diagonal hatch in Normal Curve Print allow an independent check of the existing inverse-normal area controls. Evidence: area override renders for each of the four region shapes. Expected normal-curve +4.6 points.",
+ "started_at": "2026-11-27T22:13:11",
+ "git": "c43289b3",
+ "before": {
+  "figure": 42.1,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:11:22",
+ "after": {
+  "figure": 46.7,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "core",
+  "renders": [
+   {
+    "token": "changes:{\"by\":\"Area\",\"region\":\"Above\",\"area\":\"0.1\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/96a70a8c353b2549.png"
+   },
+   {
+    "token": "changes:{\"by\":\"Area\",\"region\":\"Below\",\"area\":\"10%\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/cac0743fcd8aed52.png"
+   },
+   {
+    "token": "changes:{\"by\":\"Area\",\"region\":\"Between\",\"area\":\"1/10\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/d640b962f082c6ca.png"
+   },
+   {
+    "token": "changes:{\"by\":\"Area\",\"region\":\"Outside\",\"area\":\"0.1\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/d9730c8622b58c91.png"
+   }
+  ]
+ },
+ "checker": "pass: Area mode finds the correct bounds for all four region shapes, and the hatched Print copy is greyscale.",
+ "result": "hit",
+ "evidence": "Full figtest figure suite, combined across resumed runs of the same binary: 3785 passed, 56 ignored, zero failed. Normal Curve 16 passed. SVG census passed with zero changed IDs. Strict scoped probe passed four area overrides. Task: reference 4 actions, app 7 to 7. Both Print modes render neutral pixels with diagonal hatching.",
+ "next": "normal-curve cap-01b"
+}

@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T02:48:34+00:00",
-  "src_mtime": 1795920415.1941123,
-  "git": "6f04999b+dirty",
+  "built_at": "2026-11-29T03:04:15+00:00",
+  "src_mtime": 1795921388.790111,
+  "git": "c4972807+dirty",
   "figures": 213
  },
  "figures": {
@@ -38749,13 +38749,21 @@
     },
     {
      "key": "by",
-     "label": "Bounds are",
+     "label": "Find bounds from",
      "kind": "choice",
      "options": [
       "x values",
-      "z-scores"
+      "z-scores",
+      "Area"
      ],
      "default": "x values"
+    },
+    {
+     "key": "area",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "a",
@@ -38773,10 +38781,428 @@
     },
     {
      "key": "show_prob",
-     "label": "Write the area as a probability",
+     "label": "Write the shaded area",
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "area_display",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
+    },
+    {
+     "key": "blank_area",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "region_2",
+     "label": "Shade",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Below",
+      "Above",
+      "Between",
+      "Outside"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "by_2",
+     "label": "Find bounds from",
+     "kind": "choice",
+     "options": [
+      "x values",
+      "z-scores",
+      "Area"
+     ],
+     "default": "x values"
+    },
+    {
+     "key": "area_2",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "a_2",
+     "label": "Lower bound",
+     "kind": "float",
+     "options": [],
+     "default": "100.0"
+    },
+    {
+     "key": "b_2",
+     "label": "Upper bound",
+     "kind": "float",
+     "options": [],
+     "default": "115.0"
+    },
+    {
+     "key": "show_prob_2",
+     "label": "Write the shaded area",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "area_display_2",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
+    },
+    {
+     "key": "blank_area_2",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "region_3",
+     "label": "Shade",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Below",
+      "Above",
+      "Between",
+      "Outside"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "by_3",
+     "label": "Find bounds from",
+     "kind": "choice",
+     "options": [
+      "x values",
+      "z-scores",
+      "Area"
+     ],
+     "default": "x values"
+    },
+    {
+     "key": "area_3",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "a_3",
+     "label": "Lower bound",
+     "kind": "float",
+     "options": [],
+     "default": "115.0"
+    },
+    {
+     "key": "b_3",
+     "label": "Upper bound",
+     "kind": "float",
+     "options": [],
+     "default": "130.0"
+    },
+    {
+     "key": "show_prob_3",
+     "label": "Write the shaded area",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "area_display_3",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
+    },
+    {
+     "key": "blank_area_3",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "region_4",
+     "label": "Shade",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Below",
+      "Above",
+      "Between",
+      "Outside"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "by_4",
+     "label": "Find bounds from",
+     "kind": "choice",
+     "options": [
+      "x values",
+      "z-scores",
+      "Area"
+     ],
+     "default": "x values"
+    },
+    {
+     "key": "area_4",
+     "label": "Shaded area",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "a_4",
+     "label": "Lower bound",
+     "kind": "float",
+     "options": [],
+     "default": "130.0"
+    },
+    {
+     "key": "b_4",
+     "label": "Upper bound",
+     "kind": "float",
+     "options": [],
+     "default": "145.0"
+    },
+    {
+     "key": "show_prob_4",
+     "label": "Write the shaded area",
+     "kind": "bool",
+     "options": [],
+     "default": "true"
+    },
+    {
+     "key": "area_display_4",
+     "label": "Area display",
+     "kind": "choice",
+     "options": [
+      "Probability",
+      "Percent"
+     ],
+     "default": "Probability"
+    },
+    {
+     "key": "blank_area_4",
+     "label": "Blank area in student copy",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "mark_1",
+     "label": "Value 1",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_display_1",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score",
+      "Percentile",
+      "Text"
+     ],
+     "default": "Value"
+    },
+    {
+     "key": "mark_text_1",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_2",
+     "label": "Value 2",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_display_2",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score",
+      "Percentile",
+      "Text"
+     ],
+     "default": "Value"
+    },
+    {
+     "key": "mark_text_2",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_3",
+     "label": "Value 3",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_display_3",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score",
+      "Percentile",
+      "Text"
+     ],
+     "default": "Value"
+    },
+    {
+     "key": "mark_text_3",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_4",
+     "label": "Value 4",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_display_4",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score",
+      "Percentile",
+      "Text"
+     ],
+     "default": "Value"
+    },
+    {
+     "key": "mark_text_4",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_5",
+     "label": "Value 5",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_display_5",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score",
+      "Percentile",
+      "Text"
+     ],
+     "default": "Value"
+    },
+    {
+     "key": "mark_text_5",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_6",
+     "label": "Value 6",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "mark_display_6",
+     "label": "Mark label",
+     "kind": "choice",
+     "options": [
+      "Value",
+      "z-score",
+      "Percentile",
+      "Text"
+     ],
+     "default": "Value"
+    },
+    {
+     "key": "mark_text_6",
+     "label": "Custom label",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "sd_guides",
+     "label": "Show standard-deviation guides",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "sd_guide_style",
+     "label": "Guide style",
+     "kind": "choice",
+     "options": [
+      "Dashed",
+      "Solid"
+     ],
+     "default": "Dashed"
+    },
+    {
+     "key": "section_percent",
+     "label": "Section percentages",
+     "kind": "choice",
+     "options": [
+      "Off",
+      "Empirical rule",
+      "Exact"
+     ],
+     "default": "Off"
+    },
+    {
+     "key": "tick_extent",
+     "label": "Tick extent",
+     "kind": "choice",
+     "options": [
+      "3 SD",
+      "4 SD"
+     ],
+     "default": "3 SD"
     },
     {
      "key": "ticks",
@@ -38785,10 +39211,40 @@
      "options": [
       "Values",
       "z-scores",
+      "Mean and SD",
       "Values and z-scores",
+      "Blank lines",
       "None"
      ],
      "default": "Values"
+    },
+    {
+     "key": "second_ticks",
+     "label": "Second axis row",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "None",
+      "Values",
+      "z-scores",
+      "Mean and SD",
+      "Blank lines"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "extra_ticks",
+     "label": "Additional ticks",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "density_axis",
+     "label": "Show density axis",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "tick_direction",
@@ -38808,11 +39264,25 @@
      "default": ""
     },
     {
+     "key": "blank_title",
+     "label": "Blank chart title for students",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "x_title",
      "label": "Horizontal axis title",
      "kind": "text",
      "options": [],
      "default": ""
+    },
+    {
+     "key": "blank_x_title",
+     "label": "Blank axis title for students",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "style",

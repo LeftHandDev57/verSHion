@@ -547,10 +547,22 @@ static SCATTERPLOT: [RefSection; 4] = [
     s("Appearance", &["point_size", "style", "label_size", "grid"], ""),
 ];
 
-static NORMAL_CURVE: [RefSection; 4] = [
+static NORMAL_CURVE: [RefSection; 9] = [
     s("Distribution", &["mean", "sd"], ""),
-    s("Shaded region", &["region", "by", "a", "b", "show_prob", "show_answers"], "Turn off Show answers for a student copy: the shaded region stays and the probability is hidden."),
-    s("Labels and text", &["title", "x_title", "ticks"], ""),
+    s("Shaded region", &["region", "by", "area", "a", "b", "show_prob", "area_display", "blank_area", "show_answers"], "Turn off Show answers to hide the result. The shaded region stays."),
+    s("Shaded region 2", &["region_2", "by_2", "area_2", "a_2", "b_2", "show_prob_2", "area_display_2", "blank_area_2"], ""),
+    s("Shaded region 3", &["region_3", "by_3", "area_3", "a_3", "b_3", "show_prob_3", "area_display_3", "blank_area_3"], ""),
+    s("Shaded region 4", &["region_4", "by_4", "area_4", "a_4", "b_4", "show_prob_4", "area_display_4", "blank_area_4"], ""),
+    s("Distribution guides", &["sd_guides", "sd_guide_style", "section_percent"], ""),
+    s("Marked values", &[
+        "mark_1", "mark_display_1", "mark_text_1",
+        "mark_2", "mark_display_2", "mark_text_2",
+        "mark_3", "mark_display_3", "mark_text_3",
+        "mark_4", "mark_display_4", "mark_text_4",
+        "mark_5", "mark_display_5", "mark_text_5",
+        "mark_6", "mark_display_6", "mark_text_6",
+    ], "Marks appear within 6 SD of the mean. Clear a value to remove its mark."),
+    s("Labels and text", &["tick_extent", "ticks", "second_ticks", "extra_ticks", "density_axis", "title", "blank_title", "x_title", "blank_x_title"], ""),
     s("Appearance", &["style", "label_size"], ""),
 ];
 

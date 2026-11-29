@@ -1,0 +1,35 @@
+{
+ "round": 1703,
+ "figure": "normal-curve",
+ "capability": "cap-01b",
+ "hypothesis": "Reserve horizontal room for the widest axis tick and turn the labels of newly visible tail cutoffs inward. This should keep both four-SD tick labels and cutoffs readable without changing the three-SD opening.",
+ "started_at": "2026-11-27T23:25:53",
+ "git": "2cb75cfc",
+ "before": {
+  "figure": 46.7,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:37:23",
+ "after": {
+  "figure": 49.5,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:tick_extent=4 SD",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/2c434c2b06dd2ef6.png"
+   }
+  ]
+ },
+ "checker": "pass: The 4 SD control adds correctly labeled, readable ticks on both sides and preserves the student and Print behavior.",
+ "result": "hit",
+ "evidence": "18 focused figtest tests and the registry SVG census passed. Zero census IDs changed. Strict scoped probe passed. Task: reference 2 actions, app 3 to 3. The seeded near-edge cutoff and large tick labels now fit. The full figure suite last completed in round 1701.",
+ "next": "normal-curve cap-02b"
+}

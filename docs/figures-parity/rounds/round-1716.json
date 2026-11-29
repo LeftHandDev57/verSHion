@@ -1,0 +1,40 @@
+{
+ "round": 1716,
+ "figure": "normal-curve",
+ "capability": "cap-04g",
+ "hypothesis": "Lay out the visible cutoff labels before drawing and reserve only the additional space they need. The curve keeps its height, and even eight close cutoffs stay readable with or without the probability legend.",
+ "started_at": "2026-11-28T07:46:06",
+ "git": "c7dded48",
+ "before": {
+  "figure": 74.8,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:01:31",
+ "after": {
+  "figure": 77.6,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"region\":\"Above\",\"region_2\":\"Above\",\"region_3\":\"Above\",\"region_4\":\"Above\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/b2b5d60563482534.png"
+   },
+   {
+    "token": "changes:{\"region\":\"Between\",\"a\":101,\"b\":102,\"show_prob\":false,\"region_2\":\"Between\",\"a_2\":103,\"b_2\":104,\"show_prob_2\":false,\"region_3\":\"Between\",\"a_3\":105,\"b_3\":106,\"show_prob_3\":false,\"region_4\":\"Between\",\"a_4\":107,\"b_4\":108,\"show_prob_4\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/5211290da388ef32.png"
+   }
+  ]
+ },
+ "checker": "pass: The Normal Curve shades four regions on one curve, and all eight clustered cutoff labels fit.",
+ "result": "hit",
+ "evidence": "31 Normal Curve tests passed; registry SVG census passed with zero changed figure ids; strict Normal Curve probe passed; task reference 9 actions and app 12 to 12; grayscale Print and matching student/key dimensions verified.",
+ "next": "normal-curve cap-04i"
+}

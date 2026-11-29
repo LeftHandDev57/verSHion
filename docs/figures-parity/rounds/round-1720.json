@@ -1,0 +1,40 @@
+{
+ "round": 1720,
+ "figure": "normal-curve",
+ "capability": "cap-05a",
+ "hypothesis": "Keep a mark’s numeric precision, use one dotted guide when it coincides with a cutoff or SD guide, and keep the curve readable by plotting marks only within six standard deviations, as on the reference.",
+ "started_at": "2026-11-28T08:41:17",
+ "git": "0ecfb025",
+ "before": {
+  "figure": 83.2,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:51:58",
+ "after": {
+  "figure": 86.0,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:mark_1=107.5",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/b0dd38ce5f30af07.png"
+   },
+   {
+    "token": "changes:mark_1=85",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/8179bb45927238c6.png"
+   }
+  ]
+ },
+ "checker": "pass: Marked values draw a correctly placed dotted guide and preserve the entered precision.",
+ "result": "hit",
+ "evidence": "37 Normal Curve tests and registry SVG census passed with zero changed figure ids; strict probe passed; task reference 3 actions, app 4 (unfinished) to 4 (finished); coincident guides, grayscale Print, and the unchanged render for distant marks verified.",
+ "next": "normal-curve cap-05b"
+}

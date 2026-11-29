@@ -1,0 +1,35 @@
+{
+ "round": 1718,
+ "figure": "normal-curve",
+ "capability": "cap-04j",
+ "hypothesis": "Let teachers place a blank beside each calculated region area on the student copy. The answer key retains the selected numeric format, and the entered area stays visible where it is the given quantity.",
+ "started_at": "2026-11-28T08:12:29",
+ "git": "c5f34f65",
+ "before": {
+  "figure": 80.4,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:24:02",
+ "after": {
+  "figure": 83.2,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:{\"blank_area\":true,\"show_answers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/b7324144d8b3dedb.png"
+   }
+  ]
+ },
+ "checker": "pass: The student copy replaces the selected region’s numeric area with a writing line, and the key retains the correct area.",
+ "result": "hit",
+ "evidence": "34 Normal Curve tests and registry SVG census passed with zero changed figure ids; strict probe passed; task reference 4 actions, app 5 (unfinished) to 6 (finished); student and key dimensions and grayscale Print verified.",
+ "next": "normal-curve cap-05a"
+}

@@ -1,0 +1,35 @@
+{
+ "round": 1706,
+ "figure": "normal-curve",
+ "capability": "cap-02d",
+ "hypothesis": "The existing None axis-label mode should retain the horizontal axis and ticks while removing numbers. Verify the teacher task and credit changes:ticks=None if it matches in full. Expected +2.8 points.",
+ "started_at": "2026-11-27T23:55:21",
+ "git": "5813db88",
+ "before": {
+  "figure": 55.1,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:57:34",
+ "after": {
+  "figure": 57.9,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:ticks=None",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-normal-cur-dd2505680ca748eb/.figures-parity/renders/normal-curve/264cbe6bc95870ae.png"
+   }
+  ]
+ },
+ "checker": "pass: Axis labels → None removes only the numbers and leaves all seven standard-deviation ticks in place, matching the reference.",
+ "result": "hit",
+ "evidence": "20 focused figtest tests and SVG census passed with zero changed census IDs. Strict scoped probe passed. Task: reference 2 actions, app 5 to 5. The existing UI and renderer already perform the task.",
+ "next": "normal-curve cap-02e"
+}
