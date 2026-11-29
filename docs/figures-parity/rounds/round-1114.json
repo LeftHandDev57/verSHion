@@ -1,0 +1,60 @@
+{
+ "round": 1114,
+ "figure": "phase-diagram",
+ "capability": "cap-07e",
+ "hypothesis": "Independent axis title controls let teachers enter a caption, leave a write-in line, or omit the title on either axis. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T08:24:39",
+ "git": "d5117ed5",
+ "before": {
+  "figure": 82.9,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:41:10",
+ "after": {
+  "figure": 87.1,
+  "pooled": 93.4
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:x_axis_title_text=Temperature reading",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/bb6048d945a965f0.png"
+   },
+   {
+    "token": "changes:y_axis_title_text=Pressure reading",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/4c56b821d9207574.png"
+   },
+   {
+    "token": "changes:x_axis_title_mode=Blank line",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/cee45c94cb7345e1.png"
+   },
+   {
+    "token": "changes:y_axis_title_mode=Blank line",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/bf7eea297e693b67.png"
+   },
+   {
+    "token": "changes:x_axis_title_mode=None",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/875011f0b9c3a0cb.png"
+   },
+   {
+    "token": "changes:y_axis_title_mode=None",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1114/phase-diagram/6ed6f5924e004138.png"
+   }
+  ]
+ },
+ "checker": "pass: Each axis independently supports text, a write-in line, and no title, with all six overrides confined to the selected title area.",
+ "result": "hit",
+ "evidence": "61 phase-diagram tests passed under figtest, including independent modes and long titles. All-figure share-link round trip passed. Census changed no ids. Strict probe passed. Task actions: reference 3, verSHion 2 blocked to 5 complete.",
+ "next": "phase-diagram cap-07f"
+}

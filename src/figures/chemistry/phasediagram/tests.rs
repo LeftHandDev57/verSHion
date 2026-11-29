@@ -405,6 +405,21 @@ fn the_presets_carry_the_real_data() {
     assert!(k.contains("Triple point: T = 0.01 \u{b0}C, P = 0.00603 atm. Critical point: T = 373.85 \u{b0}C, P = 218 atm."), "{k}");
     let k = joined(&key(&[s("substance", CO2), s("unit", CELSIUS)]));
     assert!(k.contains("T = \u{2212}56.55 \u{b0}C, P = 5.11 atm. Critical point: T = 31.05 \u{b0}C"), "{k}");
+
+    for (name, boiling_k) in [
+        ("Nitrogen", 77.34),
+        ("Oxygen", 90.19),
+        ("Argon", 87.28),
+        ("Methane", 111.668),
+        ("Ammonia", 239.82),
+    ] {
+        let report = key(&[s("substance", name)]);
+        let sub = report.sub;
+        assert_eq!(sub.name, name);
+        assert!(close(sub.pvap(sub.tt), sub.pt, 1e-9), "{name} triple point");
+        assert!(close(sub.pvap(sub.tc), sub.pc, 1e-9), "{name} critical point");
+        assert!(close(sub.tvap(1.0), boiling_k, 1e-9), "{name} normal boiling point");
+    }
 }
 
 #[test]
@@ -1735,6 +1750,8 @@ fn every_blank_on_a_student_copy_is_numbered_and_listed_in_the_working() {
     let work = rep.readout.join("\n");
     assert_eq!(numbered_lines(&work, false), (1..=9).collect::<Vec<_>>(), "{work}");
     for n in 1..=9 { assert!(work.contains(&format!("{n}. ______")), "{n}"); }
+    assert!(work.contains("Point 8: T =") && work.contains("Point 9: T ="), "{work}");
+    assert!(!work.contains("Triple point") && !work.contains("Critical point"), "{work}");
     // the key prints the names against the same numbers, in one place
     let mut k = all.to_vec();
     k.push(b(SHOW_ANSWERS, true));
@@ -1916,4 +1933,777 @@ fn the_vapour_pressure_of_water_follows_the_steam_tables() {
     assert!(close(w.tvap(1.0), 373.15, 1e-6), "{}", w.tvap(1.0));
     let mut last = 0.0;
     for k in 0..=200 { let t = w.tt + (w.tc - w.tt) * k as f64 / 200.0; let p = w.pvap(t); assert!(p > last, "{t}"); last = p; assert!(close(w.tvap(p), t, 1e-7), "{t}"); }
+}
+
+#[test]
+fn custom_normal_points_anchor_both_boundaries_without_moving_the_endpoints() {
+    for (melt, expected) in [("1", 274.15), ("−12", 261.15), ("0.01", 273.16)] {
+        let inputs = [
+            s("substance", CUSTOM), s("unit", CELSIUS), f("tt", 0.01), f("tc", 373.946),
+            s("normal_melt", melt), s("normal_boil", "120"),
+        ];
+        let report = key(&inputs);
+        let sub = report.sub;
+        let melting_only = read(&with(&inputs[..5])).0.sub;
+        assert!(close(sub.tt, 273.16, 1e-12));
+        assert!(close(sub.tc, 647.096, 1e-12));
+        assert!(close(sub.pvap(sub.tt), sub.pt, 1e-12));
+        assert!(close(sub.pvap(sub.tc), sub.pc, 1e-12));
+        assert!(close(sub.tm(1.0), expected, 1e-12));
+        assert!(close(sub.pvap(393.15), 1.0, 1e-12));
+        let (_, heating) = sub.heating(1.0);
+        assert_eq!(heating[0].curve, Curve::Melt);
+        assert_eq!(heating[1].curve, Curve::Vap);
+        assert!(close(heating[1].t, 393.15, 1e-12));
+        assert_eq!(sub.classify(expected, 1.0, true), Where::Between(Phase::Solid, Phase::Liquid));
+        if sub.tm(1.0) != sub.tt {
+            assert_eq!(sub.pm(sub.tm(1.0)), Some(1.0));
+            for pressure in [0.01, 0.1, 1.0, 10.0, 100.0] {
+                assert!(close(sub.pm(sub.tm(pressure)).unwrap(), pressure, 1e-8));
+            }
+        }
+        for k in 1..=100 {
+            let pressure = sub.pt * (sub.pc / sub.pt).powf(k as f64 / 100.0);
+            assert!(sub.tm(pressure) < sub.tvap(pressure), "{melt} at {pressure} atm");
+            assert_eq!(sub.tm(pressure), melting_only.tm(pressure));
+        }
+        assert_eq!(sub.tm(1000.0), melting_only.tm(1000.0));
+        let student = svg_of(&[inputs.as_slice(), &[b(SHOW_ANSWERS, false)]].concat());
+        assert!(!all_text(&student).contains("Normal melting point"));
+        assert!(all_text(&student).contains("______"));
+    }
+}
+
+#[test]
+fn custom_normal_points_are_optional_and_report_unusable_values() {
+    let custom = s("substance", CUSTOM);
+    let baseline = with(std::slice::from_ref(&custom));
+    let mut old = baseline.clone();
+    old.0.remove("normal_melt");
+    old.0.remove("normal_boil");
+    assert_eq!(build(&old).0, build(&baseline).0);
+
+    let (invalid, warnings) = read(&with(&[
+        custom.clone(), s("normal_melt", "NaN"), s("normal_boil", "100"),
+    ]));
+    assert!(warnings.iter().any(|warning| warning.contains("normal melting point")));
+    assert!(warnings.iter().any(|warning| warning.contains("normal boiling point")));
+    assert!(matches!(invalid.sub.melt, Melt::Schematic));
+
+    let (only_melt, _) = read(&with(&[custom.clone(), s("normal_melt", "265")]));
+    assert_eq!(only_melt.sub.tm(1.0), 265.0);
+    assert_eq!(only_melt.sub.tvap(1.0), read(&baseline).0.sub.tvap(1.0));
+
+    let (only_boil, _) = read(&with(&[custom.clone(), s("normal_boil", "273.17")]));
+    assert!(close(only_boil.sub.tvap(1.0), 273.17, 1e-12));
+    for pressure in [0.007, 0.1, 1.0, 10.0, 100.0] {
+        assert!(only_boil.sub.tm(pressure) < only_boil.sub.tvap(pressure));
+    }
+
+    let (low_critical, _) = read(&with(&[custom, f("pc", 0.5), s("normal_melt", "285")]));
+    assert_eq!(low_critical.sub.tm(1.0), 285.0);
+    assert!(matches!(low_critical.sub.vap, Vap::Cc { .. }));
+    assert!(low_critical.sub.tm(low_critical.sub.pc) < low_critical.sub.tc);
+}
+
+#[test]
+fn schematic_axis_labels_follow_the_values_at_fixed_landmarks() {
+    let inputs = [
+        s("substance", CUSTOM), s("unit", CELSIUS), s("paxis", SCHEMATIC),
+        f("tt", 0.01), f("pt", 0.00603659), f("tc", 373.946), f("pc", 217.755),
+        b(SHOW_ANSWERS, true),
+    ];
+    let p = with(&inputs);
+    let (svg, before) = build(&p);
+    let mut changed = p.clone();
+    changed.set_f("tc", 350.0);
+    changed.set_f("pc", 160.0);
+    let (after_svg, after) = build(&changed);
+    assert_eq!(before.tp, after.tp);
+    assert_eq!(before.cp, after.cp);
+    let axis_labels = |svg: &str| {
+        texts(svg).into_iter().filter(|t| t.kind == "axis").map(|t| t.text).collect::<Vec<_>>()
+    };
+    for label in ["0.01 °C", "373.946 °C", "0.00603659 atm", "217.755 atm"] {
+        assert!(axis_labels(&svg).iter().any(|text| text == label), "missing {label}");
+    }
+    assert!(axis_labels(&after_svg).contains(&"350 °C".to_string()));
+    assert!(axis_labels(&after_svg).contains(&"160 atm".to_string()));
+    assert!(!svg.contains("data-o=\"grid\""));
+    assert!(all_text(&svg).contains("Not drawn to scale."));
+    let mut student = p.clone();
+    student.set_b(SHOW_ANSWERS, false);
+    student.set_b("values", false);
+    assert!(!axis_labels(&build(&student).0).contains(&"373.946 °C".to_string()));
+
+    let tips = |params| handles(ID, params, (640.0, 400.0)).unwrap();
+    assert!(!tips(&p).iter().any(|h| h.tip.contains("triple point") || h.tip.contains("critical point")));
+    changed.set_s("paxis", "Logarithmic");
+    assert!(tips(&changed).iter().any(|h| h.tip.contains("critical point")));
+
+    let (tx, py) = before.schematic_axes.unwrap();
+    let expected = (before.frame.px(tx.position(120.0)), before.frame.py(py.position(2.0f64.log10())));
+    let h = tips(&p).into_iter().find(|h| h.tip.contains("Drag the isobar")).unwrap();
+    (h.drag.unwrap())(&mut changed, expected);
+    assert!(close(changed.f("p_line"), 2.0, 1e-10));
+}
+
+#[test]
+fn pressure_units_convert_labels_and_entries_without_changing_the_model() {
+    let atm = with(&[
+        s("substance", CUSTOM), f("pt", 0.006), f("pc", 200.0),
+        b("isotherm", true), f("t_line", 400.0),
+        i("n_points", 1), f("a_p", 2.0), b(SHOW_ANSWERS, true),
+    ]);
+    let mut kpa = atm.clone();
+    kpa.set_s("pressure_unit", "kPa");
+    let default = build(&atm).1;
+    for layout in PAXES {
+        kpa.set_s("paxis", layout);
+        let (svg, converted) = build(&kpa);
+        let text = all_text(&svg);
+        assert!(text.contains("Pressure (kPa"));
+        for pressure in ["0.60795 kPa", "20265 kPa", "101.325 kPa", "202.65 kPa"] {
+            assert!(text.contains(pressure), "missing {pressure} in {layout}");
+        }
+        assert!(!text.contains(" atm"));
+        assert_eq!(converted.sub.pt, default.sub.pt);
+        assert_eq!(converted.sub.pc, default.sub.pc);
+        assert_eq!(converted.heat.unwrap().1[1].t, default.heat.as_ref().unwrap().1[1].t);
+        assert_eq!(converted.points[0].at, default.points[0].at);
+    }
+
+    let visible = crate::figures::float_text(ID, "p_line", &kpa).unwrap();
+    assert_eq!(visible, "101.325");
+    let triple = crate::figures::typed_float(ID, "pt", "0.81", &mut kpa).unwrap();
+    kpa.set_f("pt", triple);
+    let (report, notes) = read(&kpa);
+    assert_eq!(report.pressure.given(report.giv.pt), "0.81 kPa");
+    assert!(notes.is_empty(), "{notes:?}");
+    let stored = crate::figures::typed_float(ID, "p_line", "202.65", &mut kpa).unwrap();
+    assert_eq!(stored, 2.0);
+    kpa.set_f("p_line", stored);
+    kpa.set_s("pressure_unit", "atm");
+    assert_eq!(kpa.f("p_line"), 2.0);
+    assert_eq!(crate::figures::float_text(ID, "p_line", &kpa), None);
+    kpa.set_b(SHOW_ANSWERS, false);
+    kpa.set_b("values", false);
+    kpa.set_s("pressure_unit", "kPa");
+    let text = all_text(&build(&kpa).0);
+    assert!(text.contains("______ kPa"));
+    assert!(!text.contains("20265 kPa"));
+}
+
+#[test]
+fn region_label_modes_use_distinct_letters_and_preserve_the_student_copy() {
+    let regions = ["reg:solid", "reg:liquid", "reg:gas", "reg:super"];
+    let named = svg_of(&[b("isobar", false)]);
+    for (region, expected) in regions.iter().zip(["Solid", "Liquid", "Gas", "Supercritical fluid"]) {
+        assert_eq!(labels_of(&named, region).join(" "), expected);
+    }
+    let lettered = svg_of(&[s("lab_regions", "Letters"), b("isobar", false)]);
+    for (region, letter) in regions.iter().zip(["A", "B", "C", "D"]) {
+        assert_eq!(labels_of(&lettered, region), vec![letter.to_string()]);
+    }
+    let points = svg_of(&[s("lab_regions", "Letters"), i("n_points", 1), b("isobar", false)]);
+    for (region, letter) in regions.iter().zip(["E", "F", "G", "H"]) {
+        assert_eq!(labels_of(&points, region), vec![letter.to_string()]);
+    }
+    assert_eq!(labels_of(&points, "ptA"), vec!["A".to_string()]);
+    let blank = svg_of(&[s("lab_regions", BLANKLAB), b(SHOW_ANSWERS, false)]);
+    let off = svg_of(&[s("lab_regions", OFF)]);
+    for region in regions {
+        assert!(labels_of(&blank, region).first().is_some_and(|label| label.ends_with(BLANK)));
+        assert!(labels_of(&off, region).is_empty());
+    }
+    let student = def().svg(&with(&[s("lab_regions", "Letters"), b(SHOW_ANSWERS, false)]));
+    assert!(desc_of(&student).contains("lettered regions"));
+    assert!(!student.contains("data-f=\"reg:solid\""));
+}
+
+#[test]
+fn supercritical_outline_and_hidden_modes_follow_the_region_label_style() {
+    for layout in PAXES {
+        let shaded = svg_of(&[s("paxis", layout)]);
+        let outline = svg_of(&[s("paxis", layout), s("supercritical", "Outline")]);
+        let hidden = svg_of(&[s("paxis", layout), s("supercritical", "Hidden")]);
+        let region = |svg: &str, fill: &str| {
+            svg.split('<').any(|tag| tag.starts_with("polygon ") && tag.contains(r#"data-f="reg:super""#)
+                && tag.contains(&format!(r#"fill="{fill}""#)))
+        };
+        assert!(region(&shaded, "#f1e7f6"));
+        assert!(region(&outline, "none"));
+        for feature in ["scv", "sch"] {
+            assert!(geo(&outline).paths.iter().any(|path| path.1 == feature && path.3.ends_with("|4 3")));
+            assert!(!geo(&hidden).paths.iter().any(|path| path.1 == feature));
+        }
+        assert_eq!(labels_of(&outline, "reg:super"), labels_of(&shaded, "reg:super"));
+        assert!(!hidden.contains(r#"data-f="reg:super""#));
+        assert_eq!(geo(&hidden).marks, geo(&shaded).marks);
+    }
+    let blank = svg_of(&[s("supercritical", "Hidden"), s("lab_regions", BLANKLAB), s("lab_curves", BLANKLAB), b(SHOW_ANSWERS, false)]);
+    assert_eq!(labels_of(&blank, "sub"), ["4 ______"]);
+    let lettered = svg_of(&[s("supercritical", "Hidden"), s("lab_regions", "Letters"), s("lab_curves", "Letters")]);
+    assert_eq!(labels_of(&lettered, "melt"), ["D"]);
+}
+
+#[test]
+fn shuffling_uses_one_saved_order_for_the_student_and_key() {
+    let def = def();
+    let opening = crate::figures::start_params(&def);
+    assert!(!can_shuffle_letters(&opening));
+    let mut p = with(&[
+        s("lab_regions", "Letters"), s("lab_curves", "Letters"), s("lab_special", "Letters"),
+        s("isobar_labels", "Letters"), i("n_points", 1),
+    ]);
+    assert!(can_shuffle_letters(&p));
+    let ordered = build(&p).0;
+    shuffle_letters(&mut p);
+    let st = setup(&p);
+    let range = automatic_letter_range(&st);
+    let key = build(&p).0;
+    assert_eq!(labels_of(&key, "ptA"), ["A"]);
+    assert_ne!(st.feature_letters, FEATURE_LETTERS);
+    let mut sorted = st.feature_letters[range.clone()].to_vec();
+    sorted.sort_unstable();
+    assert_eq!(sorted, FEATURE_LETTERS[range]);
+    let region = st.feature_letters[first_region_letter(&st)];
+    assert!(notes_text(&key).contains(&format!("{region} = Solid")));
+    let boundary = st.feature_letters[first_boundary_letter(&st)];
+    assert!(notes_text(&key).contains(&format!("{boundary} = Melting")));
+    let crossing = normal_point_letter(&st, 0);
+    assert!(notes_text(&key).contains(&format!("{crossing} = Melting point")));
+    p.set_b(SHOW_ANSWERS, false);
+    let student = build(&p).0;
+    assert_eq!(labels_of(&student, "reg:solid"), [region]);
+    assert_eq!(labels_of(&student, "melt"), [boundary]);
+    assert!(!notes_text(&student).contains("Region key"));
+
+    let link = crate::figures::share::encode(ID, &p, &opening);
+    let (id, changed) = crate::figures::share::decode(&link).unwrap();
+    let restored = crate::figures::share::link_params(&def, changed, crate::figures::share::version(&link));
+    assert_eq!(id, ID);
+    assert_eq!(build(&restored).0, student);
+    shuffle_letters(&mut p);
+    assert_ne!(setup(&p).feature_letters, st.feature_letters);
+    p.set_i("letter_seed", 0);
+    p.set_b(SHOW_ANSWERS, true);
+    assert_eq!(build(&p).0, ordered);
+}
+
+#[test]
+fn a_single_curve_color_recolors_only_boundaries_and_respects_print() {
+    let base = geo(&svg_of(&[]));
+    let base_print = svg_of(&[s("style", "Print")]);
+    for (name, ink) in CURVE_COLOR_NAMES[1..].iter().zip(super::super::CURVE_COLORS) {
+        let svg = svg_of(&[s("curve_color", name)]);
+        let colored = geo(&svg);
+        assert_eq!(base.paths.len(), colored.paths.len());
+        for (old, new) in base.paths.iter().zip(&colored.paths) {
+            if old.0 == "curve" {
+                assert_eq!((&old.0, &old.1, &old.2), (&new.0, &new.1, &new.2));
+                assert_eq!(new.3.split('|').next(), Some(ink));
+            } else {
+                assert_eq!(old, new);
+            }
+        }
+        assert_eq!(base.marks, colored.marks);
+        assert_eq!(svg_of(&[s("curve_color", name), s("style", "Print")]), base_print);
+    }
+}
+
+#[test]
+fn chart_title_modes_add_a_heading_or_line_and_keep_handles_on_the_curve() {
+    let text = "Water < ice & steam";
+    let base = svg_of(&[]);
+    assert_eq!(svg_of(&[s("chart_title", text), s("chart_title_mode", "None")]), base);
+    assert_eq!(svg_of(&[s("chart_title_mode", "Text")]), base);
+
+    let title = with(&[s("chart_title", text), s("chart_title_mode", "Text")]);
+    let (titled, report) = build(&title);
+    assert!(all_text(&titled).contains(text));
+    assert_eq!(title_of(&titled), text);
+    let handles = crate::figures::chemistry::handles(ID, &title, crate::figures::svg_size(&titled)).unwrap();
+    assert!(handles.iter().any(|handle| handle.pos == report.tp));
+    let ordinary = rep_of(&[]);
+    assert_eq!(report.tp.0, ordinary.tp.0);
+    assert!((report.tp.1 - report.frame.top() - (ordinary.tp.1 - ordinary.frame.top())).abs() < 1e-9);
+
+    let blank = svg_of(&[s("chart_title", text), s("chart_title_mode", "Blank line")]);
+    assert!(!all_text(&blank).contains(text));
+    assert!(geo(&blank).strokes.iter().any(|(kind, _, (start, end))| {
+        kind.is_empty() && start.1 == end.1 && start.1 < report.frame.top() && end.0 - start.0 > 100.0
+    }));
+}
+
+#[test]
+fn full_width_chart_title_stays_inside_the_export() {
+    let title = "水的三相圖與相變化：探討不同溫度與壓力下的固態液態氣態與超臨界流體的特徵";
+    let (svg, report) = build(&with(&[s("chart_title", title), s("chart_title_mode", "Text")]));
+    assert_eq!(title_of(&svg), title);
+    assert!(report.frame.top() > 60.0);
+    let pixels = image::load_from_memory(&to_png(&svg, 1.0).unwrap()).unwrap().to_rgb8();
+    let mut title_ink = 0;
+    for (x, y, pixel) in pixels.enumerate_pixels() {
+        if f64::from(y) >= report.frame.top() - 14.0 || pixel.0[0] >= 240 { continue; }
+        assert!(x >= 8 && x + 8 < pixels.width());
+        title_ink += 1;
+    }
+    assert!(title_ink > 100);
+}
+
+#[test]
+fn axis_titles_follow_independent_modes_and_the_selected_units() {
+    let axis = |svg: &str| texts(svg).into_iter().filter(|text| text.kind == "axis").map(|text| text.text).collect::<Vec<_>>();
+    let automatic = svg_of(&[s("unit", CELSIUS), s("pressure_unit", "kPa")]);
+    assert!(axis(&automatic).contains(&"Temperature (°C)".into()));
+    assert!(axis(&automatic).contains(&"Pressure (kPa, log scale)".into()));
+
+    let mut p = with(&[s("x_axis_title_text", "Temperature reading"), s("y_axis_title_text", "Pressure reading")]);
+    let (named, frame) = build(&p);
+    assert!(axis(&named).contains(&"Temperature reading".into()));
+    assert!(axis(&named).contains(&"Pressure reading".into()));
+    p.set_s("x_axis_title_mode", "None");
+    p.set_s("y_axis_title_mode", "Blank line");
+    let mixed = build(&p).0;
+    assert!(!all_text(&mixed).contains("reading"));
+    assert!(geo(&mixed).strokes.iter().any(|(kind, _, (a, b))| kind.is_empty() && a.0 == b.0 && a.0 < frame.frame.left() && b.1 - a.1 > 100.0));
+
+    p.set_s("x_axis_title_mode", "Blank line");
+    p.set_s("y_axis_title_mode", "None");
+    let other = build(&p).0;
+    assert!(geo(&other).strokes.iter().any(|(kind, _, (a, b))| kind.is_empty() && a.1 == b.1 && a.1 > frame.frame.bottom() && b.0 - a.0 > 100.0));
+    assert_eq!(geo(&other).marks, geo(&named).marks);
+
+    p.set_s("x_axis_title_mode", "Text");
+    p.set_s("y_axis_title_mode", "Text");
+    let wide = "溫度壓力".repeat(16);
+    p.set_s("x_axis_title_text", &wide);
+    p.set_s("y_axis_title_text", &wide);
+    let (wrapped, padded) = build(&p);
+    assert!(padded.frame.w > frame.frame.w && padded.frame.h > frame.frame.h);
+    assert!((padded.frame.bottom() - padded.frame.top() - (frame.frame.bottom() - frame.frame.top())).abs() < 1e-9);
+    let labels = axis(&wrapped);
+    let recovered: String = labels.iter().filter(|text| text.starts_with(['溫', '度', '壓', '力'])).cloned().collect();
+    assert_eq!(recovered, wide.repeat(2));
+}
+
+#[test]
+fn typed_linear_ranges_set_both_scales_and_crop_the_diagram() {
+    let fields = [
+        s("paxis", "Linear"), s("unit", CELSIUS),
+        s("x_from", "-150"), s("x_to", "500"), s("x_step", "100"),
+        s("y_from", "10"), s("y_to", "260"), s("y_step", "50"),
+        b("isotherm", true), f("t_line", 750.0), i("n_points", 1), f("a_t", -200.0),
+    ];
+    let p = with(&fields);
+    let (svg, rep) = build(&p);
+    let fr = rep.frame;
+    assert_eq!((fr.x0, fr.x1, fr.y0, fr.y1), (-150.0, 550.0, 10.0, 260.0));
+    let geo = geo(&svg);
+    assert_eq!(geo.marks.iter().map(|m| m.0.as_str()).collect::<Vec<_>>(), ["cp"]);
+    assert!(rep.isobar.is_none() && rep.isotherm.is_none() && rep.points.is_empty());
+    let handles = handles(ID, &p, (fr.w, fr.h)).unwrap();
+    assert_eq!(handles.len(), 1);
+    assert_eq!(handles[0].pos, rep.cp);
+    assert_eq!(geo.strokes.iter().filter(|(kind, _, _)| kind == "grid").count(), 12);
+    for (t, pressure, region) in [
+        (-100.0, 100.0, "reg:solid"),
+        (100.0, 100.0, "reg:liquid"),
+        (300.0, 20.0, "reg:gas"),
+        (500.0, 240.0, "reg:super"),
+    ] {
+        let pos = (fr.px(t), fr.py(pressure));
+        let under_point: Vec<_> = geo.polys.iter().filter(|(_, poly)| inside(poly, pos)).map(|(name, _)| name.as_str()).collect();
+        assert_eq!(under_point, [region]);
+    }
+}
+
+#[test]
+fn typed_ranges_use_the_display_units_and_recover_from_invalid_values() {
+    let mut p = with(&[
+        s("paxis", "Linear"), s("pressure_unit", "kPa"),
+        s("y_from", "1013.25"), s("y_to", "26344.5"), s("y_step", "5066.25"),
+        s("x_from", "NaN"), s("x_to", "100"), s("x_step", "0"),
+    ]);
+    let (_, rep) = build(&p);
+    assert!((rep.frame.y0 - 10.0).abs() < 1e-10 && (rep.frame.y1 - 260.0).abs() < 1e-10);
+    assert!(rep.notes.iter().any(|note| note.starts_with("Temperature range was fitted")));
+    p.set_s("x_from", "250");
+    p.set_s("x_to", "850");
+    let (_, rep) = build(&p);
+    assert!(rep.notes.iter().any(|note| note.starts_with("Temperature grid interval was fitted")));
+    p.set_s("paxis", SCHEMATIC);
+    for key in RANGE_FIELDS { assert!(!crate::figures::param_relevant(ID, key, &p)); }
+    let (_, rep) = build(&p);
+    assert_eq!((rep.frame.x0, rep.frame.x1, rep.frame.y0, rep.frame.y1), (0.0, 1.0, 0.0, 1.0));
+
+    let tiny = svg_of(&[
+        s("paxis", "Linear"), s("y_from", "0.000001"), s("y_to", "0.00000106"), s("y_step", "0.00000001"),
+    ]);
+    let pressure_ticks: Vec<_> = texts(&tiny).into_iter()
+        .filter(|tick| tick.kind == "axis" && tick.text.starts_with("0.000"))
+        .map(|tick| tick.text).collect();
+    assert_eq!(pressure_ticks, ["0.000001", "0.00000101", "0.00000102", "0.00000103", "0.00000104", "0.00000105", "0.00000106"]);
+}
+
+#[test]
+fn cropped_worksheets_ask_only_about_visible_features() {
+    let mut p = with(&[
+        s("paxis", "Linear"), s("unit", CELSIUS), s("y_from", "10"),
+        s("lab_curves", BLANKLAB), s("lab_special", BLANKLAB), b("values", false),
+        i("n_points", 1), f("a_t", 850.0), f("a_p", 1.0),
+    ]);
+    let (key, report) = build(&p);
+    let working = report.readout.join("\n");
+    assert!(!working.contains("Heating along the isobar") && !working.contains("Phase at A"));
+    assert!(working.contains("Critical point") && !working.contains("Sublimation"));
+    assert!(!geo(&key).marks.iter().any(|mark| mark.0 == "tp"));
+    p.set_b(SHOW_ANSWERS, false);
+    let (_, report) = build(&p);
+    let working = report.readout.join("\n");
+    assert!(!working.contains("Isobar at") && !working.contains("Phase at A"));
+    assert_eq!(report.readout.iter().filter(|line| line.contains("T = ______")).count(), 1);
+    assert_eq!(report.readout.iter().filter(|line| line.ends_with(". ______")).count(), 3);
+
+    let mut partial = with(&[
+        s("paxis", "Linear"), s("unit", CELSIUS), s("x_from", "50"), s("x_to", "150"),
+        s("y_to", "2"), s("isobar_labels", "Letters"),
+    ]);
+    let (_, report) = build(&partial);
+    let working = report.readout.join("\n");
+    assert!(working.contains("liquid → gas at 100 °C") && working.contains("B = Boiling point"));
+    assert!(!working.contains("Melting point"));
+    partial.set_b(SHOW_ANSWERS, false);
+    let (_, report) = build(&partial);
+    assert!(report.readout.iter().any(|line| line.contains("phase changes in the plotted range, if any")));
+}
+
+#[test]
+fn axis_numbering_is_independent_and_keeps_the_grid() {
+    let mut p = with(&[
+        s("paxis", LINEAR), s("unit", CELSIUS), b("isobar", false),
+        s("x_from", "-150"), s("x_to", "550"), s("x_step", "50"),
+        s("y_from", "0"), s("y_to", "300"), s("y_step", "25"),
+    ]);
+    let (base, _) = build(&p);
+    let numbers = |svg: &str, anchor: &str| texts(svg).into_iter().filter_map(|tick| {
+        if tick.kind != "axis" || tick.anchor != anchor { return None; }
+        tick.text.replace('−', "-").parse::<i32>().ok()
+    }).collect::<Vec<_>>();
+    p.set_s("y_numbering", "No numbers");
+    for (mode, expected) in [
+        ("Every line", (-3..=11).map(|i| 50 * i).collect()),
+        ("Every 2nd line", vec![-100, 0, 100, 200, 300, 400, 500]),
+        ("Every 5th line", vec![0, 250, 500]),
+        ("Every 10th line", vec![0, 500]),
+        ("No numbers", vec![]),
+    ] {
+        p.set_s("x_numbering", mode);
+        let (svg, _) = build(&p);
+        assert_eq!(numbers(&svg, "middle"), expected);
+        assert!(numbers(&svg, "end").is_empty());
+        assert_eq!(geo(&svg).strokes, geo(&base).strokes);
+        assert_eq!(geo(&svg).marks, geo(&base).marks);
+    }
+    p.set_s("x_numbering", "Every 5th line");
+    p.set_s("x_from", "150");
+    p.set_s("y_numbering", "Every 5th line");
+    let (svg, _) = build(&p);
+    assert_eq!(numbers(&svg, "middle"), [150, 400]);
+    assert_eq!(numbers(&svg, "end"), [0, 125, 250]);
+
+    p.set_s("paxis", SCHEMATIC);
+    let (schematic, _) = build(&p);
+    for key in NUMBER_FIELDS {
+        assert!(!crate::figures::param_relevant(ID, key, &p));
+        p.set_s(key, "Automatic");
+    }
+    assert_eq!(build(&p).0, schematic);
+}
+
+#[test]
+fn explicit_axis_numbers_stay_visible_beside_answer_readings() {
+    let mut p = with(&[s("x_numbering", "Every line")]);
+    let (key, report) = build(&p);
+    let labels = texts(&key);
+    let tick = labels.iter().find(|label| label.kind == "axis" && label.text == "400").unwrap();
+    let reading = labels.iter().find(|label| label.kind == "axis" && label.text == "373").unwrap();
+    assert!(reading.y - tick.y > tick.fs);
+    p.set_b(SHOW_ANSWERS, false);
+    let (student, student_report) = build(&p);
+    assert!(texts(&student).iter().any(|label| label.kind == "axis" && label.text == "400"));
+    assert!(!texts(&student).iter().any(|label| label.kind == "axis" && label.text == "373"));
+    assert_eq!(student_report.frame.bottom(), report.frame.bottom());
+
+    let mut p = with(&[
+        s("paxis", LINEAR), b("isobar", false), b("isotherm", true), f("t_line", 373.15),
+        s("y_from", "0"), s("y_to", "6"), s("y_step", "1"), s("y_numbering", "Every line"),
+    ]);
+    let (key, report) = build(&p);
+    let labels = texts(&key);
+    let tick = labels.iter().find(|label| label.kind == "axis" && label.anchor == "end" && label.text == "1"
+        && (label.x - (report.frame.left() - 8.0)).abs() < 0.02).unwrap();
+    let reading = labels.iter().find(|label| label.kind == "axis" && label.anchor == "end" && label.text == pread(1.0)
+        && label.x < tick.x - 12.0).unwrap();
+    assert!((reading.y - tick.y).abs() < 0.02);
+    p.set_b(SHOW_ANSWERS, false);
+    let (student, student_report) = build(&p);
+    assert_eq!(student_report.frame.left(), report.frame.left());
+    assert!(!texts(&student).iter().any(|label| label.kind == "axis" && label.anchor == "end" && label.x < tick.x - 12.0));
+}
+
+#[test]
+fn dense_axis_numbering_leaves_space_for_every_value() {
+    let p = with(&[
+        s("paxis", LINEAR), b("isobar", false), s("x_from", "10.123456789"), s("x_to", "70.123456789"),
+        s("x_step", "1"), s("y_from", "0"), s("y_to", "60"), s("y_step", "1"),
+        s("x_numbering", "Every line"), s("y_numbering", "Every line"),
+    ]);
+    let (svg, _) = build(&p);
+    let labels = texts(&svg);
+    let temperatures: Vec<_> = labels.iter().filter(|tick| tick.kind == "axis" && tick.text.ends_with(".123456789")).collect();
+    let pressures: Vec<_> = labels.iter().filter(|tick| tick.kind == "axis" && tick.anchor == "end").collect();
+    assert_eq!(temperatures.len(), 61);
+    assert_eq!(pressures.len(), 61);
+    for pair in temperatures.windows(2) {
+        let half_widths = (text_w(&pair[0].text, pair[0].fs) + text_w(&pair[1].text, pair[1].fs)) / 2.0;
+        assert!(pair[1].x - pair[0].x > half_widths);
+    }
+    assert!(pressures.windows(2).all(|pair| pair[0].y - pair[1].y > pair[0].fs));
+}
+
+#[test]
+fn axis_ends_add_independent_heads_outside_the_plot() {
+    let end_points = |svg: &str, tag: &str| svg.split('<').filter_map(|element| {
+        let element = element.split('>').next()?;
+        if !element.starts_with(tag) || attr(element, "data-o").is_some() { return None; }
+        Some(path_pts(&attr(element, "points")?))
+    }).collect::<Vec<_>>();
+    for layout in PAXES {
+        let mut p = with(&[s("paxis", layout), s("label_size", "Small"), b("isobar", false)]);
+        let (plain, report) = build(&p);
+        let fr = report.frame;
+        let axes = [
+            ("x_axis_end", (fr.right() + 10.0, fr.bottom())),
+            ("y_axis_end", (fr.left(), fr.top() - 10.0)),
+        ];
+        for (key, tip) in axes {
+            assert!(crate::figures::param_relevant(ID, key, &p));
+            for (style, tag) in [("Triangle arrow", "polygon "), ("Line arrow", "polyline ")] {
+                p.set_s(key, style);
+                let (svg, _) = build(&p);
+                let heads = end_points(&svg, tag);
+                assert_eq!(heads.len(), 1);
+                assert!(heads[0].iter().any(|point| (point.0 - tip.0).abs() < 0.01 && (point.1 - tip.1).abs() < 0.01));
+                assert!(heads[0].iter().all(|&(x, y)| x > 0.0 && x < fr.w && y > 0.0 && y < fr.h));
+                assert_eq!(geo(&svg).marks, geo(&plain).marks);
+                assert_eq!(all_text(&svg), all_text(&plain));
+            }
+            p.set_s(key, "None");
+            assert_eq!(build(&p).0, plain);
+        }
+    }
+}
+
+#[test]
+fn landmark_label_modes_keep_markers_and_identify_letters_in_the_key() {
+    let named = svg_of(&[b("isobar", false)]);
+    let lettered = svg_of(&[s("lab_special", "Letters"), b("isobar", false)]);
+    let combined = svg_of(&[
+        s("lab_special", "Letters"), s("lab_regions", "Letters"), i("n_points", 1), b("isobar", false),
+    ]);
+    let blank = svg_of(&[s("lab_special", BLANKLAB), b(SHOW_ANSWERS, false), b("isobar", false)]);
+    let off = svg_of(&[s("lab_special", OFF), b("isobar", false)]);
+    for (feature, name, letter, combined_letter) in [
+        ("tp", "Triple point", "A", "I"),
+        ("cp", "Critical point", "B", "J"),
+    ] {
+        assert_eq!(labels_of(&named, feature), [name]);
+        assert_eq!(labels_of(&lettered, feature), [letter]);
+        assert_eq!(labels_of(&combined, feature), [combined_letter]);
+        assert!(labels_of(&blank, feature).first().is_some_and(|label| label.ends_with(BLANK)));
+        assert!(labels_of(&off, feature).is_empty());
+        let expected = geo(&named).marks.into_iter().find(|mark| mark.0 == feature).unwrap();
+        for svg in [&lettered, &blank, &off] {
+            assert!(geo(svg).marks.contains(&expected));
+        }
+        assert!(all_text(&lettered).contains(&format!("{name} ({letter})")));
+    }
+    let student = def().svg(&with(&[s("lab_special", "Letters"), b(SHOW_ANSWERS, false), b("isobar", false)]));
+    assert!(desc_of(&student).contains("lettered landmarks"));
+    assert!(all_text(&student).contains("Point A"));
+    assert!(!all_text(&student).contains("Triple point"));
+    assert!(!all_text(&student).contains("Critical point"));
+    assert!(!student.contains("data-f=\"tp\""));
+    assert!(!student.contains("data-f=\"cp\""));
+}
+
+#[test]
+fn boundary_letters_follow_the_regions_and_precede_the_landmarks() {
+    let named = svg_of(&[b("isobar", false)]);
+    let lettered = svg_of(&[s("lab_curves", "Letters"), b("isobar", false)]);
+    let combined = svg_of(&[
+        s("lab_regions", "Letters"), s("lab_curves", "Letters"), s("lab_special", "Letters"),
+        i("n_points", 1), b("isobar", false),
+    ]);
+    let student = def().svg(&with(&[s("lab_curves", "Letters"), b(SHOW_ANSWERS, false), b("isobar", false)]));
+    let key_text = notes_text(&lettered);
+    let student_text = all_text(&student);
+    for (feature, name, letter, combined_letter) in [
+        ("melt", "Melting", "A", "I"),
+        ("vap", "Vaporisation", "B", "J"),
+        ("sub", "Sublimation", "C", "K"),
+    ] {
+        assert_eq!(labels_of(&lettered, feature), [letter]);
+        assert_eq!(labels_of(&combined, feature), [combined_letter]);
+        assert!(key_text.contains(&format!("{letter} = {name}")));
+        assert!(!student_text.contains(name));
+        assert!(!student.contains(&format!("data-f=\"{feature}\"")));
+    }
+    assert_eq!(labels_of(&combined, "tp"), ["L"]);
+    assert_eq!(labels_of(&combined, "cp"), ["M"]);
+    assert!(desc_of(&student).contains("lettered phase boundaries"));
+    assert_eq!(geo(&lettered).paths, geo(&named).paths);
+}
+
+#[test]
+fn dashed_landmark_guides_reach_both_axes_in_each_layout() {
+    let projected = |feature: &str| matches!(feature, "project-tp" | "project-cp");
+    for layout in PAXES {
+        let base = geo(&svg_of(&[s("paxis", layout), b("isobar", false)]));
+        for answers in [true, false] {
+            let params = with(&[
+                s("paxis", layout), b("isobar", false),
+                b("landmark_guides", true), b(SHOW_ANSWERS, answers),
+            ]);
+            let (svg, report) = build(&params);
+            let mut geometry = geo(&svg);
+            for (feature, (x, y)) in [("project-tp", report.tp), ("project-cp", report.cp)] {
+                let guide = geometry.paths.iter().find(|path| path.1 == feature).unwrap();
+                assert_eq!(guide.0, "guide");
+                assert!(guide.3.ends_with("|4 3"));
+                assert_eq!(guide.2.len(), 3);
+                for (actual, expected) in guide.2.iter().zip([(report.frame.left(), y), (x, y), (x, report.frame.bottom())]) {
+                    assert!((actual.0 - expected.0).abs() <= 0.01 && (actual.1 - expected.1).abs() <= 0.01);
+                }
+            }
+            geometry.paths.retain(|path| !projected(&path.1));
+            assert_eq!(geometry.paths, base.paths);
+            assert_eq!(geometry.marks, base.marks);
+        }
+    }
+}
+
+#[test]
+fn landmark_axis_labels_show_values_blanks_or_nothing() {
+    let values = ["273.16 K", "647 K", "0.00603 atm", "218 atm"];
+    let labels = |svg: &str| texts(svg).into_iter().filter(|text| text.kind == "axis")
+        .map(|text| text.text).collect::<Vec<_>>();
+    for layout in PAXES {
+        let mut params = with(&[s("paxis", layout), b("landmark_guides", true), b("isobar", false)]);
+        let baseline = labels(&build(&params).0);
+        params.set_s("landmark_axis_labels", "Values");
+        let (shown, report) = build(&params);
+        let shown_axis = labels(&shown);
+        for value in values { assert!(shown_axis.iter().any(|label| label == value), "{layout}: {shown_axis:?}"); }
+        params.set_b(SHOW_ANSWERS, false);
+        params.set_b("values", false);
+        let withheld = labels(&build(&params).0);
+        assert_eq!(withheld.iter().filter(|label| *label == BLANK).count(), 4, "{layout}");
+        assert!(withheld.iter().all(|label| !values.contains(&label.as_str())));
+        params.set_b("values", true);
+        params.set_s("landmark_axis_labels", "Blank lines");
+        let (blank, blank_report) = build(&params);
+        let blank_axis = labels(&blank);
+        assert_eq!(blank_axis.iter().filter(|label| *label == BLANK).count(), 4, "{layout}");
+        assert!(blank_report.readout.iter().any(|line| line.starts_with("Triple point: T = ______")));
+        assert!(!notes_text(&blank).contains("273.16 K"));
+        params.set_s("landmark_axis_labels", "Hidden");
+        let (hidden, hidden_report) = build(&params);
+        let hidden_axis = labels(&hidden);
+        assert!(hidden_axis.iter().all(|label| label != BLANK && !values.contains(&label.as_str())));
+        assert!(geo(&hidden).paths.iter().any(|path| path.1 == "project-tp"));
+        if layout == SCHEMATIC {
+            assert_eq!((blank_report.tp, blank_report.cp), (report.tp, report.cp));
+            assert_eq!((hidden_report.tp, hidden_report.cp), (report.tp, report.cp));
+        } else {
+            assert_eq!(hidden_axis, baseline);
+            for ordinary in baseline {
+                assert!(shown_axis.contains(&ordinary), "{layout}: {ordinary} missing with values");
+                assert!(blank_axis.contains(&ordinary), "{layout}: {ordinary} missing with blanks");
+            }
+        }
+    }
+}
+
+#[test]
+fn close_landmark_axis_labels_keep_all_four_readings() {
+    let mut params = with(&[
+        s("substance", CUSTOM), s("paxis", LINEAR), f("pt", 0.5), f("pc", 2.0), f("p_line", 100.0),
+        b("landmark_guides", true), s("landmark_axis_labels", "Blank lines"), b(SHOW_ANSWERS, false),
+    ]);
+    for (isobar, isotherm) in [(true, false), (false, true)] {
+        params.set_b("isobar", isobar);
+        params.set_b("isotherm", isotherm);
+        params.set_f("t_line", 10000.0);
+        let svg = build(&params).0;
+        let blanks: Vec<_> = texts(&svg).into_iter().filter(|text| text.kind == "axis" && text.text == BLANK).collect();
+        assert_eq!(blanks.len(), 4, "isobar={isobar}, isotherm={isotherm}");
+        assert_eq!(blanks.iter().filter(|label| label.anchor == "end").count(), 2);
+        assert_eq!(blanks.iter().filter(|label| label.anchor == "middle").count(), 2);
+    }
+}
+
+#[test]
+fn normal_crossing_labels_use_the_selected_mode_on_each_substance() {
+    let axis = |svg: &str| texts(svg).into_iter().filter(|text| text.kind == "axis").map(|text| text.text).collect::<Vec<_>>();
+    let base = [s("unit", CELSIUS), s("paxis", SCHEMATIC), b("landmark_guides", true)];
+    let mut params = with(&base);
+    let (automatic, original) = build(&params);
+    assert!(crate::figures::param_relevant(ID, "isobar_labels", &params));
+    let marks = geo(&automatic).marks;
+
+    for (mode, expected) in [
+        ("Temperatures", ["0 °C", "100 °C"]),
+        ("Names", ["Melting point", "Boiling point"]),
+        ("Letters", ["A", "B"]),
+        ("Blank lines", [BLANK, BLANK]),
+    ] {
+        params.set_s("isobar_labels", mode);
+        params.set_b(SHOW_ANSWERS, false);
+        let (student, report) = build(&params);
+        let readings = axis(&student);
+        for label in expected { assert!(readings.iter().any(|reading| reading == label), "{mode}: {readings:?}"); }
+        assert_eq!(geo(&student).marks, marks);
+        assert_eq!((report.tp, report.cp), (original.tp, original.cp));
+        assert!(geo(&student).paths.iter().any(|path| path.1 == "dv"));
+        if mode == "Blank lines" {
+            assert_eq!(readings.iter().filter(|text| *text == BLANK).count(), 2);
+            assert!(!notes_text(&student).contains("100 °C"));
+            assert!(!def().svg(&params).contains("data-f=\"xv\""));
+        }
+    }
+
+    params.set_s("isobar_labels", "Letters");
+    params.set_s("lab_regions", "Letters");
+    params.set_s("lab_curves", "Letters");
+    params.set_s("lab_special", "Letters");
+    params.set_i("n_points", 1);
+    params.set_b(SHOW_ANSWERS, true);
+    let key = build(&params).0;
+    assert!(notes_text(&key).contains("N = Melting point, O = Boiling point"));
+
+    let carbon_dioxide = svg_of(&[s("substance", CO2), s("isobar_labels", "Names"), b(SHOW_ANSWERS, false)]);
+    assert!(axis(&carbon_dioxide).contains(&"Sublimation point".to_string()));
+    assert!(!axis(&carbon_dioxide).contains(&"Boiling point".to_string()));
+    assert!(geo(&carbon_dioxide).marks.iter().any(|mark| mark.0 == "xs"));
+    let blank = svg_of(&[s("substance", CO2), s("isobar_labels", "Blank lines"), b(SHOW_ANSWERS, false)]);
+    assert_eq!(axis(&blank).iter().filter(|text| *text == BLANK).count(), 1);
+
+    params.set_f("p_line", 2.0);
+    assert!(!crate::figures::param_relevant(ID, "isobar_labels", &params));
+    let non_normal = build(&params).0;
+    params.set_s("isobar_labels", "Automatic");
+    assert_eq!(build(&params).0, non_normal);
 }

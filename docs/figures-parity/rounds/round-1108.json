@@ -1,0 +1,40 @@
+{
+ "round": 1108,
+ "figure": "phase-diagram",
+ "capability": "cap-05b",
+ "hypothesis": "A landmark axis labels control lets teachers show the four coordinates, blank them or hide them at the ends of the guides. Evidence: values, blank and hidden overrides with guides held on. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T00:25:10",
+ "git": "3fbb8b96",
+ "before": {
+  "figure": 57.1,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T01:03:50",
+ "after": {
+  "figure": 61.4,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:landmark_axis_labels=Values",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1108/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1108/phase-diagram/c0ba2ece669255d1.png"
+   },
+   {
+    "token": "changes:landmark_axis_labels=Blank lines",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1108/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1108/phase-diagram/177f51b5831ef4f9.png"
+   }
+  ]
+ },
+ "checker": "pass: The editor shows four landmark values, four write-in lines, or no axis labels while preserving the dashed guides.",
+ "result": "hit",
+ "evidence": "54 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 5, verSHion 2 blocked to 4 complete. Schematic images compare all three modes with guides on.",
+ "next": "phase-diagram cap-06b"
+}

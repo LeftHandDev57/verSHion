@@ -1,0 +1,35 @@
+{
+ "round": 1111,
+ "figure": "phase-diagram",
+ "capability": "cap-07b",
+ "hypothesis": "A Shuffle letters button changes the worksheet letters on enabled phase diagram features. A saved seed retains the arrangement and answer key through reopening and sharing. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T07:26:06",
+ "git": "18e73df8",
+ "before": {
+  "figure": 70.0,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:44:50",
+ "after": {
+  "figure": 74.3,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:{\"lab_regions\":\"Letters\",\"lab_curves\":\"Letters\",\"lab_special\":\"Letters\",\"letter_seed\":1}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1111/phase-diagram/e65be08de3dee48f.png"
+   }
+  ]
+ },
+ "checker": "pass: Shuffle letters changes the worksheet assignments, keeps the student and key aligned, and In order restores the original labels.",
+ "result": "hit",
+ "evidence": "57 phase-diagram tests passed under figtest, including the shuffled worksheet share-link round trip. All-figure share-link round trip passed. Census changed no ids. Strict probe and controlled seed comparison passed. Task actions: reference 2, verSHion 1 blocked to 2 complete.",
+ "next": "phase-diagram cap-07c"
+}

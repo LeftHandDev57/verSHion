@@ -4012,7 +4012,9 @@ fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) ->
     let mut parts: Vec<String> = Vec::new();
     for &i in items {
         let d = &defs[i];
-        if is_hidden(defs, p, d) || d.key == figures::labels::KEY {
+        if is_hidden(defs, p, d) || d.key == figures::labels::KEY
+            || (fig == figures::chemistry::phasediagram::ID && d.key == "letter_seed")
+        {
             continue;
         }
         let part = match (&d.kind, p.0.get(d.key)) {
@@ -4034,7 +4036,13 @@ fn section_summary(fig: &str, defs: &[ParamDef], p: &Params, items: &[usize]) ->
                 let said = parts.iter().any(|t| t.starts_with("show "));
                 Some(if said { l.strip_prefix("show ").map(str::to_string).unwrap_or(l) } else { l })
             }
-            (Kind::Float { .. }, Some(Value::F(v))) => Some(format!("{} {}", short_label(d.label), (v * 100.0).round() / 100.0)),
+            (Kind::Float { .. }, Some(Value::F(v))) => {
+                let kpa = (fig == figures::chemistry::phasediagram::ID)
+                    .then(|| figures::chemistry::phasediagram::pressure_text(d.key, p))
+                    .flatten();
+                let value = kpa.map_or_else(|| ((v * 100.0).round() / 100.0).to_string(), |v| format!("{v} kPa"));
+                Some(format!("{} {value}", short_label(d.label)))
+            }
             // "Decimals in relative frequencies" read as "relative frequencies 1" and ran the
             // summary off its line; a count of decimals says itself in two words
             (Kind::Int { .. }, Some(Value::I(v))) if d.label.starts_with("Decimals") => Some(format!("{v} decimal{}", if *v == 1 { "" } else { "s" })),
@@ -4370,6 +4378,17 @@ fn math_unit_dec(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params, label: &
 }
 
 fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
+    if fig == figures::chemistry::phasediagram::ID && pd.key == "letter_seed" {
+        ui.horizontal_wrapped(|ui| {
+            if ui.button(pd.label).clicked() {
+                figures::chemistry::phasediagram::shuffle_letters(p);
+            }
+            if p.i(pd.key) != 0 && ui.button("In order").clicked() {
+                p.set_i(pd.key, 0);
+            }
+        });
+        return;
+    }
     let tight: f32 = if fig == "population-growth" && theme::chem_skin() {
         match pd.key {
             "growth" | "organism" => 2.0,
@@ -4388,7 +4407,13 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         0.0
     };
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("pop_label_tight"), tight));
-    let dyn_label = figures::dynamic_label(fig, pd.key, p);
+    let phase_kpa = fig == figures::chemistry::phasediagram::ID
+        && figures::chemistry::phasediagram::kpa_pressure_field(pd.key, p);
+    let dyn_label = if phase_kpa {
+        Some(pd.label.replace("(atm)", "(kPa)"))
+    } else {
+        figures::dynamic_label(fig, pd.key, p)
+    };
     let mut label = dyn_label.as_deref().or_else(|| figures::label_for(fig, pd.key, p)).unwrap_or(pd.label);
     if fig == "length-reading" && ui.ctx().data(|d| d.get_temp::<bool>(egui::Id::new("phys_skin_page"))).unwrap_or(false) {
         // the physics page has no "Units" caption over its Metric / Imperial toggle, and calls the ruler's size "Length"
@@ -4443,6 +4468,7 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
         }
         Kind::Float { min, max, .. } if theme::chem_skin()
             || fig == figures::chemistry::bond_energy::ID
+            || phase_kpa
             || (fig == figures::chemistry::equilibrium::ID && figures::chemistry::equilibrium::axis_range_field(pd.key)) =>
         {
             // the chemistry page types every number into a boxed field (no sliders)

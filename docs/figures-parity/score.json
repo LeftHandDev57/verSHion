@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-29T02:44:50+00:00",
- "probe_checked_at": "2026-11-28T18:44:49",
+ "generated_at": "2026-11-29T02:48:41+00:00",
+ "probe_checked_at": "2026-11-28T18:48:41",
  "comparable": true,
  "drift": [],
- "pooled": 96.0,
- "mean": 95.7,
+ "pooled": 96.8,
+ "mean": 96.6,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -629,138 +629,11 @@
    "gaps": []
   },
   "phase-diagram": {
-   "score": 17.1,
-   "got": 12.0,
+   "score": 100.0,
+   "got": 70.0,
    "total": 70.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-01a",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01b",
-     "class": "core",
-     "weight": 5.0,
-     "text": "Draw your own substance from its triple point, critical point and normal melting and boiling points",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw it not to scale, with the key values written at the axes",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write pressures in atm or kPa",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04a",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Name the regions, letter them, leave blank lines, or leave them bare",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Name the triple and critical points, letter them, leave blank lines, or leave them bare",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04c",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Name the phase boundaries, letter them, leave blank lines, or leave them bare",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw dashed lines from the triple and critical points to the axes",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Write the values, blank lines or nothing where those lines meet the axes",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Shade the supercritical fluid region",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Shuffle the letters",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose the curve's color",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Give the chart a title as text, a blank line, or none",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Give each axis title as text, a blank line, or none",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07f",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Type the axis ranges on the to-scale grid",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07g",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose which lines on each axis are numbered",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-08",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "photoelectron-spectrum": {
    "score": 100.0,

@@ -7,21 +7,21 @@
    "id": "cap-01a",
    "text": "Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia",
    "class": "core",
-   "evidence": "",
+   "evidence": "param-choice:substance=Water + changes:substance=Carbon dioxide + changes:substance=Nitrogen + changes:substance=Oxygen + changes:substance=Argon + changes:substance=Methane + changes:substance=Ammonia",
    "note": "ours has water and carbon dioxide (and a typical substance) only"
   },
   {
    "id": "cap-01b",
    "text": "Draw your own substance from its triple point, critical point and normal melting and boiling points",
    "class": "core",
-   "evidence": "",
+   "evidence": "param:normal_melt + param:normal_boil + changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\"} + changes:{\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"pt\":0.00603659,\"tc\":373.946,\"pc\":217.755,\"normal_melt\":\"1\",\"normal_boil\":\"120\"}",
    "note": "ours' custom substance takes the triple and critical points and the melting-curve slope; no normal melting or boiling point"
   },
   {
    "id": "cap-02a",
    "text": "Draw it not to scale, with the key values written at the axes",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:paxis=Schematic (not to scale)",
    "note": "ours always draws numbered axes (log or linear); the triple and critical values are written under the figure"
   },
   {
@@ -42,42 +42,42 @@
    "id": "cap-03b",
    "text": "Write pressures in atm or kPa",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:pressure_unit=kPa",
    "note": "atm only"
   },
   {
    "id": "cap-04a",
    "text": "Name the regions, letter them, leave blank lines, or leave them bare",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:lab_regions=Labelled + changes:lab_regions=Letters + changes:{\"lab_regions\":\"Blank for students\",\"show_answers\":false} + changes:lab_regions=Off",
    "note": "ours: names, blank lines or none (lab_regions); no letters"
   },
   {
    "id": "cap-04b",
    "text": "Name the triple and critical points, letter them, leave blank lines, or leave them bare",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:lab_special=Labelled + changes:lab_special=Letters + changes:{\"lab_special\":\"Blank for students\",\"show_answers\":false} + changes:lab_special=Off",
    "note": "ours: names, blank lines or none (lab_special); no letters"
   },
   {
    "id": "cap-04c",
    "text": "Name the phase boundaries, letter them, leave blank lines, or leave them bare",
    "class": "version",
-   "evidence": "",
+   "evidence": "param-choice:lab_curves=Labelled + changes:lab_curves=Letters + changes:{\"lab_curves\":\"Blank for students\",\"show_answers\":false} + changes:lab_curves=Off",
    "note": "ours: names, blank lines or none (lab_curves); no letters"
   },
   {
    "id": "cap-05a",
    "text": "Draw dashed lines from the triple and critical points to the axes",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:landmark_guides=true",
    "note": "ours always draws dotted lines from the critical point as the edges of the supercritical region; no switch, and none from the triple point to the pressure axis"
   },
   {
    "id": "cap-05b",
    "text": "Write the values, blank lines or nothing where those lines meet the axes",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:landmark_axis_labels=Values + changes:landmark_axis_labels=Blank lines + param-choice:landmark_axis_labels=Hidden",
    "note": ""
   },
   {
@@ -91,56 +91,56 @@
    "id": "cap-06b",
    "text": "Mark the normal melting and boiling points (or the sublimation point) on it by temperature, name, letter or blank line",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:isobar_labels=Temperatures + changes:isobar_labels=Names + changes:isobar_labels=Letters + changes:isobar_labels=Blank lines",
    "note": "ours marks them with the words melts/boils and their temperatures at the axis, with no choice"
   },
   {
    "id": "cap-07a",
    "text": "Shade the supercritical fluid region",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:supercritical=Outline + changes:supercritical=Hidden",
    "note": "always drawn; no switch"
   },
   {
    "id": "cap-07b",
    "text": "Shuffle the letters",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"lab_regions\":\"Letters\",\"lab_curves\":\"Letters\",\"lab_special\":\"Letters\",\"letter_seed\":1}",
    "note": ""
   },
   {
    "id": "cap-07c",
    "text": "Choose the curve's color",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:curve_color=Green + changes:curve_color=Black",
    "note": ""
   },
   {
    "id": "cap-07d",
    "text": "Give the chart a title as text, a blank line, or none",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"chart_title_mode\":\"Text\",\"chart_title\":\"Water phase changes\"} + changes:chart_title_mode=Blank line + param-choice:chart_title_mode=None",
    "note": ""
   },
   {
    "id": "cap-07e",
    "text": "Give each axis title as text, a blank line, or none",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:x_axis_title_text=Temperature reading + changes:y_axis_title_text=Pressure reading + changes:x_axis_title_mode=Blank line + changes:y_axis_title_mode=Blank line + changes:x_axis_title_mode=None + changes:y_axis_title_mode=None",
    "note": ""
   },
   {
    "id": "cap-07f",
    "text": "Type the axis ranges on the to-scale grid",
    "class": "control",
-   "evidence": "",
+   "evidence": "param:x_from + param:x_to + param:x_step + param:y_from + param:y_to + param:y_step + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"500\",\"x_step\":\"100\",\"y_from\":\"10\",\"y_to\":\"260\",\"y_step\":\"50\"}",
    "note": ""
   },
   {
    "id": "cap-07g",
    "text": "Choose which lines on each axis are numbered",
    "class": "control",
-   "evidence": "",
+   "evidence": "param-choice:x_numbering=Automatic + param-choice:y_numbering=Automatic + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 5th line\",\"y_numbering\":\"No numbers\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every line\",\"y_numbering\":\"Every 10th line\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 2nd line\",\"y_numbering\":\"Every line\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"Every 10th line\",\"y_numbering\":\"Every 2nd line\"} + changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"550\",\"x_step\":\"50\",\"y_from\":\"0\",\"y_to\":\"300\",\"y_step\":\"25\",\"x_numbering\":\"No numbers\",\"y_numbering\":\"Every 5th line\"}",
    "note": ""
   },
   {
@@ -154,7 +154,7 @@
    "id": "cap-08",
    "text": "Finish the top of the pressure axis and the end of the temperature axis plainly or with an arrowhead",
    "class": "control",
-   "evidence": "",
+   "evidence": "param-choice:x_axis_end=None + changes:x_axis_end=Triangle arrow + changes:x_axis_end=Line arrow + param-choice:y_axis_end=None + changes:y_axis_end=Triangle arrow + changes:y_axis_end=Line arrow",
    "note": "ours draws plain axis ends; no control"
   }
  ]

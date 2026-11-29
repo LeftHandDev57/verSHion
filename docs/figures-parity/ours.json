@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T02:44:48+00:00",
-  "src_mtime": 1795920203.957832,
-  "git": "c0b3a8a7+dirty",
+  "built_at": "2026-11-29T02:48:34+00:00",
+  "src_mtime": 1795920415.1941123,
+  "git": "6f04999b+dirty",
   "figures": 213
  },
  "figures": {
@@ -18484,7 +18484,12 @@
       "Water",
       "Carbon dioxide",
       "Typical substance",
-      "Custom"
+      "Custom",
+      "Nitrogen",
+      "Oxygen",
+      "Argon",
+      "Methane",
+      "Ammonia"
      ],
      "default": "Water"
     },
@@ -18499,14 +18504,117 @@
      "default": "Kelvin (K)"
     },
     {
+     "key": "pressure_unit",
+     "label": "Pressure unit",
+     "kind": "choice",
+     "options": [
+      "atm",
+      "kPa"
+     ],
+     "default": "atm"
+    },
+    {
      "key": "paxis",
-     "label": "Pressure axis",
+     "label": "Axis layout",
      "kind": "choice",
      "options": [
       "Logarithmic",
-      "Linear"
+      "Linear",
+      "Schematic (not to scale)"
      ],
      "default": "Logarithmic"
+    },
+    {
+     "key": "x_axis_end",
+     "label": "Temperature axis right end",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "y_axis_end",
+     "label": "Pressure axis top end",
+     "kind": "choice",
+     "options": [
+      "None",
+      "Triangle arrow",
+      "Line arrow"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "x_from",
+     "label": "Temperature from",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_to",
+     "label": "Temperature to",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_step",
+     "label": "Temperature grid interval",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_numbering",
+     "label": "Temperature axis numbers",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "y_from",
+     "label": "Pressure from",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_to",
+     "label": "Pressure to",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_step",
+     "label": "Pressure grid interval",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_numbering",
+     "label": "Pressure axis numbers",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "tt",
@@ -18548,6 +18656,20 @@
      "default": "Automatic"
     },
     {
+     "key": "normal_melt",
+     "label": "Custom: normal melting point",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "normal_boil",
+     "label": "Custom: normal boiling point",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
      "key": "isobar",
      "label": "Isobar (line of constant pressure)",
      "kind": "bool",
@@ -18560,6 +18682,19 @@
      "kind": "float",
      "options": [],
      "default": "1.0"
+    },
+    {
+     "key": "isobar_labels",
+     "label": "Labels at the 1 atm crossings",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Temperatures",
+      "Names",
+      "Letters",
+      "Blank lines"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "isotherm",
@@ -18651,10 +18786,91 @@
      "kind": "choice",
      "options": [
       "Labelled",
+      "Letters",
       "Blank for students",
       "Off"
      ],
      "default": "Labelled"
+    },
+    {
+     "key": "supercritical",
+     "label": "Supercritical region",
+     "kind": "choice",
+     "options": [
+      "Shaded",
+      "Outline",
+      "Hidden"
+     ],
+     "default": "Shaded"
+    },
+    {
+     "key": "curve_color",
+     "label": "Curve color",
+     "kind": "choice",
+     "options": [
+      "By boundary",
+      "Blue",
+      "Red",
+      "Green",
+      "Purple",
+      "Orange",
+      "Black"
+     ],
+     "default": "By boundary"
+    },
+    {
+     "key": "chart_title_mode",
+     "label": "Chart title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "None"
+    },
+    {
+     "key": "chart_title",
+     "label": "Chart title text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_axis_title_mode",
+     "label": "Temperature axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "x_axis_title_text",
+     "label": "Temperature axis text",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_axis_title_mode",
+     "label": "Pressure axis title",
+     "kind": "choice",
+     "options": [
+      "Text",
+      "Blank line",
+      "None"
+     ],
+     "default": "Text"
+    },
+    {
+     "key": "y_axis_title_text",
+     "label": "Pressure axis text",
+     "kind": "text",
+     "options": [],
+     "default": ""
     },
     {
      "key": "lab_curves",
@@ -18662,6 +18878,7 @@
      "kind": "choice",
      "options": [
       "Labelled",
+      "Letters",
       "Blank for students",
       "Off"
      ],
@@ -18673,10 +18890,18 @@
      "kind": "choice",
      "options": [
       "Labelled",
+      "Letters",
       "Blank for students",
       "Off"
      ],
      "default": "Labelled"
+    },
+    {
+     "key": "letter_seed",
+     "label": "Shuffle letters",
+     "kind": "int",
+     "options": [],
+     "default": "0"
     },
     {
      "key": "values",
@@ -18684,6 +18909,25 @@
      "kind": "bool",
      "options": [],
      "default": "true"
+    },
+    {
+     "key": "landmark_guides",
+     "label": "Landmark guides to the axes",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
+     "key": "landmark_axis_labels",
+     "label": "Landmark labels at the axes",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Values",
+      "Blank lines",
+      "Hidden"
+     ],
+     "default": "Automatic"
     },
     {
      "key": "grid",

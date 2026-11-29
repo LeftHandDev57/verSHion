@@ -1,0 +1,35 @@
+{
+ "round": 1103,
+ "figure": "phase-diagram",
+ "capability": "cap-03b",
+ "hypothesis": "Adding a pressure unit choice lets a teacher display and enter pressures in kPa or atm. Evidence: changing the pressure unit updates display values while preserving the physical phase points. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-27T22:51:33",
+ "git": "3796d57b",
+ "before": {
+  "figure": 35.7,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:22:33",
+ "after": {
+  "figure": 40.0,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:pressure_unit=kPa",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1103/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1103/phase-diagram/bc89135ece644984.png"
+   }
+  ]
+ },
+ "checker": "pass: The Pressure unit control converts atm and kPa consistently in the diagram while preserving the phase points, student blanks, and greyscale Print.",
+ "result": "hit",
+ "evidence": "48 phase-diagram tests passed under figtest. After a small sidebar summary correction, the sidebar test, pressure conversion test, census and share-link test passed again. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 1, verSHion 2 blocked to 3 complete.",
+ "next": "phase-diagram cap-04a"
+}

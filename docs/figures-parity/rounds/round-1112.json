@@ -1,0 +1,40 @@
+{
+ "round": 1112,
+ "figure": "phase-diagram",
+ "capability": "cap-07c",
+ "hypothesis": "A curve colour control lets teachers choose the ink of the three phase boundaries while retaining legible grayscale Print. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T07:44:58",
+ "git": "376466e8",
+ "before": {
+  "figure": 74.3,
+  "pooled": 93.3
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T08:00:47",
+ "after": {
+  "figure": 78.6,
+  "pooled": 93.3
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:curve_color=Green",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/e269274955819022.png"
+   },
+   {
+    "token": "changes:curve_color=Black",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1112/phase-diagram/eeeb9ca30d6982e1.png"
+   }
+  ]
+ },
+ "checker": "pass: Curve color applies the selected ink to all three phase boundaries and preserves grayscale Print and student blanks.",
+ "result": "hit",
+ "evidence": "58 phase-diagram tests passed under figtest, including all six colors. All-figure share-link round trip passed. Census changed no ids. Strict probe passed. Task actions: reference 2, verSHion 2 blocked to 4 complete.",
+ "next": "phase-diagram cap-07d"
+}

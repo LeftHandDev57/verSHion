@@ -7,16 +7,18 @@
 //! This is a schematic, drawn through the published data. The topology and the data are exact; the vaporisation and
 //! sublimation curves are the textbook shapes, and the melting curve is the measured one for two substances:
 //! - vaporisation: ln P linear in 1/T (Clausius-Clapeyron) through the triple and critical points; for water, through
-//!   its published normal boiling point too (ln P = A - B/(T + C), the three constants solved from the three points);
+//!   its published normal boiling point too. Custom diagrams can set a normal boiling point, joining two
+//!   Clausius–Clapeyron segments there;
 //! - sublimation: the same kind of curve through the triple point, 15% steeper in ln P against 1/T (carbon dioxide's
 //!   goes through its published sublimation point, 194.7 K at 1 atm, instead);
 //! - melting, Water: the IAPWS 2011 melting-pressure equation of ice Ih (about -0.0075 K per atm, 271.5 K at 218 atm),
 //!   continued below its 251 K limit as the same equation and stopped at 150 K; Carbon dioxide: Span and Wagner's
 //!   Simon equation, P/Pt = 1 + 1955.539 ((T/Tt)^1.83 - 1). Both are nearly vertical on the pressure axis, which is
-//!   honest. Only the Typical substance and a custom substance exaggerate their lean (and say so): leaving the triple
+//!   honest. The other presets, Typical substance and Custom exaggerate their lean (and say so): leaving the triple
 //!   point at 0.05 min(Tc - Tt, 2 Tt) kelvin per critical pressure, to the left for a negative slope and to the right
 //!   for a positive one, and bending smoothly (an exponential approach) to be vertical at three times that from the
-//!   triple temperature, so there is no kink.
+//!   triple temperature, so there is no kink. An entered normal melting point anchors the custom melting curve at
+//!   1 atm and determines the direction of its lean.
 //!
 //! What is an answer. The temperatures at which the isobar crosses the curves, the pressures at which the isotherm
 //! does, the phase at each of A to D and where the lines cross are read from the curves, so they are printed only
@@ -36,18 +38,41 @@ use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
 
 pub const ID: &str = "phase-diagram";
-pub const SUBSTANCES: [&str; 4] = ["Water", "Carbon dioxide", "Typical substance", "Custom"];
+pub const SUBSTANCES: [&str; 9] = [
+    "Water", "Carbon dioxide", "Typical substance", "Custom", "Nitrogen", "Oxygen", "Argon", "Methane", "Ammonia",
+];
 pub const UNITS: [&str; 2] = ["Kelvin (K)", "Celsius (\u{b0}C)"];
-pub const PAXES: [&str; 2] = ["Logarithmic", "Linear"];
+const PRESSURE_UNITS: [&str; 2] = ["atm", "kPa"];
+const KPA_PER_ATM: f64 = 101.325;
+const SCHEMATIC: &str = "Schematic (not to scale)";
+pub const PAXES: [&str; 3] = ["Logarithmic", "Linear", SCHEMATIC];
 pub const SLOPES: [&str; 3] = ["Automatic", "Positive (most substances)", "Negative (like water)"];
 pub const LABS: [&str; 3] = ["Labelled", "Blank for students", "Off"];
+const LETTER_LABS: [&str; 4] = [LABS[0], "Letters", LABS[1], LABS[2]];
+const LANDMARK_AXIS_LABELS: [&str; 4] = ["Automatic", "Values", "Blank lines", "Hidden"];
+const ISOBAR_LABELS: [&str; 5] = ["Automatic", "Temperatures", "Names", "Letters", "Blank lines"];
+const SUPERCRITICAL_MODES: [&str; 3] = ["Shaded", "Outline", "Hidden"];
+// The six named options follow the shared chemistry curve palette.
+const CURVE_COLOR_NAMES: [&str; 7] = ["By boundary", "Blue", "Red", "Green", "Purple", "Orange", "Black"];
 pub const P_MIN: f64 = 1e-6;
 pub const P_MAX: f64 = 1e5;
 const T_MAX: f64 = 5000.0;
 const T_LINE_MAX: f64 = 10000.0;
+pub const RANGE_FIELDS: [&str; 6] = ["x_from", "x_to", "x_step", "y_from", "y_to", "y_step"];
+pub const NUMBER_FIELDS: [&str; 2] = ["x_numbering", "y_numbering"];
+const NUMBERING: [&str; 6] = [
+    "Automatic", super::NUMS[0], super::NUMS[1], super::NUMS[2], super::NUMS[3], super::NUMS[4],
+];
+const AXIS_ENDS: [&str; 3] = [super::ENDS[0], super::ENDS[1], super::ENDS[2]];
+const AXIS_STROKE: f64 = 1.6;
 const K0: f64 = 273.15;
 const BLANK: &str = "______";
 const LETTERS: [char; 4] = ['A', 'B', 'C', 'D'];
+const FEATURE_LETTERS: [&str; 15] = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"];
+// Up to eleven automatic labels can be lettered together. Every smaller permutation count divides 11!.
+const LETTER_SEED_COUNT: i64 = 39_916_800;
+const REGION_NAMES: [(&str, &str); 4] = [("reg:solid", "Solid"), ("reg:liquid", "Liquid"), ("reg:gas", "Gas"), ("reg:super", "Supercritical fluid")];
+const BOUNDARY_NAMES: [(&str, &str); 3] = [("melt", "Melting"), ("vap", "Vaporisation"), ("sub", "Sublimation")];
 const PT_KEYS: [(&str, &str); 4] = [("a_t", "a_p"), ("b_t", "b_p"), ("c_t", "c_p"), ("d_t", "d_p")];
 const PT_DEFAULTS: [(f64, f64); 4] = [(250.0, 100.0), (300.0, 20.0), (500.0, 0.1), (700.0, 400.0)];
 
@@ -66,16 +91,34 @@ fn params() -> Vec<ParamDef> {
     let t = |key: &'static str, label: &'static str, d: f64| ParamDef::float(key, label, -273.15, 10000.0, 0.01, d);
     let pr = |key: &'static str, label: &'static str, d: f64| ParamDef::float(key, label, P_MIN, P_MAX, 1e-6, d);
     vec![
-        ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("Water and carbon dioxide use their published triple point, critical point and normal boiling or sublimation point; Custom uses the four values below, and the curves pass through them"),
+        ParamDef::choice("substance", "Substance", &SUBSTANCES, SUBSTANCES[0]).hint("The real substances use published triple and critical points and a normal boiling or sublimation point. Custom uses the phase points entered below."),
         ParamDef::choice("unit", "Temperature unit", &UNITS, UNITS[0]).hint("Every temperature typed here and printed on the figure is in this unit; changing it re-reads the numbers you typed"),
-        ParamDef::choice("paxis", "Pressure axis", &PAXES, PAXES[0]).hint("Logarithmic shows the triple point of water and its critical point on one sheet; on a linear axis low pressures lie against the axis"),
+        ParamDef::choice("pressure_unit", "Pressure unit", &PRESSURE_UNITS, PRESSURE_UNITS[0])
+            .hint("Converts the pressure fields and labels to the chosen unit."),
+        ParamDef::choice("paxis", "Axis layout", &PAXES, PAXES[0]).hint("Logarithmic and Linear use numbered axes. Schematic shows the key values at fixed markers. Edit custom triple and critical values in Values."),
+        ParamDef::choice("x_axis_end", "Temperature axis right end", &AXIS_ENDS, AXIS_ENDS[0]),
+        ParamDef::choice("y_axis_end", "Pressure axis top end", &AXIS_ENDS, AXIS_ENDS[0]),
+        ParamDef::text("x_from", "Temperature from", "").hint("Use the selected units. Leave blank for automatic."),
+        ParamDef::text("x_to", "Temperature to", "").hint("Use the selected units. Leave blank for automatic."),
+        ParamDef::text("x_step", "Temperature grid interval", "").hint("Leave blank for automatic."),
+        ParamDef::choice("x_numbering", "Temperature axis numbers", &NUMBERING, NUMBERING[0]),
+        ParamDef::text("y_from", "Pressure from", "").hint("Use the selected units. Leave blank for automatic."),
+        ParamDef::text("y_to", "Pressure to", "").hint("Use the selected units. Leave blank for automatic."),
+        ParamDef::text("y_step", "Pressure grid interval", "").hint("Leave blank for automatic."),
+        ParamDef::choice("y_numbering", "Pressure axis numbers", &NUMBERING, NUMBERING[0]),
         t("tt", "Custom: triple point temperature", 273.16).hint("Custom only; in the unit chosen above"),
         pr("pt", "Custom: triple point pressure (atm)", 0.00603).hint("Custom only"),
         t("tc", "Custom: critical point temperature", 647.0).hint("Custom only; at least 5% above the triple point temperature in kelvin"),
         pr("pc", "Custom: critical point pressure (atm)", 218.0).hint("Custom only; at least twice the triple point pressure"),
-        ParamDef::choice("melt_slope", "Custom: melting curve slope", &SLOPES, SLOPES[0]).hint("Custom only: negative leans the melting curve left (like water), positive leans it right, by an exaggerated amount so that it can be seen. Water and carbon dioxide keep their own, measured, nearly vertical curves"),
+        ParamDef::choice("melt_slope", "Custom: melting curve slope", &SLOPES, SLOPES[0]).hint("Custom only, with no normal melting point entered. Negative leans the curve left like water. Positive leans it right. Water and carbon dioxide keep their own, measured, nearly vertical curves"),
+        ParamDef::text("normal_melt", "Custom: normal melting point", "")
+            .hint("Optional temperature at 1 atm, in the chosen unit. Leave blank to use the schematic melting slope."),
+        ParamDef::text("normal_boil", "Custom: normal boiling point", "")
+            .hint("Optional temperature at 1 atm, in the chosen unit. Leave blank to estimate it from the triple and critical points."),
         ParamDef::bool("isobar", "Isobar (line of constant pressure)", true).hint("The key shows where it crosses the curves and the changes on heating"),
-        pr("p_line", "Isobar pressure (atm)", 1.0).hint("1 atm gives the normal melting, boiling and sublimation points"),
+        pr("p_line", "Isobar pressure (atm)", 1.0).hint("1 atm or 101.325 kPa gives the normal melting, boiling and sublimation points"),
+        ParamDef::choice("isobar_labels", "Labels at the 1 atm crossings", &ISOBAR_LABELS, ISOBAR_LABELS[0])
+            .hint("Choose what students see at the temperature axis below each crossing."),
         ParamDef::bool("isotherm", "Isotherm (line of constant temperature)", false),
         t("t_line", "Isotherm temperature", 300.0).hint("In the unit chosen above"),
         ParamDef::int("n_points", "Points A to D shown", 0, 4, 0).hint("Mark points by their temperature and pressure; the key names the phase at each"),
@@ -88,10 +131,23 @@ fn params() -> Vec<ParamDef> {
         t("d_t", "D: temperature", PT_DEFAULTS[3].0),
         pr("d_p", "D: pressure (atm)", PT_DEFAULTS[3].1),
         ParamDef::bool("path", "Heating path (key)", true).hint("Arrows along the isobar on the key, with the temperature of each change written at the axis"),
-        ParamDef::choice("lab_regions", "Region labels", &LABS, LABS[0]).hint("Blank for students: the key names the regions and the student copy leaves a blank line in each"),
-        ParamDef::choice("lab_curves", "Curve labels", &LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
-        ParamDef::choice("lab_special", "Triple and critical point labels", &LABS, LABS[0]),
+        ParamDef::choice("lab_regions", "Region labels", &LETTER_LABS, LABS[0]).hint("Letters marks each region with a distinct letter. Blank for students leaves a line in each region on the student copy."),
+        ParamDef::choice("supercritical", "Supercritical region", &SUPERCRITICAL_MODES, "Shaded")
+            .hint("Outline shows the dashed boundaries and uses the selected region label style."),
+        ParamDef::choice("curve_color", "Curve color", &CURVE_COLOR_NAMES, CURVE_COLOR_NAMES[0]),
+        ParamDef::choice("chart_title_mode", "Chart title", &super::TITLE3, "None"),
+        ParamDef::text("chart_title", "Chart title text", ""),
+        ParamDef::choice("x_axis_title_mode", "Temperature axis title", &super::TITLE3, "Text"),
+        ParamDef::text("x_axis_title_text", "Temperature axis text", "").hint("Leave empty to use the selected temperature unit."),
+        ParamDef::choice("y_axis_title_mode", "Pressure axis title", &super::TITLE3, "Text"),
+        ParamDef::text("y_axis_title_text", "Pressure axis text", "").hint("Leave empty to use the selected pressure unit and scale."),
+        ParamDef::choice("lab_curves", "Curve labels", &LETTER_LABS, LABS[0]).hint("Sublimation, melting and vaporisation"),
+        ParamDef::choice("lab_special", "Triple and critical point labels", &LETTER_LABS, LABS[0]),
+        ParamDef::int("letter_seed", "Shuffle letters", 0, LETTER_SEED_COUNT - 1, 0),
         ParamDef::bool("values", "Print the triple and critical point values", true).hint("Off: the student copy leaves blanks for them and the key prints them"),
+        ParamDef::bool("landmark_guides", "Landmark guides to the axes", false).hint("Draw dashed lines from the triple and critical points to both axes."),
+        ParamDef::choice("landmark_axis_labels", "Landmark labels at the axes", &LANDMARK_AXIS_LABELS, LANDMARK_AXIS_LABELS[0])
+            .hint("Automatic keeps the usual labels for each layout. Use blank lines to make space for student readings."),
         ParamDef::bool("grid", "Grid lines", true),
         ParamDef::int("dec", "Decimal places for readings", 0, 2, 0).hint("Temperatures read from the diagram are rounded to this many places; pressures to 2 significant figures"),
         answers_param().hint("Off keeps every curve and line and turns the readings, the phases at A to D and the heating path into blanks"),
@@ -141,7 +197,13 @@ pub struct Cross { pub curve: Curve, pub t: f64, pub p: f64, pub from: Phase, pu
 fn eq(a: f64, b: f64) -> bool { (a - b).abs() <= 2e-6 * a.abs().max(b.abs()) }
 
 #[derive(Clone, Copy, Debug)]
-enum Vap { Cc { b: f64 }, An { a: f64, b: f64, c: f64 }, Wp { d: [f64; 3] } }
+enum Vap {
+    Cc { b: f64 },
+    An { a: f64, b: f64, c: f64 },
+    Wp { d: [f64; 3] },
+    /// Two Clausius–Clapeyron segments meeting at the entered normal boiling temperature.
+    Custom { below: f64, above: f64 },
+}
 
 /// ln P = A - B/(T + C) through (t1, p1), (t2, 1 atm) and (t3, p3), with the three constants solved in closed form.
 fn antoine(t1: f64, p1: f64, t2: f64, t3: f64, p3: f64) -> Option<Vap> {
@@ -171,13 +233,14 @@ fn wp_corr(d: &[f64; 3], t: f64, tt: f64, tb: f64, tc: f64) -> f64 {
     if t <= tb { d[0] + (d[1] - d[0]) * ((t - tt) / (tb - tt)).clamp(0.0, 1.0) } else { d[1] + (d[2] - d[1]) * ((t - tb) / (tc - tb)).clamp(0.0, 1.0) }
 }
 
-/// How the melting curve is drawn and computed. The two real substances use their published curves; every other
-/// diagram (Typical substance and Custom) uses a schematic lean.
+/// How the melting curve is drawn and computed. Water and carbon dioxide use published curves. The others use a schematic lean.
 #[derive(Clone, Copy, Debug)]
 enum Melt {
     /// A cartoon: leaning from the triple point by `kt` kelvin per critical pressure at first, and bending smoothly
     /// to be vertical at 3 `kt` from the triple temperature (so it never reaches the critical temperature).
     Schematic,
+    /// A schematic curve through the triple point and the entered 1 atm melting temperature.
+    Custom { normal: f64 },
     /// The Simon-Glatzel form fitted to Span and Wagner: P/Pt = 1 + k ((T/Tt)^c - 1), rising to the right.
     Simon { c: f64, k: f64 },
     /// The IAPWS 2011 melting-pressure equation of ice Ih, P/Pt = 1 + sum a_i (1 - (T/Tt)^b_i), leaning left,
@@ -205,7 +268,7 @@ pub struct Sub {
     /// Whether the melting curve leans left (water).
     pub neg: bool,
     vap: Vap,
-    /// The normal boiling point used by the steam-table curve (the critical temperature when there is none).
+    /// The normal boiling anchor (the critical temperature when there is none).
     tb: f64,
     /// The steepness of the sublimation curve, in ln P against 1/T.
     bs: f64,
@@ -231,6 +294,7 @@ impl Sub {
         };
         let slope_t = match vap {
             Vap::Cc { b } => b,
+            Vap::Custom { below, .. } => below,
             Vap::An { b, c, .. } => b * tt * tt / ((tt + c) * (tt + c)),
             Vap::Wp { d } => { let t2 = tt * 1.0005; let tb = nbp.unwrap_or(tc); (wp_ln(t2) + wp_corr(&d, t2, tt, tb, tc) - pt.ln()) / (1.0 / tt - 1.0 / t2) }
         };
@@ -241,11 +305,27 @@ impl Sub {
         sb
     }
 
+    fn anchor_boiling(&mut self, t: f64) {
+        let below = -self.pt.ln() * (self.tt * t) / (t - self.tt);
+        let above = self.pc.ln() * (t * self.tc) / (self.tc - t);
+        self.vap = Vap::Custom { below, above };
+        self.tb = t;
+    }
+
+    fn anchor_melting(&mut self, normal: f64) {
+        self.neg = normal < self.tt;
+        self.melt = Melt::Custom { normal };
+    }
+
     /// Vapour pressure at T (tt <= T <= tc).
     pub fn pvap(&self, t: f64) -> f64 {
         match self.vap {
             Vap::Cc { b } => (self.pt.ln() - b * (1.0 / t - 1.0 / self.tt)).exp(),
             Vap::An { a, b, c } => (a - b / (t + c)).exp(),
+            Vap::Custom { below, above } => {
+                let b = if t <= self.tb { below } else { above };
+                (b * (t - self.tb) / (t * self.tb)).exp()
+            }
             Vap::Wp { d } => (wp_ln(t) + wp_corr(&d, t, self.tt, self.tb, self.tc)).exp(),
         }
     }
@@ -254,6 +334,10 @@ impl Sub {
         match self.vap {
             Vap::Cc { b } => 1.0 / (1.0 / self.tt - (p / self.pt).ln() / b),
             Vap::An { a, b, c } => b / (a - p.ln()) - c,
+            Vap::Custom { below, above } => {
+                let b = if p <= 1.0 { below } else { above };
+                1.0 / (1.0 / self.tb - p.ln() / b)
+            }
             Vap::Wp { .. } => {
                 let (mut lo, mut hi) = (self.tt, self.tc);
                 let lp = p.ln();
@@ -290,6 +374,26 @@ impl Sub {
     fn ice_shift(&self, p: f64) -> f64 {
         if p >= 1.0 { self.ice_d } else if p <= self.pt { 0.0 } else { self.ice_d * (p / self.pt).ln() / (1.0 / self.pt).ln() }
     }
+    /// Temperature fraction of a Clausius–Clapeyron segment at a log-pressure fraction.
+    fn temperature_fraction(start: f64, end: f64, fraction: f64) -> f64 {
+        start * fraction / (end * (1.0 - fraction) + start * fraction)
+    }
+
+    /// Fraction of the way from the triple point to the normal melting point.
+    fn melt_fraction(&self, p: f64) -> f64 {
+        let pivot = self.pc.min(1.0);
+        let offset = (p / self.pt).ln();
+        let span = -self.pt.ln();
+        if p >= pivot {
+            offset / span
+        } else {
+            // Using Tc as the end temperature makes the fraction no larger than the
+            // vapour curve's fraction for any allowed normal boiling temperature.
+            let pivot_offset = (pivot / self.pt).ln();
+            pivot_offset / span * Self::temperature_fraction(self.tt, self.tc, offset / pivot_offset)
+        }
+    }
+
     /// Melting temperature at P (P >= pt). Real curves for Water and Carbon dioxide, a schematic lean otherwise.
     pub fn tm(&self, p: f64) -> f64 {
         let p = p.max(self.pt);
@@ -299,6 +403,27 @@ impl Sub {
             Melt::Schematic => {
                 let sg = if self.neg { -1.0 } else { 1.0 };
                 self.tt + sg * 3.0 * self.kt * (1.0 - (-(p - self.pt) / (3.0 * self.pc)).exp())
+            }
+            Melt::Custom { normal } => {
+                if p == self.pt { return self.tt; }
+                if p == 1.0 { return normal; }
+                if p < 1.0 {
+                    self.tt + (normal - self.tt) * self.melt_fraction(p)
+                } else {
+                    // This fraction is bounded by the vapour curve's log-pressure fraction
+                    // up to Pc. The curve stays below boiling even as that anchor approaches
+                    // the normal melting temperature.
+                    let lp = p.ln();
+                    let fraction = lp / (lp + self.pc.max(2.0).ln());
+                    let rise = if self.neg {
+                        -normal * fraction
+                    } else if normal == self.tt {
+                        0.0
+                    } else {
+                        (self.tc - normal) * Self::temperature_fraction(normal, self.tc, fraction)
+                    };
+                    normal + rise / 2.0
+                }
             }
         }
     }
@@ -318,6 +443,22 @@ impl Sub {
                 if eq(t, self.tt) { return Some(self.pt); }
                 let u = sg * (t - self.tt) / (3.0 * self.kt);
                 (u > 0.0 && u < 1.0).then(|| self.pt - 3.0 * self.pc * (1.0 - u).ln())
+            }
+            Melt::Custom { normal } => {
+                if t == self.tt { return Some(self.pt); }
+                if t == normal { return Some(1.0); }
+                let far = self.tm(f64::MAX);
+                if t <= self.tt.min(far) || t >= self.tt.max(far) { return None; }
+                let (mut lo, mut hi) = if (t < normal) != self.neg {
+                    (self.pt.ln(), 0.0)
+                } else {
+                    (0.0, f64::MAX.ln())
+                };
+                for _ in 0..64 {
+                    let mid = (lo + hi) / 2.0;
+                    if (self.tm(mid.exp()) < t) != self.neg { lo = mid; } else { hi = mid; }
+                }
+                Some(((lo + hi) / 2.0).exp())
             }
         }
     }
@@ -374,12 +515,26 @@ impl Sub {
     }
 }
 
-/// The three presets, with their published data.
+/// Published phase-change anchors for the real substances, plus the generic teaching example.
 pub fn preset(name: &str) -> Option<Sub> {
+    // Sources for the additional anchors (K and bar):
+    // NIST Chemistry WebBook SRD 69 phase-change tables (nitrogen, argon, methane and ammonia).
+    // Schmidt and Wagner (1985) and Stewart et al. (1991) for oxygen.
+    // Setzmann and Wagner (1991) for methane's normal boiling point.
+    // Haar and Gallagher (1975) for ammonia's triple temperature.
+    let real = |name, tt, pt_bar, tc, pc_bar, tb| {
+        const BAR_PER_ATM: f64 = 1.01325;
+        Sub::anchored(name, tt, sig6(pt_bar / BAR_PER_ATM), tc, sig6(pc_bar / BAR_PER_ATM), false, Some(tb), None, None)
+    };
     match name {
         "Water" => Some(Sub::anchored("Water", 273.16, 0.00603, 647.0, 218.0, true, Some(373.15), None, Some(273.15))),
         "Carbon dioxide" => Some(Sub::anchored("Carbon dioxide", 216.6, 5.11, 304.2, 72.8, false, None, Some(194.7), None)),
         "Typical substance" => Some(Sub::new("Typical substance", 200.0, 0.05, 400.0, 50.0, false)),
+        "Nitrogen" => Some(real("Nitrogen", 63.14, 0.1252, 126.19, 33.978, 77.34)),
+        "Oxygen" => Some(real("Oxygen", 54.361, 0.0014633, 154.581, 50.43, 90.19)),
+        "Argon" => Some(real("Argon", 83.8, 0.689, 150.86, 48.9805, 87.28)),
+        "Methane" => Some(real("Methane", 90.67, 0.1169, 190.6, 46.1, 111.668)),
+        "Ammonia" => Some(real("Ammonia", 195.48, 0.06060, 405.4, 113.00, 239.82)),
         _ => None,
     }
 }
@@ -421,6 +576,59 @@ pub fn gfmt(v: f64) -> String { sf_fmt(v, 6) }
 /// A pressure read from the diagram: 2 significant figures.
 pub fn pread(v: f64) -> String { sf_fmt(v, 2) }
 
+#[derive(Clone, Copy, Debug)]
+enum PressureUnit {
+    Atm,
+    Kpa,
+}
+
+impl PressureUnit {
+    fn for_params(p: &Params) -> Self {
+        if p.s("pressure_unit") == "kPa" { Self::Kpa } else { Self::Atm }
+    }
+
+    fn name(self) -> &'static str {
+        match self { Self::Atm => "atm", Self::Kpa => "kPa" }
+    }
+
+    fn display(self, atm: f64) -> f64 {
+        match self { Self::Atm => atm, Self::Kpa => atm * KPA_PER_ATM }
+    }
+
+    fn given(self, atm: f64) -> String {
+        format!("{} {}", gfmt(self.display(atm)), self.name())
+    }
+
+    fn typed(self, atm: f64) -> String {
+        format!("{} {}", typed(self.display(atm)), self.name())
+    }
+
+    fn rounded(self, atm: f64) -> String {
+        pread(self.display(atm))
+    }
+
+    fn rounding_changed(self, before: f64, after: f64) -> bool {
+        match self {
+            Self::Atm => before != after,
+            Self::Kpa => sig6(self.display(before)) != sig6(self.display(after)),
+        }
+    }
+}
+
+pub fn kpa_pressure_field(key: &str, p: &Params) -> bool {
+    p.s("pressure_unit") == "kPa" && matches!(key, "pt" | "pc" | "p_line" | "a_p" | "b_p" | "c_p" | "d_p")
+}
+
+/// Pressure parameters and handles stay in atm. Convert only the visible input.
+pub fn pressure_input(key: &str, text: &str, p: &Params) -> Option<f64> {
+    let value = text.trim().parse::<f64>().ok()?;
+    Some(if kpa_pressure_field(key, p) { value / KPA_PER_ATM } else { value })
+}
+
+pub fn pressure_text(key: &str, p: &Params) -> Option<String> {
+    kpa_pressure_field(key, p).then(|| sig6(p.f(key) * KPA_PER_ATM).to_string())
+}
+
 /// A temperature read from the diagram: `dec` decimals, rounded half away from zero (a value within binary noise of
 /// a decimal tie counts as the tie), no minus sign on zero.
 pub fn tfmt(v: f64, dec: usize) -> String {
@@ -460,9 +668,54 @@ fn got(p: &Params, k: &str) -> Got {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Lab { Show, Blank, Off }
+pub enum Lab { Show, Letters, Blank, Off }
 
-fn lab_of(p: &Params, k: &str) -> Lab { match choice_or(p, k, &LABS, LABS[0]) { "Blank for students" => Lab::Blank, "Off" => Lab::Off, _ => Lab::Show } }
+fn lab_of(p: &Params, key: &str) -> Lab {
+    match choice_or(p, key, &LETTER_LABS, LABS[0]) {
+        "Letters" => Lab::Letters,
+        "Blank for students" => Lab::Blank,
+        "Off" => Lab::Off,
+        _ => Lab::Show,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum AxisLabels { Automatic, Values, Blank, Hidden }
+
+impl AxisLabels {
+    fn read(p: &Params) -> Self {
+        match choice_or(p, "landmark_axis_labels", &LANDMARK_AXIS_LABELS, LANDMARK_AXIS_LABELS[0]) {
+            "Values" => Self::Values,
+            "Blank lines" => Self::Blank,
+            "Hidden" => Self::Hidden,
+            _ => Self::Automatic,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IsobarLabels { Automatic, Temperatures, Names, Letters, Blank }
+
+impl IsobarLabels {
+    fn read(p: &Params) -> Self {
+        match choice_or(p, "isobar_labels", &ISOBAR_LABELS, ISOBAR_LABELS[0]) {
+            "Temperatures" => Self::Temperatures,
+            "Names" => Self::Names,
+            "Letters" => Self::Letters,
+            "Blank lines" => Self::Blank,
+            _ => Self::Automatic,
+        }
+    }
+}
+
+fn has_normal_crossings(isobar: Option<f64>, triple_pressure: f64) -> bool {
+    isobar.is_some_and(|pressure| eq(pressure, 1.0) && !eq(pressure, triple_pressure))
+}
+
+pub fn normal_crossing_labels_relevant(p: &Params) -> bool {
+    let st = setup(p);
+    has_normal_crossings(st.isobar, st.sub.pt)
+}
 
 /// The triple and critical points as printed, in the unit chosen.
 #[derive(Clone, Copy, Debug, Default)]
@@ -479,15 +732,23 @@ pub struct Setup {
     pub celsius: bool,
     pub off: f64,
     pub log: bool,
+    pub schematic: bool,
+    pressure: PressureUnit,
     pub giv: Giv,
     pub isobar: Option<f64>,
+    isobar_labels: IsobarLabels,
     /// (the temperature in the unit chosen, in kelvin)
     pub isotherm: Option<(f64, f64)>,
     pub pts: Vec<PointIn>,
     pub lab_reg: Lab,
+    supercritical: &'static str,
     pub lab_cur: Lab,
     pub lab_spec: Lab,
+    letter_seed: i64,
+    feature_letters: [&'static str; FEATURE_LETTERS.len()],
     pub values: bool,
+    landmark_guides: bool,
+    axis_labels: AxisLabels,
     pub path: bool,
     pub grid: bool,
     pub dec: usize,
@@ -500,8 +761,18 @@ fn keep6(v: f64, what: &str, unit: &str, n: &mut Vec<String>) -> f64 {
     r
 }
 
+/// Round the model's pressure in atm and show the repair in the selected unit.
+fn keep_pressure(v: f64, what: &str, pressure: PressureUnit, notes: &mut Vec<String>) -> f64 {
+    let r = sig6(v);
+    if pressure.rounding_changed(v, r) {
+        notes.push(format!("{what} = {} {} is kept to 6 significant figures, so it is drawn and printed as {}.",
+            fmt(pressure.display(v)), pressure.name(), gfmt(pressure.display(r))));
+    }
+    r
+}
+
 /// The four custom values, or None (with the reason in `n`) when they cannot be drawn.
-fn custom_values(p: &Params, off: f64, u: &str, n: &mut Vec<String>) -> Option<(f64, f64, f64, f64)> {
+fn custom_values(p: &Params, off: f64, u: &str, pressure: PressureUnit, n: &mut Vec<String>) -> Option<(f64, f64, f64, f64)> {
     let mut vals = [273.16, 0.00603, 647.0, 218.0];
     for (k, key) in ["tt", "pt", "tc", "pc"].iter().enumerate() {
         match got(p, key) {
@@ -511,24 +782,70 @@ fn custom_values(p: &Params, off: f64, u: &str, n: &mut Vec<String>) -> Option<(
         }
     }
     let [tt, pt, tc, pc] = vals;
+    let pu = pressure.name();
     let (ttk, tck) = (tt + off, tc + off);
     let fail = |n: &mut Vec<String>, s: String| { n.push(format!("{s}, so the Typical substance is drawn instead.")); None };
     if !(ttk > 0.0) { return fail(n, format!("The triple point temperature must be greater than 0 K (T = {} {u} is at or below absolute zero)", typed(tt))); }
     if !(tck > 0.0) { return fail(n, format!("The critical temperature must be greater than 0 K (T = {} {u} is at or below absolute zero)", typed(tc))); }
-    if !(pt > 0.0) { return fail(n, format!("The triple point pressure must be greater than 0 atm (P = {} atm)", typed(pt))); }
-    if !(pc > 0.0) { return fail(n, format!("The critical pressure must be greater than 0 atm (P = {} atm)", typed(pc))); }
+    if !(pt > 0.0) { return fail(n, format!("The triple point pressure must be greater than 0 {pu} (P = {})", pressure.typed(pt))); }
+    if !(pc > 0.0) { return fail(n, format!("The critical pressure must be greater than 0 {pu} (P = {})", pressure.typed(pc))); }
     if ttk >= tck { return fail(n, format!("The triple point must be at a lower temperature than the critical point (triple point {} {u}, critical point {} {u})", typed(tt), typed(tc))); }
-    if pt >= pc { return fail(n, format!("The triple point must be at a lower pressure than the critical point (triple point {} atm, critical point {} atm)", typed(pt), typed(pc))); }
+    if pt >= pc { return fail(n, format!("The triple point must be at a lower pressure than the critical point (triple point {}, critical point {})", pressure.typed(pt), pressure.typed(pc))); }
     if ttk < 1.0 || tck > T_MAX { return fail(n, format!("The temperatures must lie between 1 K and {T_MAX} K ({} {u} and {} {u} are outside)", typed(tt), typed(tc))); }
-    if pt < P_MIN || pc > P_MAX { return fail(n, format!("The pressures must lie between {} and {} atm ({} atm and {} atm are outside)", gfmt(P_MIN), gfmt(P_MAX), typed(pt), typed(pc))); }
+    if pt < P_MIN || pc > P_MAX { return fail(n, format!("The pressures must lie between {} and {} {pu} ({} and {} are outside)", gfmt(pressure.display(P_MIN)), gfmt(pressure.display(P_MAX)), pressure.typed(pt), pressure.typed(pc))); }
     if tck < 1.05 * ttk { return fail(n, format!("The critical temperature is too close to the triple point temperature to draw ({} {u} and {} {u}); it must be at least 5% higher in kelvin", typed(tt), typed(tc))); }
-    if pc < 2.0 * pt { return fail(n, format!("The critical pressure is too close to the triple point pressure to draw ({} atm and {} atm); it must be at least twice as high", typed(pt), typed(pc))); }
-    Some((keep6(tt, "The triple point temperature", u, n), keep6(pt, "The triple point pressure", "atm", n), keep6(tc, "The critical temperature", u, n), keep6(pc, "The critical pressure", "atm", n)))
+    if pc < 2.0 * pt { return fail(n, format!("The critical pressure is too close to the triple point pressure to draw ({} and {}); it must be at least twice as high", pressure.typed(pt), pressure.typed(pc))); }
+    Some((keep6(tt, "The triple point temperature", u, n), keep_pressure(pt, "The triple point pressure", pressure, n), keep6(tc, "The critical temperature", u, n), keep_pressure(pc, "The critical pressure", pressure, n)))
+}
+
+/// Read an optional temperature as entered, using the same precision as the other custom givens.
+fn normal_input(p: &Params, key: &str, label: &str, off: f64, unit: &str, notes: &mut Vec<String>) -> Option<f64> {
+    let text = p.s(key).trim();
+    if text.is_empty() { return None; }
+    let parsed = text.replace('−', "-").parse::<f64>();
+    if let Ok(t) = parsed {
+        if (0.0..=T_MAX).contains(&(t + off)) && t + off > 0.0 {
+            let rounded = sig6(t);
+            if rounded + off > 0.0 && rounded + off <= T_MAX {
+                return Some(keep6(t, label, unit, notes) + off);
+            }
+        }
+    }
+    notes.push(format!("{label} needs a temperature above absolute zero and at most {T_MAX} K. The usual curve is used without that value."));
+    None
+}
+
+fn custom_normals(sub: &mut Sub, p: &Params, off: f64, unit: &str, pressure: PressureUnit, notes: &mut Vec<String>) {
+    let boil = normal_input(p, "normal_boil", "The normal boiling point", off, unit, notes);
+    let melt = normal_input(p, "normal_melt", "The normal melting point", off, unit, notes);
+    let mut boiling_anchored = false;
+    if let Some(t) = boil {
+        if sub.pt < 1.0 && sub.pc > 1.0 && sub.tt < t && t < sub.tc {
+            sub.anchor_boiling(t);
+            boiling_anchored = true;
+        } else {
+            notes.push(format!("The normal boiling point requires {} and its temperature to lie between the triple and critical points. The usual vapour curve is used.", pressure.given(1.0)));
+        }
+    }
+    let ceiling = if sub.pt < 1.0 && sub.pc > 1.0 { sub.tvap(1.0) } else { sub.tc };
+    if let Some(t) = melt {
+        if sub.pt < 1.0 && t < ceiling {
+            sub.anchor_melting(t);
+            return;
+        }
+        notes.push(format!("The normal melting point requires a triple pressure below {} and a temperature below the normal boiling point, or below the critical temperature when there is no normal boiling point.", pressure.given(1.0)));
+    }
+    if boiling_anchored {
+        let automatic = sub.tm(1.0).min((sub.tt + ceiling) / 2.0);
+        sub.anchor_melting(automatic);
+    }
 }
 
 fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut n: Vec<String> = Vec::new();
     let celsius = choice_or(p, "unit", &UNITS, UNITS[0]) == UNITS[1];
+    let pressure = PressureUnit::for_params(p);
+    let pu = pressure.name();
     let off = if celsius { K0 } else { 0.0 };
     let u = if celsius { "\u{b0}C" } else { "K" };
     let slope = choice_or(p, "melt_slope", &SLOPES, SLOPES[0]);
@@ -536,10 +853,12 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     let mut custom = which == "Custom";
     let typical = || preset("Typical substance").unwrap_or_else(|| Sub::new("Typical substance", 200.0, 0.05, 400.0, 50.0, false));
     let (sub, giv) = if custom {
-        match custom_values(p, off, u, &mut n) {
+        match custom_values(p, off, u, pressure, &mut n) {
             Some((tt, pt, tc, pc)) => {
                 let neg = slope == SLOPES[2];
-                (Sub::new("This substance", tt + off, pt, tc + off, pc, neg), Giv { tt, pt, tc, pc })
+                let mut sub = Sub::new("This substance", tt + off, pt, tc + off, pc, neg);
+                custom_normals(&mut sub, p, off, u, pressure, &mut n);
+                (sub, Giv { tt, pt, tc, pc })
             }
             None => { custom = false; let s = typical(); (s, Giv { tt: sig6(s.tt - off), pt: s.pt, tc: sig6(s.tc - off), pc: s.pc }) }
         }
@@ -554,23 +873,23 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
     };
     let mid_u = sig6(((sub.tt + sub.tc) / 2.0 - off) * 1.0);
     let range = sub.limit();
-    let ih = format!("outside the range this diagram models (ice Ih, up to {} atm)", gfmt(ICE_PMAX));
+    let ih = format!("outside the range this diagram models (ice Ih, up to {})", pressure.given(ICE_PMAX));
     let isobar_raw = if bo(p, "isobar", true) {
         Some(match got(p, "p_line") {
             Got::Missing => 1.0,
-            Got::Bad => { n.push("The isobar's pressure is not a number, so it is drawn at P = 1 atm.".into()); 1.0 }
-            Got::Num(v) if v <= 0.0 => { n.push(format!("The isobar's pressure must be greater than 0 atm (P = {} atm), so it is drawn at P = 1 atm.", typed(v))); 1.0 }
-            Got::Num(v) if v > P_MAX => { n.push(format!("P = {} atm is larger than this diagram can draw; the isobar is drawn at {} atm.", typed(v), gfmt(P_MAX))); P_MAX }
-            Got::Num(v) if v < P_MIN => { n.push(format!("P = {} atm is smaller than this diagram can draw; the isobar is drawn at {} atm.", typed(v), gfmt(P_MIN))); P_MIN }
+            Got::Bad => { n.push(format!("The isobar's pressure is not a number, so it is drawn at P = {}.", pressure.given(1.0))); 1.0 }
+            Got::Num(v) if v <= 0.0 => { n.push(format!("The isobar's pressure must be greater than 0 {pu} (P = {}), so it is drawn at P = {}.", pressure.typed(v), pressure.given(1.0))); 1.0 }
+            Got::Num(v) if v > P_MAX => { n.push(format!("P = {} is larger than this diagram can draw; the isobar is drawn at {}.", pressure.typed(v), pressure.given(P_MAX))); P_MAX }
+            Got::Num(v) if v < P_MIN => { n.push(format!("P = {} is smaller than this diagram can draw; the isobar is drawn at {}.", pressure.typed(v), pressure.given(P_MIN))); P_MIN }
             Got::Num(v) => {
                 let r = sig6(v);
-                if r != v { n.push(format!("The isobar's pressure {} atm is kept to 6 significant figures, so it is drawn and printed as {} atm.", fmt(v), gfmt(r))); }
+                if pressure.rounding_changed(v, r) { n.push(format!("The isobar's pressure {} {pu} is kept to 6 significant figures, so it is drawn and printed as {}.", fmt(pressure.display(v)), pressure.given(r))); }
                 r
             }
         })
     } else { None };
     let isobar = isobar_raw.and_then(|v| match range {
-        Some((pmax, _)) if v > pmax => { n.push(format!("The isobar at P = {} atm is {ih}, so it is not drawn and nothing is read from it.", gfmt(sig6(v)))); None }
+        Some((pmax, _)) if v > pmax => { n.push(format!("The isobar at P = {} is {ih}, so it is not drawn and nothing is read from it.", pressure.given(sig6(v)))); None }
         _ => Some(v),
     });
     let isotherm_raw = if bo(p, "isotherm", false) {
@@ -609,20 +928,30 @@ fn read(p: &Params) -> (Setup, Vec<String>) {
         };
         if !(t + off > 0.0) { bad(&mut n, format!("its temperature must be above 0 K (T = {} {u} is at or below absolute zero)", typed(t))); continue; }
         if t + off > T_LINE_MAX { bad(&mut n, format!("its temperature {} {u} is higher than this diagram can draw", typed(t))); continue; }
-        if !(pr > 0.0) { bad(&mut n, format!("its pressure must be greater than 0 atm (P = {} atm)", typed(pr))); continue; }
-        if !(P_MIN..=P_MAX).contains(&pr) { bad(&mut n, format!("its pressure {} atm is outside the range this diagram can draw ({} to {} atm)", typed(pr), gfmt(P_MIN), gfmt(P_MAX))); continue; }
-        if let Some((pmax, _)) = range { if pr > pmax { bad(&mut n, format!("its pressure {} atm is {ih}", gfmt(sig6(pr)))); continue; } }
+        if !(pr > 0.0) { bad(&mut n, format!("its pressure must be greater than 0 {pu} (P = {})", pressure.typed(pr))); continue; }
+        if !(P_MIN..=P_MAX).contains(&pr) { bad(&mut n, format!("its pressure {} is outside the range this diagram can draw ({} to {} {pu})", pressure.typed(pr), gfmt(pressure.display(P_MIN)), gfmt(pressure.display(P_MAX)))); continue; }
+        if let Some((pmax, _)) = range { if pr > pmax { bad(&mut n, format!("its pressure {} is {ih}", pressure.given(sig6(pr)))); continue; } }
         let (rt, rp) = (sig6(t), sig6(pr));
         if rt != t { n.push(format!("Point {name}'s temperature {} {u} is kept to 6 significant figures, so it is drawn and printed as {} {u}.", fmt(t), gfmt(rt))); }
-        if rp != pr { n.push(format!("Point {name}'s pressure {} atm is kept to 6 significant figures, so it is drawn and printed as {} atm.", fmt(pr), gfmt(rp))); }
+        if pressure.rounding_changed(pr, rp) { n.push(format!("Point {name}'s pressure {} {pu} is kept to 6 significant figures, so it is drawn and printed as {}.", fmt(pressure.display(pr)), pressure.given(rp))); }
         pts.push(PointIn { i: k, t_u: rt, t_k: rt + off, p: rp });
     }
     let dec = match p.0.get("dec") { Some(Value::I(i)) => (*i).clamp(0, 2) as usize, Some(Value::F(v)) if v.is_finite() => v.round().clamp(0.0, 2.0) as usize, _ => 0 };
-    let st = Setup {
-        sub, custom, celsius, off, log: choice_or(p, "paxis", &PAXES, PAXES[0]) == PAXES[0], giv, isobar, isotherm, pts,
+    let axes = choice_or(p, "paxis", &PAXES, PAXES[0]);
+    let mut st = Setup {
+        sub, custom, celsius, off, log: axes != PAXES[1], schematic: axes == SCHEMATIC, pressure, giv, isobar,
+        isobar_labels: IsobarLabels::read(p), isotherm, pts,
         lab_reg: lab_of(p, "lab_regions"), lab_cur: lab_of(p, "lab_curves"), lab_spec: lab_of(p, "lab_special"),
-        values: bo(p, "values", true), path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
+        letter_seed: p.i("letter_seed").clamp(0, LETTER_SEED_COUNT - 1), feature_letters: FEATURE_LETTERS,
+        supercritical: choice_or(p, "supercritical", &SUPERCRITICAL_MODES, "Shaded"),
+        values: bo(p, "values", true), landmark_guides: bo(p, "landmark_guides", false),
+        axis_labels: AxisLabels::read(p),
+        path: bo(p, "path", true), grid: bo(p, "grid", true), dec,
     };
+    if st.letter_seed != 0 {
+        let range = automatic_letter_range(&st);
+        shuffle_letter_order(&mut st.feature_letters[range], st.letter_seed);
+    }
     (st, n)
 }
 
@@ -733,7 +1062,7 @@ fn poly_centroid(poly: &[Pt]) -> Pt {
 // Axes
 // ---------------------------------------------------------------------------------------------
 
-struct TAxis { x0: f64, x1: f64, ticks: Vec<(f64, String)> }
+struct TAxis { x0: f64, x1: f64, ticks: Vec<(f64, String)>, automatic_stride: usize }
 
 /// The temperature axis in the unit chosen: nice ticks, never below absolute zero.
 fn t_axis(lo: f64, hi: f64, min_u: f64) -> TAxis {
@@ -745,10 +1074,125 @@ fn t_axis(lo: f64, hi: f64, min_u: f64) -> TAxis {
     let k0 = ((x0 / step) - 1e-9).ceil() as i64;
     let k1 = (x1 / step + 1e-9).floor() as i64;
     let ticks = (k0..=k1.min(k0 + 60)).map(|k| { let v = k as f64 * step; (v, fmt(v)) }).collect();
-    TAxis { x0, x1, ticks }
+    TAxis { x0, x1, ticks, automatic_stride: 1 }
+}
+
+fn typed_axis(
+    p: &Params, keys: &[&str], name: &str, fitted: (f64, f64), min: f64, max: f64, notes: &mut Vec<String>,
+) -> Option<TAxis> {
+    let fields: Vec<_> = keys.iter().map(|key| p.s(key).trim()).collect();
+    if fields.iter().all(|field| field.is_empty()) { return None; }
+    let read = |field: &str, fallback: f64| if field.is_empty() { fallback } else { field.parse().unwrap_or(f64::NAN) };
+    let lo = read(fields[0], fitted.0);
+    let hi = read(fields[1], fitted.1);
+    let span = hi - lo;
+    if !(lo >= min && hi <= max && span >= 1e-8) {
+        notes.push(format!("{name} range was fitted automatically. Enter increasing bounds within {} and {}.", fmt(min), fmt(max)));
+        return None;
+    }
+    let automatic = nice_step(span, 6.0).max(1e-8);
+    let typed = read(fields[2], automatic);
+    let usable = typed >= 1e-8 && span / typed <= 60.0 + 1e-9 && typed <= max - lo;
+    let manual_step = !fields[2].is_empty() && usable;
+    if !fields[2].is_empty() && !usable {
+        notes.push(format!("{name} grid interval was fitted automatically. Enter a positive interval allowing up to 60 divisions."));
+    }
+    let step = if manual_step { typed } else { automatic };
+    // A typed interval starts at the lower bound. Extend the upper bound to a full division when possible.
+    let divisions = ((span / step) - 1e-9).ceil().max(1.0);
+    let hi = if manual_step { hi.max(lo + divisions * step).min(max) } else { hi };
+    let last = (((hi - lo) / step) + 1e-9).floor() as usize;
+    let ticks = (0..=last).map(|i| {
+        let v = lo + i as f64 * step;
+        // Keep adjacent ticks distinct at the smallest accepted interval.
+        let decimal = format!("{v:.9}");
+        let label = match decimal.trim_end_matches('0').trim_end_matches('.') {
+            "-0" => "0".to_string(),
+            number => number.replace('-', "\u{2212}"),
+        };
+        (v, label)
+    }).collect();
+    Some(TAxis { x0: lo, x1: hi, ticks, automatic_stride: last.div_ceil(8).max(1) })
+}
+
+#[derive(Clone, Copy)]
+struct TickNumbers { stride: usize, origin: usize }
+
+impl TickNumbers {
+    fn read(mode: &str, ticks: &[(f64, String)]) -> Option<Self> {
+        let stride = match mode {
+            "Every line" => 1,
+            "Every 2nd line" => 2,
+            "Every 5th line" => 5,
+            "Every 10th line" => 10,
+            "No numbers" => 0,
+            _ => return None,
+        };
+        // Count from zero when it is on a gridline, otherwise from the first line.
+        let tolerance = ticks.get(1).map_or(0.0, |second| (second.0 - ticks[0].0).abs() * 1e-8);
+        let origin = ticks.iter().position(|tick| tick.0.abs() <= tolerance).unwrap_or(0);
+        Some(Self { stride, origin })
+    }
+
+    fn draws(self, index: usize) -> bool {
+        self.stride > 0 && index.abs_diff(self.origin) % self.stride == 0
+    }
+
+    fn min_span(self, ticks: &[(f64, String)], range: f64, label_span: impl Fn(&str) -> f64) -> f64 {
+        let mut required: f64 = 0.0;
+        let mut last: Option<(f64, f64)> = None;
+        for (index, (value, label)) in ticks.iter().enumerate() {
+            if !self.draws(index) { continue; }
+            let span = label_span(label);
+            if let Some((previous, previous_span)) = last {
+                required = required.max((span + previous_span) * 0.5 * range / (value - previous));
+            }
+            last = Some((*value, span));
+        }
+        required
+    }
+}
+
+fn draw_axis_end(d: &mut Doc, style: &str, (x, y): Pt, (dx, dy): Pt, ink: &str) {
+    let tip = (x + 10.0 * dx, y + 10.0 * dy);
+    match style {
+        "Triangle arrow" => {
+            d.arrow(x, y, tip.0, tip.1, ink, AXIS_STROKE);
+        }
+        "Line arrow" => {
+            let base = (tip.0 - 7.0 * dx, tip.1 - 7.0 * dy);
+            let side = (-3.7 * dy, 3.7 * dx);
+            d.line(x, y, tip.0, tip.1, ink, AXIS_STROKE);
+            d.polyline(&[(base.0 + side.0, base.1 + side.1), tip, (base.0 - side.0, base.1 - side.1)], ink, AXIS_STROKE);
+        }
+        _ => {}
+    }
 }
 
 fn pow10_label(e: i32) -> String { if (-3..=5).contains(&e) { gfmt(10f64.powi(e)) } else { format!("10{}", sup(e)) } }
+
+/// Maps the plot endpoints and the triple and critical values to fixed positions.
+#[derive(Clone, Copy)]
+struct SchematicAxis {
+    values: [f64; 4],
+    positions: [f64; 4],
+}
+
+impl SchematicAxis {
+    fn interpolate(from: [f64; 4], to: [f64; 4], value: f64) -> f64 {
+        let i = from[1..3].partition_point(|&anchor| value >= anchor);
+        let fraction = (value - from[i]) / (from[i + 1] - from[i]);
+        to[i] + fraction * (to[i + 1] - to[i])
+    }
+
+    fn position(self, value: f64) -> f64 {
+        Self::interpolate(self.values, self.positions, value)
+    }
+
+    fn value(self, position: f64) -> f64 {
+        Self::interpolate(self.positions, self.values, position)
+    }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Drawing
@@ -762,6 +1206,7 @@ pub struct PointOut { pub i: usize, pub t_u: f64, pub p: f64, pub pos: Pt, pub a
 pub struct Report {
     pub frame: Frame,
     pub log: bool,
+    schematic_axes: Option<(SchematicAxis, SchematicAxis)>,
     pub off: f64,
     pub sub: Sub,
     pub custom: bool,
@@ -792,7 +1237,29 @@ struct Mark { x: f64, y: f64, r: f64, fill: &'static str, stroke: &'static str, 
 struct Job { own: String, text: String, variants: Vec<Vec<String>>, anchor: Pt, cands: Box<dyn Fn(usize) -> Vec<Cand>>, color: &'static str, ans: bool, ess: bool, lead: Option<(Vec<Pt>, f64)> }
 
 /// A value written at an axis: ('x' or 'y', position in px along it, text, the feature it names).
-struct Ann { axis: char, pos: f64, text: String, feat: String }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AnnKind { Reading, Landmark, NormalPoint }
+
+struct Ann { axis: char, pos: f64, label_pos: f64, text: String, kind: AnnKind }
+
+/// Separate close labels in the same row or column, keeping the original positions for the ticks.
+fn stagger_annotations(anns: &mut [Ann], kind: AnnKind, fs: f64, w: f64, top: f64, bottom: f64) {
+    for axis in ['x', 'y'] {
+        let mut matching = anns.iter_mut().filter(|a| a.axis == axis && a.kind == kind);
+        let (Some(a), Some(b)) = (matching.next(), matching.next()) else { continue; };
+        let (first, second) = if a.pos <= b.pos { (a, b) } else { (b, a) };
+        let (lo, hi, gap) = if axis == 'x' {
+            let first_half = text_w(&first.text, fs) / 2.0;
+            let second_half = text_w(&second.text, fs) / 2.0;
+            (first_half + 3.0, w - second_half - 3.0, first_half + second_half + 4.0)
+        } else {
+            (top, bottom, 1.16 * fs + 4.0)
+        };
+        if hi - lo < gap || second.pos.min(hi) - first.pos.max(lo) >= gap { continue; }
+        first.label_pos = ((first.pos + second.pos - gap) / 2.0).clamp(lo, hi - gap);
+        second.label_pos = first.label_pos + gap;
+    }
+}
 
 fn change_name(from: Phase, to: Phase) -> &'static str {
     match (from, to) {
@@ -818,38 +1285,112 @@ fn curve_feat(c: Curve, isobar: bool) -> &'static str {
     }
 }
 
+fn normal_point_name(curve: Curve) -> &'static str {
+    match curve {
+        Curve::Melt => "Melting point",
+        Curve::Vap => "Boiling point",
+        Curve::Sub => "Sublimation point",
+        Curve::Triple | Curve::Critical => "Phase change",
+    }
+}
+
 fn lab_text(l: Lab, ans: bool, name: &str, tag: Option<usize>) -> Option<String> {
     match l {
-        Lab::Show => Some(name.to_string()),
+        Lab::Show | Lab::Letters => Some(name.to_string()),
         Lab::Blank => Some(if ans { name.to_string() } else { tag.map_or_else(|| BLANK.to_string(), |n| format!("{n} {BLANK}")) }),
         Lab::Off => None,
     }
 }
 
+fn first_region_letter(st: &Setup) -> usize {
+    if st.pts.is_empty() { 0 } else { LETTERS.len() }
+}
+
+fn first_boundary_letter(st: &Setup) -> usize {
+    let regions = if st.supercritical == "Hidden" { 3 } else { 4 };
+    first_region_letter(st) + if st.lab_reg == Lab::Letters { regions } else { 0 }
+}
+
+fn first_landmark_letter(st: &Setup) -> usize {
+    first_boundary_letter(st) + if st.lab_cur == Lab::Letters { BOUNDARY_NAMES.len() } else { 0 }
+}
+
+fn first_normal_point_letter(st: &Setup) -> usize {
+    first_landmark_letter(st) + if st.lab_spec == Lab::Letters { 2 } else { 0 }
+}
+
+fn automatic_letter_range(st: &Setup) -> std::ops::Range<usize> {
+    let crossings = match st.isobar {
+        Some(p) if st.isobar_labels == IsobarLabels::Letters && has_normal_crossings(Some(p), st.sub.pt) => {
+            if p > st.sub.pt && p < st.sub.pc && !eq(p, st.sub.pc) { 2 } else { 1 }
+        }
+        _ => 0,
+    };
+    first_region_letter(st)..first_normal_point_letter(st) + crossings
+}
+
+pub fn can_shuffle_letters(p: &Params) -> bool {
+    automatic_letter_range(&setup(p)).len() > 1
+}
+
+pub fn shuffle_letters(p: &mut Params) {
+    p.set_i("letter_seed", (p.i("letter_seed").clamp(0, LETTER_SEED_COUNT - 1) + 1) % LETTER_SEED_COUNT);
+}
+
+fn shuffle_letter_order(letters: &mut [&str], seed: i64) {
+    // Use the saved seed as a permutation rank. The prime stride visits every rank without repeating adjacent orders.
+    let count = letters.len();
+    let mut permutations: u64 = (2..=count as u64).product();
+    let mut rank = seed as u64 * 65_537 % permutations;
+    for i in 0..count {
+        permutations /= (count - i) as u64;
+        let offset = (rank / permutations) as usize;
+        letters[i..=i + offset].rotate_right(1);
+        rank %= permutations;
+    }
+}
+
+fn landmark_labels(st: &Setup) -> [&'static str; 2] {
+    if st.lab_spec != Lab::Letters { return ["Triple point", "Critical point"]; }
+    let start = first_landmark_letter(st);
+    [st.feature_letters[start], st.feature_letters[start + 1]]
+}
+
+fn normal_point_letter(st: &Setup, index: usize) -> &'static str {
+    st.feature_letters[first_normal_point_letter(st) + index]
+}
+
 /// The labels that are blank on the student copy, numbered in a fixed order (regions, curves, special points) so
 /// that the blanks on the plot, the answer lines in the working and the key's names all use the same numbers.
-fn numbered(st: &Setup) -> Vec<(&'static str, &'static str, usize)> {
+fn numbered(st: &Setup, visible: impl Fn(&str) -> bool) -> Vec<(&'static str, &'static str, usize)> {
     let groups: [(Lab, [(&'static str, &'static str); 4]); 3] = [
-        (st.lab_reg, [("reg:solid", "Solid"), ("reg:liquid", "Liquid"), ("reg:gas", "Gas"), ("reg:super", "Supercritical fluid")]),
+        (st.lab_reg, REGION_NAMES),
         (st.lab_cur, [("sub", "Sublimation"), ("melt", "Melting"), ("vap", "Vaporisation"), ("", "")]),
         (st.lab_spec, [("tp", "Triple point"), ("cp", "Critical point"), ("", ""), ("", "")]),
     ];
     let mut out = Vec::new();
     for (l, list) in groups {
         if l != Lab::Blank { continue; }
-        for (f, nm) in list.into_iter().filter(|x| !x.0.is_empty()) { out.push((f, nm, out.len() + 1)); }
+        for (f, nm) in list {
+            if f.is_empty() || (f == "reg:super" && st.supercritical == "Hidden") || !visible(f) { continue; }
+            out.push((f, nm, out.len() + 1));
+        }
     }
     out
 }
 
 /// Greedy word wrap to `max_w` px; a unit stays with its number, a power of ten with its mantissa.
 fn wrap_ro(s: &str, fs: f64, max_w: f64) -> Vec<String> {
+    wrap_measured(s, max_w, |line| text_w(line, fs))
+}
+
+fn wrap_measured(s: &str, max_w: f64, width: impl Fn(&str) -> f64) -> Vec<String> {
     let all: Vec<&str> = s.split(' ').filter(|w| !w.is_empty()).collect();
     let mut words: Vec<String> = Vec::new();
     let sup_ten = |w: &str| w.starts_with("10") && w.chars().any(|c| "\u{207b}\u{2070}\u{b9}\u{b2}\u{b3}\u{2074}\u{2075}\u{2076}\u{2077}\u{2078}\u{2079}".contains(c));
     for (i, w) in all.iter().enumerate() {
         let core = w.trim_end_matches(|c: char| c == '.' || c == ',' || c == ';' || c == ':' || c == ')');
-        let unit = matches!(core, "K" | "\u{b0}C" | "atm") && i > 0;
+        let unit = matches!(core, "K" | "\u{b0}C" | "atm" | "kPa") && i > 0;
         let times = *w == "\u{d7}" && all.get(i + 1).is_some_and(|n| sup_ten(n));
         let ten = sup_ten(w) && i > 0 && all[i - 1] == "\u{d7}";
         match words.last_mut() { Some(l) if unit || times || ten => { l.push(' '); l.push_str(w); } _ => words.push(w.to_string()) }
@@ -858,17 +1399,23 @@ fn wrap_ro(s: &str, fs: f64, max_w: f64) -> Vec<String> {
     let mut cur = String::new();
     for word in &words {
         let trial = if cur.is_empty() { word.clone() } else { format!("{cur} {word}") };
-        if text_w(&trial, fs) <= max_w { cur = trial; continue; }
+        if width(&trial) <= max_w { cur = trial; continue; }
         if !cur.is_empty() { lines.push(std::mem::take(&mut cur)); }
         let mut piece = String::new();
         for ch in word.chars() {
-            if text_w(&format!("{piece}{ch}"), fs) > max_w && !piece.is_empty() { lines.push(std::mem::take(&mut piece)); }
+            if width(&format!("{piece}{ch}")) > max_w && !piece.is_empty() { lines.push(std::mem::take(&mut piece)); }
             piece.push(ch);
         }
         cur = piece;
     }
     if !cur.is_empty() { lines.push(cur); }
     lines
+}
+
+fn title_width(s: &str, fs: f64) -> f64 {
+    // Allow for bold type and full-width fallback glyphs in user-entered text.
+    let wide = s.chars().filter(|c| !c.is_ascii() || matches!(c, '@' | '%' | '&')).count();
+    1.10 * text_w(s, fs) + 0.65 * fs * wide as f64
 }
 
 /// Places beside a horizontal line from `x0` to `x1` at `y`, over it then under it, from its right end along: the
@@ -1077,19 +1624,26 @@ fn halo_turned(x: f64, yc: f64, fs: f64, fill: &str, s: &str, feat: &str, group:
 
 /// The phase-diagram readings: heating changes, isotherm crossings, phases of A to D.
 struct Analysis {
+    isobar: Option<f64>,
+    isotherm: Option<(f64, f64)>,
     heat: Option<(HCase, Vec<Cross>)>,
+    visible_heat: Vec<(usize, Cross)>,
+    landmarks: [bool; 2],
     /// Crossings inside the pressure range drawn, and whether others lay outside it.
     along: Option<(Vec<Cross>, bool)>,
     xsect: Option<Where>,
     points: Vec<(PointIn, Where)>,
 }
 
-/// The figure as published. A student copy with any label set to blank carries no name of what the blanks hide: the
-/// feature ids that the placer, the audit and the handles read from the drawing are replaced by opaque ones.
+/// For student copies with lettered or blank labels, export opaque feature ids.
 pub fn render(p: &Params) -> String {
-    let svg = build(p).0;
-    let blanked = !bo(p, SHOW_ANSWERS, true) && [lab_of(p, "lab_regions"), lab_of(p, "lab_curves"), lab_of(p, "lab_special")].contains(&Lab::Blank);
-    if blanked { opaque_ids(&svg) } else { svg }
+    let (svg, report) = build(p);
+    let student_labels = !bo(p, SHOW_ANSWERS, true)
+        && (["lab_regions", "lab_curves", "lab_special"].iter()
+            .any(|key| matches!(lab_of(p, key), Lab::Blank | Lab::Letters))
+            || (has_normal_crossings(report.isobar.map(|(p, _)| p), report.sub.pt)
+                && matches!(IsobarLabels::read(p), IsobarLabels::Letters | IsobarLabels::Blank)));
+    if student_labels { opaque_ids(&svg) } else { svg }
 }
 
 /// Every `data-f="name"` becomes `data-f="fN"`, the same N for the same name.
@@ -1118,6 +1672,8 @@ pub fn build(p: &Params) -> (String, Report) {
     let print = fills.is_print();
     let ans = bo(p, SHOW_ANSWERS, true);
     let (off, dec, log) = (st.off, st.dec, st.log);
+    let pressure = st.pressure;
+    let pu = pressure.name();
     let u = if st.celsius { "\u{b0}C" } else { "K" };
 
     let ink_c = "#111111";
@@ -1125,9 +1681,12 @@ pub fn build(p: &Params) -> (String, Report) {
     let guide_c = "#8c8c8c";
     let grid_c = if print { "#d9d9d9" } else { "#e4e7ec" };
     // in Print every line is grey, so the width and the dash tell them apart
-    let s_sub = Sty { c: if print { "#000000" } else { "#8e44ad" }, w: 2.8, dash: if print { "2.5 3.5" } else { "" } };
-    let s_melt = Sty { c: if print { "#000000" } else { "#1f5fbf" }, w: if print { 3.2 } else { 2.6 }, dash: if print { "16 5" } else { "" } };
-    let s_vap = Sty { c: if print { "#000000" } else { "#d35400" }, w: 2.6, dash: "" };
+    let selected_color = CURVE_COLOR_NAMES[1..].iter().position(|name| *name == p.s("curve_color"))
+        .map(|index| super::CURVE_COLORS[index]);
+    let curve_color = |original| if print { "#000000" } else { selected_color.unwrap_or(original) };
+    let s_sub = Sty { c: curve_color("#8e44ad"), w: 2.8, dash: if print { "2.5 3.5" } else { "" } };
+    let s_melt = Sty { c: curve_color("#1f5fbf"), w: if print { 3.2 } else { 2.6 }, dash: if print { "16 5" } else { "" } };
+    let s_vap = Sty { c: curve_color("#d35400"), w: 2.6, dash: "" };
     let s_ib = Sty { c: if print { "#333333" } else { "#b03a2e" }, w: if print { 1.4 } else { 1.6 }, dash: if print { "4 3" } else { "6 3" } };
     let s_it = Sty { c: if print { "#333333" } else { "#2e7d32" }, w: 1.6, dash: "6 3 1.5 3" };
     let s_g = Sty { c: guide_c, w: 1.0, dash: "1.5 3" };
@@ -1139,7 +1698,26 @@ pub fn build(p: &Params) -> (String, Report) {
     let fs_ro = 13.0 * lab;
     let lh = 1.2 * fs_lab;
     let w = (640.0 * (1.0 + 0.45 * (lab - 1.0))).round();
-    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round();
+    let chart_title_mode = choice_or(p, "chart_title_mode", &super::TITLE3, "None");
+    let chart_title = p.s("chart_title").trim();
+    let heading_size = 18.0 * lab;
+    let heading_pitch = 1.26 * heading_size;
+    let heading_width = 0.90 * w;
+    let heading_lines = if chart_title_mode == "Text" {
+        wrap_measured(chart_title, heading_width, |line| title_width(line, heading_size))
+    } else {
+        Vec::new()
+    };
+    let heading_band = if chart_title_mode == "Blank line" {
+        (2.0 * heading_size).round()
+    } else if !heading_lines.is_empty() {
+        (heading_pitch * heading_lines.len() as f64 + 9.0 * lab).ceil()
+    } else {
+        0.0
+    };
+    let explicit_normal_labels = st.isobar_labels != IsobarLabels::Automatic && has_normal_crossings(st.isobar, sub.pt);
+    let normal_label_height = if explicit_normal_labels { (2.0 * fs_ax).round() } else { 0.0 };
+    let ph = (400.0 * (1.0 + 0.3 * (lab - 1.0))).round() + normal_label_height + heading_band;
 
     // ---- the axes
     let heat = st.isobar.map(|pl| sub.heating(pl));
@@ -1155,14 +1733,14 @@ pub fn build(p: &Params) -> (String, Report) {
     if mn < base_lo { mn -= 0.05 * width; }
     if mx > base_hi { mx += 0.05 * width; }
     let mn = mn.max(0.0);
-    let ta = t_axis(mn - off, mx - off, -off);
-    let t_lo = ta.x0 + off;
+    let mut ta = t_axis(mn - off, mx - off, -off);
+    let x_override = (!log).then(|| typed_axis(p, &RANGE_FIELDS[..3], "Temperature", (ta.x0, ta.x1), -off, T_LINE_MAX - off, &mut notes)).flatten();
 
     let mut ps: Vec<f64> = Vec::new();
     if let Some(pl) = st.isobar { ps.push(pl); }
     ps.extend(st.pts.iter().map(|q| q.p));
     let (pmin_x, pmax_x) = (ps.iter().copied().fold(f64::MAX, f64::min), ps.iter().copied().fold(f64::MIN, f64::max));
-    let (y0, y1, p_bot, p_top, py_ticks): (f64, f64, f64, f64, Vec<(f64, String)>) = if log {
+    let (mut y0, mut y1, mut p_bot, mut p_top, mut py_ticks): (f64, f64, f64, f64, Vec<(f64, String)>) = if log {
         let mut e_lo = (sub.pt.log10() - 0.25).floor();
         let mut e_hi = (sub.pc.log10() + 0.4 - 1e-9).ceil();
         if !ps.is_empty() {
@@ -1175,7 +1753,14 @@ pub fn build(p: &Params) -> (String, Report) {
         if e_hi < e_lo + 2.0 { e_hi = e_lo + 2.0; }
         let count = (e_hi - e_lo) as i64 + 1;
         let stp = ((count as f64) / 7.0).ceil().max(1.0) as i64;
-        let ticks = (0..count).filter(|k| k % stp == 0).map(|k| { let e = e_lo as i64 + k; (e as f64, pow10_label(e as i32)) }).collect();
+        let ticks = (0..count).filter(|k| k % stp == 0).map(|k| {
+            let e = e_lo as i64 + k;
+            let label = match pressure {
+                PressureUnit::Atm => pow10_label(e as i32),
+                PressureUnit::Kpa => gfmt(pressure.display(10f64.powi(e as i32))),
+            };
+            (e as f64, label)
+        }).collect();
         (e_lo, e_hi, 10f64.powf(e_lo), 10f64.powf(e_hi), ticks)
     } else {
         let top_raw = (sub.pc * 1.35).max(if ps.is_empty() { 0.0 } else { pmax_x * if pmax_x >= sub.pc * 0.99 { 1.3 } else { 1.12 } });
@@ -1183,19 +1768,51 @@ pub fn build(p: &Params) -> (String, Report) {
         let mut top = ((top_raw / step) - 1e-9).ceil() * step;
         if let Some((pmax, _)) = sub.limit() { top = top.min(pmax); }
         let k1 = ((top / step) + 1e-9).floor() as i64;
-        let ticks = (0..=k1.min(60)).map(|k| { let v = k as f64 * step; (v, fmt(v)) }).collect();
+        let ticks = (0..=k1.min(60)).map(|k| { let v = k as f64 * step; (v, fmt(pressure.display(v))) }).collect();
         (0.0, top, 0.0, top, ticks)
     };
-    let p_lo_eff = if log { p_bot } else { 0.0 };
+    let pressure_scale = pressure.display(1.0);
+    let y_override = (!log).then(|| {
+        let max = sub.limit().map_or(2.0 * P_MAX, |(max, _)| max);
+        typed_axis(p, &RANGE_FIELDS[3..], "Pressure", (0.0, pressure.display(p_top)), 0.0, pressure.display(max), &mut notes)
+    }).flatten();
+    let cropped = x_override.is_some() || y_override.is_some();
+    let mut y_automatic_stride = 1;
+    if let Some(axis) = x_override { ta = axis; }
+    if let Some(axis) = y_override {
+        y_automatic_stride = axis.automatic_stride;
+        p_bot = axis.x0 / pressure_scale;
+        p_top = axis.x1 / pressure_scale;
+        (y0, y1) = (p_bot, p_top);
+        py_ticks = axis.ticks.into_iter().map(|(v, label)| (v / pressure_scale, label)).collect();
+    }
+    let t_lo = ta.x0 + off;
+    let p_lo_eff = p_bot;
+    let contains = |low: f64, high: f64, value: f64| !cropped || {
+        let fraction = (value - low) / (high - low);
+        (-1e-12..=1.0 + 1e-12).contains(&fraction)
+    };
+    let visible_t = |tk: f64| contains(ta.x0, ta.x1, tk - off);
+    let visible_p = |pp: f64| contains(p_bot, p_top, pp);
+    let landmarks = [visible_t(sub.tt) && visible_p(sub.pt), visible_t(sub.tc) && visible_p(sub.pc)];
+    let isobar = st.isobar.filter(|&pp| visible_p(pp));
+    let isotherm = st.isotherm.filter(|&(_, tk)| visible_t(tk));
+    let visible_heat = heat.as_ref().filter(|_| isobar.is_some()).map_or_else(Vec::new, |(_, crossings)| {
+        crossings.iter().copied().enumerate().filter(|(_, c)| visible_t(c.t)).collect()
+    });
     // ---- readings that need the axis range
-    let along_all = st.isotherm.map(|(_, tk)| sub.along(tk, 0.0, f64::MAX));
+    let along_all = isotherm.map(|(_, tk)| sub.along(tk, 0.0, f64::MAX));
     let along = along_all.as_ref().map(|all| {
-        let inside: Vec<Cross> = all.iter().copied().filter(|c| c.p > p_lo_eff * (1.0 + 1e-9) && c.p < p_top * (1.0 - 1e-9) && (log || c.p > 0.004 * p_top)).collect();
+        let inside: Vec<Cross> = all.iter().copied().filter(|c| {
+            if cropped { visible_p(c.p) }
+            else { c.p > p_lo_eff * (1.0 + 1e-9) && c.p < p_top * (1.0 - 1e-9) && (log || c.p > 0.004 * p_top) }
+        }).collect();
         let outside = inside.len() != all.len();
         (inside, outside)
     });
-    let xsect = match (st.isobar, st.isotherm) { (Some(pl), Some((_, tk))) => Some(sub.classify(tk, pl, true)), _ => None };
-    let points: Vec<(PointIn, Where)> = st.pts.iter().map(|q| (*q, sub.classify(q.t_k, q.p, true))).collect();
+    let xsect = match (isobar, isotherm) { (Some(pl), Some((_, tk))) => Some(sub.classify(tk, pl, true)), _ => None };
+    let points: Vec<(PointIn, Where)> = st.pts.iter().filter(|q| visible_t(q.t_k) && visible_p(q.p))
+        .map(|q| (*q, sub.classify(q.t_k, q.p, true))).collect();
     for (q, wh) in &points {
         if matches!(wh, Where::Between(..) | Where::Triple | Where::Critical) {
             let what = match wh { Where::Triple => "at the triple point", Where::Critical => "at the critical point", _ => "on a curve" };
@@ -1207,24 +1824,121 @@ pub fn build(p: &Params) -> (String, Report) {
         let mut ps_all: Vec<f64> = ps.clone();
         if let Some(a) = &along { ps_all.extend(a.0.iter().filter(|c| c.curve == Curve::Melt).map(|c| c.p)); }
         if ps_all.iter().any(|&q| sub.extrapolated(q)) {
-            notes.push(format!("Above {} atm the melting curve of this substance is the fit continued past the pressures it was measured to, so a value read there is an extrapolation.", gfmt(CO2_PFIT)));
+            notes.push(format!("Above {} the melting curve of this substance is the fit continued past the pressures it was measured to, so a value read there is an extrapolation.", pressure.given(CO2_PFIT)));
         }
     }
-    let an = Analysis { heat: heat.clone(), along: along.clone(), xsect, points };
+    let an = Analysis { isobar, isotherm, heat: heat.clone(), visible_heat, landmarks, along, xsect, points };
 
-    // ---- the annotations written at the axes (key only; their room is kept on the student copy too)
-    let y_ann_txt: Vec<String> = an.along.as_ref().map_or_else(Vec::new, |(cs, _)| cs.iter().filter(|c| matches!(c.curve, Curve::Sub | Curve::Melt | Curve::Vap)).map(|c| pread(c.p)).collect());
-    let ytw = py_ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_txt.iter().map(|s| text_w(s, fs_ax))).fold(0.0, f64::max);
-    let l = (18.0 + 1.12 * fs_t + ytw).round();
-    let last_xt = ta.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
-    let r = 16.0f64.max(last_xt / 2.0 + 8.0).round();
-    let t = (14.0 * lab).round();
-    let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0).round();
-    let fr = Frame { w, h: ph, l, r, t, b: bm, x0: ta.x0, x1: ta.x1, y0, y1 };
+    // ---- the annotations written at the axes
+    let y_ann_txt: Vec<String> = an.along.as_ref().map_or_else(Vec::new, |(cs, _)| cs.iter().filter(|c| matches!(c.curve, Curve::Sub | Curve::Melt | Curve::Vap)).map(|c| pressure.rounded(c.p)).collect());
+    let show_axis_values = match st.axis_labels {
+        AxisLabels::Automatic if st.schematic => Some(ans || st.values),
+        AxisLabels::Values => Some(ans || st.values),
+        AxisLabels::Blank => Some(false),
+        AxisLabels::Automatic | AxisLabels::Hidden => None,
+    };
+    let landmark_axis_text = show_axis_values.map(|show| {
+        let tick = |value, unit| if show { format!("{} {unit}", gfmt(value)) } else { BLANK.to_string() };
+        [
+            [tick(st.giv.tt, u), tick(st.giv.tc, u)],
+            [tick(pressure.display(st.giv.pt), pu), tick(pressure.display(st.giv.pc), pu)],
+        ]
+    });
+    let schematic_axes = st.schematic.then(|| {
+        let x = SchematicAxis {
+            values: [ta.x0, sub.tt - off, sub.tc - off, ta.x1],
+            positions: [0.0, 0.33, 0.76, 1.0],
+        };
+        let y = SchematicAxis {
+            values: [y0, sub.pt.log10(), sub.pc.log10(), y1],
+            positions: [0.0, 0.24, 0.76, 1.0],
+        };
+        ta.ticks.clear();
+        py_ticks.clear();
+        if let Some([tx, py]) = &landmark_axis_text {
+            ta.ticks.extend(x.positions[1..3].iter().copied().zip(tx.iter().cloned()));
+            py_ticks.extend(y.positions[1..3].iter().copied().zip(py.iter().cloned()));
+        }
+        (x, y)
+    });
+    let natural_x = TickNumbers { stride: ta.automatic_stride, origin: 0 };
+    let natural_y = TickNumbers { stride: y_automatic_stride, origin: 0 };
+    let x_choice = (!st.schematic).then(|| TickNumbers::read(p.s("x_numbering"), &ta.ticks)).flatten();
+    let y_choice = (!st.schematic).then(|| TickNumbers::read(p.s("y_numbering"), &py_ticks)).flatten();
+    let x_numbers = x_choice.unwrap_or(natural_x);
+    let y_numbers = y_choice.unwrap_or(natural_y);
+    let ytw = if st.schematic {
+        // Use a fixed margin so changing the length of a value cannot move either landmark.
+        9.0 * fs_ax
+    } else {
+        let numbered = py_ticks.iter().enumerate().filter(|(index, _)| natural_y.draws(*index) || y_numbers.draws(*index));
+        numbered.map(|(_, tick)| &tick.1).chain(y_ann_txt.iter()).map(|label| text_w(label, fs_ax)).fold(0.0, f64::max)
+    };
+    // Scaled plots keep their numbered scale. Landmark readings get a separate row and column.
+    let (landmark_width, landmark_height) = landmark_axis_text.as_ref().filter(|_| !st.schematic).map(|[_, py]| {
+        let width = py.iter().map(|text| text_w(text, fs_ax)).fold(0.0, f64::max);
+        (width + 12.0, 2.0 * fs_ax)
+    }).unwrap_or_default();
+    let left_number = x_choice.filter(|choice| choice.draws(0)).and_then(|_| ta.ticks.first())
+        .map_or(0.0, |tick| text_w(&tick.1, fs_ax) / 2.0 + 8.0);
+    let l = (18.0 + 1.12 * fs_t + ytw + landmark_width).max(left_number).round();
+    let last_xt = ta.ticks.last().filter(|_| {
+        let index = ta.ticks.len() - 1;
+        natural_x.draws(index) || x_numbers.draws(index)
+    }).map_or(0.0, |t| text_w(&t.1, fs_ax));
+    let r = if st.schematic { 16.0 } else { 16.0f64.max(last_xt / 2.0 + 8.0).round() };
+    let t = (14.0 * lab).round() + heading_band;
+    let bm = (6.0 + 1.2 * fs_ax + 10.0 + 1.1 * fs_t + 6.0 + landmark_height).round() + normal_label_height;
+    // An explicit dense numbering choice gets enough export space to keep adjacent values legible.
+    let w = x_choice.map_or(w, |choice| {
+        let span = choice.min_span(&ta.ticks, ta.x1 - ta.x0, |label| text_w(label, fs_ax) + 5.0);
+        w.max((span + l + r).ceil())
+    });
+    let ph = y_choice.map_or(ph, |choice| {
+        let span = choice.min_span(&py_ticks, y1 - y0, |_| 1.25 * fs_ax);
+        ph.max((span + t + bm).ceil())
+    });
+    // The chosen tick numbers and the key's readings need separate rows and columns.
+    // Reserve that space on both copies so hiding the answers leaves the same plot.
+    let x_reading_height = if x_choice.is_some_and(|choice| choice.stride > 0)
+        && !explicit_normal_labels && an.visible_heat.iter().any(|(_, cross)| cross.curve != Curve::Triple)
+    {
+        (1.6 * fs_ax).round()
+    } else { 0.0 };
+    let y_reading_width = if y_choice.is_some_and(|choice| choice.stride > 0) && !y_ann_txt.is_empty() {
+        y_ann_txt.iter().map(|label| text_w(label, fs_ax)).fold(0.0, f64::max) + 12.0
+    } else { 0.0 };
+    let (w, ph, l, bm) = (w + y_reading_width, ph + x_reading_height, l + y_reading_width, bm + x_reading_height);
+    let default_x_title = format!("Temperature ({u})");
+    let default_y_title = if log && !st.schematic { format!("Pressure ({pu}, log scale)") } else { format!("Pressure ({pu})") };
+    let custom_x_title = p.s("x_axis_title_text").trim();
+    let custom_y_title = p.s("y_axis_title_text").trim();
+    let x_title = super::axis_title(p, "x_axis_title_mode", if custom_x_title.is_empty() { &default_x_title } else { custom_x_title });
+    let y_title = super::axis_title(p, "y_axis_title_mode", if custom_y_title.is_empty() { &default_y_title } else { custom_y_title });
+    let axis_title_lines = |title: Option<Option<&str>>, custom: bool, span: f64| {
+        title.flatten().map_or_else(Vec::new, |text| {
+            if custom { wrap_measured(text, 0.90 * span, |line| title_width(line, fs_t)) } else { vec![text.to_owned()] }
+        })
+    };
+    let x_title_lines = axis_title_lines(x_title, !custom_x_title.is_empty(), w - l - r);
+    let y_title_lines = axis_title_lines(y_title, !custom_y_title.is_empty(), ph - t - bm);
+    let title_pitch = (1.3 * fs_t).ceil();
+    // Grow the page margins for wrapped titles, keeping the scale and the plot area the same size.
+    let x_extra = title_pitch * x_title_lines.len().saturating_sub(1) as f64;
+    let y_extra = title_pitch * y_title_lines.len().saturating_sub(1) as f64;
+    let (w, ph, l, bm) = (w + y_extra, ph + x_extra, l + y_extra, bm + x_extra);
+    let (x0, x1, y0, y1) = if st.schematic { (0.0, 1.0, 0.0, 1.0) } else { (ta.x0, ta.x1, y0, y1) };
+    let fr = Frame { w, h: ph, l, r, t, b: bm, x0, x1, y0, y1 };
     let (left, right, top, bottom) = (fr.left(), fr.right(), fr.top(), fr.bottom());
     let rect: Bx = (left, right, top, bottom);
-    let px = |tk: f64| fr.px(tk - off);
-    let py = |pp: f64| fr.py(if log { pp.max(1e-300).log10() } else { pp });
+    let px = |tk: f64| {
+        let t = tk - off;
+        fr.px(schematic_axes.map_or(t, |(x, _)| x.position(t)))
+    };
+    let py = |pp: f64| {
+        let p = if log { pp.max(1e-300).log10() } else { pp };
+        fr.py(schematic_axes.map_or(p, |(_, y)| y.position(p)))
+    };
 
     let mut strokes: Vec<Stroke> = Vec::new();
     let mut marks: Vec<Mark> = Vec::new();
@@ -1237,20 +1951,39 @@ pub fn build(p: &Params) -> (String, Report) {
     // ---- the curves
     let n_s = 220usize;
     let mut sub_pts: Vec<Pt> = Vec::new();
-    let t_start = t_lo.max(sub.tt * 1e-3).max(1e-6);
+    let sub_lo = if cropped { t_lo.min(sub.tt * 0.999) } else { t_lo };
+    let t_start = sub_lo.max(sub.tt * 1e-3).max(1e-6);
     if t_start < sub.tt {
         for k in 0..=n_s { let tk = if k == n_s { sub.tt } else { t_start + (sub.tt - t_start) * k as f64 / n_s as f64 }; sub_pts.push((px(tk), py(sub.psub(tk)))); }
     } else { sub_pts.push((px(sub.tt), py(sub.pt))); }
-    let vap_pts: Vec<Pt> = (0..=n_s).map(|k| { let tk = if k == n_s { sub.tc } else { sub.tt + (sub.tc - sub.tt) * k as f64 / n_s as f64 }; (px(tk), py(if k == 0 { sub.pt } else if k == n_s { sub.pc } else { sub.pvap(tk) })) }).collect();
+    if cropped && t_lo < t_start { sub_pts.insert(0, (px(t_lo), py(0.0))); }
+    let mut vap_pts: Vec<Pt> = (0..=n_s).map(|k| { let tk = if k == n_s { sub.tc } else { sub.tt + (sub.tc - sub.tt) * k as f64 / n_s as f64 }; (px(tk), py(if k == 0 { sub.pt } else if k == n_s { sub.pc } else { sub.pvap(tk) })) }).collect();
+    if matches!(sub.vap, Vap::Custom { .. }) {
+        let anchor = px(sub.tb);
+        let i = vap_pts.partition_point(|pt| pt.0 < anchor);
+        vap_pts.insert(i, (anchor, py(1.0)));
+    }
     let mut melt_pc: Vec<f64> = Vec::new();
     {
         let hi = p_top.max(sub.pt * 1.0001);
         for k in 0..=120 { melt_pc.push(sub.pt * (hi / sub.pt).powf(k as f64 / 120.0)); }
+        if hi >= 1.0 && matches!(sub.melt, Melt::Custom { .. }) { melt_pc.push(1.0); }
         melt_pc.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         melt_pc.dedup();
     }
     let melt_pts: Vec<Pt> = melt_pc.iter().map(|&pp| (px(sub.tm(pp)), py(pp))).collect();
     let (tp, cp) = ((px(sub.tt), py(sub.pt)), (px(sub.tc), py(sub.pc)));
+    if !st.schematic {
+        if let Some([tx, py]) = landmark_axis_text {
+            for ((x, y), (temperature, pressure)) in [tp, cp].into_iter().zip(tx.into_iter().zip(py))
+            {
+                if (left..=right).contains(&x) && (top..=bottom).contains(&y) {
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: temperature, kind: AnnKind::Landmark });
+                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure, kind: AnnKind::Landmark });
+                }
+            }
+        }
+    }
     let mut curve_pieces: Vec<(&str, Vec<Vec<Pt>>)> = Vec::new();
     for (feat, pts, sty) in [("sub", &sub_pts, s_sub), ("melt", &melt_pts, s_melt), ("vap", &vap_pts, s_vap)] {
         let pieces = clip_polyline(pts, rect);
@@ -1258,57 +1991,91 @@ pub fn build(p: &Params) -> (String, Report) {
         curve_pieces.push((feat, pieces));
     }
     // the supercritical region's dashed edges (not phase boundaries)
-    strokes.push(Stroke { pts: vec![cp, (cp.0, top)], sty: s_g, kind: "guide", feat: "scv".into() });
-    strokes.push(Stroke { pts: vec![cp, (right, cp.1)], sty: s_g, kind: "guide", feat: "sch".into() });
-    marks.push(Mark { x: tp.0, y: tp.1, r: 4.2, fill: ink_c, stroke: "none", feat: "tp".into() });
-    marks.push(Mark { x: cp.0, y: cp.1, r: 4.2, fill: "#ffffff", stroke: ink_c, feat: "cp".into() });
+    if st.supercritical != "Hidden" {
+        let style = if st.supercritical == "Outline" { Sty { c: ink_c, w: 1.0, dash: "4 3" } } else { s_g };
+        if !cropped || (cp.0 >= left && cp.0 <= right && cp.1 > top) {
+            strokes.push(Stroke { pts: vec![(cp.0, cp.1.min(bottom)), (cp.0, top)], sty: style, kind: "guide", feat: "scv".into() });
+        }
+        if !cropped || (cp.1 >= top && cp.1 <= bottom && cp.0 < right) {
+            strokes.push(Stroke { pts: vec![(cp.0.max(left), cp.1), (right, cp.1)], sty: style, kind: "guide", feat: "sch".into() });
+        }
+    }
+    if st.landmark_guides {
+        let style = Sty { c: ink_c, w: 1.0, dash: "4 3" };
+        for (point, feature) in [(tp, "project-tp"), (cp, "project-cp")] {
+            if (left..=right).contains(&point.0) && (top..=bottom).contains(&point.1) {
+                let pts = vec![(left, point.1), point, (point.0, bottom)];
+                strokes.push(Stroke { pts, sty: style, kind: "guide", feat: feature.into() });
+            }
+        }
+    }
+    if landmarks[0] { marks.push(Mark { x: tp.0, y: tp.1, r: 4.2, fill: ink_c, stroke: "none", feat: "tp".into() }); }
+    if landmarks[1] { marks.push(Mark { x: cp.0, y: cp.1, r: 4.2, fill: "#ffffff", stroke: ink_c, feat: "cp".into() }); }
 
     // ---- the regions (tints under everything)
     let reg_poly = |data: Vec<Pt>| clip_poly(&data, rect);
     let mut mapped_sub = sub_pts.clone();
     if mapped_sub.len() < 2 { mapped_sub = vec![(px(t_lo), py(sub.pt)), (px(sub.tt), py(sub.pt))]; }
-    let corner_tl_p = (px(t_lo), top);
-    let corner_bl = (px(t_lo), bottom);
-    let corner_br = (right, bottom);
+    // Close the uncut polygons beyond any landmarks outside the viewport.
+    let (region_left, region_right, region_top, region_bottom) = if cropped {
+        let x = melt_pts.iter().fold(px(t_lo).min(mapped_sub[0].0), |x, q| x.min(q.0));
+        (x, right.max(cp.0), top.min(cp.1).min(melt_pts.last().unwrap().1), bottom.max(mapped_sub[0].1).max(cp.1))
+    } else {
+        (px(t_lo), right, top, bottom)
+    };
+    let corner_tl_p = (region_left, region_top);
+    let corner_bl = (px(t_lo).min(mapped_sub[0].0), region_bottom);
+    let corner_br = (region_right, region_bottom);
     let mut solid: Vec<Pt> = mapped_sub.clone();
+    if cropped && region_left < solid[0].0 { solid.insert(0, (region_left, solid[0].1)); }
     solid.extend(melt_pts.iter().copied());
     solid.push(corner_tl_p);
     let mut liquid: Vec<Pt> = melt_pts.clone();
-    liquid.push((cp.0, top));
+    liquid.push((cp.0, region_top));
     liquid.push(cp);
     liquid.extend(vap_pts.iter().rev().copied());
     let mut gas: Vec<Pt> = mapped_sub;
     gas.extend(vap_pts.iter().copied());
-    gas.push((right, cp.1));
+    gas.push((region_right, cp.1));
     gas.push(corner_br);
     gas.push(corner_bl);
-    let supc: Vec<Pt> = vec![cp, (right, cp.1), (right, top), (cp.0, top)];
+    let supc: Vec<Pt> = vec![cp, (region_right, cp.1), (region_right, region_top), (cp.0, region_top)];
     let regions: Vec<(&str, Vec<Pt>, &str, &str, Vec<Vec<String>>)> = vec![
         ("reg:solid", reg_poly(solid), "#e6eefb", "Solid", vec![vec!["Solid".into()]]),
         ("reg:liquid", reg_poly(liquid), "#e3f3ea", "Liquid", vec![vec!["Liquid".into()]]),
         ("reg:gas", reg_poly(gas), "#fdf0df", "Gas", vec![vec!["Gas".into()]]),
-        ("reg:super", reg_poly(supc), "#f1e7f6", "Supercritical fluid", vec![vec!["Supercritical fluid".into()], vec!["Supercritical".into(), "fluid".into()]]),
+        ("reg:super", reg_poly(supc), if st.supercritical == "Shaded" { "#f1e7f6" } else { "none" }, "Supercritical fluid", vec![vec!["Supercritical fluid".into()], vec!["Supercritical".into(), "fluid".into()]]),
     ];
 
     // ---- the isobar, the isotherm and where they meet the curves
     let mut isobar_y = None;
-    if let Some(pl) = st.isobar {
+    if let Some(pl) = an.isobar {
         let y = py(pl);
         isobar_y = Some(y);
         strokes.push(Stroke { pts: vec![(left, y), (right, y)], sty: s_ib, kind: "line", feat: "isobar".into() });
-        if let Some((_, cs)) = &heat {
+        if heat.is_some() {
             let mut xs_c: Vec<f64> = Vec::new();
-            for c in cs {
+            for &(index, c) in &an.visible_heat {
                 let x = px(c.t);
                 xs_c.push(x);
                 if c.curve == Curve::Triple { continue; }
                 let feat = curve_feat(c.curve, true);
                 marks.push(Mark { x, y, r: 3.6, fill: "#ffffff", stroke: ink_c, feat: feat.into() });
                 phantom.push(vec![(x, y), (x, bottom)]);
-                if ans {
+                if explicit_normal_labels {
+                    let text = match st.isobar_labels {
+                        IsobarLabels::Temperatures => format!("{} {u}", tfmt(c.t - off, dec)),
+                        IsobarLabels::Names => normal_point_name(c.curve).to_string(),
+                        IsobarLabels::Letters => normal_point_letter(&st, index).to_string(),
+                        IsobarLabels::Blank => BLANK.to_string(),
+                        IsobarLabels::Automatic => unreachable!("only explicit modes reach this branch"),
+                    };
+                    strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: format!("d{}", &feat[1..]) });
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text, kind: AnnKind::NormalPoint });
+                } else if ans {
                     let g = format!("d{}", &feat[1..]);
-                    strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'x', pos: x, text: tfmt(c.t - off, dec), feat: g });
+                    strokes.push(Stroke { pts: vec![(x, y), (x, bottom)], sty: s_g, kind: "guide", feat: g });
+                    anns.push(Ann { axis: 'x', pos: x, label_pos: x, text: tfmt(c.t - off, dec), kind: AnnKind::Reading });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -1326,7 +2093,7 @@ pub fn build(p: &Params) -> (String, Report) {
         }
     }
     let mut isotherm_x = None;
-    if let Some((_, tk)) = st.isotherm {
+    if let Some((_, tk)) = an.isotherm {
         let x = px(tk);
         isotherm_x = Some(x);
         strokes.push(Stroke { pts: vec![(x, top), (x, bottom)], sty: s_it, kind: "line", feat: "isotherm".into() });
@@ -1339,8 +2106,8 @@ pub fn build(p: &Params) -> (String, Report) {
                 phantom.push(vec![(left, y), (x, y)]);
                 if ans {
                     let g = format!("h{}", &feat[1..]);
-                    strokes.push(Stroke { pts: vec![(left, y), (x, y)], sty: s_g, kind: "guide", feat: g.clone() });
-                    anns.push(Ann { axis: 'y', pos: y, text: pread(c.p), feat: g });
+                    strokes.push(Stroke { pts: vec![(left, y), (x, y)], sty: s_g, kind: "guide", feat: g });
+                    anns.push(Ann { axis: 'y', pos: y, label_pos: y, text: pressure.rounded(c.p), kind: AnnKind::Reading });
                     jobs.push(Job { own: feat.into(), text: change_name(c.from, c.to).into(), variants: vec![vec![change_name(c.from, c.to).into()]], anchor: (x, y), cands: { let (x, y, fs, lh) = (x, y, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: true, ess: false, lead: Some((vec![(x, y)], 5.5)) });
                 }
             }
@@ -1358,17 +2125,26 @@ pub fn build(p: &Params) -> (String, Report) {
     }
 
     // ---- the labels asked for
-    let tags = numbered(&st);
+    let tags = numbered(&st, |feature| !cropped || match feature {
+        "tp" => landmarks[0],
+        "cp" => landmarks[1],
+        _ => curve_pieces.iter().any(|(name, pieces)| *name == feature && !pieces.is_empty())
+            || regions.iter().any(|(name, poly, ..)| *name == feature && poly.len() >= 3),
+    });
     let tag_of = |f: &str| tags.iter().find(|t| t.0 == f).map(|t| t.2);
     let mut push_point = |own: &str, l: Lab, name: &str, at: Pt, ess: bool| {
         if let Some(text) = lab_text(l, ans, name, tag_of(own)) {
             jobs.push(Job { own: own.into(), text: text.clone(), variants: vec![vec![text]], anchor: at, cands: { let (x, y, fs, lh) = (at.0, at.1, fs_lab, lh); Box::new(move |k| near(x, y, fs, lh, k, lab)) }, color: lab_c, ans: false, ess, lead: Some((vec![at], 6.5)) });
         }
     };
-    push_point("tp", st.lab_spec, "Triple point", tp, true);
-    push_point("cp", st.lab_spec, "Critical point", cp, true);
-    for (feat, name) in [("vap", "Vaporisation"), ("melt", "Melting"), ("sub", "Sublimation")] {
-        let Some(text) = lab_text(st.lab_cur, ans, name, tag_of(feat)) else { continue };
+    let [triple_label, critical_label] = landmark_labels(&st);
+    if landmarks[0] { push_point("tp", st.lab_spec, triple_label, tp, true); }
+    if landmarks[1] { push_point("cp", st.lab_spec, critical_label, cp, true); }
+    // Keep the existing placement priority while assigning letters in fusion, vaporisation, sublimation order.
+    for index in [1, 0, 2] {
+        let (feat, name) = BOUNDARY_NAMES[index];
+        let label = if st.lab_cur == Lab::Letters { st.feature_letters[first_boundary_letter(&st) + index] } else { name };
+        let Some(text) = lab_text(st.lab_cur, ans, label, tag_of(feat)) else { continue };
         let all: Vec<Pt> = curve_pieces.iter().find(|c| c.0 == feat).map(|c| c.1.iter().flatten().copied().collect()).unwrap_or_default();
         if all.len() < 2 { continue; }
         let anchor = all[all.len() / 2];
@@ -1384,7 +2160,7 @@ pub fn build(p: &Params) -> (String, Report) {
         }), color: lab_c, ans: false, ess: false, lead: Some((lead_pts, 0.0)) });
     }
     if let (Some(pl), Some(y)) = (st.isobar, isobar_y) {
-        let text = format!("P = {} atm", gfmt(pl));
+        let text = format!("P = {}", pressure.given(pl));
         let (fs, lh2) = (fs_lab, lh);
         jobs.push(Job { own: "isobar".into(), text: text.clone(), variants: vec![vec![text]], anchor: (right, y), cands: Box::new(move |k| along_right(left, right, y, fs, lh2, k, lab)), color: lab_c, ans: false, ess: false, lead: None });
     }
@@ -1399,7 +2175,7 @@ pub fn build(p: &Params) -> (String, Report) {
     jobs.sort_by_key(|j| (j.ans, !j.ess));
     let nb = jobs.iter().filter(|j| !j.ans).count();
     let bounds = (left + 3.0, right - 3.0, top + 2.0, bottom - 3.0);
-    let aguide = |s: &Stroke| s.kind == "guide" && s.feat != "scv" && s.feat != "sch";
+    let aguide = |s: &Stroke| s.kind == "guide" && !matches!(s.feat.as_str(), "scv" | "sch" | "project-tp" | "project-cp");
     let mut hard: Vec<Chunk> = Vec::new();
     let mut soft: Vec<Chunk> = Vec::new();
     let mut soft_ans: Vec<Chunk> = Vec::new();
@@ -1425,9 +2201,12 @@ pub fn build(p: &Params) -> (String, Report) {
     // labels go before the big regions' (which have room to spare)
     let mut reg_labels: Vec<(String, usize, Vec<String>, Cand, bool)> = Vec::new();
     let mut reg_leads: Vec<(String, (Pt, Pt))> = Vec::new();
+    // Points already use A to D. Keep their names distinct from the regions.
     let put_region = |ri: usize, boxes: &mut Vec<Bx>, labels: &mut Vec<(String, usize, Vec<String>, Cand, bool)>, notes: &mut Vec<String>, hard: &[Chunk], soft: &[Chunk], rl: &mut Vec<(String, (Pt, Pt))>| {
         let (feat, poly, _, name, variants) = &regions[ri];
-        let Some(text) = lab_text(st.lab_reg, ans, name, tag_of(feat)) else { return };
+        if cropped && poly.len() < 3 { return; }
+        let label = if st.lab_reg == Lab::Letters { st.feature_letters[first_region_letter(&st) + ri] } else { *name };
+        let Some(text) = lab_text(st.lab_reg, ans, label, tag_of(feat)) else { return };
         let vars: Vec<Vec<String>> = if text == *name { variants.clone() } else { vec![vec![text.clone()]] };
         match place_region(poly, &vars, hard, soft, boxes, bounds, fs_lab, lh, lab) {
             Some((vi, c, rot)) => {
@@ -1446,7 +2225,7 @@ pub fn build(p: &Params) -> (String, Report) {
             }
         }
     };
-    {
+    if st.supercritical != "Hidden" {
         let (h, so) = (base.hard.clone(), base.soft.clone());
         let mut bx = std::mem::take(&mut base.boxes);
         put_region(3, &mut bx, &mut reg_labels, &mut notes, &h, &so, &mut reg_leads);
@@ -1678,21 +2457,30 @@ pub fn build(p: &Params) -> (String, Report) {
 
     // ---- the working under the plot
     let placed: Vec<&str> = jobs.iter().zip(&kept).filter(|x| *x.1).map(|x| x.0.own.as_str()).chain(reg_labels.iter().map(|r| r.0.as_str())).collect();
-    let ro_lines = readout(&st, &an, ans, u, &tags, &placed);
+    let mut ro_lines = readout(&st, &an, ans, u, &tags, &placed);
+    if st.schematic { ro_lines.insert(0, "Not drawn to scale.".into()); }
     let mut wrapped: Vec<String> = Vec::new();
     for line in &ro_lines { wrapped.extend(wrap_ro(line, fs_ro, (w - 40.0) * if line.contains('\u{2192}') { 0.9 } else { 0.97 })); }
     let ro_lh = 1.45 * fs_ro;
     let h = (ph + if wrapped.is_empty() { 4.0 } else { 8.0 + wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
 
     let mut d = Doc::new(w, h);
-    d.describe("Phase diagram", &describe(&st, &an, ans));
+    let accessible_name = if heading_lines.is_empty() { "Phase diagram" } else { chart_title };
+    d.describe(accessible_name, &describe(&st, &an, ans));
+    if chart_title_mode == "Blank line" {
+        let y = 0.75 * heading_band;
+        d.line(0.28 * w, y, 0.72 * w, y, ink_c, 1.4);
+    }
+    for (index, line) in heading_lines.iter().enumerate() {
+        super::tx(&mut d, w / 2.0, heading_pitch * (index as f64 + 1.0), heading_size, "middle", ink_c, true, line);
+    }
     // region tints, grid, guides, curves and lines, arrows, markers, axes, labels
     for (feat, poly, fill, _, _) in &regions {
-        if poly.len() < 3 { continue; }
+        if poly.len() < 3 || (*feat == "reg:super" && st.supercritical == "Hidden") { continue; }
         let pts: Vec<String> = poly.iter().map(|q| format!("{:.2},{:.2}", q.0, q.1)).collect();
         d.raw(&format!(r##"<polygon points="{}" fill="{}" stroke="none" data-o="region" data-f="{feat}"/>"##, pts.join(" "), if print { "none" } else { fill }));
     }
-    if st.grid {
+    if st.grid && !st.schematic {
         for (v, _) in &ta.ticks { let x = fr.px(*v); if x > left + 0.5 && x <= right + 0.01 { d.raw(&format!(r##"<line x1="{x:.2}" y1="{top:.2}" x2="{x:.2}" y2="{bottom:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
         for (v, _) in &py_ticks { let y = fr.py(*v); if y < bottom - 0.5 && y >= top - 0.01 { d.raw(&format!(r##"<line x1="{left:.2}" y1="{y:.2}" x2="{right:.2}" y2="{y:.2}" stroke="{grid_c}" stroke-width="1" data-o="grid"/>"##)); } }
     }
@@ -1710,18 +2498,34 @@ pub fn build(p: &Params) -> (String, Report) {
         let sw = if m.stroke == "none" { String::new() } else { format!(r#" stroke="{}" stroke-width="1.6""#, m.stroke) };
         d.raw(&format!(r##"<circle cx="{:.3}" cy="{:.3}" r="{}" fill="{}"{sw} data-o="mark" data-f="{}"/>"##, m.x, m.y, m.r, m.fill, m.feat));
     }
-    d.raw(&format!(r##"<path d="M{left:.2},{top:.2} L{left:.2},{bottom:.2} L{right:.2},{bottom:.2}" fill="none" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##));
+    d.raw(&format!(r##"<path d="M{left:.2},{top:.2} L{left:.2},{bottom:.2} L{right:.2},{bottom:.2}" fill="none" stroke="{ink_c}" stroke-width="{AXIS_STROKE}" data-o="axis"/>"##));
+    draw_axis_end(&mut d, p.s("x_axis_end"), (right, bottom), (1.0, 0.0), ink_c);
+    draw_axis_end(&mut d, p.s("y_axis_end"), (left, top), (0.0, -1.0), ink_c);
     // the values written at the axes, and the tick numbers they would print on, which are left out
     let base_x = bottom + 7.0 + 0.76 * fs_ax;
     let base_a = base_x + 2.0;
+    let ann_baseline = |a: &Ann| base_a + x_reading_height + match a.kind {
+        AnnKind::Reading => 0.0,
+        AnnKind::Landmark => landmark_height,
+        AnnKind::NormalPoint => landmark_height + normal_label_height,
+    };
+    let ann_right_edge = |a: &Ann| match a.kind {
+        AnnKind::Landmark => left - 8.0 - ytw - y_reading_width - 12.0,
+        AnnKind::Reading if y_reading_width > 0.0 => left - 8.0 - ytw - 12.0,
+        _ => left - 8.0,
+    };
+    stagger_annotations(&mut anns, AnnKind::Landmark, fs_ax, w, top, bottom);
+    stagger_annotations(&mut anns, AnnKind::NormalPoint, fs_ax, w, top, bottom);
     let ann_box = |a: &Ann| -> (Bx, f64) {
         let wa = text_w(&a.text, fs_ax);
         if a.axis == 'x' {
-            let x = a.pos.clamp(wa / 2.0 + 3.0, w - wa / 2.0 - 3.0);
-            ((x - wa / 2.0, x + wa / 2.0, base_a - 0.86 * fs_ax, base_a + 0.3 * fs_ax), x)
+            let x = a.label_pos.clamp(wa / 2.0 + 3.0, w - wa / 2.0 - 3.0);
+            let y = ann_baseline(a);
+            ((x - wa / 2.0, x + wa / 2.0, y - 0.86 * fs_ax, y + 0.3 * fs_ax), x)
         } else {
-            let yb = a.pos + 0.36 * fs_ax;
-            ((left - 8.0 - wa, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax), yb)
+            let yb = a.label_pos + 0.36 * fs_ax;
+            let x = ann_right_edge(a);
+            ((x - wa, x, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax), yb)
         }
     };
     // an annotation that would sit on another is left out (its reading is in the working)
@@ -1729,6 +2533,17 @@ pub fn build(p: &Params) -> (String, Report) {
     let mut order: Vec<usize> = (0..anns.len()).collect();
     order.sort_by(|a, b| anns[*a].pos.partial_cmp(&anns[*b].pos).unwrap_or(std::cmp::Ordering::Equal));
     let mut placed: Vec<Bx> = Vec::new();
+    if st.schematic {
+        for (v, label) in &ta.ticks {
+            let x = fr.px(*v);
+            let half = text_w(label, fs_ax) / 2.0;
+            placed.push((x - half, x + half, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax));
+        }
+        for (v, label) in &py_ticks {
+            let y = fr.py(*v) + 0.36 * fs_ax;
+            placed.push((left - 8.0 - text_w(label, fs_ax), left - 8.0, y - 0.86 * fs_ax, y + 0.3 * fs_ax));
+        }
+    }
     for &k in &order {
         let (bx, _) = ann_box(&anns[k]);
         if placed.iter().any(|o| hits(pad(*o, 3.0), bx)) { keep_ann[k] = false; } else { placed.push(bx); }
@@ -1736,38 +2551,58 @@ pub fn build(p: &Params) -> (String, Report) {
     if keep_ann.iter().any(|k| !*k) { notes.push("Some readings are too close together to write at the axis; they are in the working.".into()); }
     let ann_boxes: Vec<(Bx, f64)> = anns.iter().map(&ann_box).collect();
     let clear_of_anns = |b: Bx| !ann_boxes.iter().zip(&keep_ann).any(|((ab, _), k)| *k && hits(pad(b, 2.5), *ab));
-    for (v, label) in &ta.ticks {
+    for (index, (v, label)) in ta.ticks.iter().enumerate() {
         let x = fr.px(*v);
         if x > right + 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{x:.2}" y1="{bottom:.2}" x2="{x:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, bottom + 5.0));
         let tw_ = text_w(label, fs_ax);
-        if clear_of_anns((x - tw_ / 2.0, x + tw_ / 2.0, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax)) { d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis")); }
+        if x_numbers.draws(index) && clear_of_anns((x - tw_ / 2.0, x + tw_ / 2.0, base_x - 0.86 * fs_ax, base_x + 0.3 * fs_ax)) { d.raw(&text_el(x, base_x, fs_ax, "middle", tick_c, label, "axis")); }
     }
-    for (v, label) in &py_ticks {
+    for (index, (v, label)) in py_ticks.iter().enumerate() {
         let y = fr.py(*v);
         if y < top - 0.01 || y > bottom + 0.01 { continue; }
         d.raw(&format!(r##"<line x1="{:.2}" y1="{y:.2}" x2="{left:.2}" y2="{y:.2}" stroke="{ink_c}" stroke-width="1.2" data-o="axis"/>"##, left - 5.0));
         let tw_ = text_w(label, fs_ax);
         let yb = y + 0.36 * fs_ax;
-        if clear_of_anns((left - 8.0 - tw_, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax)) { d.raw(&text_el(left - 8.0, yb, fs_ax, "end", tick_c, label, "axis")); }
+        if y_numbers.draws(index) && clear_of_anns((left - 8.0 - tw_, left - 8.0, yb - 0.86 * fs_ax, yb + 0.3 * fs_ax)) { d.raw(&text_el(left - 8.0, yb, fs_ax, "end", tick_c, label, "axis")); }
     }
     let ng = jobs.len();
     for (i, (a, (_, at))) in anns.iter().zip(&ann_boxes).enumerate() {
         if !keep_ann[i] { continue; }
-        let (x, y, anchor) = if a.axis == 'x' { (*at, base_a, "middle") } else { (left - 8.0, *at, "end") };
+        let (x, y, anchor) = if a.axis == 'x' { (*at, ann_baseline(a), "middle") } else { (ann_right_edge(a), *at, "end") };
         if a.axis == 'x' {
             d.raw(&format!(r##"<line x1="{:.2}" y1="{bottom:.2}" x2="{:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##, a.pos, a.pos, bottom + 4.0));
         } else {
             d.raw(&format!(r##"<line x1="{:.2}" y1="{:.2}" x2="{left:.2}" y2="{:.2}" stroke="{ink_c}" stroke-width="1.6" data-o="axis"/>"##, left - 6.0, a.pos, a.pos));
         }
+        if (a.label_pos - a.pos).abs() > 0.01 {
+            let (start, end) = if a.axis == 'x' {
+                let row_height = if a.kind == AnnKind::NormalPoint { normal_label_height } else { landmark_height };
+                ((a.pos, y - row_height + 0.5 * fs_ax), (x, y - 0.91 * fs_ax))
+            } else {
+                ((x + 10.0, a.pos), (x + 2.0, a.label_pos))
+            };
+            d.raw(&format!(r##"<line x1="{:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{guide_c}" stroke-width="1" data-o="axis"/>"##, start.0, start.1, end.0, end.1));
+        }
         d.raw(&format!(r##"<text x="{x:.2}" y="{y:.2}" font-size="{fs_ax:.2}" text-anchor="{anchor}" font-family="{FONT}" fill="{ink_c}" data-o="axis">{}</text>"##, esc(&a.text)));
     }
-    let x_title = format!("Temperature ({u})");
-    let y_title = if log { "Pressure (atm, log scale)" } else { "Pressure (atm)" };
-    d.raw(&text_el((left + right) / 2.0, bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t, fs_t, "middle", ink_c, &x_title, "axis"));
-    {
-        let (tx, ty) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
-        d.raw(&format!(r##"<text x="{tx:.2}" y="{ty:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ty:.2})" data-o="axis">{}</text>"##, esc(y_title)));
+    let xm = (left + right) / 2.0;
+    let xb = bottom + 6.0 + 1.2 * fs_ax + 10.0 + 0.76 * fs_t + landmark_height + normal_label_height + x_reading_height;
+    if x_title == Some(None) {
+        let half = 0.26 * (right - left);
+        d.line(xm - half, xb, xm + half, xb, ink_c, 1.2);
+    }
+    for (index, line) in x_title_lines.iter().enumerate() {
+        d.raw(&text_el(xm, xb + title_pitch * index as f64, fs_t, "middle", ink_c, line, "axis"));
+    }
+    let (yx, ym) = (4.0 + 0.84 * fs_t, (top + bottom) / 2.0);
+    if y_title == Some(None) {
+        let half = 0.26 * (bottom - top);
+        d.line(yx, ym - half, yx, ym + half, ink_c, 1.2);
+    }
+    for (index, line) in y_title_lines.iter().enumerate() {
+        let tx = yx + title_pitch * index as f64;
+        d.raw(&format!(r##"<text x="{tx:.2}" y="{ym:.2}" font-size="{fs_t:.2}" text-anchor="middle" font-family="{FONT}" fill="{ink_c}" transform="rotate(-90 {tx:.2} {ym:.2})" data-o="axis">{}</text>"##, esc(line)));
     }
     for (feat, sg) in leader_lines.iter().chain(reg_leads.iter()) {
         d.raw(&format!(r##"<path d="{}" fill="none" stroke="{ink_c}" stroke-width="1" stroke-linecap="round" data-o="leader" data-f="{feat}"/>"##, path_d(&[sg.0, sg.1])));
@@ -1796,7 +2631,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let _ = y;
 
     let rep = Report {
-        frame: fr, log, off, sub, custom: st.custom, giv: st.giv, tp, cp,
+        frame: fr, log, schematic_axes, off, sub, custom: st.custom, giv: st.giv, tp, cp,
         isobar: st.isobar.zip(isobar_y), isotherm: st.isotherm.zip(isotherm_x).map(|((tu, _), x)| (tu, x)),
         points: pts_out, heat, along: an.along.as_ref().map(|a| a.0.clone()), xsect: an.xsect, readout: ro_lines, notes,
     };
@@ -1808,15 +2643,29 @@ pub fn build(p: &Params) -> (String, Report) {
 fn describe(st: &Setup, an: &Analysis, ans: bool) -> String {
     // a student copy with a blank label must not name what the blank hides
     let blanked = !ans && [st.lab_reg, st.lab_cur, st.lab_spec].contains(&Lab::Blank);
-    let mut s = String::from(if blanked {
-        "Pressure against temperature diagram for one substance with numbered blanks to fill in"
+    let groups = [(st.lab_reg, "regions"), (st.lab_cur, "phase boundaries"), (st.lab_spec, "landmarks")];
+    let lettered: Vec<_> = groups.into_iter().filter_map(|(mode, group)| (mode == Lab::Letters).then_some(group)).collect();
+    let mut s = if blanked {
+        "Pressure against temperature diagram for one substance with numbered blanks to fill in".to_string()
+    } else if let Some((last, rest)) = lettered.split_last() {
+        let mut description = "Pressure against temperature diagram for one substance with lettered ".to_string();
+        if !rest.is_empty() {
+            description.push_str(&rest.join(", "));
+            description.push_str(" and ");
+        }
+        description.push_str(last);
+        description
     } else {
-        "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point"
-    });
-    if st.isobar.is_some() { s.push_str(", an isobar"); }
-    if st.isotherm.is_some() { s.push_str(", an isotherm"); }
+        "Pressure against temperature phase diagram with solid, liquid and gas regions, three curves between the regions, the triple point and the critical point".to_string()
+    };
+    if an.isobar.is_some() { s.push_str(", an isobar"); }
+    if an.isotherm.is_some() { s.push_str(", an isotherm"); }
+    if st.landmark_guides { s.push_str(", dashed guides to the axes"); }
+    if st.supercritical == "Outline" { s.push_str(", dashed region boundaries"); }
+    if st.axis_labels == AxisLabels::Blank { s.push_str(", blank lines for the landmark coordinates"); }
     if !an.points.is_empty() { s.push_str(", labelled points"); }
-    if ans && st.isobar.is_some() && st.path { s.push_str(", heating arrows"); }
+    if ans && an.isobar.is_some() && st.path { s.push_str(", heating arrows"); }
+    if st.schematic { s.push_str(", not drawn to scale"); }
     s.push('.');
     s
 }
@@ -1833,56 +2682,84 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     let dec = st.dec;
     let tr = |tk: f64| format!("{} {u}", tfmt(tk - off, dec));
     let g = st.giv;
+    let pressure = st.pressure;
+    let pu = pressure.name();
     let mut v: Vec<String> = Vec::new();
-    if ans || st.values {
-        v.push(format!("Triple point: T = {} {u}, P = {} atm. Critical point: T = {} {u}, P = {} atm.", gfmt(g.tt), gfmt(g.pt), gfmt(g.tc), gfmt(g.pc)));
+    let [triple, critical] = landmark_labels(st);
+    let (triple, critical) = match (st.lab_spec, ans) {
+        (Lab::Letters, true) => (format!("Triple point ({triple})"), format!("Critical point ({critical})")),
+        (Lab::Letters, false) => (format!("Point {triple}"), format!("Point {critical}")),
+        (Lab::Blank, false) => {
+            let point = |feature| tags.iter().find(|t| t.0 == feature)
+                .map_or_else(|| "Point".to_string(), |t| format!("Point {}", t.2));
+            (point("tp"), point("cp"))
+        }
+        _ => (triple.to_string(), critical.to_string()),
+    };
+    if ans || (st.values && st.axis_labels != AxisLabels::Blank) {
+        v.push(format!("{triple}: T = {} {u}, P = {}. {critical}: T = {} {u}, P = {}.", gfmt(g.tt), pressure.given(g.pt), gfmt(g.tc), pressure.given(g.pc)));
     } else {
-        v.push(format!("Triple point: T = {BLANK} {u}, P = {BLANK} atm"));
-        v.push(format!("Critical point: T = {BLANK} {u}, P = {BLANK} atm"));
+        for (visible, name) in an.landmarks.into_iter().zip([triple, critical]) {
+            if visible { v.push(format!("{name}: T = {BLANK} {u}, P = {BLANK} {pu}")); }
+        }
     }
-    if let Some(pl) = st.isobar {
-        let ps = gfmt(pl);
-        if !ans {
-            v.push(format!("Isobar at P = {ps} atm: the phase changes on heating, and the temperature of each = {BLANK}"));
-        } else if let Some((case, steps)) = &an.heat {
+    if let (Some(pl), Some((case, steps))) = (an.isobar, &an.heat) {
+        let ps = pressure.given(pl);
+        if an.visible_heat.len() < steps.len() {
+            if ans {
+                let changes: Vec<_> = an.visible_heat.iter().map(|(_, cross)| {
+                    format!("{} \u{2192} {} at {}", cross.from.word(), cross.to.word(), tr(cross.t))
+                }).collect();
+                let result = if changes.is_empty() {
+                    "no phase boundary is crossed in the plotted range".to_string()
+                } else {
+                    changes.join(", then ")
+                };
+                v.push(format!("Heating along the isobar at {ps} in the plotted range: {result}."));
+            } else {
+                v.push(format!("Isobar at P = {ps}: phase changes in the plotted range, if any, and their temperatures = {BLANK}"));
+            }
+        } else if !ans {
+            v.push(format!("Isobar at P = {ps}: the phase changes on heating, and the temperature of each = {BLANK}"));
+        } else {
             let normal = eq(pl, 1.0);
-            let nm = |what: &str| if normal { format!("Normal {what} point") } else { format!("{} point at {ps} atm", { let mut c = what.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }) };
-            let nl = |what: &str| if normal { format!("normal {what} point") } else { format!("{what} point at {ps} atm") };
+            let nm = |what: &str| if normal { format!("Normal {what} point") } else { format!("{} point at {ps}", { let mut c = what.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }) };
+            let nl = |what: &str| if normal { format!("normal {what} point") } else { format!("{what} point at {ps}") };
             let rounded = format!("(read from the diagram and rounded to {})", dec_words(dec));
             match case {
                 HCase::Below => {
                     let ts = tr(steps[0].t);
-                    v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} gas at {ts} (sublimation). {ps} atm is below the triple-point pressure ({} atm), so there is no liquid at this pressure.", gfmt(g.pt)));
-                    let tail = if normal { format!("{} has no normal melting point and no normal boiling point.", sub.name) } else { format!("{} has no melting point and no boiling point at {ps} atm.", sub.name) };
+                    v.push(format!("Heating along the isobar at {ps}: solid \u{2192} gas at {ts} (sublimation). {ps} is below the triple-point pressure ({}), so there is no liquid at this pressure.", pressure.given(g.pt)));
+                    let tail = if normal { format!("{} has no normal melting point and no normal boiling point.", sub.name) } else { format!("{} has no melting point and no boiling point at {ps}.", sub.name) };
                     v.push(format!("{} = {ts} {rounded}. {tail}", nm("sublimation")));
                 }
                 HCase::AtTriple => {
-                    v.push(format!("The isobar at {ps} atm passes through the triple point ({} {u}): solid, liquid and gas are in equilibrium only there. Heating changes the solid to gas at the triple point, with no stable liquid.", gfmt(g.tt)));
+                    v.push(format!("The isobar at {ps} passes through the triple point ({} {u}): solid, liquid and gas are in equilibrium only there. Heating changes the solid to gas at the triple point, with no stable liquid.", gfmt(g.tt)));
                     v.push(format!("The melting, boiling and sublimation points all coincide at the triple point, {} {u}.", gfmt(g.tt)));
                 }
                 HCase::Between => {
                     let (tm, tv) = (tr(steps[0].t), tr(steps[1].t));
-                    v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} liquid at {tm}, then liquid \u{2192} gas at {tv}."));
+                    v.push(format!("Heating along the isobar at {ps}: solid \u{2192} liquid at {tm}, then liquid \u{2192} gas at {tv}."));
                     v.push(format!("{} = {tm}; {} = {tv} {rounded}.", nm("melting"), nl("boiling")));
                 }
                 HCase::AtCritical => {
                     let (tm, mw) = (tr(steps[0].t), steps[0].to.word());
-                    v.push(format!("Heating along the isobar at {ps} atm, which is the critical pressure: solid \u{2192} {mw} at {tm}; the line then passes through the critical point ({} {u}), where the liquid becomes a supercritical fluid with no boiling and no phase change.", gfmt(g.tc)));
+                    v.push(format!("Heating along the isobar at {ps}, which is the critical pressure: solid \u{2192} {mw} at {tm}; the line then passes through the critical point ({} {u}), where the liquid becomes a supercritical fluid with no boiling and no phase change.", gfmt(g.tc)));
                     v.push(format!("{} = {tm} {rounded}. There is no boiling point at this pressure.", nm("melting")));
                 }
                 HCase::Above => {
                     let (tm, mw) = (tr(steps[0].t), steps[0].to.word());
                     if steps[0].to == Phase::Super {
-                        v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} supercritical fluid at {tm}. The melting curve has passed the critical temperature ({} {u}) here, so the solid melts straight into the supercritical fluid, with no liquid and no boiling.", gfmt(g.tc)));
+                        v.push(format!("Heating along the isobar at {ps}: solid \u{2192} supercritical fluid at {tm}. The melting curve has passed the critical temperature ({} {u}) here, so the solid melts straight into the supercritical fluid, with no liquid and no boiling.", gfmt(g.tc)));
                     } else {
-                        v.push(format!("Heating along the isobar at {ps} atm: solid \u{2192} {mw} at {tm}. {ps} atm is above the critical pressure ({} atm), so the liquid does not boil: above the critical temperature ({} {u}) it becomes a supercritical fluid gradually, without a phase change.", gfmt(g.pc), gfmt(g.tc)));
+                        v.push(format!("Heating along the isobar at {ps}: solid \u{2192} {mw} at {tm}. {ps} is above the critical pressure ({}), so the liquid does not boil: above the critical temperature ({} {u}) it becomes a supercritical fluid gradually, without a phase change.", pressure.given(g.pc), gfmt(g.tc)));
                     }
                     v.push(format!("{} = {tm} {rounded}. There is no boiling point at this pressure.", nm("melting")));
                 }
             }
         }
     }
-    if let Some((tu, tk)) = st.isotherm {
+    if let Some((tu, tk)) = an.isotherm {
         let ts = gfmt(tu);
         if !ans {
             v.push(format!("Isotherm at T = {ts} {u}: the phase changes as the pressure increases, and the pressure of each = {BLANK}"));
@@ -1892,23 +2769,40 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
             if real.is_empty() {
                 line.push_str("no phase boundary is crossed in the diagram.");
             } else {
-                let parts: Vec<String> = real.iter().map(|c| format!("{} \u{2192} {} at about {} atm ({})", c.from.word(), c.to.word(), pread(c.p), if c.curve == Curve::Triple { "the triple point, where the isotherm passes through it" } else { match (c.from, c.to) { (Phase::Gas, Phase::Liquid) => "condensation", (Phase::Gas, Phase::Solid) => "deposition", (Phase::Liquid | Phase::Super, Phase::Solid) => "freezing", (Phase::Solid, Phase::Liquid | Phase::Super) => "melting", (Phase::Liquid, Phase::Gas) => "boiling", _ => "sublimation" } })).collect();
+                let parts: Vec<String> = real.iter().map(|c| format!("{} \u{2192} {} at about {} {pu} ({})", c.from.word(), c.to.word(), pressure.rounded(c.p), if c.curve == Curve::Triple { "the triple point, where the isotherm passes through it" } else { match (c.from, c.to) { (Phase::Gas, Phase::Liquid) => "condensation", (Phase::Gas, Phase::Solid) => "deposition", (Phase::Liquid | Phase::Super, Phase::Solid) => "freezing", (Phase::Solid, Phase::Liquid | Phase::Super) => "melting", (Phase::Liquid, Phase::Gas) => "boiling", _ => "sublimation" } })).collect();
                 line.push_str(&parts.join(", then "));
                 line.push('.');
             }
-            if eq(tk, sub.tc) { line.push_str(&format!(" This is the critical temperature ({} {u}): the gas never condenses, and at the critical pressure ({} atm) the liquid and the gas become one fluid, above it a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), gfmt(g.pc))); }
-            else if tk > sub.tc { line.push_str(&format!(" Above the critical temperature ({} {u}) the gas never condenses; at pressures above {} atm it is a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), gfmt(g.pc))); }
+            if eq(tk, sub.tc) { line.push_str(&format!(" This is the critical temperature ({} {u}): the gas never condenses, and at the critical pressure ({}) the liquid and the gas become one fluid, above it a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), pressure.given(g.pc))); }
+            else if tk > sub.tc { line.push_str(&format!(" Above the critical temperature ({} {u}) the gas never condenses; at pressures above {} it is a supercritical fluid (a gradual change, not a phase change).", gfmt(g.tc), pressure.given(g.pc))); }
             if *outside { line.push_str(" Crossings outside the pressure range drawn are not listed."); }
             v.push(line);
         }
-        if let (Some(pl), Some(wh)) = (st.isobar, an.xsect) {
-            let (ps, _) = (gfmt(pl), 0);
-            if ans { v.push(format!("At T = {ts} {u} and P = {ps} atm (where the isobar and the isotherm cross): {}.", wh.text())); } else { v.push(format!("Phase where the isobar and the isotherm cross (T = {ts} {u}, P = {ps} atm) = {BLANK}")); }
+        if let (Some(pl), Some(wh)) = (an.isobar, an.xsect) {
+            let ps = pressure.given(pl);
+            if ans { v.push(format!("At T = {ts} {u} and P = {ps} (where the isobar and the isotherm cross): {}.", wh.text())); } else { v.push(format!("Phase where the isobar and the isotherm cross (T = {ts} {u}, P = {ps}) = {BLANK}")); }
         }
     }
     for (q, wh) in &an.points {
-        let head = format!("Phase at {} (T = {} {u}, P = {} atm) = ", LETTERS[q.i], gfmt(q.t_u), gfmt(q.p));
+        let head = format!("Phase at {} (T = {} {u}, P = {}) = ", LETTERS[q.i], gfmt(q.t_u), pressure.given(q.p));
         v.push(if ans { format!("{head}{}", wh.text()) } else { format!("{head}{BLANK}") });
+    }
+    if ans && st.lab_reg == Lab::Letters && st.letter_seed != 0 {
+        let start = first_region_letter(st);
+        let labels: Vec<_> = REGION_NAMES.iter().enumerate().filter(|(_, (feat, _))| placed.contains(feat))
+            .map(|(index, (_, name))| format!("{} = {name}", st.feature_letters[start + index])).collect();
+        if !labels.is_empty() { v.push(format!("Region key — {}.", labels.join(", "))); }
+    }
+    if ans && st.lab_cur == Lab::Letters {
+        let start = first_boundary_letter(st);
+        let labels: Vec<_> = BOUNDARY_NAMES.iter().enumerate().filter(|(_, (feat, _))| placed.contains(feat))
+            .map(|(index, (_, name))| format!("{} = {name}", st.feature_letters[start + index])).collect();
+        if !labels.is_empty() { v.push(format!("Phase boundaries: {}.", labels.join(", "))); }
+    }
+    if ans && st.isobar_labels == IsobarLabels::Letters && has_normal_crossings(an.isobar, sub.pt) && !an.visible_heat.is_empty() {
+        let labels: Vec<_> = an.visible_heat.iter()
+            .map(|&(index, cross)| format!("{} = {}", normal_point_letter(st, index), normal_point_name(cross.curve))).collect();
+        v.push(format!("Crossings at {}: {}.", pressure.given(1.0), labels.join(", ")));
     }
     if !tags.is_empty() {
         if ans {
@@ -1922,8 +2816,10 @@ fn readout(st: &Setup, an: &Analysis, ans: bool, u: &str, tags: &[(&'static str,
     // neutral wording: the student copy must not name a curve
     v.push(if matches!(sub.melt, Melt::Schematic) {
         "Schematic diagram: the curves are drawn through the data, not measured, and the one that rises nearly straight up leans far more than a real one so that its slope can be seen. Temperatures and pressures read from it are rounded.".to_string()
+    } else if matches!(sub.melt, Melt::Custom { .. }) {
+        "Schematic diagram: the curves are drawn through the supplied data. Temperatures and pressures read from the diagram are rounded.".to_string()
     } else if matches!(sub.melt, Melt::Ice) {
-        format!("Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and is drawn only as far as {} atm, where the equation behind it ends. Temperatures and pressures read from it are rounded.", gfmt(ICE_PMAX))
+        format!("Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and is drawn only as far as {}, where the equation behind it ends. Temperatures and pressures read from it are rounded.", pressure.given(ICE_PMAX))
     } else {
         "Schematic diagram: the curves are drawn through the data, not measured, except the one that rises nearly straight up, which is the measured curve and stays almost vertical at every pressure drawn. Temperatures and pressures read from it are rounded.".to_string()
     });
@@ -1945,43 +2841,59 @@ pub fn handles(id: &str, p: &Params, _size: (f64, f64)) -> Option<Vec<Handle>> {
     let rep = build(p).1;
     let fr = rep.frame;
     let (log, off, giv, neg) = (rep.log, rep.off, rep.giv, rep.sub.neg);
-    let vx = move |x: f64| fr.x0 + (x - fr.left()) / (fr.right() - fr.left()) * (fr.x1 - fr.x0);
+    let was_custom = rep.custom;
+    let axes = rep.schematic_axes;
+    let vx = move |x: f64| {
+        let v = fr.x0 + (x - fr.left()) / (fr.right() - fr.left()) * (fr.x1 - fr.x0);
+        axes.map_or(v, |(axis, _)| axis.value(v))
+    };
     let vy = move |y: f64| {
         let v = fr.y0 + (fr.bottom() - y) / (fr.bottom() - fr.top()) * (fr.y1 - fr.y0);
+        let v = axes.map_or(v, |(_, axis)| axis.value(v));
         if log { 10f64.powf(v.clamp(-300.0, 300.0)) } else { v }
     };
     let moved = |a: Pt, b: Pt| (a.0 - b.0).hypot(a.1 - b.1) >= 0.5;
     let mut hs = Vec::new();
-    let to_custom = move |q: &mut Params| {
-        q.set_s("substance", "Custom");
-        q.set_f("tt", giv.tt);
-        q.set_f("pt", giv.pt);
-        q.set_f("tc", giv.tc);
-        q.set_f("pc", giv.pc);
-        if neg { q.set_s("melt_slope", SLOPES[2]); }
-    };
-    let (tp, cp) = (rep.tp, rep.cp);
-    hs.push(Handle::knob(tp, "Drag the triple point (switches to a custom substance)", move |q, pt| {
-        if !moved(pt, tp) { return; }
-        let (t, pr) = (vx(pt.0), vy(pt.1));
-        if !t.is_finite() || !pr.is_finite() { return; }
-        to_custom(q);
-        // held to a drawable one: below the critical point by 5% in kelvin and by a factor of 2
-        let t = sig3(t).clamp(1.0 - off, (giv.tc + off) / 1.05 - off - 0.01);
-        let pr = sig3(pr).clamp(P_MIN, (giv.pc / 2.0).max(P_MIN));
-        q.set_f("tt", sig6(t));
-        q.set_f("pt", sig6(pr));
-    }));
-    hs.push(Handle::knob(cp, "Drag the critical point (switches to a custom substance)", move |q, pt| {
-        if !moved(pt, cp) { return; }
-        let (t, pr) = (vx(pt.0), vy(pt.1));
-        if !t.is_finite() || !pr.is_finite() { return; }
-        to_custom(q);
-        let t = sig3(t).clamp((giv.tt + off) * 1.05 - off + 0.01, T_MAX - off);
-        let pr = sig3(pr).clamp(giv.pt * 2.0, P_MAX);
-        q.set_f("tc", sig6(t));
-        q.set_f("pc", sig6(pr));
-    }));
+    if axes.is_none() {
+        let visible = |pt: Pt| {
+            (fr.left() - 1e-8..=fr.right() + 1e-8).contains(&pt.0) &&
+                (fr.top() - 1e-8..=fr.bottom() + 1e-8).contains(&pt.1)
+        };
+        let to_custom = move |q: &mut Params| {
+            q.set_s("substance", "Custom");
+            q.set_f("tt", giv.tt);
+            q.set_f("pt", giv.pt);
+            q.set_f("tc", giv.tc);
+            q.set_f("pc", giv.pc);
+            if !was_custom {
+                q.set_s("normal_melt", "");
+                q.set_s("normal_boil", "");
+            }
+            if neg { q.set_s("melt_slope", SLOPES[2]); }
+        };
+        let (tp, cp) = (rep.tp, rep.cp);
+        if visible(tp) { hs.push(Handle::knob(tp, "Drag the triple point (switches to a custom substance)", move |q, pt| {
+            if !moved(pt, tp) { return; }
+            let (t, pr) = (vx(pt.0), vy(pt.1));
+            if !t.is_finite() || !pr.is_finite() { return; }
+            to_custom(q);
+            // held to a drawable one: below the critical point by 5% in kelvin and by a factor of 2
+            let t = sig3(t).clamp(1.0 - off, (giv.tc + off) / 1.05 - off - 0.01);
+            let pr = sig3(pr).clamp(P_MIN, (giv.pc / 2.0).max(P_MIN));
+            q.set_f("tt", sig6(t));
+            q.set_f("pt", sig6(pr));
+        })); }
+        if visible(cp) { hs.push(Handle::knob(cp, "Drag the critical point (switches to a custom substance)", move |q, pt| {
+            if !moved(pt, cp) { return; }
+            let (t, pr) = (vx(pt.0), vy(pt.1));
+            if !t.is_finite() || !pr.is_finite() { return; }
+            to_custom(q);
+            let t = sig3(t).clamp((giv.tt + off) * 1.05 - off + 0.01, T_MAX - off);
+            let pr = sig3(pr).clamp(giv.pt * 2.0, P_MAX);
+            q.set_f("tc", sig6(t));
+            q.set_f("pc", sig6(pr));
+        })); }
+    }
     if let Some((_, y)) = rep.isobar {
         let pos = (fr.right() - 14.0, y);
         hs.push(Handle::knob(pos, "Drag the isobar up or down to change its pressure", move |q, pt| {

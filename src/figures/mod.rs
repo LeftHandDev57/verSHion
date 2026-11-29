@@ -763,6 +763,7 @@ pub fn typed_float(fig: &str, key: &str, text: &str, p: &mut Params) -> Option<f
     match fig {
         chemistry::equilibrium::ID if chemistry::equilibrium::axis_range_field(key) => chemistry::equilibrium::axis_range_input(text),
         chemistry::bond_energy::ID => chemistry::bond_energy::typed_float(key, text, p),
+        chemistry::phasediagram::ID => chemistry::phasediagram::pressure_input(key, text, p),
         "coordinate-grid" => math::grid_typed_float(key, text, p),
         "derivative-graphs" => math::derivative_graphs::typed(text).map(|t| t.v),
         _ => text.trim().parse::<f64>().ok(),
@@ -774,6 +775,7 @@ pub fn float_text(fig: &str, key: &str, p: &Params) -> Option<String> {
     match fig {
         chemistry::equilibrium::ID => chemistry::equilibrium::axis_range_text(key, p),
         chemistry::bond_energy::ID => chemistry::bond_energy::float_text(key, p),
+        chemistry::phasediagram::ID => chemistry::phasediagram::pressure_text(key, p),
         "coordinate-grid" => math::grid_float_text(key, p),
         _ => None,
     }
@@ -849,6 +851,11 @@ pub fn param_relevant(id: &str, key: &str, p: &Params) -> bool {
         "electrochemical-cells" if key == "voltage" => p.s("voltage_source") == "Custom",
         "electrochemical-cells" if key == "give_reading" => p.s("meter") != "Coil of wire",
         chemistry::vsepr::ID => chemistry::vsepr::relevant(key, p),
+        chemistry::phasediagram::ID if matches!(key, "normal_melt" | "normal_boil") => p.s("substance") == "Custom",
+        chemistry::phasediagram::ID if key == "isobar_labels" => chemistry::phasediagram::normal_crossing_labels_relevant(p),
+        chemistry::phasediagram::ID if chemistry::phasediagram::RANGE_FIELDS.contains(&key) => p.s("paxis") == "Linear",
+        chemistry::phasediagram::ID if chemistry::phasediagram::NUMBER_FIELDS.contains(&key) => p.s("paxis") != chemistry::phasediagram::PAXES[2],
+        chemistry::phasediagram::ID if key == "letter_seed" => chemistry::phasediagram::can_shuffle_letters(p),
         chemistry::equilibrium::ID => chemistry::equilibrium::relevant(key, p),
         "pulley" => physics::pulley_relevant(key, p),
         segment::ID => segment::relevant(key, p),

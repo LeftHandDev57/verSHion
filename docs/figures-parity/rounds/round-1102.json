@@ -1,0 +1,35 @@
+{
+ "round": 1102,
+ "figure": "phase-diagram",
+ "capability": "cap-02a",
+ "hypothesis": "Adding a not-to-scale axis mode lets a teacher show a schematic with the triple and critical values at the axes. Evidence: switching the diagram scale changes the layout and replaces regular ticks with key values. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-27T21:15:26",
+ "git": "1647aafa",
+ "before": {
+  "figure": 31.4,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T22:51:24",
+ "after": {
+  "figure": 35.7,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:paxis=Schematic (not to scale)",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1102/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1102/phase-diagram/e4902c0c7402779f.png"
+   }
+  ]
+ },
+ "checker": "pass: Schematic mode replaces the numbered grid with landmark values at the axes and keeps both markers fixed during value edits.",
+ "result": "hit",
+ "evidence": "47 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions from Custom: reference 2, verSHion 3 blocked to 4 complete. Desktop edit confirmed fixed landmarks.",
+ "next": "phase-diagram cap-03b"
+}

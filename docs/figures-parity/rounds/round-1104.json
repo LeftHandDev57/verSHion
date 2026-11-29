@@ -1,0 +1,45 @@
+{
+ "round": 1104,
+ "figure": "phase-diagram",
+ "capability": "cap-04a",
+ "hypothesis": "Adding lettered region labels completes the teacher choice of names, letters, blanks or bare regions. Evidence: the lettered render shows a distinct letter in each region while existing label and student modes still work. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-27T23:22:53",
+ "git": "f9b3a25b",
+ "before": {
+  "figure": 40.0,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:37:26",
+ "after": {
+  "figure": 44.3,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:lab_regions=Letters",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1104/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1104/phase-diagram/dc660596bd251b61.png"
+   },
+   {
+    "token": "changes:{\"lab_regions\":\"Blank for students\",\"show_answers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1104/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1104/phase-diagram/be9cb06cd864dd4f.png"
+   },
+   {
+    "token": "changes:lab_regions=Off",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1104/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1104/phase-diagram/8fe4688a3613285a.png"
+   }
+  ]
+ },
+ "checker": "pass: Region labels supports names, letters, numbered blanks, and bare regions, with hidden student answers and grayscale Print.",
+ "result": "hit",
+ "evidence": "49 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 3, verSHion 1 blocked to 3 complete.",
+ "next": "phase-diagram cap-04b"
+}

@@ -1,0 +1,45 @@
+{
+ "round": 1105,
+ "figure": "phase-diagram",
+ "capability": "cap-04b",
+ "hypothesis": "Adding a Letters option for the triple and critical points lets teachers identify the two landmarks by letters alongside the existing name, blank and bare choices. Evidence: the lettered output keeps both markers and gives them distinct letters. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-27T23:37:38",
+ "git": "811039c1",
+ "before": {
+  "figure": 44.3,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T23:55:42",
+ "after": {
+  "figure": 48.6,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:lab_special=Letters",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1105/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1105/phase-diagram/6e7c76dd605aa499.png"
+   },
+   {
+    "token": "changes:{\"lab_special\":\"Blank for students\",\"show_answers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1105/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1105/phase-diagram/5387a29f0ba15388.png"
+   },
+   {
+    "token": "changes:lab_special=Off",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1105/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1105/phase-diagram/21b5a85a5e18a51b.png"
+   }
+  ]
+ },
+ "checker": "pass: All four landmark label modes work, student copies hide the names, and Print is grayscale.",
+ "result": "hit",
+ "evidence": "50 phase-diagram tests passed under figtest. Share-link round trip passed. Census changed no ids. Strict phase-diagram probe passed. Task actions: reference 3, verSHion 1 blocked to 3 complete.",
+ "next": "phase-diagram cap-04c"
+}

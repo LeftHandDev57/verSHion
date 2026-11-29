@@ -1,18 +1,11 @@
 # Figures parity score
 
-Generated: 2026-11-29T02:44:50+00:00 · probe: 2026-11-28T18:44:49
+Generated: 2026-11-29T02:48:41+00:00 · probe: 2026-11-28T18:48:41
 
-**Pooled 96.0** · mean 95.7 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 96.8** · mean 96.6 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
-- `phase-diagram`: 17 (12/70)
-  - cap-01a [core 5] Pick a real substance: water, carbon dioxide, nitrogen, oxygen, argon, methane or ammonia — no evidence
-  - cap-01b [core 5] Draw your own substance from its triple point, critical point and normal melting and boiling points — no evidence
-  - cap-02a [control 3] Draw it not to scale, with the key values written at the axes — no evidence
-  - cap-03b [control 3] Write pressures in atm or kPa — no evidence
-  - cap-04a [version 3] Name the regions, letter them, leave blank lines, or leave them bare — no evidence
-  - cap-04b [version 3] Name the triple and critical points, letter them, leave blank lines, or leave them bare — no evidence
 - `scatterplot`: 37 (28/76)
   - cap-01b [control 3] Type the points into a two-column x / y table — no evidence
   - cap-01d [control 3] Write the points as (3, 72), (5, 80) — no evidence
@@ -108,6 +101,7 @@ Comparable with the frozen baseline: **yes**
 - `particle-diagram`: 100 (76/76)
 - `pedigree`: 100 (95/95)
 - `ph-reading`: 100 (38/38)
+- `phase-diagram`: 100 (70/70)
 - `photoelectron-spectrum`: 100 (50/50)
 - `photosynthesis`: 100 (125/125)
 - `pie-chart`: 100 (93/93)

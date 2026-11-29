@@ -1,0 +1,35 @@
+{
+ "round": 1115,
+ "figure": "phase-diagram",
+ "capability": "cap-07f",
+ "hypothesis": "Typed bounds and grid intervals let teachers define the visible temperature and pressure ranges on the to-scale grid. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T08:41:18",
+ "git": "df19f22f",
+ "before": {
+  "figure": 87.1,
+  "pooled": 93.4
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T09:19:01",
+ "after": {
+  "figure": 91.4,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"isobar\":false,\"paxis\":\"Linear\",\"substance\":\"Custom\",\"unit\":\"Celsius (°C)\",\"tt\":0.01,\"tc\":373.85,\"x_from\":\"-150\",\"x_to\":\"500\",\"x_step\":\"100\",\"y_from\":\"10\",\"y_to\":\"260\",\"y_step\":\"50\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1115/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1115/phase-diagram/8a0d69c14a163b8e.png"
+   }
+  ]
+ },
+ "checker": "pass: Both typed axes render to scale, with off-grid worksheet features hidden and Print in greyscale.",
+ "result": "hit",
+ "evidence": "64 phase-diagram tests passed under figtest, including typed bounds, kPa, precision and cropped worksheet prompts. All-figure share-link round trip passed. Census changed no ids. Strict probe passed. Task actions: reference 8, verSHion 2 blocked to 9 complete.",
+ "next": "phase-diagram cap-07g"
+}

@@ -1,0 +1,50 @@
+{
+ "round": 1117,
+ "figure": "phase-diagram",
+ "capability": "cap-08",
+ "hypothesis": "Independent axis end choices let teachers finish the right end of the temperature axis and top of the pressure axis plainly or with an arrowhead. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T09:46:49",
+ "git": "6e588de7",
+ "before": {
+  "figure": 95.7,
+  "pooled": 93.5
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T11:19:36",
+ "after": {
+  "figure": 100.0,
+  "pooled": 93.5
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:x_axis_end=Triangle arrow",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/f53462122d4409ea.png"
+   },
+   {
+    "token": "changes:x_axis_end=Line arrow",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/a85deb9a9408fdba.png"
+   },
+   {
+    "token": "changes:y_axis_end=Triangle arrow",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/ac249bc063ddd6c6.png"
+   },
+   {
+    "token": "changes:y_axis_end=Line arrow",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1117/phase-diagram/26fac9b77a92ec0e.png"
+   }
+  ]
+ },
+ "checker": "pass: The pressure and temperature axes independently support plain ends, filled triangle arrows, and open line arrows.",
+ "result": "hit",
+ "evidence": "68 phase-diagram tests passed under figtest. The remaining Figures test harness reported 3710 passed, 0 failed, and 56 ignored. Its outer shell session returned 143 after the successful test summary. All-figure share-link round trip passed. Census changed no ids. Strict probe passed. The reference text hash matched the frozen baseline. Task actions: reference 6, verSHion 2 blocked to 5 complete.",
+ "next": "phase-diagram target reached"
+}

@@ -1,0 +1,40 @@
+{
+ "round": 1110,
+ "figure": "phase-diagram",
+ "capability": "cap-07a",
+ "hypothesis": "The user approved counting the reference’s outline and label toggle for cap-07a. Outline shows the dashed boundaries and region label with an unfilled interior. Hidden removes them. Shaded preserves existing diagrams. Expected phase-diagram +4.3.",
+ "started_at": "2026-11-28T01:28:28",
+ "git": "f9e70516",
+ "before": {
+  "figure": 65.7,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-28T07:25:54",
+ "after": {
+  "figure": 70.0,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:supercritical=Outline",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1110/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1110/phase-diagram/1e600acd31c82104.png"
+   },
+   {
+    "token": "changes:supercritical=Hidden",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1110/phase-diagram/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-phase-diag-147e81a156e6667e/.figures-parity/renders/round-1110/phase-diagram/a5635eb952ff6e1f.png"
+   }
+  ]
+ },
+ "checker": "pass: Outline shows the two dashed critical-point boundaries and label over a white interior, and Hidden removes those marks.",
+ "result": "hit",
+ "evidence": "The user approved the reference outline-and-label behavior for the unchanged cap-07a ledger entry. 56 phase-diagram tests passed under figtest. All-figure share-link round trip passed. Census changed no ids. Strict probe passed. Task actions: reference 3, verSHion 2 blocked to 5 complete.",
+ "next": "phase-diagram cap-07b"
+}
