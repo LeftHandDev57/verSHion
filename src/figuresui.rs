@@ -222,7 +222,15 @@ fn view_box_padded(content: Option<[f64; 4]>, (cw, ch): (f64, f64), fixed: Optio
 /// the reference's pixels per unit of ours (so a phone, where the reference never enlarges a figure
 /// past its natural size, can show the same size).
 #[derive(Clone, Copy)]
-struct PhysRef { fx: f64, fy: f64, fl: f64, ft: f64, u: f64 }
+struct PhysRef {
+    fx: f64,
+    fy: f64,
+    fl: f64,
+    ft: f64,
+    /// Measured for each figure but not read yet: nothing scales a phone's figure by it.
+    #[allow(dead_code)]
+    u: f64,
+}
 
 /// Figures whose phone svg box keeps the canvas aspect (it shrinks in height with its width); the
 /// rest keep their natural height while the width shrinks.
@@ -558,6 +566,7 @@ pub enum Act {
     Insert(Output),
     /// Pick a bank/question to attach to.
     Save(Output),
+    UseInMyOpenMath { title: String, spec: String },
     Toast(String, bool),
 }
 
@@ -1000,7 +1009,9 @@ impl Workspace {
             return a;
         }
         let ctx = ui.ctx().clone();
-        let narrow = ui.available_width() < 640.0;
+        // Search, Open link and Import take their own row unless the window fits the tabs and them
+        // side by side (the search field was squeezed to a 20 px stub at 1180 px).
+        let narrow = ui.available_width() < 1240.0;
         ui.horizontal_wrapped(|ui| {
             if tab(ui, "All", self.subject.is_none() && self.group.is_none()) {
                 self.subject = None;
@@ -1026,11 +1037,8 @@ impl Workspace {
                 if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
                     self.link_open = !self.link_open;
                 }
-                ui.add(
-                    TextEdit::singleline(&mut self.search)
-                        .hint_text("Search figures…")
-                        .desired_width(180.0),
-                );
+                // The app's one search box, with its magnifier, so it reads as search once typed in.
+                crate::kit::search_field(ui, &mut self.search, 180.0, "Search figures…");
             });
             }
         });
@@ -1053,15 +1061,28 @@ impl Workspace {
         }
         if narrow {
             ui.add_space(4.0);
-            ui.horizontal_wrapped(|ui| {
-                ui.add(TextEdit::singleline(&mut self.search).hint_text("Search figures…").desired_width(150.0));
-                if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
-                    self.link_open = !self.link_open;
+            // Search on the left; the page's own actions on its right edge, as on every other page
+            // (a phone keeps them wrapped beside the search instead).
+            let phone = ui.available_width() < 640.0;
+            let row = |ui: &mut Ui, this: &mut Self| {
+                crate::momui::control_edges(ui);
+                // As tall as the buttons beside it.
+                crate::kit::search_field(ui, &mut this.search, 220.0, "Search figures…");
+                let actions = |ui: &mut Ui, this: &mut Self| {
+                    if ghost(ui, "Import SVG/PNG…").clicked() {
+                        this.import_open = !this.import_open;
+                    }
+                    if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
+                        this.link_open = !this.link_open;
+                    }
+                };
+                if phone {
+                    actions(ui, this);
+                } else {
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| actions(ui, this));
                 }
-                if ghost(ui, "Import SVG/PNG…").clicked() {
-                    self.import_open = !self.import_open;
-                }
-            });
+            };
+            if phone { ui.horizontal_wrapped(|ui| row(ui, self)); } else { ui.horizontal(|ui| row(ui, self)); }
         }
         ui.add_space(8.0);
 
@@ -1110,6 +1131,15 @@ impl Workspace {
         } else if let Some(g) = self.group {
             let order = |d: &FigureDef| g.subjects().iter().position(|s| *s == d.subject).unwrap_or(usize::MAX);
             list.sort_by_key(|(_, d)| order(d));
+        } else {
+            // All: the topics in tab order (math first), each in its own subject order, so a math
+            // teacher's first screen is graphs and number lines, not free-body diagrams.
+            let order = |d: &FigureDef| {
+                let g = d.subject.group();
+                let gi = figures::Group::ALL.iter().position(|x| *x == g).unwrap_or(usize::MAX);
+                (gi, g.subjects().iter().position(|s| *s == d.subject).unwrap_or(usize::MAX))
+            };
+            list.sort_by_key(|(_, d)| order(d));
         }
 
         let max_h = if self.modal {
@@ -1118,9 +1148,13 @@ impl Workspace {
             ui.available_height().max(200.0)
         };
         let mut picked = None;
-        ScrollArea::vertical()
+        // On the page (not the modal) the grid ends in a "More below" strip while it continues, so a
+        // row cut at the window edge reads as a scroll, not a rendering fault.
+        const CUE_H: f32 = 30.0;
+        let cue = !self.modal && max_h > 200.0;
+        let out = ScrollArea::vertical()
             .id_salt("figs_browser")
-            .max_height(max_h)
+            .max_height(if cue { max_h - CUE_H - ui.spacing().item_spacing.y } else { max_h })
             .auto_shrink([!self.modal, true])
             .show(ui, |ui| {
                 if list.is_empty() {
@@ -1128,7 +1162,12 @@ impl Workspace {
                     ui.label(theme::muted("No figures match.").size(13.0));
                     return;
                 }
-                let avail = ui.available_width() - 18.0; // vertical scrollbar allowance
+                // The scroll area's own width already leaves room for a bar that needs it; taking
+                // 18 more ended the cards short of the search row and the wordmark (Stage A: one
+                // shared right edge).
+                // A row of cards comes out 8 px wider than the widths given (each card's frame draws
+                // outside its width), so 8 is held back to land on the shared edge (measured).
+                let avail = ui.available_width() - 8.0;
                 let cols = ((avail + 12.0) / (CARD_W + 12.0)).floor().max(1.0) as usize;
                 let mut budget = 10u8;
                 // Cards flex to fill the row (no blank strip at wide sizes).
@@ -1148,6 +1187,10 @@ impl Workspace {
                     ui.add_space(12.0);
                 }
             });
+        if cue && out.state.offset().y + out.inner_rect.height() < out.content_size.y - 4.0 {
+            let (bar, _) = ui.allocate_exact_size(Vec2::new(out.inner_rect.width(), CUE_H), Sense::hover());
+            crate::kit::more_below(ui, bar, "More figures below");
+        }
         if let Some(i) = picked {
             self.select(i);
         }
@@ -1534,6 +1577,19 @@ impl Workspace {
                     act = match self.output() {
                         Ok(o) => Act::Insert(o),
                         Err(e) => Act::Toast(e, true),
+                    };
+                }
+            } else if generated {
+                if accent_btn(ui, "Use in MyOpenMath question").clicked()
+                    && let Some(index) = self.sel
+                    && let Some(spec) = self.spec_json()
+                {
+                    act = Act::UseInMyOpenMath { title: reg()[index].title.into(), spec };
+                }
+                if ghost(ui, "Save to bank question…").clicked() {
+                    act = match self.output() {
+                        Ok(out) => Act::Save(out),
+                        Err(error) => Act::Toast(error, true),
                     };
                 }
             } else if accent_btn(ui, "Save to question…").clicked() {
@@ -5053,21 +5109,22 @@ impl crate::App {
                     act = ws.show(ui);
                 });
         } else {
-        crate::screens::desk_panel(ui, if phone { 8 } else if ws.sel.is_some() { 16 } else { 24 }, |ui| {
+        // the list keeps every page's 20 pt inset (24 set its title 4 pt right of and below theirs)
+        crate::screens::desk_panel(ui, if phone { 8 } else if ws.sel.is_some() { 16 } else { 20 }, |ui| {
             if phone {
                 // no breadcrumb row on a phone: the canvas wants the height, and "← Figures" below
                 // leads back to the list (which has the rail with Home)
             } else if ws.sel.is_some() {
                 // an open figure: just the breadcrumb, so the canvas gets the height (the
                 // reference's canvas runs from under its slim top bar to the window bottom)
-                ui.label(RichText::new("Home  /  Figures").size(11.5).color(theme::muted_col()));
+                ui.label(RichText::new("Figures").size(11.5).color(theme::muted_col()));
                 ui.add_space(4.0);
             } else {
                 crate::kit::page_header(
                     ui,
-                    &["Home", "Figures"],
+                    &[],
                     "Figures",
-                    Some("Physics, biology, chemistry, math and computing diagrams you can tune, export, or attach to a question."),
+                    Some("Configure a diagram or graph and use its settings to write a MyOpenMath question."),
                 );
                 ui.add_space(12.0);
             }
@@ -5079,6 +5136,14 @@ impl crate::App {
             self.screen = crate::Screen::Home;
         }
         match act {
+            Act::UseInMyOpenMath { title, spec } => {
+                let ws = &self.figs.ws;
+                let line = ws.sel.filter(|&index| reg()[index].id == "coordinate-grid")
+                    .and_then(|_| crate::mom::line_variant::LineVariant::from_grid(&ws.params));
+                crate::momui::stage_figure(title, spec, line);
+                self.screen = crate::Screen::Mom;
+                ctx.request_repaint();
+            }
             Act::Save(out) => {
                 let bank = self.store.banks.first().map(|b| b.id.clone());
                 self.figs.save = Some(SaveDlg { out, bank, target: None });
@@ -5375,6 +5440,7 @@ mod tests {
 
     /// Every real figure opens in the workspace and draws its handle overlay without panicking.
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn every_figure_opens_with_overlay() {
         let ctx = egui::Context::default();
         theme::setup(&ctx);
@@ -5743,10 +5809,14 @@ mod tests {
         // a vertex knob next to a moved label still drags the vertex
         let (ctx, mut ws) = open_fig("rectangle");
         ws.params.set_s(figures::labels::KEY, "v2:20,-20");
+        // draw the moved label now instead of after the 150 ms debounce: the knob is found on this preview, and a
+        // debounce that ran out in the middle of the drag (a busy machine) redrew a larger canvas under the pointer
+        ws.live = true;
         for _ in 0..2 {
             comp_frame(&ctx, &mut ws, vec![]);
         }
         let def = &reg()[ws.sel.unwrap()];
+        assert_eq!(ws.shown.as_ref().map(|s| s.0), Some(hash_params(def.id, &ws.params)), "the preview shows the moved label");
         let hs = def.handles(&ws.params, ws.canvas);
         let knob = hs.iter().find(|h| !h.label_drag && h.tip.contains("width")).expect("width knob").pos;
         let ab = ws.params.s("m_ab").to_string();

@@ -51,6 +51,7 @@ impl Rat {
     pub fn int(n: i128) -> Rat { Rat { n, d: 1 } }
     pub fn add(self, o: Rat) -> Option<Rat> { Rat::new(self.n.checked_mul(o.d)?.checked_add(o.n.checked_mul(self.d)?)?, self.d.checked_mul(o.d)?) }
     pub fn neg(self) -> Rat { Rat { n: -self.n, d: self.d } }
+    #[allow(dead_code)]
     pub fn sub(self, o: Rat) -> Option<Rat> { self.add(o.neg()) }
     pub fn mul(self, o: Rat) -> Option<Rat> { Rat::new(self.n.checked_mul(o.n)?, self.d.checked_mul(o.d)?) }
     pub fn div(self, o: Rat) -> Option<Rat> { if o.n == 0 { None } else { Rat::new(self.n.checked_mul(o.d)?, self.d.checked_mul(o.n)?) } }
@@ -382,7 +383,7 @@ pub fn standard(c: &Conic, exact: bool, dec: i64) -> String {
 }
 
 /// The general form Ax^2 + Cy^2 + Dx + Ey + F = 0, in whole numbers with no common factor when the values are rational.
-pub fn general(c: &Conic, exact: bool, dec: i64) -> String {
+pub fn general(c: &Conic, exact: bool, _dec: i64) -> String {
     let g = c.general();
     let rats: Option<Vec<Rat>> = if exact { g.iter().map(|n| n.rat()).collect() } else { None };
     let coefs: Vec<String> = match rats {
@@ -1472,6 +1473,7 @@ pub fn render(p: &Params) -> String { build(p, &mut vec![]) }
 #[derive(Clone, Debug, Default)]
 pub struct Drawn { pub labels: Vec<(String, Vec<(Pt, Pt)>)>, pub things: Vec<(Pt, Pt)>, pub dropped: usize, pub shortened: usize, pub placed: Vec<(String, char, bool, u8)>, pub dropped_kinds: Vec<char>, pub keyed: usize, pub keyed_ids: Vec<String> }
 thread_local! { static LAST: std::cell::RefCell<Drawn> = std::cell::RefCell::new(Drawn::default()); }
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn last_drawn() -> Drawn { LAST.with(|l| l.borrow().clone()) }
 
 pub fn warnings(p: &Params) -> Vec<String> {
@@ -1728,6 +1730,7 @@ fn build(p0: &Params, notes: &mut Vec<String>) -> String {
                 let orders: [[char; 3]; 6] = [['V', 'F', 'C'], ['C', 'F', 'V'], ['F', 'C', 'V'], ['C', 'V', 'F'], ['F', 'V', 'C'], ['V', 'C', 'F']];
                 let base = board.clone();
                 let mut best: Option<(u64, Board, Vec<Option<Placed>>)> = None;
+                #[allow(unused_assignments)]
                 let mut stale = 0;
                 // `compact`: every point's label is its letter alone (tried only when a point would otherwise go unlabelled)
                 // pass 0: as asked; pass 1: the points left unlabelled as their letters; pass 2: every point as its letter

@@ -452,6 +452,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_client_may_ask_for_a_plain_text_reply_and_nothing_else_about_the_format() {
+        let w = world(vec![], |_| {});
+        let mut b = say();
+        b["response_format"] = json!({ "type": "text" });
+        assert_eq!(w.chat(b, KEY).await.0, 200);
+        assert_eq!(w.chat(say(), KEY).await.0, 200);
+        let mut b = say();
+        b["response_format"] = json!({ "type": "json_schema", "json_schema": { "name": "x" } });
+        assert_eq!(w.chat(b, KEY).await.0, 400, "a format that is neither JSON nor text is refused, not guessed at");
+        let seen = w.st.transport.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "the refused request made no model call");
+        assert!(seen[0].get("response_format").is_none(), "text: no JSON mode upstream");
+        assert_eq!(seen[1]["response_format"], json!({ "type": "json_object" }), "no format asked: JSON");
+        assert_eq!(seen[0]["model"], seen[1]["model"]);
+    }
+
+    #[tokio::test]
     async fn the_client_cannot_choose_the_model_reasoning_or_provider_and_max_tokens_is_clamped() {
         let w = world(vec![], |s| s.limits.max_out_tokens = 64);
         let mut b = say();

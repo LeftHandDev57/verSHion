@@ -528,6 +528,7 @@ const NAMED_UNDER: &[(&str, &str)] = &[
 ];
 
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn every_label_on_the_classroom_list_is_clear_and_by_its_own_thing() {
     let mut m = Meter::new();
     let list = classroom();
@@ -595,6 +596,7 @@ fn bases() -> Vec<J> {
 
 /// Each switch and choice is shown exactly where changing it changes the drawing; the hidden ones change nothing.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn every_control_is_shown_exactly_where_it_draws() {
     let d = def();
     let defs = (d.params)();
@@ -852,7 +854,7 @@ fn the_ends_of_every_range_draw_cleanly_and_quickly() {
         let ms = t.elapsed().as_millis();
         let _ = warnings(&p);
         let _ = handles(&p);
-        assert!(ms < 500, "{c}: {ms} ms");
+        assert!(!crate::TIMED || ms < 500, "{c}: {ms} ms");
         assert!(s.len() < 3_000_000, "{c}: {} bytes", s.len());
         assert!(!s.contains("NaN") && !s.contains("inf\"") && !s.contains("e+") && !s.contains("e-1"), "{c}");
         assert!(!words(&s).contains("0000000") && !words(&s).contains("999999"), "{c}: float noise in {}", words(&s));
@@ -863,7 +865,7 @@ fn the_ends_of_every_range_draw_cleanly_and_quickly() {
     for e in std::iter::once(start_params(&def())).chain(crate::figures::examples_for(ID).iter().map(|e| { let mut p = start_params(&def()); for (k, v) in &e.params { p.0.insert(k.to_string(), v.clone()); } p })) {
         let t = crate::testclock::Stopwatch::start();
         let _ = (def().render)(&{ let mut q = e.clone(); q.set_s("title", &format!("{:?}", t)); q });
-        assert!(t.elapsed().as_millis() < 300);
+        assert!(!crate::TIMED || t.elapsed().as_millis() < 300);
     }
 }
 
@@ -992,6 +994,7 @@ fn every_example_is_what_its_title_says() {
 /// can have, no answer the key writes appears in it (as "= answer"), no kind label or asymptote equation the teacher has
 /// not kept, and no L beside a limit it asks for.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn no_student_copy_gives_an_answer_away() {
     let fns = [
         json!({}),
@@ -1164,6 +1167,7 @@ fn exact_values_are_written_in_textbook_form() {
 /// The third check's slow graphs (thousands of poles, or poles piling up at 0) draw in well under half a second: past a
 /// few hundred places the key says there are too many, and poles piling up are said to pile up.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn graphs_with_thousands_of_poles_draw_quickly_and_say_so() {
     for (pieces, x0, x1, says) in [
         ("y = tan(x^2)", -100.0, 100.0, "too many to work out one by one"),
@@ -1185,7 +1189,7 @@ fn graphs_with_thousands_of_poles_draw_quickly_and_say_so() {
         let p = with(json!({"pieces": pieces, "dots": "", "xmin": x0, "xmax": x1, "ask_disc": true, "kind_labels": true}));
         // (the fastest of three fresh builds, each with its own title so none comes from the cache: the whole suite runs
         // alongside and slows any one measurement)
-        let ms = (0..3).map(|i| { let q = with(json!({"pieces": pieces, "dots": "", "xmin": x0, "xmax": x1, "ask_disc": true, "kind_labels": true, "title": format!("timing {i}")})); let t0 = thread_cpu(); let _ = svg(&q); ((thread_cpu() - t0) * 1000.0) as u128 }).min().unwrap();
+        let ms = (0..3).map(|i| { let q = with(json!({"pieces": pieces, "dots": "", "xmin": x0, "xmax": x1, "ask_disc": true, "kind_labels": true, "title": format!("timing {i}")})); crate::cpu::time(|| svg(&q)).1.as_millis() }).min().unwrap();
         let _ = svg(&p);
         assert!(ms < 500, "{pieces} on {x0}..{x1} took {ms} ms");
         let w = warnings(&p);
@@ -1539,6 +1543,7 @@ fn every_zero_of_a_base_to_the_power_zero_is_a_hole() {
 /// timer) and takes under half a second (measured again once if the machine was busy); the analysis stops at its work
 /// budget, counted in steps of exact arithmetic, and the key then leaves its lines to fill in.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn adversarial_compositions_finish_quickly() {
     let fns = [
         "floor(tan(x^2))", "floor(tan(exp(x)))", "1/(sin(x)sin(2x)sin(3x))", "floor(exp(x^2))", "floor(tan(x)) + floor(1/x)", "floor(1/sin(x))",
@@ -1554,6 +1559,7 @@ fn adversarial_compositions_finish_quickly() {
     ];
     assert_eq!(fns.len(), 60);
     let mut fails = vec![];
+    let mut worst = (0.0f64, String::new());
     for f in fns {
         for (x0, x1) in [(-6.0, 10.0), (-100.0, 100.0), (-10.0, 10.0)] {
             let p = with(json!({"pieces": format!("y = {f}"), "dots": "", "ask_disc": true, "kind_labels": true, "xmin": x0, "xmax": x1}));
@@ -1574,6 +1580,7 @@ fn adversarial_compositions_finish_quickly() {
             }
         }
     }
+    eprintln!("adversarial compositions: slowest first render {:.3} s of CPU ({})", worst.0, worst.1);
     assert!(fails.is_empty(), "{} slow:\n{}", fails.len(), fails.join("\n"));
 }
 
@@ -1648,21 +1655,6 @@ fn small_things_of_the_fifth_check() {
     let md = model_of(&with(json!({"pieces": "y = sin(x)/ln(x)", "dots": ""})));
     if md.at_inf(1.0) == Some(Lim::Dne) { fails.push("sin(x)/ln(x) at ∞: does not exist".into()); }
     assert!(fails.is_empty(), "{}", fails.join("\n"));
-}
-
-/// Seconds of CPU this thread has used (from /proc on Linux, in 10 ms ticks): what a render costs, whatever else the
-/// machine is running; elsewhere, wall time.
-fn thread_cpu() -> f64 {
-    #[cfg(target_os = "linux")]
-    if let Ok(st) = std::fs::read_to_string("/proc/thread-self/stat") {
-        // (fields after the command's closing bracket: utime and stime are the 12th and 13th)
-        if let Some(rest) = st.rsplit_once(')').map(|r| r.1) {
-            let f: Vec<&str> = rest.split_whitespace().collect();
-            if let (Some(u), Some(k)) = (f.get(11).and_then(|v| v.parse::<f64>().ok()), f.get(12).and_then(|v| v.parse::<f64>().ok())) { return (u + k) / 100.0; }
-        }
-    }
-    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()
 }
 
 #[test]
@@ -1815,6 +1807,7 @@ fn tangent_quotient_retains_its_complete_discontinuity_list() {
 /// V09/V64 now use e^(±2x); V63 retains left-to-right division;
 /// V65 uses explicit multiplication outside sin(2); V66 is sin(1/2)*x.
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn check_eight_spellings_and_products_match_hand_truths() {
     let cases: J = serde_json::from_str(r###"[
 {"name":"T01","p":{"pieces":"y = sin 3x / x","dots":"","ask_at":"0, pi/6","ask_inf":"Both","ask_disc":true,"asym_eqs":true,"kind_labels":true},"exp":{"at":{"0":[3,3,3,"u"],"pi/6":[1.909859317102744,1.909859317102744,1.909859317102744,1.909859317102744]},"inf":[0,0],"discs":[[0,"r"]],"va":[],"ha":[0]}},

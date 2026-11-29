@@ -26,7 +26,6 @@ const DIAMETER: &str = "Diameter";
 pub(crate) const RADIUS_CHOICES: &[&str] = &[LABEL_NONE, RADIUS];
 const BLANK: &str = "_____";
 const W: f64 = 470.0;
-const H: f64 = 360.0;
 const CX: f64 = 235.0;
 const CY: f64 = 150.0;
 const R: f64 = 105.0;

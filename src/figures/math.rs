@@ -2192,6 +2192,29 @@ mod grid_b7;
 pub(crate) mod riemann;
 mod riemann_exact;
 mod riemann_sym;
+
+/// Recognize a single explicit line with integer coefficients for the MyOpenMath exporter.
+pub(crate) fn integer_line(equations: &str) -> Option<(i32, i32)> {
+    let (lhs, rhs) = equations.trim().split_once('=')?;
+    if lhs.trim() != "y" || rhs.len() > 128 {
+        return None;
+    }
+    let poly = riemann_sym::poly(&riemann_sym::parse(rhs)?)?;
+    if poly.iter().skip(2).any(|coefficient| !coefficient.is_zero()) {
+        return None;
+    }
+    let integer = |index: usize| match poly.get(index) {
+        Some(r) if r.d == 1 => i32::try_from(r.n).ok(),
+        Some(_) => None,
+        None => Some(0),
+    };
+    let (slope, intercept) = (integer(1)?, integer(0)?);
+    // The symbolic parser and the grid accept slightly different expressions around powers.
+    // Export only when the line agrees with what the grid actually draws.
+    [-2.0, -1.0, 0.0, 1.0, 2.0].into_iter().all(|x| {
+        eval(rhs, x).is_some_and(|actual| (actual - (f64::from(slope) * x + f64::from(intercept))).abs() < 1e-7)
+    }).then_some((slope, intercept))
+}
 /// Derivative graphs (new figure): f with f′ and f″ on aligned axes, each panel drawn by the coordinate grid.
 pub(crate) mod derivative_graphs;
 mod grid_diagnostics;
@@ -2994,7 +3017,7 @@ const PALETTE: [&str; 5] = ["#1f5fbf", "#c0392b", "#2a8a3e", "#8e44ad", "#d68910
 
 /// Grid layout shared with the drag handles (math_plot::Cg): model ranges (x already in real
 /// units, i.e. multiplied by pi in pi mode), scales, margins and plot size.
-pub(super) struct GridL { pub x0: f64, pub x1: f64, pub y0: f64, pub y1: f64, pub xs: f64, pub ys: f64, pub ux: f64, pub uy: f64, pub ml: f64, pub mt: f64, pub pw: f64, pub ph: f64, pub mr:f64, pub mb:f64, pub axis_extra_margins:[f64;4] }
+pub(crate) struct GridL { pub x0: f64, pub x1: f64, pub y0: f64, pub y1: f64, pub xs: f64, pub ys: f64, pub ux: f64, pub uy: f64, pub ml: f64, pub mt: f64, pub pw: f64, pub ph: f64, pub mr:f64, pub mb:f64, pub axis_extra_margins:[f64;4] }
 pub(super) fn grid_layout(p: &Params) -> GridL { grid_layout_in(p, (480.0, 480.0)) }
 /// The same layout in a plot box other than the coordinate grid's own 480 x 480 (the derivative graphs' panels).
 pub(super) fn grid_layout_in(p: &Params, plot_box: (f64, f64)) -> GridL {
@@ -4389,7 +4412,7 @@ mod slope_field_tests;
 mod number_line_b7_tests;
 
 #[derive(Clone, Copy)]
-pub(super) struct Interval { pub lo: f64, pub lo_c: bool, pub hi: f64, pub hi_c: bool }
+pub(crate) struct Interval { pub lo: f64, pub lo_c: bool, pub hi: f64, pub hi_c: bool }
 
 pub(super) fn parse_ineq(s: &str) -> Vec<Interval> {
     let s = s.replace('\u{2264}', "<=").replace('\u{2265}', ">=").replace('\u{2212}', "-").replace(" ", "").to_lowercase();
@@ -7210,6 +7233,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn empty_conics_and_odd_windows_do_not_panic() {
         let svg = grid_svg(&q("x^2 + y^2 = -1"));
         assert!(curve_lines(&svg).is_empty());
@@ -7341,6 +7365,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn notes_go_to_the_editor_and_never_into_the_svg() {
         let five = "x^2+y^2=1; x^2+y^2=4; x^2+y^2=9; x^2+y^2=16; x^2+y^2=25";
         assert!(warns(five).iter().any(|w| w.contains("Only 4 curves are drawn")));
@@ -7440,6 +7465,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn busy_curves_are_capped_in_size_and_time() {
         let (t, c) = (std::time::Instant::now(), thread_cpu_ms());
         let eq = "sin(40x)*sin(40y) < 0; sin(40x)*sin(40y) > 0.5; sin(40x+y) < 0; sin(30x)*sin(30y) < 0.2";
@@ -7793,6 +7819,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn chains_work_with_every_mix_of_strictness_and_direction() {
         for eq in ["4<x^2+y^2<=25", "4<=x^2+y^2<25", "25>x^2+y^2>=4", "25>=x^2+y^2>4", "4<=x^2+y^2<=25", "4<x^2+y^2<25"] {
             let w = warns(eq);
@@ -8025,6 +8052,7 @@ mod tests {
     /// Long or deeply nested inequality rows used to cost 6 to 21 s: a row longer than 200 characters is refused before any
     /// evaluation, the rest share one work budget (rows x characters x cells).
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn long_nested_and_many_inequality_rows_stay_within_the_time_bound() {
         let limit = if cfg!(debug_assertions) { 120_000 } else { 6_000 };
         let long = format!("x^2+y^2<{}1;", "1+".repeat(490));
@@ -8078,6 +8106,7 @@ mod tests {
 
     /// Each limit of a chain keeps its own strictness: the excluded ring is dashed, the included one solid.
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn mixed_strictness_chains_dash_only_the_excluded_limit() {
         // (row, the inner ring (radius 2, ~96 px wide) is dashed, the outer ring (radius 5, ~240 px) is dashed)
         for (row, inner, outer) in [("4 < x^2 + y^2 <= 25", true, false), ("4 <= x^2 + y^2 < 25", false, true), ("25 > x^2 + y^2 >= 4", false, true), ("25 >= x^2 + y^2 > 4", true, false), ("4 < x^2 + y^2 < 25", true, true), ("4 <= x^2 + y^2 <= 25", false, false)] {
@@ -8435,6 +8464,7 @@ mod tests {
 
     /// Print rows are heavier and darker than the grid on every row; the Colour grid is lighter than the curves.
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn print_rows_outweigh_the_grid_and_the_colour_grid_gives_way_to_conics() {
         for lw in ["Thin", "Normal", "Thick"] {
             for grid in ["Standard", "Bold", "Light"] {
@@ -8513,6 +8543,7 @@ mod tests {
     /// No tick number is struck by a curve: its box meets no drawn curve, or (when no free spot exists) its plate is painted over
     /// the curve and marked so.
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn tick_numbers_are_clear_of_every_curve() {
         let mut cases: Vec<(String, Vec<(&'static str, Value)>)> = vec![];
         for style in ["Colour", "Print"] {
@@ -8699,6 +8730,7 @@ mod tests {
     /// equals the plain figure's); (g) the editor's thinning note appears exactly when an axis shows fewer numbers than it has ticks;
     /// and every shown number has a gridline under it.
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn number_rule_holds_in_every_window_shape() {
         let rows = ["x^2 + y^2 = 25", "x^2 - y^2 = 1", "x^2/16 + y^2/9 = 1"];
         let halves = [2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 15.0, 20.0, 30.0];
@@ -8818,6 +8850,7 @@ mod tests {
     /// complete and only the corner x number drops below its row; in a tall window with 16 px rows nothing fits between the y numbers,
     /// so the x axis is thinned evenly (symmetric) and the editor says so. Nothing overlaps either way.
     #[test]
+    #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
     fn corner_x_number_drops_below_its_row_and_tall_windows_thin_evenly() {
         let d = defs().into_iter().find(|d| d.id == "coordinate-grid").unwrap();
         for (hx, hy, complete) in [(10.0, 10.0, true), (8.0, 10.0, true), (5.0, 8.0, true), (5.0, 15.0, false), (8.0, 15.0, false)] { for style in ["Colour", "Print"] { for r in ["x^2 + y^2 = 4", "x^2 + y^2 = 25", "x^2 - y^2 = 1", "x^2/16 + y^2/9 = 1"] {

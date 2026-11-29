@@ -627,7 +627,7 @@ impl AccountModel {
             }
             None => {
                 self.notice = Some(Notice::Error(
-                    "That doesn't look like a link from a verSHion email. Copy the whole link, or just the long code after token=."
+                    "That doesn't look like a link from a D.A.D email. Copy the whole link, or just the long code after token=."
                         .into(),
                 ))
             }
@@ -642,7 +642,7 @@ impl AccountModel {
 
     pub fn save_server(&mut self) {
         if self.server_locked() {
-            self.notice = Some(Notice::Error("This copy of verSHion is set up for one server, which can't be changed.".into()));
+            self.notice = Some(Notice::Error("This copy of D.A.D is set up for one server, which can't be changed.".into()));
             return;
         }
         if self.busy() {
@@ -1051,6 +1051,25 @@ impl AccountModel {
             return Some(problem);
         }
         (self.forms.password != self.forms.password2).then(|| "The two passwords are not the same.".to_string())
+    }
+
+    pub fn submit_rauthy_sign_in(&mut self) {
+        if !self.ready() || !self.credentials_allowed() { return; }
+        let login = match super::rauthy::begin() {
+            Ok(login) => login,
+            Err(error) => {
+                self.notice = Some(Notice::Error(error.message(Flow::SignIn)));
+                return;
+            }
+        };
+        self.spawn(Box::new(move |client, _| Box::pin(async move {
+            let result = async {
+                let (code, verifier, nonce) = login.finish().await?;
+                client.sign_in_with_rauthy(&code, &verifier, &nonce).await?;
+                client.me().await
+            }.await;
+            Outcome::SignedIn(result)
+        })));
     }
 
     pub fn submit_sign_in(&mut self) {

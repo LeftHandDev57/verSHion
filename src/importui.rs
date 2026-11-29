@@ -17,9 +17,9 @@ use crate::examui::{paper_question, ptext, PAGE_H, PAGE_W, PAPER_RULE, PAPER_SOF
 use crate::screens::{fmt_time, import_how_label, mime_of, now_secs, remap_empty_bank_ids, shell_frame, ImportFile};
 use crate::theme;
 
-/// Bytes read asynchronously from browser file drops, drained on the next frame.
 #[cfg(target_arch = "wasm32")]
 thread_local! {
+    /// Bytes read asynchronously from browser file drops, drained on the next frame.
     static DROPPED_BYTES: RefCell<Vec<Result<(String, Vec<u8>), String>>> = const { RefCell::new(Vec::new()) };
     static RESOLVE_BYTES: RefCell<Vec<Result<(String, Vec<u8>), String>>> = const { RefCell::new(Vec::new()) };
 }
@@ -191,6 +191,10 @@ fn dup_key(q: &crate::model::Question) -> String {
 /// Plain text of a .docx: paragraphs become lines, empty paragraphs keep the blank
 /// lines the Blackboard grammar uses between questions.
 fn docx_text(bytes: &[u8]) -> Result<String, String> {
+    Ok(docx_plain_text(&docx_body(bytes)?))
+}
+
+pub(crate) fn docx_body(bytes: &[u8]) -> Result<String, String> {
     use std::io::Read;
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes))
         .map_err(|_| "that Word file couldn't be opened (is it a .docx?)".to_string())?;
@@ -199,6 +203,10 @@ fn docx_text(bytes: &[u8]) -> Result<String, String> {
         .map_err(|_| "that Word file has no document body".to_string())?
         .read_to_string(&mut xml)
         .map_err(|e| e.to_string())?;
+    Ok(xml)
+}
+
+pub(crate) fn docx_plain_text(xml: &str) -> String {
     let xml = xml
         .replace("</w:p>", "\n")
         .replace("<w:br/>", "\n")
@@ -213,12 +221,12 @@ fn docx_text(bytes: &[u8]) -> Result<String, String> {
             _ => {}
         }
     }
-    Ok(out
+    out
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
-        .replace("&amp;", "&"))
+        .replace("&amp;", "&")
 }
 
 fn text_kind(name: &str, ext: &str, text: &str) -> &'static str {
@@ -478,8 +486,8 @@ fn provider_dest(s: &crate::Settings) -> Dest {
     let cfg = crate::ai::AiCfg::from(s);
     let d = |short: &str, detail: String, leaves| Dest { short: short.to_string(), detail, leaves };
     match cfg.provider.as_str() {
-        "account" => d("verSHion's server", "the verSHion server, paid with credits from your account".to_string(), true),
-        "workers" => d("the verSHion relay", "the verSHion relay".to_string(), true),
+        "account" => d("D.A.D's server", "the D.A.D server, paid with credits from your account".to_string(), true),
+        "workers" => d("the D.A.D relay", "the D.A.D relay".to_string(), true),
         "cloud" => d("Ollama Cloud", format!("Ollama Cloud · {}", cfg.model), true),
         "openrouter" => d("OpenRouter", format!("OpenRouter · {}", cfg.model), true),
         "custom" => d("your own AI server", format!("{} · {}", cfg.base, cfg.model), true),
@@ -653,15 +661,6 @@ impl crate::App {
     }
 }
 
-/// Stages a file handed over by a host (officecraft drag/drop, browser picker) and opens Imports.
-pub fn open_external(app: &mut crate::App, name: &str, bytes: Vec<u8>) {
-    let mut st = ST.with(|s| std::mem::take(&mut *s.borrow_mut()));
-    st.inited = true;
-    add_bytes(app, &mut st, name, bytes, "file");
-    ST.with(|s| *s.borrow_mut() = st);
-    app.screen = crate::Screen::Imports;
-}
-
 // ----- the bank's Import modal (the same import, in place over the bank) -----
 
 fn modal_key() -> egui::Id {
@@ -686,6 +685,11 @@ pub fn open_import_modal(ctx: &egui::Context, bank_id: &Id) {
         st.paste_read = None;
         st.dest = Some(bank_id.clone());
     });
+}
+
+/// The resolve-images dialog is open; it takes dropped originals itself.
+pub fn resolve_open() -> bool {
+    RESOLVE.with(|r| r.borrow().is_some())
 }
 
 pub fn import_modal_open(ctx: &egui::Context) -> bool {
@@ -910,7 +914,9 @@ const FORMAT_INTRO_GAP: f32 = 24.0;
 const FORMAT_GROUPS: [(&str, &[&str]); 3] = [
     ("Documents", &["PDF", "Word", "Photos of a worksheet", "Pasted text"]),
     ("Spreadsheets", &["Excel", "CSV"]),
-    ("Quiz tools", &["Respondus", "Canvas QTI", "Blackboard", "Moodle XML", "GIFT", "Aiken", "Kahoot", "Quizlet", "Test Parrot .json"]),
+    // The tools a teacher knows by name; the formats behind them (QTI, Moodle XML, GIFT, Aiken,
+    // Respondus, Test Parrot) are read as well, and needn't be read off this card first.
+    ("Quiz tools", &["Canvas", "Blackboard", "Moodle", "Kahoot", "Quizlet", "Other quiz exports"]),
 ];
 
 /// How many format columns of `col_w` (the longest name) fit in `width` with a `gap` between two
@@ -920,7 +926,7 @@ fn format_cols(width: f32, col_w: f32, gap: f32) -> usize {
 }
 
 /// How many columns each group's names take in its block on the desktop (each a near-square
-/// block): Documents two by two, Spreadsheets one column, Quiz tools three by three.
+/// block): Documents two by two, Spreadsheets one column, Quiz tools three by two.
 const FORMAT_BLOCK_COLS: [usize; 3] = [2, 1, 3];
 
 /// The x of each side-by-side group block in a panel `inner` wide, given each block's own width
@@ -1041,7 +1047,7 @@ fn formats_panel(ui: &mut egui::Ui) {
         let inner = ui.available_width();
         // The heading and its sentence: one line with a clear gap where both fit, else the
         // sentence on a line of its own under the heading.
-        let intro = "Detected from the file itself — nothing is converted until you press Convert.";
+        let intro = "Detected from the file itself — nothing is converted until you press Convert with AI.";
         let size = |t: egui::RichText| {
             egui::WidgetText::from(t).into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body).size()
         };
@@ -1197,12 +1203,19 @@ fn page(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &mut S
         };
         ui.allocate_ui_with_layout(Vec2::new(w, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_max_width(w);
+            // This page fills exam question banks. The dock's Import is the one for MyOpenMath
+            // question code: name this one for its own job and point there, so "Import" is not two
+            // pages that promise different things.
             kit::page_header(
                 ui,
-                &["Home", "Import"],
-                "Import questions",
-                Some("One place for everything: pasted text, files, spreadsheets or a photo of a worksheet. We work out the format for you."),
+                &[],
+                "Import into a question bank",
+                Some("For exams and question banks: pasted text, files, spreadsheets or a photo of a worksheet. We work out the format for you."),
             );
+            if kit::link(ui, "MyOpenMath question code has its own page: Import MyOpenMath questions", true).clicked() {
+                crate::momui::request_destination(ui.ctx(), crate::momui::Destination::Import);
+                app.screen = crate::Screen::Mom;
+            }
             // Spaced so the history heading and its first line sit in the first view at 1280x800
             // and at 760 wide while nothing is staged.
             let empty = st.sources.is_empty();
@@ -1411,10 +1424,10 @@ fn privacy_text(app: &crate::App) -> String {
     let (dest, leaves) = provider_label(&app.settings);
     if leaves {
         format!(
-            "Text and spreadsheets are read on this computer. Nothing leaves it until you press Convert, and then only the photo goes to {dest}."
+            "Text and spreadsheets are read on this computer. Nothing leaves it until you press Convert with AI, and then only the photo goes to {dest}."
         )
     } else {
-        format!("Everything is read on this computer. When you press Convert, the photo goes to {dest}, which runs here too.")
+        format!("Everything is read on this computer. When you press Convert with AI, the photo goes to {dest}, which runs here too.")
     }
 }
 
@@ -3282,7 +3295,7 @@ impl crate::App {
 
 fn history(app: &mut crate::App, ui: &mut egui::Ui) {
     ui.label(theme::serif("Import history").size(22.0).color(theme::ink()));
-    ui.label(kit::lead("Everything verSHion has read: pasted, converted by the AI, or read from a file."));
+    ui.label(kit::lead("Everything D.A.D has read: pasted, converted by the AI, or read from a file."));
     ui.add_space(4.0);
     if app.store.imports.is_empty() {
         crate::pageshell::empty_line(ui, crate::handicons::IMPORT, "Nothing imported yet. What you import is listed here.", None);
@@ -3471,9 +3484,9 @@ mod tests {
         assert_eq!(three[0], (0, vec![(0, 0), (0, 1), (0, 2), (0, 3)]));
         assert_eq!(three[1], (1, vec![(1, 0), (1, 1)]));
         assert_eq!(three[2].0, 2);
-        assert_eq!(three[2].1, vec![(2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2), (4, 0), (4, 1), (4, 2)]);
+        assert_eq!(three[2].1, vec![(2, 0), (2, 1), (3, 0), (3, 1), (4, 0), (4, 1)]);
         let two = format_cells(2);
-        assert_eq!(two[2].1, vec![(2, 0), (2, 1), (2, 2), (2, 3), (2, 4), (3, 0), (3, 1), (3, 2), (3, 3)]);
+        assert_eq!(two[2].1, vec![(2, 0), (2, 1), (2, 2), (3, 0), (3, 1), (3, 2)]);
     }
 
     /// Renders the panel and returns each group label's and format name's rect, in order.
@@ -3566,14 +3579,14 @@ mod tests {
             for b in &blocks {
                 assert!((b.0.top() - blocks[0].0.top()).abs() < 0.5, "one top line for all headings");
             }
-            // One shared pitch: every line's top is one of three, the same in all blocks.
+            // One shared pitch: every line's top is one of two, the same in all blocks.
             let mut tops: Vec<f32> = Vec::new();
             for t in blocks.iter().flat_map(|b| b.1.iter().map(|r| r.top())) {
                 if !tops.iter().any(|u| (u - t).abs() < 0.5) {
                     tops.push(t);
                 }
             }
-            assert_eq!(tops.len(), 3, "{tops:?}");
+            assert_eq!(tops.len(), 2, "{tops:?}");
         }
     }
 
@@ -3649,7 +3662,7 @@ mod tests {
                 }
             }
             tops.sort_by(f32::total_cmp);
-            assert_eq!(tops.len(), 5, "{tops:?}");
+            assert_eq!(tops.len(), 4, "{tops:?}");
             for w in tops.windows(2) {
                 assert!((w[1] - w[0] - (tops[1] - tops[0])).abs() < 0.5, "one pitch: {tops:?}");
             }
@@ -3750,8 +3763,8 @@ mod tests {
         theme::begin_frame(false);
     }
 
-    /// Quiz tools' 3 x 3 grid on desktop: three column x positions, each shared by all
-    /// three rows, and every row using all three, so each name sits straight under the one above.
+    /// Quiz tools' 3 x 2 grid on desktop: three column x positions, each shared by both
+    /// rows, and every row using all three, so each name sits straight under the one above.
     #[test]
     fn quiz_tools_columns_share_their_x_on_every_row() {
         for width in [1100.0, 1600.0] {
@@ -3765,7 +3778,7 @@ mod tests {
             }
             assert_eq!(xs.len(), 3, "three columns at {width}: {xs:?}");
             for x in &xs {
-                assert_eq!(quiz.iter().filter(|r| (r.left() - x).abs() < 0.5).count(), 3, "a column holds a name on each row at {width}");
+                assert_eq!(quiz.iter().filter(|r| (r.left() - x).abs() < 0.5).count(), 2, "a column holds a name on each row at {width}");
             }
             let mut tops: Vec<f32> = Vec::new();
             for r in quiz {
@@ -3773,7 +3786,7 @@ mod tests {
                     tops.push(r.top());
                 }
             }
-            assert_eq!(tops.len(), 3, "three rows at {width}");
+            assert_eq!(tops.len(), 2, "two rows at {width}");
             for t in &tops {
                 let row: Vec<f32> = quiz.iter().filter(|r| (r.top() - t).abs() < 0.5).map(|r| r.left()).collect();
                 assert!(xs.iter().all(|x| row.iter().any(|l| (l - x).abs() < 0.5)), "every row uses all three columns at {width}");
@@ -3781,7 +3794,7 @@ mod tests {
         }
     }
 
-    /// Quiz tools in the 760 band: two columns (five and four), each read top down and each name straight under the one above.
+    /// Quiz tools in the 760 band: two columns of three, each read top down and each name straight under the one above.
     #[test]
     fn quiz_tools_band_columns_read_down() {
         for (width, cols) in [(640.0_f32, 2_usize), (615.0, 2), (680.0, 2)] {
@@ -3794,7 +3807,7 @@ mod tests {
                 }
             }
             assert_eq!(xs.len(), cols, "{cols} columns at {width}: {xs:?}");
-            let lines = 9_usize.div_ceil(cols);
+            let lines = 6_usize.div_ceil(cols);
             for (i, r) in quiz.iter().enumerate() {
                 assert!((r.left() - xs[i / lines]).abs() < 0.5, "read down each column at {width}");
                 assert!((r.top() - quiz[i % lines].top()).abs() < 0.5, "a line shares one top at {width}");
@@ -3959,8 +3972,8 @@ mod tests {
         let cases = [
             (set("cloud", "gemma4:31b", "", ""), Some("Ollama Cloud"), "Ollama Cloud · gemma4:31b"),
             (set("openrouter", "m/x", "", ""), Some("OpenRouter"), "OpenRouter · m/x"),
-            (set("account", "", "", ""), Some("verSHion's server"), "the verSHion server, paid with credits"),
-            (set("workers", "", "https://relay.example", ""), Some("the verSHion relay"), "the verSHion relay"),
+            (set("account", "", "", ""), Some("D.A.D's server"), "the D.A.D server, paid with credits"),
+            (set("workers", "", "https://relay.example", ""), Some("the D.A.D relay"), "the D.A.D relay"),
             (set("custom", "llm", "https://ai.example/v1", ""), Some("your own AI server"), "https://ai.example/v1 · llm"),
             // Nothing configured falls back to local Ollama, as AiCfg does.
             (set("", "", "", ""), None, "Ollama on this computer"),

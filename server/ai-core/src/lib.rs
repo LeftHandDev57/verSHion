@@ -12,6 +12,8 @@ pub enum Task {
     Alternatives,
     AnswerKey,
     Grade,
+    /// D.A.D's question writer: one question's credits, charged before the model is asked.
+    Question,
 }
 impl Task {
     pub fn parse(id: &str) -> Option<Self> {
@@ -22,6 +24,7 @@ impl Task {
             "alternatives" => Self::Alternatives,
             "answer_key" => Self::AnswerKey,
             "grade" => Self::Grade,
+            "question" => Self::Question,
             _ => return None,
         })
     }
@@ -37,6 +40,13 @@ pub const FIGURE_TOOLS: &[&str] = &[
     "finish_figure",
     "cannot_make_figure",
 ];
+/// The one tool D.A.D's question writer may call: a lookup in the MyOpenMath reference (`src/mom/reference.rs`).
+pub const WRITER_TOOLS: &[&str] = &["lookup"];
+
+/// Whether a native tool may be offered or called through the relay: a figure tool, D.A.D's lookup, or the result tool.
+pub fn is_allowed_tool(name: &str) -> bool {
+    FIGURE_TOOLS.contains(&name) || WRITER_TOOLS.contains(&name) || name == "submit_result"
+}
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

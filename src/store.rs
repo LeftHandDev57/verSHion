@@ -17,7 +17,34 @@ fn store_dir_from_env() -> PathBuf {
             return PathBuf::from(dir);
         }
     }
+    if let Some(dir) = portable_dir() {
+        return dir;
+    }
     data_base().join("vershion")
+}
+
+/// A `portable` file beside the app keeps its data in a sibling `DAD-data` directory.
+fn portable_dir() -> Option<PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let exe = std::env::current_exe().ok()?;
+        let dir = exe.parent()?;
+        #[cfg(target_os = "macos")]
+        let dir = {
+            let bundle = dir.parent().and_then(std::path::Path::parent);
+            match bundle.filter(|bundle| {
+                bundle.extension().is_some_and(|extension| extension == "app")
+                    && dir == bundle.join("Contents/MacOS")
+            }) {
+                Some(bundle) => bundle.parent()?,
+                None => dir,
+            }
+        };
+        if dir.join("portable").is_file() {
+            return Some(dir.join("DAD-data"));
+        }
+    }
+    None
 }
 
 /// Legacy path helper. New code goes through the backend (`save_json`, `read_media`, …) so the
@@ -51,8 +78,20 @@ pub fn init(backend: Box<dyn Backend + Send + Sync>) {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn with_backend<R>(f: impl FnOnce(&dyn Backend) -> R) -> R {
-    let backend = BACKEND.get_or_init(|| Box::new(FsBackend::from_env()));
+    let backend = BACKEND.get_or_init(default_backend);
     f(backend.as_ref())
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+fn default_backend() -> Box<dyn Backend + Send + Sync> {
+    Box::new(FsBackend::from_env())
+}
+
+/// Tests that save (a written question, a library) never reach the teacher's real store: unless a
+/// test installs its own backend first, they write to a scratch folder for this test run.
+#[cfg(all(not(target_arch = "wasm32"), test))]
+fn default_backend() -> Box<dyn Backend + Send + Sync> {
+    Box::new(FsBackend::new(std::env::temp_dir().join(format!("dad-test-store-{}", std::process::id()))))
 }
 
 #[cfg(target_arch = "wasm32")]

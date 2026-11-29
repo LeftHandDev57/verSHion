@@ -506,7 +506,7 @@ fn expand(e: &Ex) -> Option<Vec<T>> {
             atom(Atom::Trig(*f, ka, kb), format!("{f:?}{}", super::sym::print(a)), Q::int(1))?
         }
         Fun(F::Ln, a) if linear_x(a).is_some() => { let (ka, kb) = linear_x(a)?; atom(Atom::Ln(ka, kb), format!("ln{}", super::sym::print(a)), Q::int(1))? }
-        Pow(..) | Fun(..) | LogB(..) | Pi | E | Num(_) | Ex::X => atom(Atom::Other, super::sym::print(e), Q::int(1))?,
+        Fun(..) | LogB(..) | Pi | E | Num(_) | Ex::X => atom(Atom::Other, super::sym::print(e), Q::int(1))?,
     })
 }
 /// x where a sine or cosine of a·x + b takes the table value v, in (lo, hi): exact.
@@ -869,6 +869,7 @@ pub(crate) fn special_points(e: &Ex, lo: f64, hi: f64) -> Vec<Xv> {
 
 impl P {
     pub(crate) fn sub_p(&self, o: &P) -> Option<P> { self.add(&o.neg()) }
+    #[allow(dead_code)]
     pub(crate) fn mul_p(&self, o: &P) -> Option<P> { self.mul(o) }
     pub(crate) fn deriv(&self) -> Option<P> { Some(P(self.0.iter().enumerate().skip(1).map(|(i, c)| c.mul(Q::int(i as i128))).collect::<Option<Vec<_>>>()?).trim()) }
     pub(crate) fn lead(&self) -> Q { *self.0.last().unwrap_or(&Q::int(0)) }
@@ -899,6 +900,7 @@ impl P {
     /// the value at a rational, exactly
     pub(crate) fn at(&self, x: Q) -> Option<Q> { self.evq(x) }
     pub(crate) fn f(&self, x: f64) -> f64 { self.0.iter().rev().fold(0.0, |a, c| a * x + c.f()) }
+    #[allow(dead_code)]
     pub(crate) fn degree(&self) -> usize { self.deg() }
     pub(crate) fn zero_p(&self) -> bool { self.is_zero() }
 }
@@ -927,6 +929,7 @@ pub(crate) fn square_free(p: &P) -> Option<Vec<(P, u32)>> {
 }
 /// One real root: where it is, its exact value when derived, its multiplicity.
 #[derive(Clone, Debug)]
+#[allow(dead_code)]
 pub(crate) struct Root { pub x: f64, pub ex: Option<Xv>, pub mult: u32 }
 /// Every real root of p with its multiplicity, from exact algebra: the square-free parts, each solved exactly where it can be
 /// (rational roots, then a quadratic), else its simple roots found numerically (well separated: a square-free polynomial
@@ -1036,6 +1039,7 @@ pub(crate) fn specialize(e: &Ex, x: f64) -> Ex {
 
 /// The degree of a trigonometric polynomial (sums and products of sin(kx + c), cos(kx + c) with k whole, and constants),
 /// when the expression is one.
+#[allow(dead_code)]
 fn trig_degree(e: &Ex) -> Option<u32> {
     use Ex::*;
     use super::sym::F;

@@ -145,6 +145,7 @@ fn genuine_poles_cusps_logs_and_jumps_keep_their_real_curves() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn holes_with_options_styles_copies_and_multiple_pieces_stay_pure() {
     for fx in ["sin(x)/x", "(e^x-1)/x", "(1-cos(x))/x^2"] {
         for layout in LAYOUTS { for style in ["Colour", "Print"] {

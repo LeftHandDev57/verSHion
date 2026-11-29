@@ -114,11 +114,11 @@ impl ApiError {
                  computer does not trust the server's certificate. Ask your school's IT team, or try another \
                  network. Nothing was sent; your work on this device is unaffected."
             ),
-            ApiError::LockBusy => "Another copy of verSHion is busy with your sign-in (it may be waiting for the keychain to \
+            ApiError::LockBusy => "Another copy of D.A.D is busy with your sign-in (it may be waiting for the keychain to \
                  unlock). Nothing changed. Close the other copy or finish its prompt, then try again."
                 .into(),
-            ApiError::LocalCleanup => "The server finished, but this computer's keychain would not let verSHion delete the saved \
-                 sign-in. It is blocked from use, and verSHion keeps trying to delete it while this window is open \
+            ApiError::LocalCleanup => "The server finished, but this computer's keychain would not let D.A.D delete the saved \
+                 sign-in. It is blocked from use, and D.A.D keeps trying to delete it while this window is open \
                  and the next time you open it. You can also remove the \"verSHion shared pool\" entries in your \
                  keychain app."
                 .into(),
@@ -238,6 +238,10 @@ fn weak_password_text(reason: Option<&str>) -> String {
 fn http_message(flow: Flow, status: u16, code: &str, field: Option<&str>, reason: Option<&str>, retry: Option<u64>) -> String {
     let link_word = if flow == Flow::Enrol { "code" } else { "link" };
     match code {
+        "rauthy_email_unverified" => "Verify your email in Rauthy before signing in to verSHion".into(),
+        "rauthy_account_unavailable" => "This Rauthy identity could not be linked. Use the same verified email as your active verSHion account.".into(),
+        "invalid_rauthy_code" => "Rauthy could not confirm this sign-in. Start again from verSHion".into(),
+        "rauthy_unavailable" => "The Rauthy sign-in server could not be reached. Try again.".into(),
         "invalid_credentials" => match flow {
             // The uniform login answer: unknown address, wrong password and unfinished account
             // all land here, so the text covers all three without picking one.
@@ -282,11 +286,11 @@ fn http_message(flow: Flow, status: u16, code: &str, field: Option<&str>, reason
             "The server refused this app's request. The server address may be wrong, or the server is not set up for this app.".into()
         }
         "unsupported_media_type" | "body_too_large" | "invalid_json" => {
-            "The server could not read the app's request. Check for updates to verSHion.".into()
+            "The server could not read the app's request. Check for updates to D.A.D.".into()
         }
         _ if status >= 500 => "The server had a problem. Try again later.".into(),
         _ if status == 404 || status == 405 => {
-            "That server does not offer verSHion accounts. Check the server address.".into()
+            "That server does not offer D.A.D accounts. Check the server address.".into()
         }
         _ => format!("The server refused the request (HTTP {status}). Try again later."),
     }

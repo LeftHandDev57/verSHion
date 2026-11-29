@@ -99,7 +99,7 @@ pub fn read_messages_with_tools(v: &Value, max_image_bytes: usize, tools: bool) 
                 if !seen.insert(id.to_string()) { return Err("Duplicate tool call id.".into()); }
                 if call["type"]!="function" { return Err("Only function tools are accepted.".into()); }
                 let name=call["function"]["name"].as_str().ok_or("Invalid tool name.")?;
-                if !vershion_ai_core::FIGURE_TOOLS.contains(&name) && name!="submit_result" { return Err("Unknown tool name.".into()); }
+                if !vershion_ai_core::is_allowed_tool(name) { return Err("Unknown tool name.".into()); }
                 let args=call["function"]["arguments"].as_str().filter(|s| s.len()<=vershion_ai_core::MAX_SCHEMA_BYTES).ok_or("Invalid tool arguments.")?;
                 if !serde_json::from_str::<Value>(args).is_ok_and(|v| v.is_object()) { return Err("Tool arguments must encode a JSON object.".into()); }
                 pending.insert(id.to_string());
@@ -160,6 +160,10 @@ pub fn read_messages_with_tools(v: &Value, max_image_bytes: usize, tools: bool) 
 /// remain deployment-owned, and complex or external-reference schemas are refused.
 #[derive(Clone, Debug, Default)]
 pub struct Options {
+    /// The client sent `response_format: {"type": "text"}` (D.A.D's question files are plain text, which JSON mode would
+    /// wrap): the reply is not asked to be JSON. JSON stays the default because every older client (imports, figures,
+    /// grading) expects it without asking.
+    pub text: bool,
     pub response_format: Option<Value>,
     pub tools: Option<Value>,
     pub tool_choice: Option<Value>,
@@ -172,6 +176,7 @@ pub fn read_options(body: &serde_json::Map<String,Value>, schemas: bool, tools: 
     if let Some(format)=body.get("response_format") {
         match format["type"].as_str() {
             Some("json_object") => {},
+            Some("text") => out.text = true,
             Some("json_schema") if schemas => {
                 let spec=&format["json_schema"];
                 let name=spec["name"].as_str().filter(|s| !s.is_empty() && s.len()<=64 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b==b'_')).ok_or("Invalid schema name.")?;
@@ -188,7 +193,7 @@ pub fn read_options(body: &serde_json::Map<String,Value>, schemas: bool, tools: 
         for t in list {
             let f=&t["function"];
             let name=f["name"].as_str().ok_or("A tool needs a name.")?;
-            if t["type"]!="function" || (!vershion_ai_core::FIGURE_TOOLS.contains(&name) && name!="submit_result") || !names.insert(name) { return Err("Unknown or duplicate function tool.".into()); }
+            if t["type"]!="function" || !vershion_ai_core::is_allowed_tool(name) || !names.insert(name) { return Err("Unknown or duplicate function tool.".into()); }
             vershion_ai_core::check_schema(&f["parameters"])?;
             let desc=f["description"].as_str().unwrap_or("");
             if desc.len()>2048 { return Err("Tool description is too long.".into()); }
@@ -243,6 +248,27 @@ mod tests {
         assert!(read_options(body.as_object().unwrap(),true,true).is_err());
         let body=json!({"response_format":{"type":"json_schema","json_schema":{"name":"bad","schema":{"type":"object","$ref":"http://external"}}}});
         assert!(read_options(body.as_object().unwrap(),true,true).is_err());
+    }
+
+    #[test]
+    fn dads_lookup_tool_and_plain_text_replies_are_accepted_and_nothing_else_new_is() {
+        // The question writer offers one function, `lookup`, and asks for a plain-text question file.
+        let lookup=json!({"type":"function","function":{"name":"lookup","description":"Look something up.","parameters":{"type":"object","properties":{"kind":{"type":"string"},"query":{"type":"string"}},"required":["kind","query"]}}});
+        let body=json!({"tools":[lookup.clone()],"tool_choice":"auto"});
+        let opts=read_options(body.as_object().unwrap(),true,true).unwrap();
+        assert!(opts.tools.is_some() && !opts.text);
+        assert!(read_options(body.as_object().unwrap(),true,false).is_err(), "still only where the deployment allows native tools");
+        let body=json!({"tools":[lookup],"response_format":{"type":"text"}});
+        let opts=read_options(body.as_object().unwrap(),true,true).unwrap();
+        assert!(opts.tools.is_some() && opts.text && opts.response_format.is_none());
+        // its call, and the answer it gets back, are valid history
+        let assistant=json!({"role":"assistant","content":null,"tool_calls":[{"id":"a","type":"function","function":{"name":"lookup","arguments":"{\"kind\":\"macro\",\"query\":\"diffrands\"}"}}]});
+        let result=json!({"role":"tool","tool_call_id":"a","content":"diffrands(a,b) ..."});
+        assert!(read_messages_with_tools(&json!([assistant,result]),1024,true).is_ok());
+        // any other function name stays refused
+        let other=json!({"role":"assistant","content":null,"tool_calls":[{"id":"b","type":"function","function":{"name":"shell","arguments":"{}"}}]});
+        assert!(read_messages_with_tools(&json!([other]),1024,true).is_err());
+        assert!(vershion_ai_core::is_allowed_tool("lookup") && vershion_ai_core::is_allowed_tool("render_figure") && !vershion_ai_core::is_allowed_tool("shell"));
     }
 
     #[test]

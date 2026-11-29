@@ -527,7 +527,7 @@ impl crate::App {
                     }
                 }
                 let bank = match banks.len() {
-                    0 => "None yet".to_string(),
+                    0 => "No bank yet".to_string(),
                     1 => self.store.bank(banks[0]).map(|b| b.name.clone()).unwrap_or_else(|| "Missing bank".into()),
                     n => format!("{n} banks"),
                 };
@@ -549,23 +549,15 @@ impl crate::App {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 // The Banks page's content width, so the cards end on the same right edge.
                 ui.set_max_width(crate::bankui::banks_page_w(ui.available_width()));
-                let sub = format!(
-                    "{total} exam{} · {total_q} question{} placed",
-                    if total == 1 { "" } else { "s" },
-                    if total_q == 1 { "" } else { "s" },
-                );
+                // A count that is zero is left out, as on Home and Banks.
+                let sub = crate::pageshell::count_line(&[(total, "exam", "exams"), (total_q, "question placed", "questions placed")]);
                 // The page's action sits in the header, as on Banks.
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        kit::page_header(ui, &["Home", "Exams"], "Exams", Some(&sub));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if crate::pageshell::primary(ui, "New exam").clicked() {
-                            let id = new_exam(app);
-                            app.exam = Some(id.clone());
-                            app.screen = crate::Screen::ExamEdit(id);
-                        }
-                    });
+                crate::pageshell::header_with(ui, "", "Exams", sub.as_deref(), |ui| {
+                    if crate::pageshell::primary(ui, "New exam").clicked() {
+                        let id = new_exam(app);
+                        app.exam = Some(id.clone());
+                        app.screen = crate::Screen::ExamEdit(id);
+                    }
                 });
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
@@ -867,9 +859,10 @@ fn exams_actions_w(ui: &egui::Ui) -> f32 {
     g.size().x + 2.0 * 18.0 + 8.0 + EXAMS_ACT_H
 }
 
-/// A card's footer date: "Edited <date>", "Archived · " first for an archived exam.
+/// A card's footer date: "Edited 2 hours ago" as Home and Banks say it, "Archived · " first for an
+/// archived exam.
 fn exams_when(row: &ExamRow) -> String {
-    format!("{}Edited {}", if row.archived { "Archived · " } else { "" }, bankui::fmt_date(row.modified))
+    format!("{}{}", if row.archived { "Archived · " } else { "" }, crate::screens::edited_label(row.modified))
 }
 
 /// The card's main action: the house primary (filled accent, on-accent label) at card size, so it
@@ -1669,7 +1662,8 @@ const PAGE_SETUP_R31: bool = true;
 enum PageSetupSep {
     /// The meta lines' middle dot, centred in the gap.
     Dot,
-    /// Nothing: the gap alone.
+    /// Nothing: the gap alone (the other look, kept selectable through `PAGE_SETUP_SEP`).
+    #[allow(dead_code)]
     Space,
 }
 const PAGE_SETUP_SEP: PageSetupSep = PageSetupSep::Dot;
@@ -7636,6 +7630,7 @@ fn xml_text(s: &str) -> String {
 /// down: text runs in the print serif's four faces, filled / stroked rectangles and lines (dashed ones
 /// too). Pictures are left to the caller: their (image index, [x, y, w, h] in points) come back
 /// beside the SVG (which shows a pale box there).
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn page_svg(page_w: f64, page_h: f64, ops: &[u8], fallback: &[char]) -> (String, Vec<(usize, [f64; 4])>) {
     page_svg_with_equations(page_w, page_h, ops, fallback, &[])
 }
@@ -9710,7 +9705,7 @@ mod system_pass_tests {
             page_setup_button(ui, &values, false);
         });
         h.run_steps(3);
-        use egui_kittest::kittest::{by, NodeT, Queryable};
+        use egui_kittest::kittest::{by, Queryable};
         let btn = h.query_all(by().label("Page setup: Standard, 12 pt, 1 in margins")).next().expect("the button").rect();
         let mut texts = vec![];
         let mut lines = 0;
@@ -11574,7 +11569,7 @@ mod picture_choice_paper_tests {
                 let ctx = self.ctx.clone();
                 let app = &mut self.app;
                 let out = ctx.run_ui(input, |ui| {
-                    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::same(40))).show_inside(ui, |ui| {
+                    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::same(40))).show(ui, |ui| {
                         let cw = ui.available_width();
                         paper_question(app, ui, &ctx, Some(q), 1, cw, 12.0 * PT * 1.25, style);
                     });
@@ -11647,7 +11642,7 @@ mod picture_choice_paper_tests {
             let app = &mut paper.app;
             let st = &mut st;
             let out = ctx.run_ui(input, |ui| {
-                egui::CentralPanel::default().show_inside(ui, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
                     let cw = ui.available_width();
                     let id: Id = "pie-exam".into();
                     paper_question_ws(app, ui, &ctx, Some(&q), 1, cw, 12.0, model::PaperStyle::Standard, Some((&id, 0, st)));

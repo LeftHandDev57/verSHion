@@ -9,6 +9,22 @@ const FIGURE_RETRY_OUTPUT_TOKENS: u32 = 32000;
 
 pub(super) fn messages(turns: &[Turn], ollama: bool) -> Vec<Value> {
     turns.iter().map(|t| {
+        // A native tool conversation (D.A.D's question writer): an assistant turn that called tools, and the
+        // turn that answers one.
+        if let Some(call) = &t.answers {
+            return if ollama { json!({"role":"tool","content":t.text,"tool_name":call.name}) }
+            else { json!({"role":"tool","tool_call_id":call.id,"content":t.text}) };
+        }
+        if !t.calls.is_empty() {
+            return if ollama {
+                json!({"role":t.role,"content":t.text,
+                    "tool_calls":t.calls.iter().map(|c| json!({"function":{"name":c.name,"arguments":c.args}})).collect::<Vec<_>>()})
+            } else {
+                json!({"role":"assistant","content":if t.text.is_empty() { Value::Null } else { json!(t.text) },
+                    "tool_calls":t.calls.iter().map(|c| json!({"id":c.id,"type":"function",
+                        "function":{"name":c.name,"arguments":c.args.to_string()}})).collect::<Vec<_>>()})
+            };
+        }
         if ollama { json!({"role":t.role,"content":t.text,"images":t.images.iter().map(|b|base64_encode(b)).collect::<Vec<_>>()}) }
         else {
             let mut parts=vec![json!({"type":"text","text":t.text})];
@@ -89,6 +105,21 @@ pub(super) fn body(cfg: &AiCfg, messages: Vec<Value>, temp: f64) -> Value {
             body["protocol_version"] = json!(vershion_ai_core::VERSION);
         }
     }
+    if let Some(level) = cfg.think.as_deref() {
+        // How much the model reasons before it answers (the model's own default when unset).
+        if cfg.provider == "ollama" {
+            match level {
+                "off" => body["think"] = json!(false),
+                // Models with only on/off thinking (Gemma 4) take a bool.
+                "on" => body["think"] = json!(true),
+                level => body["think"] = json!(level),
+            }
+        } else if cfg.provider == "openrouter" {
+            body["reasoning"] = if level == "off" { json!({"enabled":false}) } else { json!({"effort":if level == "on" { "medium" } else { level }}) };
+        } else {
+            body["reasoning_effort"] = json!(match level { "off" => "none", "on" => "medium", l => l });
+        }
+    }
     body
 }
 
@@ -155,7 +186,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
     .map_err(|e| {
         if cfg.output_mode!=OutputMode::Json && e.contains("answered 400") {
             format!("{e} Check that the selected model supports this output format, or choose JSON (compatible) in Settings.")
-        } else { cloud_error_hint(cfg,e) }
+        } else { account_message(cfg, &cloud_error_hint(cfg,e)) }
     })?;
     if let Some(op) = &cfg.operation {
         op.check()?;
@@ -232,7 +263,61 @@ pub(super) async fn chat_message_traced(cfg: &AiCfg, turns: &[Turn], temp: f64, 
 }
 
 pub(super) async fn chat(cfg: &AiCfg, turns: &[Turn], temp: f64) -> Result<String, String> {
+    // A command-line AI on this computer (Claude, Codex) has no HTTP request to build.
+    #[cfg(not(target_arch = "wasm32"))]
+    if cli::is_cli(cfg) { return cli::chat(cfg, turns); }
     chat_traced(cfg, turns, temp, &mut None).await
+}
+
+/// A free-text conversation, with function tools when `tools` is the "tools" array (the same shape for Ollama and
+/// OpenAI-style APIs): the reply's text and any calls it makes. No JSON mode; a relay is told `text`, as its replies
+/// are JSON unless asked otherwise and a question file is plain text. Ollama sends a call's arguments as an object,
+/// OpenAI-style APIs as a JSON string; both come out as an object.
+pub(super) async fn chat_free(cfg: &AiCfg, turns: &[Turn], temp: f64, tools: Option<&Value>) -> Result<ChatReply, String> {
+    // A CLI has no function tools here; it gets the text LOOKUP protocol instead.
+    #[cfg(not(target_arch = "wasm32"))]
+    if cli::is_cli(cfg) { return cli::chat(cfg, turns).map(|text| ChatReply { text, calls: Vec::new() }); }
+    let reply = send(cfg, free_request(cfg, turns, temp, tools)).await?;
+    log_served(cfg, &reply);
+    free_reply(cfg.provider == "ollama", &reply)
+}
+
+/// The request body of a free-text conversation (see [`chat_free`]).
+pub(super) fn free_request(cfg: &AiCfg, turns: &[Turn], temp: f64, tools: Option<&Value>) -> Value {
+    let mut request = body(cfg, messages(turns, cfg.provider == "ollama"), temp);
+    if let Some(map) = request.as_object_mut() {
+        for key in ["format", "response_format", "tools", "tool_choice", "parallel_tool_calls"] {
+            map.remove(key);
+        }
+    }
+    if cfg.is_relay() { request["response_format"] = json!({"type":"text"}); }
+    if let Some(tools) = tools { request["tools"] = tools.clone(); }
+    request
+}
+
+/// The text and tool calls of a reply to [`free_request`].
+pub(super) fn free_reply(ollama: bool, reply: &Value) -> Result<ChatReply, String> {
+    let (text_at, calls_at) = if ollama { ("/message/content", "/message/tool_calls") } else { ("/choices/0/message/content", "/choices/0/message/tool_calls") };
+    let text = reply.pointer(text_at).and_then(Value::as_str).unwrap_or("").to_string();
+    let calls: Vec<ToolCall> = reply.pointer(calls_at).and_then(Value::as_array)
+        .map(|a| a.iter().enumerate().filter_map(|(i, c)| {
+            let f = c.get("function")?;
+            let args = match f.get("arguments") {
+                Some(Value::String(s)) => serde_json::from_str(s).unwrap_or(json!({})),
+                Some(v) => v.clone(),
+                None => json!({}),
+            };
+            Some(ToolCall {
+                id: c.get("id").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| format!("call_{i}")),
+                name: f.get("name")?.as_str()?.to_string(),
+                args,
+            })
+        }).collect())
+        .unwrap_or_default();
+    if text.is_empty() && calls.is_empty() {
+        return Err("The reply had no message content.".to_string());
+    }
+    Ok(ChatReply { text, calls })
 }
 
 pub(super) async fn chat_traced(cfg: &AiCfg, turns: &[Turn], temp: f64, provider_reply: &mut Option<Value>) -> Result<String, String> {
@@ -249,6 +334,7 @@ pub(super) async fn chat_traced(cfg: &AiCfg, turns: &[Turn], temp: f64, provider
 
 /// Bridge the existing local figure command loop to native function tools. The opaque
 /// assistant message is retained verbatim, including reasoning metadata, for replay.
+#[allow(dead_code)]
 pub(super) async fn figure(
     cfg: &AiCfg,
     turns: &[Turn],

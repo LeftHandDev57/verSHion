@@ -145,6 +145,7 @@ impl Ctx {
 }
 fn ex_sub(a: &Num, b: &Num) -> Option<Ex> { a.ex.as_ref()?.sub(b.ex.as_ref()?) }
 fn ex_mul(a: &Num, b: &Num) -> Option<Ex> { a.ex.as_ref()?.mul(b.ex.as_ref()?) }
+#[allow(dead_code)]
 fn ex_div(a: &Num, b: &Num) -> Option<Ex> { a.ex.as_ref()?.div(b.ex.as_ref()?) }
 
 /// A number written with more than one term (1 + √2): bracketed wherever it is multiplied, divided or subtracted.
@@ -311,6 +312,7 @@ pub(crate) fn slope_at(f: &dyn Fn(f64) -> Option<f64>, df: &dyn Fn(f64) -> Optio
 }
 
 /// The slope of an expression in x (the reader's spelling) at a: its tree's derivative, classified as `slope_at` does.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn slope_of(expr: &str, a: f64) -> Slope {
     let Some(f) = ex::parse(expr) else { return Slope::Undefined };
     let df = ex::deriv(&f);
@@ -516,6 +518,7 @@ pub(crate) fn no_space_at_powers(s: &str) -> String {
     out
 }
 /// The typed function for the grid's reader: as `expr_plain`, odd roots made real.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn expr_in_x(typed: &str, fname: &str, var: char) -> Result<String, String> { expr_plain(typed, fname, var).map(|e| real_odd_roots(&e)) }
 
 /// The function as the panel writes it: √ and π for sqrt and pi, |x| for abs(x), a binary + or − between spaces and no
@@ -607,6 +610,7 @@ fn fraction_brackets(s: &str) -> String {
     out
 }
 
+#[allow(dead_code)]
 fn plain_typed(s: &str) -> bool { let t = s.trim(); !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-' || c == '\u{2212}' || c == '+') }
 
 /// A typed number: its value, how it is written (a decimal as typed, anything else in √ and π), and its exact value.
@@ -657,6 +661,7 @@ fn typed_list(s: &str) -> (Vec<(Num, String)>, Vec<String>) {
 
 // ───────────────────────── the model ─────────────────────────
 
+#[allow(dead_code)]
 pub(crate) struct Secant { pub h: f64, pub hn: Num, pub qx: Num, pub fb: Num, pub m: Num, pub b: Num, pub ctx: Ctx, pub gap: bool }
 pub(crate) struct Tangent { pub a: f64, pub an: Num, pub fan: Num, pub slope: Slope, pub m: Option<Num>, pub b: Option<Num>, pub ctx: Ctx }
 
@@ -896,8 +901,10 @@ pub(super) struct Out {
     pub q_px: Option<Pt>,
     pub layout: Option<GridL>,
     /// Labels drawn without a clear place (kind, text).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub crowded: Vec<(&'static str, String)>,
     /// Labels on the graph that were asked for: (kind, text).
+    #[allow(dead_code)]
     pub asked: Vec<(&'static str, String)>,
 }
 
@@ -1512,7 +1519,7 @@ pub(super) fn build(p0: &Params) -> Out {
     for (k, t) in &crowded { notes.push(format!("The label \u{201c}{t}\u{201d} ({k}) has no clear place: drag it on the figure to where you want it")); }
 
     // ── the panel beside the graph ──
-    let fx = |v: &Num| format!("{}({})", m.fname, v.s);
+    let _fx = |v: &Num| format!("{}({})", m.fname, v.s);
     let fp = |v: &Num| format!("{}\u{2032}({})", m.fname, v.s);
     let mut lines: Vec<PLine> = vec![];
     if m.expr.is_some() { lines.push(pl(Some((ink.curve, "")), vec![mt(&format!("{}({}) = {}", m.fname, m.var, shown_func(p.s("func"))))])); }

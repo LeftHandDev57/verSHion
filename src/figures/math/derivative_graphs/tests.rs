@@ -477,6 +477,7 @@ fn read_back(t: &str) -> Option<f64> {
 }
 
 #[test]
+#[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn every_value_written_with_an_equals_sign_is_the_true_value() {
     // every reading "f(t) = v", every coordinate in a label or the key not marked ≈: rebuilt from what is written, it equals the
     // true value (to 1e-9: the true values are worked numerically to 1e-12); a value marked ≈ is within its rounding
