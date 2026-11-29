@@ -1,0 +1,35 @@
+{
+ "round": 1508,
+ "figure": "scatterplot",
+ "capability": "cap-04d",
+ "hypothesis": "Let a teacher display the square of Pearson r in the correlation caption. Evidence changes:{\"rval\":true,\"r_statistic\":\"r squared\",\"r_position\":\"Below plot\"}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:50:35",
+ "git": "bff8f7b9",
+ "before": {
+  "figure": 68.4,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:59:15",
+ "after": {
+  "figure": 72.4,
+  "pooled": 93.1
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"rval\":true,\"r_statistic\":\"r squared\",\"r_position\":\"Below plot\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1508/probe/scatterplot/e16c2e2d71b65731.png"
+   }
+  ]
+ },
+ "checker": "pass: Teachers can switch the scatterplot caption to the correct r², and the student and Print copies render as expected.",
+ "result": "hit",
+ "evidence": "39 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 2 actions and desktop unavailable to 3 actions.",
+ "next": "scatterplot cap-04e"
+}

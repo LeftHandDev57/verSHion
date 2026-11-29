@@ -1,0 +1,50 @@
+{
+ "round": 1511,
+ "figure": "scatterplot",
+ "capability": "cap-06a",
+ "hypothesis": "Provide typed from/to values for each automatic axis, allowing a teacher to set one range without replacing the other axis with global Manual defaults. Empty overrides use the existing ranges. Evidence changes:{\"x_from\":\"-2\",\"x_to\":\"12\",\"y_from\":\"40\",\"y_to\":\"110\"}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T20:25:52",
+ "git": "76dc6d75",
+ "before": {
+  "figure": 80.3,
+  "pooled": 93.2
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:57:53",
+ "after": {
+  "figure": 84.2,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"x_from\":\"-2\",\"x_to\":\"12\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/895de47d2fd62a66.png"
+   },
+   {
+    "token": "changes:{\"y_from\":\"40\",\"y_to\":\"110\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/785fc59a34ff3d3b.png"
+   },
+   {
+    "token": "changes:{\"x_from\":\"2.1\",\"x_to\":\"3.1\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/6b2109258e318050.png"
+   },
+   {
+    "token": "changes:{\"x_from\":\"-2\",\"x_to\":\"12.01\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1511/probe/scatterplot/7b11faedef7da4c6.png"
+   }
+  ]
+ },
+ "checker": "pass: Typed horizontal and vertical bounds work independently, and the checked ranges remain legible in the preview, student copy, and Print.",
+ "result": "hit",
+ "evidence": "42 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 6 actions and independent desktop ranges unavailable to 8 actions. Narrow and fractional endpoints corrected and independently rechecked.",
+ "next": "scatterplot cap-06b"
+}

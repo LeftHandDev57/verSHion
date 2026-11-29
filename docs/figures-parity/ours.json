@@ -1,8 +1,8 @@
 {
  "meta": {
-  "built_at": "2026-11-29T04:06:43+00:00",
-  "src_mtime": 1795924804.201326,
-  "git": "c158dde4+dirty",
+  "built_at": "2026-11-29T19:37:01+00:00",
+  "src_mtime": 1795980946.621907,
+  "git": "89b16409+dirty",
   "figures": 213
  },
  "figures": {
@@ -38262,6 +38262,37 @@
      "default": "true"
     },
     {
+     "key": "fit_source",
+     "label": "Line source",
+     "kind": "choice",
+     "options": [
+      "Least squares",
+      "Typed equation"
+     ],
+     "default": "Least squares"
+    },
+    {
+     "key": "fit_equation",
+     "label": "Line equation",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "answer_decimals",
+     "label": "Decimal places",
+     "kind": "int",
+     "options": [],
+     "default": "3"
+    },
+    {
+     "key": "eq_blank",
+     "label": "Blank equation line",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "eq",
      "label": "Write its equation",
      "kind": "bool",
@@ -38269,11 +38300,51 @@
      "default": "false"
     },
     {
+     "key": "eq_position",
+     "label": "Equation position",
+     "kind": "choice",
+     "options": [
+      "Inside plot",
+      "Below plot"
+     ],
+     "default": "Inside plot"
+    },
+    {
      "key": "rval",
-     "label": "Write the correlation r",
+     "label": "Write correlation",
      "kind": "bool",
      "options": [],
      "default": "false"
+    },
+    {
+     "key": "r_statistic",
+     "label": "Correlation statistic",
+     "kind": "choice",
+     "options": [
+      "r",
+      "r squared"
+     ],
+     "default": "r"
+    },
+    {
+     "key": "r_position",
+     "label": "Correlation position",
+     "kind": "choice",
+     "options": [
+      "Inside plot",
+      "Below plot"
+     ],
+     "default": "Inside plot"
+    },
+    {
+     "key": "point_mark",
+     "label": "Point mark",
+     "kind": "choice",
+     "options": [
+      "Dots",
+      "Crosses"
+     ],
+     "default": "Dots"
     },
     {
      "key": "point_size",
@@ -38301,12 +38372,105 @@
      "default": "true"
     },
     {
+     "key": "grid_weight",
+     "label": "Gridline weight",
+     "kind": "choice",
+     "options": [
+      "Light",
+      "Standard",
+      "Bold"
+     ],
+     "default": "Standard"
+    },
+    {
+     "key": "minor_gridlines",
+     "label": "Minor gridlines",
+     "kind": "choice",
+     "options": [
+      "None",
+      "2 per block",
+      "4 per block",
+      "5 per block"
+     ],
+     "default": "None"
+    },
+    {
      "key": "axes_mode",
      "label": "Axis ranges",
      "kind": "choice",
      "options": [
       "Automatic",
       "Manual"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "x_from",
+     "label": "From",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_to",
+     "label": "To",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_count_by",
+     "label": "Count by",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "x_numbers",
+     "label": "Number labels",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
+     ],
+     "default": "Automatic"
+    },
+    {
+     "key": "y_from",
+     "label": "From",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_to",
+     "label": "To",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_count_by",
+     "label": "Count by",
+     "kind": "text",
+     "options": [],
+     "default": ""
+    },
+    {
+     "key": "y_numbers",
+     "label": "Number labels",
+     "kind": "choice",
+     "options": [
+      "Automatic",
+      "Every line",
+      "Every 2nd line",
+      "Every 5th line",
+      "Every 10th line",
+      "No numbers"
      ],
      "default": "Automatic"
     },
@@ -38546,6 +38710,13 @@
      "default": "true"
     },
     {
+     "key": "title_blank",
+     "label": "Blank chart title",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "title",
      "label": "Title",
      "kind": "text",
@@ -38553,11 +38724,25 @@
      "default": ""
     },
     {
+     "key": "x_title_blank",
+     "label": "Blank horizontal axis title",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
+    },
+    {
      "key": "x_title",
      "label": "Horizontal axis title",
      "kind": "text",
      "options": [],
      "default": "Hours studied"
+    },
+    {
+     "key": "y_title_blank",
+     "label": "Blank vertical axis title",
+     "kind": "bool",
+     "options": [],
+     "default": "false"
     },
     {
      "key": "y_title",

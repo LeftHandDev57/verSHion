@@ -1,0 +1,35 @@
+{
+ "round": 1510,
+ "figure": "scatterplot",
+ "capability": "cap-05d",
+ "hypothesis": "Add independent chart and axis title blanks so teachers can give students writing space wherever a title would sit. Evidence changes:{\"title_blank\":true,\"x_title_blank\":true,\"y_title_blank\":true}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T20:17:01",
+ "git": "840ac1b8",
+ "before": {
+  "figure": 76.3,
+  "pooled": 93.1
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T20:25:16",
+ "after": {
+  "figure": 80.3,
+  "pooled": 93.2
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:{\"title_blank\":true,\"x_title_blank\":true,\"y_title_blank\":true}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1510/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1510/probe/scatterplot/08d02f73e48ef7d4.png"
+   }
+  ]
+ },
+ "checker": "pass: Scatterplot offers independent writing lines for the chart and both axis titles, and the lines render correctly in Student and Print.",
+ "result": "hit",
+ "evidence": "41 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 4 actions and desktop unavailable to 5 actions.",
+ "next": "scatterplot cap-06a"
+}

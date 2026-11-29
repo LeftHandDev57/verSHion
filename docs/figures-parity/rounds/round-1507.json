@@ -1,0 +1,35 @@
+{
+ "round": 1507,
+ "figure": "scatterplot",
+ "capability": "cap-04c",
+ "hypothesis": "Add an option to put r below the graph so a teacher can display the Pearson correlation outside the data area. Evidence changes:{\"rval\":true,\"r_position\":\"Below plot\"}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:42:28",
+ "git": "6402b9c9",
+ "before": {
+  "figure": 64.5,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:50:08",
+ "after": {
+  "figure": 68.4,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"rval\":true,\"r_position\":\"Below plot\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1507/probe/scatterplot/86a4fc342ef84f23.png"
+   }
+  ]
+ },
+ "checker": "pass: Scatterplot cap-04c displays the correct Pearson r beneath the graph through the teacher controls, with student and Print behavior intact.",
+ "result": "hit",
+ "evidence": "38 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 2 actions and desktop unavailable to 4 actions.",
+ "next": "scatterplot cap-04d"
+}

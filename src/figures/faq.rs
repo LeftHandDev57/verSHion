@@ -2104,15 +2104,19 @@ const HISTOGRAM: &[Faq] = &[
 const SCATTERPLOT: &[Faq] = &[
     Faq {
         q: "How do I make a student copy?",
-        a: "Turn off Show answers. The points stay and the line of best fit, its equation and r are hidden, so students draw their own line and find r. Student + key saves both versions.",
+        a: "Clear the data to give students a blank plot. To give them the points and ask them to find the fit, turn off Show answers. Student + key saves both versions.",
     },
     Faq {
         q: "How do I enter the pairs?",
-        a: "Type one x, y pair per line, or copy two columns from a spreadsheet and paste them in. A header row is skipped. Open CSV reads a file, and Generate makes pairs around a line you choose, from a seed.",
+        a: "Choose Edit as table to enter x and y in separate cells. In Pairs list, type one x, y pair per line, enter a list like (-2, 4), (6, 9), or paste two spreadsheet columns. Open CSV reads a file, and Generate makes pairs around a line you choose, from a seed.",
+    },
+    Faq {
+        q: "How do I draw crosses?",
+        a: "Open Appearance and choose Crosses under Point mark. Use Point size to adjust the marks.",
     },
     Faq {
         q: "What does the line of best fit mean?",
-        a: "It is the least-squares line: the straight line that makes the squared vertical gaps from the points as small as possible. Its slope says how much y changes for each 1 in x.",
+        a: "Least squares finds the line with the smallest sum of squared vertical gaps from the observations. For your own line, choose Typed equation as the Line source and enter its slope-intercept equation.",
     },
     Faq {
         q: "What does r tell me?",

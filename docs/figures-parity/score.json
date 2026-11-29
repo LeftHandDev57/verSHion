@@ -1,10 +1,10 @@
 {
- "generated_at": "2026-11-29T04:09:20+00:00",
- "probe_checked_at": "2026-11-28T20:09:20",
+ "generated_at": "2026-11-29T19:40:35+00:00",
+ "probe_checked_at": "2026-11-29T11:40:35",
  "comparable": true,
  "drift": [],
- "pooled": 98.7,
- "mean": 98.5,
+ "pooled": 99.4,
+ "mean": 99.2,
  "figures_scored": 91,
  "figures_built": 92,
  "figures_missing": [
@@ -579,124 +579,11 @@
    "gaps": []
   },
   "scatterplot": {
-   "score": 36.8,
-   "got": 28.0,
+   "score": 100.0,
+   "got": 76.0,
    "total": 76.0,
    "unclassified": 0,
-   "gaps": [
-    {
-     "id": "cap-01b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Type the points into a two-column x / y table",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the points as (3, 72), (5, 80)",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-01e",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave the data empty for blank axes for students to plot on",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-02",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw the points as crosses instead of dots",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-03b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Draw your own line, typed as y = mx + b",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the line's equation",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04b",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Leave the line's equation as a blank line for students",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write the correlation coefficient r",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Write r squared instead of r",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-04e",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose how many places the equation and r are rounded to",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-05d",
-     "class": "version",
-     "weight": 3.0,
-     "text": "Put a blank line in place of a title for students",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06a",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Type each axis's range",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Type each axis's count-by",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-06d",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose which gridlines are numbered on each axis",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07b",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Choose light, standard or bold gridlines",
-     "why": "no evidence"
-    },
-    {
-     "id": "cap-07c",
-     "class": "control",
-     "weight": 3.0,
-     "text": "Add minor gridlines (2, 4 or 5 per block)",
-     "why": "no evidence"
-    }
-   ]
+   "gaps": []
   },
   "segment-addition": {
    "score": 100.0,

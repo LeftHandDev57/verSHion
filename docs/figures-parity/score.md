@@ -1,18 +1,11 @@
 # Figures parity score
 
-Generated: 2026-11-29T04:09:20+00:00 · probe: 2026-11-28T20:09:20
+Generated: 2026-11-29T19:40:35+00:00 · probe: 2026-11-29T11:40:35
 
-**Pooled 98.7** · mean 98.5 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
+**Pooled 99.4** · mean 99.2 over 91 figures · built 92 of 94 reference figures (missing: math/composite-3d-shape, physics/electric-and-magnetic-fields)
 
 Comparable with the frozen baseline: **yes**
 
-- `scatterplot`: 37 (28/76)
-  - cap-01b [control 3] Type the points into a two-column x / y table — no evidence
-  - cap-01d [control 3] Write the points as (3, 72), (5, 80) — no evidence
-  - cap-01e [version 3] Leave the data empty for blank axes for students to plot on — no evidence
-  - cap-02 [control 3] Draw the points as crosses instead of dots — no evidence
-  - cap-03b [control 3] Draw your own line, typed as y = mx + b — no evidence
-  - cap-04a [control 3] Write the line's equation — no evidence
 - `bond-energy-curve`: 83 (58/70)
   - cap-07f [control 3] Draw the gridlines light, standard or bold, or leave them off — no evidence
   - cap-07g [control 3] Add minor gridlines, 2, 4 or 5 per block — no evidence
@@ -100,6 +93,7 @@ Comparable with the frozen baseline: **yes**
 - `rectangle`: 100 (86/86)
 - `regular-polygon`: 100 (79/79)
 - `ruler-reading`: 100 (62/62)
+- `scatterplot`: 100 (76/76)
 - `segment-addition`: 100 (122/122)
 - `solid-net`: 100 (104/104)
 - `sphere`: 100 (35/35)

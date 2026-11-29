@@ -14,7 +14,7 @@
    "id": "cap-01b",
    "text": "Type the points into a two-column x / y table",
    "class": "control",
-   "evidence": "",
+   "evidence": "ui-test:figuresui::data_entry::scatter_data::tests::scatterplot_table_cells_define_the_plotted_point + changes:pts=3, 7",
    "note": "the data box is a multiline text box, not a table"
   },
   {
@@ -28,21 +28,21 @@
    "id": "cap-01d",
    "text": "Write the points as (3, 72), (5, 80)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:pts=(3, 72), (5, 80)",
    "note": "parenthesised pairs are skipped as words"
   },
   {
    "id": "cap-01e",
    "text": "Leave the data empty for blank axes for students to plot on",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:pts=",
    "note": "empty data shows 'Enter some (x, y) pairs'; the student copy keeps the points"
   },
   {
    "id": "cap-02",
    "text": "Draw the points as crosses instead of dots",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:point_mark=Crosses",
    "note": "dots only (point_size changes their size)"
   },
   {
@@ -56,42 +56,42 @@
    "id": "cap-03b",
    "text": "Draw your own line, typed as y = mx + b",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"fit_source\":\"Typed equation\",\"fit_equation\":\"y = 3x + 65\"}",
    "note": ""
   },
   {
    "id": "cap-04a",
    "text": "Write the line's equation",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"eq\":true,\"eq_position\":\"Below plot\"}",
    "note": "written in a plate inside the plot's top corner, not below the graph; evidence cleared at round-0 review (owner: strict, credit only a full match): was changes:eq=true"
   },
   {
    "id": "cap-04b",
    "text": "Leave the line's equation as a blank line for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:eq_blank=true + changes:{\"eq_blank\":true,\"show_answers\":false}",
    "note": "the student copy hides the line, equation and r rather than writing a blank"
   },
   {
    "id": "cap-04c",
    "text": "Write the correlation coefficient r",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"rval\":true,\"r_position\":\"Below plot\"}",
    "note": "written in the plot's top corner, not below the graph; evidence cleared at round-0 review (owner: strict, credit only a full match): was changes:rval=true"
   },
   {
    "id": "cap-04d",
    "text": "Write r squared instead of r",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"rval\":true,\"r_statistic\":\"r squared\",\"r_position\":\"Below plot\"}",
    "note": ""
   },
   {
    "id": "cap-04e",
    "text": "Choose how many places the equation and r are rounded to",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"eq\":true,\"eq_position\":\"Below plot\",\"rval\":true,\"r_position\":\"Below plot\",\"answer_decimals\":1}",
    "note": "fixed at three places"
   },
   {
@@ -119,21 +119,21 @@
    "id": "cap-05d",
    "text": "Put a blank line in place of a title for students",
    "class": "version",
-   "evidence": "",
+   "evidence": "changes:{\"title_blank\":true,\"x_title_blank\":true,\"y_title_blank\":true}",
    "note": ""
   },
   {
    "id": "cap-06a",
    "text": "Type each axis's range",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"x_from\":\"-2\",\"x_to\":\"12\"} + changes:{\"y_from\":\"40\",\"y_to\":\"110\"} + changes:{\"x_from\":\"2.1\",\"x_to\":\"3.1\"} + changes:{\"x_from\":\"-2\",\"x_to\":\"12.01\"}",
    "note": "axes are always fitted to the data"
   },
   {
    "id": "cap-06b",
    "text": "Type each axis's count-by",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"x_count_by\":\"2.5\"} + changes:{\"y_count_by\":\"25\"}",
    "note": ""
   },
   {
@@ -147,7 +147,7 @@
    "id": "cap-06d",
    "text": "Choose which gridlines are numbered on each axis",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"x_numbers\":\"Every 2nd line\"} + changes:{\"y_numbers\":\"Every 5th line\"}",
    "note": "every gridline is numbered"
   },
   {
@@ -161,14 +161,14 @@
    "id": "cap-07b",
    "text": "Choose light, standard or bold gridlines",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"grid_weight\":\"Light\"} + changes:{\"grid_weight\":\"Bold\"}",
    "note": "one weight"
   },
   {
    "id": "cap-07c",
    "text": "Add minor gridlines (2, 4 or 5 per block)",
    "class": "control",
-   "evidence": "",
+   "evidence": "changes:{\"minor_gridlines\":\"2 per block\"} + changes:{\"minor_gridlines\":\"4 per block\"} + changes:{\"minor_gridlines\":\"5 per block\"}",
    "note": ""
   }
  ]

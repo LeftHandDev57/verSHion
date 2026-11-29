@@ -1,0 +1,40 @@
+{
+ "round": 1506,
+ "figure": "scatterplot",
+ "capability": "cap-04b",
+ "hypothesis": "Add an equation blank below the axes so a teacher can leave writing space for students. Evidence changes:eq_blank=true, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:32:54",
+ "git": "fa2aa78b",
+ "before": {
+  "figure": 60.5,
+  "pooled": 93.0
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:42:12",
+ "after": {
+  "figure": 64.5,
+  "pooled": 93.0
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:eq_blank=true",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1506/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1506/probe/scatterplot/5c583e0fe521a41b.png"
+   },
+   {
+    "token": "changes:{\"eq_blank\":true,\"show_answers\":false}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1506/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1506/probe/scatterplot/9c016ae6607f2631.png"
+   }
+  ]
+ },
+ "checker": "pass: The equation blank matches the reference and stays visible in the student copy and Print.",
+ "result": "hit",
+ "evidence": "37 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 2 actions, desktop unavailable to 3 actions. Corrected and rechecked the Show answers hint.",
+ "next": "scatterplot cap-04c"
+}

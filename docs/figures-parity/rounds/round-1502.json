@@ -1,0 +1,35 @@
+{
+ "round": 1502,
+ "figure": "scatterplot",
+ "capability": "cap-01e",
+ "hypothesis": "Give empty automatic data finite 0 to 10 axes so a teacher can clear the points to produce a blank plotting grid. Evidence changes:pts= and the blank-axis render test. Expected scatterplot +3.9.",
+ "started_at": "2026-11-27T18:59:28",
+ "git": "83306d97",
+ "before": {
+  "figure": 44.7,
+  "pooled": 92.8
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:09:41",
+ "after": {
+  "figure": 48.7,
+  "pooled": 92.8
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "version",
+  "renders": [
+   {
+    "token": "changes:pts=",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1502/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1502/probe/scatterplot/4dd2478e49117c39.png"
+   }
+  ]
+ },
+ "checker": "pass: Clearing pairs produces blank 0–10 axes in the editor, student copy, and Print.",
+ "result": "hit",
+ "evidence": "33 scatterplot tests passed. The diagnostic test now checks both empty and malformed data. Census hashes match. Strict probe passed. Clearing takes one action.",
+ "next": "scatterplot cap-02"
+}

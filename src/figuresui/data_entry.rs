@@ -8,8 +8,11 @@ use egui::{Button, DragValue, Id, TextEdit, Ui};
 
 use crate::figures::data::{self, Dist};
 use crate::figures::stats::dot_b10 as dot;
+use crate::figures::stats::scatter;
 use crate::figures::{ParamDef, Params, Value};
 use crate::theme;
+
+mod scatter_data;
 
 /// What the generator popover remembers between frames (per figure and param).
 #[derive(Clone)]
@@ -47,35 +50,51 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
     let frequency = (fig, pd.key) == (dot::ID, dot::TABLE);
     let dot_list = (fig, pd.key) == (dot::ID, "data");
     let preserve = |text: &str| frequency || (dot_list && text.contains('/'));
-    let hint = if frequency {
-        "Value, count"
-    } else if columns <= 1 {
-        "Type or paste numbers"
+    let scatter_points = fig == "scatterplot" && pd.key == "pts";
+    let table = scatter_points && scatter_data::table_selected(ui, id);
+    let mut has_table_draft = false;
+    if table {
+        (set, has_table_draft) = scatter_data::edit(ui, id, &text);
     } else {
-        "Paste two columns (x, y)"
-    };
-    // the box scrolls inside a fixed height, so 500 generated rows do not stretch the whole panel
-    let r = egui::ScrollArea::vertical()
-        .id_salt(id.with("scroll"))
-        .max_height(130.0)
-        .show(ui, |ui| ui.add(TextEdit::multiline(&mut text).id(id).desired_width(f32::INFINITY).desired_rows(4).hint_text(hint).font(egui::TextStyle::Monospace)))
-        .inner;
-    if r.changed() {
-        set = Some(text.clone());
-    }
-    // a spreadsheet paste is tidied once the box is left, so typing is never rewritten under the cursor
-    if r.lost_focus()
-        && !preserve(&text)
-        && let Some(c) = data::canonical(&text, columns)
-        && c != text
-    {
-        set = Some(c);
+        let hint = if scatter_points {
+            "Type x, y rows or pairs like (-2, 4), (6, 9)"
+        } else if frequency {
+            "Value, count"
+        } else if columns <= 1 {
+            "Type or paste numbers"
+        } else {
+            "Paste two columns (x, y)"
+        };
+        // The box scrolls inside a fixed height so generated rows do not stretch the panel.
+        let r = egui::ScrollArea::vertical()
+            .id_salt(id.with("scroll"))
+            .max_height(130.0)
+            .show(ui, |ui| ui.add(TextEdit::multiline(&mut text).id(id).desired_width(f32::INFINITY).desired_rows(4).hint_text(hint).font(egui::TextStyle::Monospace)))
+            .inner;
+        if r.changed() {
+            set = Some(text.clone());
+        }
+        // Tidy a spreadsheet paste on blur and keep explicitly parenthesized input as written.
+        if r.lost_focus()
+            && !preserve(&text)
+            && !(scatter_points && matches!(scatter::point_rows(&text), std::borrow::Cow::Owned(_)))
+            && let Some(c) = data::canonical(&text, columns)
+            && c != text
+        {
+            set = Some(c);
+        }
     }
 
     let note_id = id.with("note");
     let note: String = ctx.data(|d| d.get_temp(note_id)).unwrap_or_default();
-    let shown = set.as_deref().unwrap_or(&text);
-    let count = if preserve(shown) { dot::summary(shown, frequency) } else { data::summary(shown, columns) };
+    let current = set.as_deref().unwrap_or(&text);
+    let count = if scatter_points {
+        data::summary(&scatter::point_rows(current), columns)
+    } else if preserve(current) {
+        dot::summary(current, frequency)
+    } else {
+        data::summary(current, columns)
+    };
     let skin = theme::chem_skin();
     ui.label(theme::muted(if note.is_empty() { count } else { format!("{count} · {note}") }).size(if skin { 13.0 } else { 11.5 }));
 
@@ -168,8 +187,11 @@ pub fn data_control(ui: &mut Ui, fig: &str, pd: &ParamDef, columns: usize, label
             }
             ui.ctx().data_mut(|d| d.insert_temp(gid, g));
         });
-        if btn(ui, "Clear", !text.is_empty()).clicked() {
+        if btn(ui, "Clear", !text.is_empty() || has_table_draft).clicked() {
             set = Some(String::new());
+            if table {
+                scatter_data::reset(ui, id);
+            }
             ctx.data_mut(|d| d.insert_temp(note_id, String::new()));
         }
     });

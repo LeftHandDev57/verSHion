@@ -1,0 +1,35 @@
+{
+ "round": 1504,
+ "figure": "scatterplot",
+ "capability": "cap-03b",
+ "hypothesis": "Add an option to read the teacher’s typed slope-intercept equation for the fitted line. Keep the least-squares source as the default. Evidence changes:{\"fit_source\":\"Typed equation\",\"fit_equation\":\"y = 3x + 65\"}, expected scatterplot +3.9.",
+ "started_at": "2026-11-27T19:17:30",
+ "git": "5f4743ad",
+ "before": {
+  "figure": 52.6,
+  "pooled": 92.9
+ },
+ "before_comparable": true,
+ "before_drift": [],
+ "closed": "2026-11-27T19:25:07",
+ "after": {
+  "figure": 56.6,
+  "pooled": 92.9
+ },
+ "probe": {
+  "pass": true,
+  "why": "ok",
+  "class": "control",
+  "renders": [
+   {
+    "token": "changes:{\"fit_source\":\"Typed equation\",\"fit_equation\":\"y = 3x + 65\"}",
+    "opening": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1504/probe/scatterplot/opening.png",
+    "override": "/home/shuff57/.t3-desktop/worktrees/verSHion/figure-climb-scatterplo-4438216383faca29/.figures-parity/round-1504/probe/scatterplot/62777db7da11306b.png"
+   }
+  ]
+ },
+ "checker": "pass: Typed equation draws the expected line, stays hidden in the student copy, and prints within the repository’s grey tolerance.",
+ "result": "hit",
+ "evidence": "35 scatterplot tests passed. Census hashes match. Strict probe passed. Reference 3 actions, desktop unavailable to 4 actions.",
+ "next": "scatterplot cap-04a"
+}
