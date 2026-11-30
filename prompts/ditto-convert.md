@@ -40,9 +40,11 @@ Output ONLY the JSON object. No markdown fences, no commentary before or after.
   "exams": [],
   "report": { "unconverted": [], "notes": [] } }
 ```
-Question ids are `q1`, `q2`, ... in printed order on this page.
-Always set `label` to the question number exactly as printed ("13", "5B-2"). Every printed
-question number is its own question, including numbers that are not at the start of a line:
+Question ids are `q1`, `q2`, ... in printed order on this page. Each question record must have
+both `id` and `label`. Copy the printed question number or identifier into `label` exactly as
+shown ("13", "5B-2"). Use `"label": null` only for a genuinely unnumbered question. A generated
+id is never evidence of a printed label. Check every question has a `label` before returning.
+Every printed question number is its own question, including numbers that are not at the start of a line:
 - A passage whose blanks each carry a printed number ("(1)", "__1__", or numbered answer lines
   beside it) is one `fill-in-the-blank` question PER NUMBER, labelled with that number. Its stem
   is the whole sentence that holds the blank, with `___` for that blank; any other numbered blank
@@ -258,21 +260,21 @@ replace it with an inferred subject name. Such a heading supplies context, never
 # Examples
 
 Page shows "1. Which gas do plants absorb?" with choices a. O₂  b. CO₂ (circled)  c. N₂:
-{"id":"q1","type":"multiple-choice","stem":"Which gas do plants absorb?","choices":[{"text":"O₂","correct":false},{"text":"CO₂","correct":true},{"text":"N₂","correct":false}]}
+{"id":"q1","label":"1","type":"multiple-choice","stem":"Which gas do plants absorb?","choices":[{"text":"O₂","correct":false},{"text":"CO₂","correct":true},{"text":"N₂","correct":false}]}
 
 Page shows "2. Name each compound." with a table: Formula | Ionic or Covalent? | Name, rows
 KI (Ionic, potassium iodide) and SO₃ (Covalent, sulfur trioxide), answers handwritten:
-{"id":"q2","type":"fill-in-the-blank","stem":"Name each compound.\nFormula | Ionic or Covalent? | Name\nKI | ___ | ___\nSO₃ | ___ | ___","blanks":[["Ionic"],["potassium iodide"],["Covalent"],["sulfur trioxide"]]}
+{"id":"q2","label":"2","type":"fill-in-the-blank","stem":"Name each compound.\nFormula | Ionic or Covalent? | Name\nKI | ___ | ___\nSO₃ | ___ | ___","blanks":[["Ionic"],["potassium iodide"],["Covalent"],["sulfur trioxide"]]}
 (The header row has no blanks. 4 blanks in the body rows, 4 entries in `blanks`: one per ___,
 never grouped by row.)
 
 Page shows "3. Give the number of bonding and nonbonding electrons for the structure below:"
 with a Lewis structure in the upper middle of the page and blanks "BONDING ELECTRONS: 14,
 NONBONDING ELECTRONS: 10" filled in by hand:
-{"id":"q3","type":"fill-in-the-blank","stem":"Give the number of bonding and nonbonding electrons for the structure below:\nBONDING ELECTRONS: ___  NONBONDING ELECTRONS: ___","blanks":[["14"],["10"]],"figure":{"box":[270, 420, 370, 620],"alt":"Lewis structure of a molecule"}}
+{"id":"q3","label":"3","type":"fill-in-the-blank","stem":"Give the number of bonding and nonbonding electrons for the structure below:\nBONDING ELECTRONS: ___  NONBONDING ELECTRONS: ___","blanks":[["14"],["10"]],"figure":{"box":[270, 420, 370, 620],"alt":"Lewis structure of a molecule"}}
 
 Page shows "4. For the following compounds ... a. NH3  b. CO2" (bullets of instructions, student drawings):
-{"id":"q4","type":"multipart","stem":"For the following compounds, do all to receive full credit:\n• Draw a valid Lewis structure.\n• Count the number of electron clouds.","parts":[{"stem":"a. NH₃","type":"short-answer","suggestedAnswer":"Lewis structure H–N–H with a lone pair on N, 4, trigonal pyramidal, polar"},{"stem":"b. CO₂","type":"short-answer","suggestedAnswer":"Lewis structure O=C=O with lone pairs on each O, 2, linear, nonpolar"}]}
+{"id":"q4","label":"4","type":"multipart","stem":"For the following compounds, do all to receive full credit:\n• Draw a valid Lewis structure.\n• Count the number of electron clouds.","parts":[{"stem":"a. NH₃","type":"short-answer","suggestedAnswer":"Lewis structure H–N–H with a lone pair on N, 4, trigonal pyramidal, polar"},{"stem":"b. CO₂","type":"short-answer","suggestedAnswer":"Lewis structure O=C=O with lone pairs on each O, 2, linear, nonpolar"}]}
 
 # Reply formatting
 Output the JSON with no indentation: one question per line. The one exception to "no spaces":

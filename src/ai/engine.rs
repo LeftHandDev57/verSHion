@@ -7,9 +7,22 @@ const MAX_OUTPUT_TOKENS: u32 = 8192;
 // A figure redraw sent straight to a provider (not through the hosted service) may need a long drawing
 // spec in one reply, such as a strand of thirty labelled bases; cut off at 8192 it fails the figure.
 const FIGURE_OUTPUT_TOKENS: u32 = 16384;
+// Confirmed by Ollama Cloud for this model. Its worksheet replies can exceed the redraw cap.
+const OLLAMA_DEEPSEEK_OUTPUT_TOKENS: u32 = 393216;
 
 fn output_tokens(cfg: &AiCfg) -> u32 {
-    if super::figure_clock::in_redraw() && matches!(cfg.provider.as_str(), "custom" | "openrouter") { FIGURE_OUTPUT_TOKENS } else { MAX_OUTPUT_TOKENS }
+    let deepseek_on_ollama_cloud = cfg.model == "deepseek-v4.1-flash"
+        && (cfg.provider == "cloud"
+            || (cfg.provider == "custom" && cfg.base.trim_end_matches('/') == OLLAMA_CLOUD_BASE));
+    let direct_redraw = super::figure_clock::in_redraw()
+        && matches!(cfg.provider.as_str(), "custom" | "openrouter");
+    if deepseek_on_ollama_cloud {
+        OLLAMA_DEEPSEEK_OUTPUT_TOKENS
+    } else if direct_redraw {
+        FIGURE_OUTPUT_TOKENS
+    } else {
+        MAX_OUTPUT_TOKENS
+    }
 }
 
 pub(super) fn messages(turns: &[Turn], ollama: bool) -> Vec<Value> {
@@ -663,6 +676,24 @@ mod tests {
         assert_eq!(cap("custom"), (json!(8192), json!(16384)));
         assert_eq!(cap("openrouter"), (json!(8192), json!(16384)));
         assert_eq!(cap("workers"), (json!(8192), json!(8192)), "the hosted service keeps its per-call limit");
+    }
+
+    #[test]
+    fn ollama_cloud_deepseek_gets_the_larger_output_cap_for_transcription() {
+        let mut cfg = AiCfg {
+            provider: "cloud".into(),
+            base: OLLAMA_CLOUD_BASE.into(),
+            model: "deepseek-v4.1-flash".into(),
+            ..AiCfg::default()
+        };
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 393216);
+        cfg.provider = "custom".into();
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 393216);
+        cfg.base = "https://example.test/v1".into();
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 8192);
+        cfg.base = OLLAMA_CLOUD_BASE.into();
+        cfg.model = "gemma4:31b".into();
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 8192);
     }
     #[test]
     fn unrelated_schema_error_is_not_retried_as_a_reasoning_error() {

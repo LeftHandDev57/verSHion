@@ -17,6 +17,7 @@ use std::time::Duration;
 
 mod engine;
 mod operation;
+mod question_labels;
 mod source_scope;
 mod directions;
 mod figure_failure;
@@ -50,7 +51,6 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 const OPENROUTER_KEY_ENV: &str = "OPENROUTER_API_KEY";
 const CUSTOM_KEY_ENV: &str = "VERSHION_AI_KEY";
 /// Ollama's hosted service: same OpenAI-compatible surface (`/v1`), keyed.
-#[cfg(not(target_arch = "wasm32"))]
 const OLLAMA_CLOUD_BASE: &str = "https://ollama.com/v1";
 /// Browsers cannot call ollama.com directly (it sends no CORS headers). The web build talks to
 /// the bundled relay instead, which forwards `/u/ollama.com/...` to `https://ollama.com/...`.
@@ -1689,10 +1689,18 @@ pub async fn convert_page_chat_async(bytes: &[u8], mime: &str, hint: &str, cfg: 
 /// page on its own (a single photo, or the page-only ablation).
 pub async fn convert_page_in_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>) -> Result<Converted, String> {
     let prompt = page_prompt(hint, context, page_no);
-    let raw = crate::ditto::split_part_figures(&transcribe_checked_async(bytes, mime, cfg, &prompt).await?);
+    let raw = transcribe_checked_async(bytes, mime, cfg, &prompt).await?;
+    let (raw, label_warning) = match question_labels::recover(&raw, bytes, mime, cfg).await {
+        Ok(repaired) => (repaired.unwrap_or(raw), None),
+        Err(error) => (raw, Some(format!("Printed question labels need review on source page {page_no}: {error}"))),
+    };
+    let raw = crate::ditto::split_part_figures(&raw);
     let (raw, direction_review) = directions::review(raw,bytes,mime,cfg,page_no,context).await;
     let (raw, review) = review_source_figure_boxes(raw, bytes, mime, cfg, page_no).await;
     let mut converted=finish_page_async(&raw, bytes, cfg, page_no, context, review).await?;
+    if let Some(warning) = label_warning {
+        converted.warnings.push(warning);
+    }
     if let Some(task)=direction_review.as_ref().and_then(|r|r.page_task_recovery.as_ref()).filter(|r|!r.blocked_indices.is_empty()) {
         let source=crate::ditto::json_object(&raw);
         let labels=task.blocked_indices.iter().map(|index|{
