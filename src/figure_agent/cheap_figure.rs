@@ -253,7 +253,7 @@ pub(crate) fn missing_labels(required: &[String], figure_text: &[String]) -> Vec
 }
 
 /// What the code lookup compares, as stated to the maker and the judge.
-const LOOKUP_RULE: &str = "case-sensitive and literal: only runs of spaces are collapsed and the Unicode minus sign is read as a hyphen-minus; letter case, superscripts and subscripts, and the printed form of every number count";
+const LOOKUP_RULE: &str = "case-sensitive and literal: each run of whitespace is read as one space, the ends are trimmed and the Unicode minus sign is read as a hyphen-minus; letter case, superscripts and subscripts (a raised tspan is read as its plain characters), and the printed form of every number count. A label is found when it occurs in Image 1's text elements read in order and joined by one space, not as part of a longer word or number and not after a minus sign; a label of one or two characters must be a whole text element";
 
 fn quoted(labels: &[String]) -> String {
     labels.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>().join(", ")
@@ -341,15 +341,15 @@ mod tests {
 
     #[test]
     fn printed_text_is_compared_literally_except_for_whitespace_and_the_minus_sign() {
-        let svg = r#"<svg><title>Bar Chart</title><desc>Lake samples</desc><text x="1">Sample   Mass</text><text>10%</text><text>Upper</text><text>layer</text><text font-size="9">2 e<tspan dy="-4">-</tspan></text><text>P &amp; Q</text><textPath>hidden</textPath><text>Time (s)</text><text>−5</text><text>1,000</text><text>Y</text><text>2.50 m</text></svg>"#;
+        let svg = r#"<svg><title>Bar Chart</title><desc>Lake samples</desc><text x="1">Sample   Mass</text><text>10%</text><text>Upper</text><text>layer</text><text font-size="9">2 e<tspan dy="-4">-</tspan></text><text>P &amp; Q</text><textPath>hidden</textPath><text>Depth (km)</text><text>−5</text><text>1,000</text><text>Y</text><text>2.50 m</text></svg>"#;
         let texts = svg_texts(svg);
-        assert_eq!(texts, ["Sample   Mass", "10%", "Upper", "layer", "2 e-", "P & Q", "Time (s)", "−5", "1,000", "Y", "2.50 m"]);
+        assert_eq!(texts, ["Sample   Mass", "10%", "Upper", "layer", "2 e-", "P & Q", "Depth (km)", "−5", "1,000", "Y", "2.50 m"]);
         // Whitespace runs collapse, a label may span two text elements, U+2212 is a hyphen-minus.
-        for found in ["Sample Mass", "10%", "Upper layer", "2 e-", "P & Q", "Time (s)", "-5", "−5", "1,000", "Y", "2.50 m"] {
+        for found in ["Sample Mass", "10%", "Upper layer", "2 e-", "P & Q", "Depth (km)", "-5", "−5", "1,000", "Y", "2.50 m"] {
             assert!(label_found(found, &texts), "{found}");
         }
         // Case, number format, superscripts and every other character count.
-        for missing in ["sample mass", "10.00%", "10", "2 e⁻", "2.5 m", "1000", "5", "y", "upper layer", "Time(s)", "Bar Chart", "Lake samples", "s", "0%"] {
+        for missing in ["sample mass", "10.00%", "10", "2 e⁻", "2.5 m", "1000", "5", "y", "upper layer", "Depth(km)", "Bar Chart", "Lake samples", "k", "km", "0%"] {
             assert!(!label_found(missing, &texts), "{missing}");
         }
         assert_eq!(normalize("  a\t\n b  −1 "), "a b -1");
