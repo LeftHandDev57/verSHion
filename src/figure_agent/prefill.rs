@@ -329,6 +329,15 @@ pub(crate) fn starting_spec(id: &str, has_reference: bool, p: &SourcePrefill) ->
     let mut chosen: Vec<((AxisSel, Role), &ParamDef)> = Vec::new();
     for def in &defs {
         let Some(role) = axis_role(def.key, single) else { continue };
+        // Only a parameter whose kind can hold the role (a "Number the axes" switch is not a
+        // numbering cadence).
+        let fits = match role.1 {
+            Role::Min | Role::Max | Role::Step => matches!(def.kind, Kind::Float { .. } | Kind::Int { .. }),
+            Role::Numbers => matches!(def.kind, Kind::Choice(_) | Kind::Int { .. }),
+            Role::Title => matches!(def.kind, Kind::Text),
+            Role::TitleMode => matches!(def.kind, Kind::Choice(_)),
+        };
+        if !fits { continue; }
         match chosen.iter_mut().find(|(r, _)| *r == role) {
             // Two parameters for one role: keep the one that names an axis (an `x-axis: to` over a
             // `maximum when fitted`).
@@ -426,20 +435,52 @@ pub(crate) fn starting_spec(id: &str, has_reference: bool, p: &SourcePrefill) ->
         let one = json!({k.as_str(): v.clone()});
         super::strict_tools::param_issues(&defs, &one).is_empty() && super::build_params_context(d, &one, has_reference).1.is_empty()
     });
-    // Typed axes apply only with the automatic choice off.
-    let typed: Vec<AxisSel> = chosen.iter().filter(|((_, r), def)| matches!(r, Role::Min | Role::Max | Role::Step) && out.contains_key(def.key)).map(|((a, _), _)| *a).collect();
-    if !typed.is_empty() {
+    // Typed axes apply only with the automatic choice off; each typed axis must then print the
+    // numbers the reading gives, or it is left out (a generator may draw an axis from its data,
+    // or number it on its own cadence, whatever is typed).
+    let axis_keys = |out: &Map<String, Json>, a: AxisSel| -> Vec<String> {
+        chosen.iter().filter(|((ax, r), def)| *ax == a && matches!(r, Role::Min | Role::Max | Role::Step | Role::Numbers) && out.contains_key(def.key)).map(|(_, def)| def.key.to_string()).collect()
+    };
+    let mut toggles: Vec<String> = Vec::new();
+    loop {
+        for k in toggles.drain(..) { out.remove(&k); }
+        let typed: Vec<AxisSel> = [AxisSel::X, AxisSel::Y].into_iter().filter(|a| !axis_keys(&out, *a).is_empty()).collect();
+        if typed.is_empty() { break; }
         for def in &defs {
             if is_auto_axis_toggle(def) && toggle_axes(def.key).iter().any(|a| typed.contains(a)) {
                 out.insert(def.key.to_string(), json!(false));
+                toggles.push(def.key.to_string());
             } else if let Kind::Choice(opts) = &def.kind {
                 if opts.contains(&"Manual") && opts.contains(&"Automatic") && def.label.to_ascii_lowercase().contains("axis") {
                     out.insert(def.key.to_string(), json!("Manual"));
+                    toggles.push(def.key.to_string());
                 }
             }
         }
+        let svg = super::draw(d, &super::build_params_context(d, &Json::Object(out.clone()), has_reference).0).0;
+        let lines = super::strict_tools::number_lines(&svg).unwrap_or_default();
+        let failing: Vec<AxisSel> = typed.into_iter().filter(|a| !axis_printed(axis_of(*a), if *a == AxisSel::X { &lines.0 } else { &lines.1 })).collect();
+        if failing.is_empty() { break; }
+        for a in failing { for k in axis_keys(&out, a) { out.remove(&k); } }
     }
     out
+}
+
+/// Whether one printed line of numbers (a row for x, a column for y) shows the reading's axis:
+/// within its first..last gridline values, exactly the numbers from the first value in steps of
+/// the label step (the first number may be left out, as at a shared origin).
+fn axis_printed(a: &Axis, lines: &[Vec<f64>]) -> bool {
+    let (Some(min), Some(max), Some(step)) = (a.min, a.max, a.label_step.or(a.step)) else { return false };
+    if max <= min { return false; }
+    let tol = 1e-6 * min.abs().max(max.abs()).max(step);
+    let count = ((max - min) / step + 1e-9).floor() as usize + 1;
+    if !(2..=200).contains(&count) { return false; }
+    let want: Vec<f64> = (0..count).map(|k| min + k as f64 * step).collect();
+    let same = |a: &[f64], b: &[f64]| a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol);
+    lines.iter().any(|line| {
+        let inside: Vec<f64> = line.iter().copied().filter(|v| *v >= min - tol && *v <= max + tol).collect();
+        same(&inside, &want) || same(&inside, &want[1..])
+    })
 }
 
 /// The text that hands the agent a generator's starting spec, or `None` when nothing maps.
@@ -553,15 +594,40 @@ mod tests {
             assert_eq!(s[k], v, "{k}: {s}");
         }
         // Where an axis has two maxima, the one that names the axis wins (not "maximum when fitted").
-        let s = spec("titration-curve", &reading(json!({"axes":{"x":{"min":0,"max":50,"step":5},"y":{"min":0,"max":14,"step":2}}})));
+        let s = spec("titration-curve", &reading(json!({"axes":{"x":{"min":0,"max":50,"step":5,"label_step":10},"y":{"min":0,"max":14,"step":2}}})));
         assert_eq!((s["xaxis_from"].clone(), s["xaxis_to"].clone(), s.get("xmax")), (json!(0.0), json!(50.0), None), "{s}");
         // A coordinate grid: a value outside the generator's range is left out, the rest kept.
         let s = spec("coordinate-grid", &p);
-        assert_eq!((s["xmax"].clone(), s.get("ymax"), s["ystep"].clone()), (json!(10.0), None, Json::Null), "{s}");
+        assert_eq!((s["xmax"].clone(), s["xnum"].clone(), s.get("ymin"), s.get("ymax"), s.get("ystep")), (json!(10.0), json!("Every 2nd line"), None, None, None), "the whole y axis is left out: {s}");
         assert_eq!(s["xtitle_mode"], json!("Text"), "a printed title switches its mode to Text: {s}");
         // A scatterplot: x, y pairs, and Manual axes so the typed ranges apply.
         let s = spec("scatterplot", &reading(json!({"axes":{"x":{"min":0,"max":10,"step":2},"y":{"min":0,"max":100,"step":20}},"values":[{"key":"1","value":"52"},{"key":"2.5","value":"61"}]})));
         assert_eq!((s["pts"].clone(), s["axes_mode"].clone(), s["xmax"].clone()), (json!("1, 52\n2.5, 61"), json!("Manual"), json!(10.0)), "{s}");
+    }
+
+    #[test]
+    fn a_typed_axis_the_render_does_not_print_as_read_is_left_out() {
+        let p = reading(json!({"axes":{"x":{"min":0,"max":10,"step":1,"label_step":2,"title":"Time (min)"},"y":{"min":0,"max":3500,"step":500,"label_step":500}}}));
+        // Every kept axis prints exactly the numbers the reading gives.
+        for id in ["population-growth", "half-life-graph", "predator-prey", "coordinate-grid", "histogram", "heating-cooling-curve", "titration-curve"] {
+            let s = spec(id, &p);
+            let d = super::super::find(id).unwrap();
+            let svg = super::super::draw(d, &super::super::build_params_context(d, &s, true).0).0;
+            let (rows, cols) = super::super::strict_tools::number_lines(&svg).unwrap();
+            let typed = |keys: &[&str]| keys.iter().any(|k| s.get(*k).is_some());
+            if typed(&["x_min", "x_max", "x_from", "x_to", "xmin", "xmax", "xaxis_from", "xaxis_to"]) { assert!(axis_printed(&p.x, &rows), "{id} x: {s} {rows:?}"); }
+            if typed(&["y_min", "y_max", "y_from", "y_to", "ymin", "ymax", "yaxis_from", "yaxis_to"]) { assert!(axis_printed(&p.y, &cols), "{id} y: {s} {cols:?}"); }
+        }
+        // A histogram's horizontal axis follows its bins, and a heating curve numbers its
+        // temperature axis on its own cadence: those axes are left out, the others kept.
+        let s = spec("histogram", &p);
+        assert!(s.get("x_from").is_none() && s.get("x_auto").is_none() && s["y_max"] == json!(3500.0) && s["auto_y"] == json!(false), "{s}");
+        let s = spec("heating-cooling-curve", &p);
+        assert!(s.get("yaxis_to").is_none() && s["xaxis_to"] == json!(10.0), "{s}");
+        // A titration curve fits its own x axis unless told otherwise: without a matching cadence it is left out.
+        assert!(spec("titration-curve", &p).get("xaxis_to").is_none());
+        assert!(axis_printed(&Axis { min: Some(0.0), max: Some(10.0), step: Some(1.0), label_step: Some(2.0), title: None }, &[vec![2.0, 4.0, 6.0, 8.0, 10.0]]), "a left-out origin is allowed");
+        assert!(!axis_printed(&Axis { min: Some(0.0), max: Some(10.0), step: Some(1.0), label_step: Some(2.0), title: None }, &[vec![0.0, 2.0, 4.0, 6.0, 8.0]]), "a missing last number is not");
     }
 
     #[test]
@@ -605,11 +671,12 @@ mod tests {
         let p = reading(json!({"family":"population_graph","axes":{"x":{"min":0,"max":20,"step":2}}}));
         let (text, family) = first_turn_text(&[], true, &p);
         assert_eq!(family, ["population-growth", "predator-prey"]);
-        assert!(text.contains("classed this figure as population_graph") && text.contains("Starting values for population-growth") && text.contains("Starting values for predator-prey"), "{text}");
+        assert!(text.contains("classed this figure as population_graph") && text.contains("Starting values for population-growth"), "{text}");
         let (text, family) = first_turn_text(&["population-growth"], true, &p);
         assert_eq!(family, ["predator-prey"]);
         assert_eq!(text.matches("Starting values for population-growth").count(), 1);
         let (text, family) = first_turn_text(&[], true, &reading(json!({"readings":[{"value":3.0}]})));
         assert!(text.is_empty() && family.is_empty(), "nothing offered, no family: nothing added");
     }
+
 }

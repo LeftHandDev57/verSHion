@@ -316,24 +316,28 @@ const ECHO_TEXT_CHARS: usize = 900;
 
 /// What a render shows, read from its SVG (see the module comment). Empty when the SVG cannot
 /// be read.
-pub(crate) fn render_echo(svg: &str) -> String {
+/// The drawn texts of an SVG (a text drawn twice in the same place, such as a white halo under
+/// the ink copy, counted once), its marks and its canvas size.
+fn read_svg(svg: &str) -> Option<(Vec<Txt>, Marks, (f32, f32))> {
     let mut opt = resvg::usvg::Options::default();
     opt.fontdb = crate::figures::fontdb();
-    let Ok(tree) = resvg::usvg::Tree::from_str(svg, &opt) else { return String::new() };
+    let tree = resvg::usvg::Tree::from_str(svg, &opt).ok()?;
     let size = (tree.size().width(), tree.size().height());
     let (mut texts, mut marks) = (Vec::new(), Marks::default());
     walk(tree.root(), size, &mut texts, &mut marks);
-    // A text drawn twice in the same place (a white halo under the ink copy) is one text.
     let mut unique: Vec<Txt> = Vec::new();
     for t in texts {
         if !unique.iter().any(|u| u.s == t.s && (u.cx() - t.cx()).abs() <= 2.0 && (u.cy() - t.cy()).abs() <= 2.0) { unique.push(t); }
     }
-    let texts = unique;
+    Some((unique, marks, size))
+}
 
-    // Rows of numbers that share a baseline, then columns that share a right edge or a centre.
+/// Rows of at least three printed numbers that share a baseline (left to right), then columns
+/// that share a right edge or a centre (bottom to top), as indexes into `texts`; and which texts
+/// they used.
+fn number_groups(texts: &[Txt]) -> (Vec<Vec<usize>>, Vec<Vec<usize>>, Vec<bool>) {
     let mut used = vec![false; texts.len()];
     let nums: Vec<usize> = (0..texts.len()).filter(|&i| number(&texts[i].s).is_some()).collect();
-    let mut lines = Vec::new();
     let group = |key: &dyn Fn(&Txt) -> f32, min: usize, used: &mut Vec<bool>| -> Vec<Vec<usize>> {
         let mut free: Vec<usize> = nums.iter().copied().filter(|&i| !used[i]).collect();
         free.sort_by(|&a, &b| key(&texts[a]).total_cmp(&key(&texts[b])));
@@ -348,15 +352,32 @@ pub(crate) fn render_echo(svg: &str) -> String {
         for g in &keep { for &i in g { used[i] = true; } }
         keep
     };
-    for mut row in group(&|t: &Txt| t.cy(), 3, &mut used).into_iter().take(4) {
-        row.sort_by(|&a, &b| texts[a].cx().total_cmp(&texts[b].cx()));
+    let mut rows = group(&|t: &Txt| t.cy(), 3, &mut used);
+    for row in rows.iter_mut() { row.sort_by(|&a, &b| texts[a].cx().total_cmp(&texts[b].cx())); }
+    let mut cols = group(&|t: &Txt| t.x1, 3, &mut used);
+    cols.extend(group(&|t: &Txt| t.cx(), 3, &mut used));
+    for col in cols.iter_mut() { col.sort_by(|&a, &b| texts[b].cy().total_cmp(&texts[a].cy())); }
+    (rows, cols, used)
+}
+
+/// The printed numbers of an SVG in rows (left to right) and columns (bottom to top), grouped
+/// as [`render_echo`] reports them; `None` when the SVG cannot be read.
+pub(crate) fn number_lines(svg: &str) -> Option<(Vec<Vec<f64>>, Vec<Vec<f64>>)> {
+    let (texts, _, _) = read_svg(svg)?;
+    let (rows, cols, _) = number_groups(&texts);
+    let values = |g: Vec<Vec<usize>>| g.into_iter().map(|l| l.iter().filter_map(|&i| number(&texts[i].s)).collect()).collect();
+    Some((values(rows), values(cols)))
+}
+
+pub(crate) fn render_echo(svg: &str) -> String {
+    let Some((texts, marks, size)) = read_svg(svg) else { return String::new() };
+    let (rows, cols, used) = number_groups(&texts);
+    let mut lines = Vec::new();
+    for row in rows.into_iter().take(4) {
         let refs: Vec<&Txt> = row.iter().map(|&i| &texts[i]).collect();
         lines.push(format!("- Numbers in a row ({}, left to right): {}", place(refs[0].cx(), refs[0].cy(), size), list_numbers(&refs)));
     }
-    let mut cols = group(&|t: &Txt| t.x1, 3, &mut used);
-    cols.extend(group(&|t: &Txt| t.cx(), 3, &mut used));
-    for mut col in cols.into_iter().take(4) {
-        col.sort_by(|&a, &b| texts[b].cy().total_cmp(&texts[a].cy()));
+    for col in cols.into_iter().take(4) {
         let refs: Vec<&Txt> = col.iter().map(|&i| &texts[i]).collect();
         lines.push(format!("- Numbers in a column ({}, bottom to top): {}", place(refs[0].cx(), refs[0].cy(), size), list_numbers(&refs)));
     }

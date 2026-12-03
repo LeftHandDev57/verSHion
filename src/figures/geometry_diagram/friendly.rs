@@ -375,6 +375,8 @@ pub fn check(p: &Params) -> Vec<String> {
         }
     }
     if let Err(e) = diagram(constructive.clone()).and_then(|g| g.validate()) { errs.push(format!("diagram: {e}")); }
+    let mut good = constructive.clone();
+    let mut good_angles: Vec<usize> = Vec::new();
     for kind in ["segments", "angles", "labels", "dimensions", "points", "paths"] {
         for (i, item) in list(kind).into_iter().enumerate() {
             let path = format!("diagram.{kind}[{i}]");
@@ -382,17 +384,23 @@ pub fn check(p: &Params) -> Vec<String> {
             if !typed.is_empty() { errs.extend(typed); continue; }
             let mut with = constructive.clone();
             with.push((kind, item.clone()));
-            if let Err(e) = diagram(with).and_then(|g| g.validate()) { errs.push(semantic(e, &path, &item)); }
+            match diagram(with).and_then(|g| g.validate()) {
+                Ok(()) => {
+                    if kind == "angles" { good_angles.push(i); }
+                    good.push((kind, item));
+                }
+                Err(e) => errs.push(semantic(e, &path, &item)),
+            }
         }
     }
-    if errs.is_empty() {
-        // Angle labels must fit their sectors among every edge of the whole diagram.
-        if let Ok(g) = serde_json::from_value::<Diagram>(v.clone()) {
-            let edges = super::semantics::edges(&g);
-            for (i, a) in g.angles.iter().enumerate() {
-                if !a.label.is_empty() && super::angle_label_position(&g, a, p, &edges).is_none() {
-                    errs.push(format!("diagram.angles[{i}]: Angle label {:?} at {:?} cannot fit inside its declared sector and canvas without crossing a ray; give a larger label_radius, a smaller label_size, a larger canvas, or a free label with at: [x, y]", a.label, a.vertex));
-                }
+    // Angle labels must fit their sectors clear of every edge. Checked among the items that are
+    // themselves valid, so these are reported with the other problems: a label that does not fit
+    // among some of the edges does not fit among all of them either.
+    if let Ok(g) = diagram(good) {
+        let edges = super::semantics::edges(&g);
+        for (a, i) in g.angles.iter().zip(&good_angles) {
+            if !a.label.is_empty() && super::angle_label_position(&g, a, p, &edges).is_none() {
+                errs.push(format!("diagram.angles[{i}]: Angle label {:?} at {:?} cannot fit inside its declared sector and canvas without crossing a ray; give a larger label_radius, a smaller label_size, a larger canvas, or a free label with at: [x, y]", a.label, a.vertex));
             }
         }
     }
@@ -535,6 +543,13 @@ mod tests {
         assert!(all.starts_with("diagram.angles[0]: Angle label \"a long angle label\" at \"O\" cannot fit"), "{all}");
         g2["angles"] = json!([]);
         assert!(check(&params(&g2)).is_empty());
+        // An angle label that cannot fit is listed together with the other problems.
+        let mut g3 = g2.clone();
+        g3["angles"] = g["angles"].clone();
+        g3["segments"] = json!([{"from":"P","to":"Nowhere"},{"from":"l:back","to":"Q"}]);
+        let errors = check(&params(&g3));
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(errors[0].starts_with("diagram.segments[0]: Unknown node \"Nowhere\"") && errors[1].starts_with("diagram.angles[0]: Angle label"), "{errors:?}");
         // Each golden bad diagram of the strict parser is also reported here (never an empty list).
         for (bad, _) in super::super::tests::golden_bad_diagrams() {
             assert!(!check(&params(&bad)).is_empty(), "{bad}");
