@@ -23,6 +23,15 @@ pub(crate) struct CheapContext {
     pub preload: Vec<&'static str>,
     /// Printed labels to find in the candidate's text (`CHEAPIMPORT_LABEL_CHECK`); `None` = no check.
     pub labels: Option<Vec<String>>,
+    /// `CHEAPIMPORT_STRICT_TOOLS`: refuse out-of-range, unknown or already-rejected specs and
+    /// describe each render (see `super::strict_tools`).
+    pub strict_tools: bool,
+    /// `CHEAPIMPORT_FIELD_DOCS`: parameter rules and an example in every schema the agent sees
+    /// (see `super::field_docs`).
+    pub field_docs: bool,
+    /// Specs the reviewer rejected in earlier attempts at this figure, with its problems. The
+    /// retry loop fills it, and only with `strict_tools` on.
+    pub rejected: Vec<(crate::model::FigureSpec, Vec<String>)>,
 }
 
 impl CheapContext {
@@ -33,7 +42,13 @@ impl CheapContext {
         Self {
             preload: if type_in_code { generators_for(facts) } else { Vec::new() },
             labels: label_check.then(|| checkable_labels(facts, question_lines)),
+            ..Self::default()
         }
+    }
+
+    /// The same context with the two tool flags set (they do not need a source observation).
+    pub fn with_tool_flags(self, strict_tools: bool, field_docs: bool) -> Self {
+        Self { strict_tools, field_docs, ..self }
     }
 }
 
@@ -149,8 +164,8 @@ pub(crate) fn generators_for(facts: &Json) -> Vec<&'static str> {
 
 /// The first-turn addition that hands over the chosen generators' schemas, each exactly as
 /// `get_figure` would return it in this context.
-pub(crate) fn preload_text(ids: &[&str], has_reference: bool) -> String {
-    let schemas = ids.iter().filter_map(|id| super::tool_get_context(&serde_json::json!({"id": id}), has_reference).ok()).collect::<Vec<_>>().join("\n");
+pub(crate) fn preload_text(ids: &[&str], has_reference: bool, field_docs: bool) -> String {
+    let schemas = ids.iter().filter_map(|id| super::tool_get_docs(&serde_json::json!({"id": id}), has_reference, field_docs).ok()).collect::<Vec<_>>().join("\n");
     format!("\n\nGenerators chosen in code from the separate source reading's description of what this figure is: {}. Their get_figure schemas follow exactly as get_figure returns them, so they count as inspected: render one directly, without calling list_figures or get_figure for it. Use one of these, the first one that can faithfully reproduce the source, unless none can. Only then call list_figures or get_figure for another generator, or decline as the protocol describes.\n\n{schemas}", ids.join(", "))
 }
 
@@ -326,13 +341,13 @@ mod tests {
         let f = json!({"structure": "A velocity-time graph.", "labels": ["Velocity (m/s)"]});
         assert_eq!(CheapContext::new(Some(&f), &[], false, false), CheapContext::default());
         assert_eq!(CheapContext::new(None, &[], true, true), CheapContext::default());
-        assert_eq!(CheapContext::new(Some(&f), &[], true, false), CheapContext { preload: vec!["motion-graphs"], labels: None });
-        assert_eq!(CheapContext::new(Some(&f), &[], false, true), CheapContext { preload: vec![], labels: Some(vec!["Velocity (m/s)".into()]) });
+        assert_eq!(CheapContext::new(Some(&f), &[], true, false), CheapContext { preload: vec!["motion-graphs"], labels: None, ..CheapContext::default() });
+        assert_eq!(CheapContext::new(Some(&f), &[], false, true), CheapContext { preload: vec![], labels: Some(vec!["Velocity (m/s)".into()]), ..CheapContext::default() });
     }
 
     #[test]
     fn the_preload_carries_each_schema_exactly_as_get_figure_returns_it() {
-        let text = preload_text(&["motion-graphs", "coordinate-grid"], true);
+        let text = preload_text(&["motion-graphs", "coordinate-grid"], true, false);
         for id in ["motion-graphs", "coordinate-grid"] {
             assert!(text.contains(&super::super::tool_get_context(&json!({"id": id}), true).unwrap()), "{id}");
         }

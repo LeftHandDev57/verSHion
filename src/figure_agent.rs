@@ -29,6 +29,8 @@ mod trace;
 mod judge_detail;
 mod plot_contract;
 mod cheap_figure;
+mod field_docs;
+mod strict_tools;
 pub(crate) use cheap_figure::{CheapContext, CAPTION_RULE};
 pub use judge_detail::{ImageDerivation,TileDerivation};
 pub use trace::{TurnTrace,AttemptTrace,ExecutionTrace};
@@ -150,7 +152,8 @@ pub async fn run_model_for_question_async(request: &str, reference: Option<&[u8]
     let evidence=observation.as_ref().and_then(|o|o.0.facts.as_ref()).map(|facts|format!("Separate source-only observation, made before a candidate existed (unverified model evidence, not a gold reference): {facts}. Recheck it against the actual source pixels; correct any contradictory observation rather than obeying it. Never infer missing marks or answers."));
     let source_plot=observation.as_ref().and_then(|o|o.0.facts.as_ref()).and_then(|facts|facts.get("plot")).filter(|p|!p.is_null());
     let cheap=CheapContext::new(observation.as_ref().and_then(|o|o.0.facts.as_ref()),&crate::ai::question_lines(question),
-        crate::ai::cheap::cheap_flag(crate::ai::cheap::TYPE_IN_CODE),crate::ai::cheap::cheap_flag(crate::ai::cheap::LABEL_CHECK));
+        crate::ai::cheap::cheap_flag(crate::ai::cheap::TYPE_IN_CODE),crate::ai::cheap::cheap_flag(crate::ai::cheap::LABEL_CHECK))
+        .with_tool_flags(crate::ai::cheap::cheap_flag(crate::ai::cheap::STRICT_TOOLS),crate::ai::cheap::cheap_flag(crate::ai::cheap::FIELD_DOCS));
     let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot,&cheap).await;
     if let Some((observation,first))=observation {run.observation=Some(observation);run.first_observation=first;}
     run
@@ -269,11 +272,25 @@ fn context_param_defs(d: &FigureDef, has_reference: bool) -> Vec<ParamDef> {
 }
 
 fn tool_get_context(args: &Json, has_reference: bool) -> Result<String, String> {
+    tool_get_docs(args, has_reference, false)
+}
+
+/// [`tool_get_context`], plus with `field_docs` (`CHEAPIMPORT_FIELD_DOCS`) a `rule:` line under
+/// each parameter [`field_docs::RULES`] documents and the generator's example params.
+fn tool_get_docs(args: &Json, has_reference: bool, field_docs: bool) -> Result<String, String> {
     let id = args.get("id").and_then(Json::as_str).ok_or("get_figure needs args.id")?;
     let d = find(id).ok_or_else(|| format!("no figure with id {id:?}; call list_figures"))?;
     let mut out = format!("{} - {}\n{}\nparams:\n", d.id, d.title, d.blurb);
     for p in context_param_defs(d, has_reference) {
         out.push_str(&format!("  {}\n", describe_param(&p)));
+        if field_docs {
+            for rule in field_docs::rules(d.id, p.key) {
+                out.push_str(&format!("    rule: {rule}\n"));
+            }
+        }
+    }
+    if let Some(example) = field_docs.then(|| field_docs::example(d.id)).flatten() {
+        out.push_str(&format!("example params (generic, not any source's values): {example}\n"));
     }
     if source_answer_default(id, has_reference).is_some() {
         out.push_str("\nSource-copy context: show_answers defaults to false when omitted, null or invalid. An explicit boolean value is preserved. This is also the effective default in previews and the final saved spec; it does not change other supplied content or shading controls.\n");
@@ -357,6 +374,8 @@ struct Rendered {
     notes: Vec<String>,
     geometry:Option<figures::geometry_diagram::SemanticReport>,
     drawing:Option<Json>,
+    /// The SVG the PNG was made from (read by `CHEAPIMPORT_STRICT_TOOLS`' render echo).
+    svg:String,
 }
 
 fn render(id: &str, over: &Json) -> Result<Rendered, String> {
@@ -377,7 +396,7 @@ fn render_context(id: &str, over: &Json, has_reference: bool) -> Result<Rendered
     let svg=if drawing.is_some(){figures::svg::annotate(&svg,d.title,d.blurb)}else{svg};
     let png = figures::to_png(&svg, 1.0).map_err(|e| format!("render failed: {e}"))?;
     let png = flatten_white(&png).unwrap_or(png);
-    Ok(Rendered { spec: spec_for(d.id, &p), png, notes,geometry,drawing })
+    Ok(Rendered { spec: spec_for(d.id, &p), png, notes,geometry,drawing,svg })
 }
 
 /// The SVG a render draws, with the native diagnostics of the generators that report them.
@@ -452,6 +471,41 @@ fn render_args(args: &Json) -> Result<Rendered, String> {
 fn render_args_context(args: &Json, has_reference: bool) -> Result<Rendered, String> {
     let id = args.get("id").and_then(Json::as_str).ok_or("render_figure needs args.id")?;
     render_context(id, args.get("params").unwrap_or(&Json::Null), has_reference)
+}
+
+/// `CHEAPIMPORT_STRICT_TOOLS`: why a render or final of `args` (`{"id", "params"}`) must not be
+/// drawn: a parameter value the generator would not apply exactly as sent, or a spec equal to one
+/// the reviewer rejected in an earlier attempt. `None` lets it through, including an unknown id,
+/// which the normal path reports.
+fn strict_refusal(args: &Json, has_reference: bool, rejected: &[(FigureSpec, Vec<String>)]) -> Option<String> {
+    let id = args.get("id").and_then(Json::as_str)?;
+    let d = find(id)?;
+    let over = args.get("params").unwrap_or(&Json::Null);
+    let issues = strict_tools::param_issues(&context_param_defs(d, has_reference), over);
+    if !issues.is_empty() {
+        return Some(strict_tools::params_refusal(id, &issues));
+    }
+    let spec = spec_for(d.id, &build_params_context(d, over, has_reference).0);
+    rejected.iter().find(|(s, _)| *s == spec).map(|(_, problems)| strict_tools::repeat_refusal(id, problems))
+}
+
+/// `CHEAPIMPORT_STRICT_TOOLS`: in a render or final command, numbers sent to text or choice
+/// parameters become the text the renderer reads them as (see [`strict_tools::numbers_as_text`]).
+fn strict_numbers_as_text(cmd: &mut Json, has_reference: bool) {
+    let args = if cmd.get("final").is_some() { cmd.get_mut("final") }
+        else if cmd.get("tool").and_then(Json::as_str) == Some("render_figure") { cmd.get_mut("args") } else { None };
+    let Some(args) = args else { return };
+    let Some(d) = args.get("id").and_then(Json::as_str).and_then(find) else { return };
+    if let Some(params) = args.get_mut("params") {
+        strict_tools::numbers_as_text(&context_param_defs(d, has_reference), params);
+    }
+}
+
+/// `CHEAPIMPORT_STRICT_TOOLS`: the render echo appended to a render reply, else nothing.
+fn render_echo_text(r: &Rendered, cheap: &CheapContext) -> String {
+    if !cheap.strict_tools { return String::new(); }
+    let echo = strict_tools::render_echo(&r.svg);
+    if echo.is_empty() { String::new() } else { format!("\n{echo}") }
 }
 
 // ---------- the loop ----------
@@ -611,7 +665,7 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
     // CHEAPIMPORT_TYPE_IN_CODE: the generators chosen from the source reading arrive already
     // inspected, so the first turn can render. Discovery and declining stay available.
     if !cheap.preload.is_empty() {
-        first_text.push_str(&cheap_figure::preload_text(&cheap.preload, has_reference));
+        first_text.push_str(&cheap_figure::preload_text(&cheap.preload, has_reference, cheap.field_docs));
         inspected.extend(cheap.preload.iter().map(|id| id.to_string()));
         out.steps.push(StepLog { tool:"preload_figures".into(), summary:cheap.preload.join(", ") });
     }
@@ -667,7 +721,7 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
         }
         turns.push(Turn::new("assistant", raw.clone()));
 
-        let cmd = match parse_reply(&raw) {
+        let mut cmd = match parse_reply(&raw) {
             Ok(c) => {
                 if out.sees.is_none() {
                     out.sees = c.get("sees").and_then(Json::as_str).map(str::to_string);
@@ -686,6 +740,8 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
             }
         };
 
+        if cheap.strict_tools { strict_numbers_as_text(&mut cmd, has_reference); }
+
         if let Some(why) = cmd.get("cannot") {
             let why = why.as_str().map(str::to_string).unwrap_or_else(|| why.to_string());
             if reference.is_some() && !inspected.contains("geometry-diagram") && !offered_geometry {
@@ -693,7 +749,7 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
                 inspected.insert("geometry-diagram".to_string());
                 limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                 out.steps.push(StepLog {tool:"discover_fallback".into(),summary:"inspected geometry-diagram before declining source recreation".into()});
-                let schema = tool_get_context(&json!({"id":"geometry-diagram"}), has_reference).unwrap_or_default();
+                let schema = tool_get_docs(&json!({"id":"geometry-diagram"}), has_reference, cheap.field_docs).unwrap_or_default();
                 turns.push(Turn::new("user",format!("Before declining, inspect this available explicit source renderer. The limitation of one specialized generator is not the capability of the catalog. It can copy the visible 2D projection with editable primitives; preserve only readable givens and do not invent content missing from a crop. If these primitives cover the source, render it and inspect the result, then finish. If they truly cannot represent it, explain why and decline. This recovery is offered only once.\n{schema}\n({} turns left)",limit-step-1)));
                 continue;
             }
@@ -711,13 +767,23 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
         });
         if let Some(id) = drawing.and_then(|a| a.get("id")).and_then(Json::as_str) {
             if !inspected.contains(id) {
-                if let Ok(schema) = tool_get_context(&json!({"id":id}), has_reference) {
+                if let Ok(schema) = tool_get_docs(&json!({"id":id}), has_reference, cheap.field_docs) {
                     inspected.insert(id.to_string());
                     limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                     out.steps.push(StepLog { tool:"get_figure".into(), summary:format!("{id} (required schema before drawing; submitted figure not rendered)") });
                     turns.push(Turn::new("user",format!("Before this generator's first render, inspect its own get_figure schema below. The submitted drawing has NOT been rendered. Use this schema to render and inspect the PNG, then finish. Fetching another generator does not describe this one.\n{schema}\n({} turns left)",limit-step-1)));
                     continue;
                 }
+            }
+        }
+
+        // CHEAPIMPORT_STRICT_TOOLS: refuse a drawing with values the generator would clamp,
+        // ignore or replace, or one the reviewer already rejected, before anything is rendered.
+        if cheap.strict_tools {
+            if let Some(refusal) = drawing.and_then(|a| strict_refusal(a, has_reference, &cheap.rejected)) {
+                out.steps.push(StepLog { tool: "strict_check".into(), summary: brief(&refusal, 120) });
+                turns.push(Turn::new("user", format!("{refusal}\n({} turns left)", limit - step - 1)));
+                continue;
             }
         }
 
@@ -745,7 +811,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                         shown.push(r.spec.clone());
                         limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                         out.steps.push(StepLog {tool:"render_figure".into(),summary:format!("{id} (automatic final preview); spec={}",serde_json::to_string(&r.spec).unwrap_or_default())});
-                        let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}\n({} turns left)",render_feedback_with_contract(id,&r,source_plot),limit-step-1));
+                        let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}{}\n({} turns left)",render_feedback_with_contract(id,&r,source_plot),render_echo_text(&r,cheap),limit-step-1));
                         t.images.push(r.png.clone());
                         turns.push(t);
                         // An automatic preview is not a confirmed final. In particular, a
@@ -810,7 +876,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                 let n = t.lines().count();
                 (t, None, format!("{n} figures"))
             }
-            "get_figure" => match tool_get_context(&args, has_reference) {
+            "get_figure" => match tool_get_docs(&args, has_reference, cheap.field_docs) {
                 Ok(t) => {
                     let id = args.get("id").and_then(Json::as_str).unwrap_or("");
                     inspected.insert(id.to_string());
@@ -821,7 +887,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
             "render_figure" => match render_args_context(&args, has_reference) {
                 Ok(r) => {
                     let id = args.get("id").and_then(Json::as_str).unwrap_or("");
-                    let t = render_feedback_with_contract(id, &r,source_plot);
+                    let t = format!("{}{}", render_feedback_with_contract(id, &r,source_plot), render_echo_text(&r, cheap));
                     let summary = if r.notes.is_empty() { id.to_string() } else { format!("{id} ({} adjusted)", r.notes.len()) };
                     let png = r.png.clone();
                     shown.push(r.spec.clone());
@@ -1077,10 +1143,12 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
     let source_plot=source_plot.filter(|p|!p.is_null());
     let tries = tries.max(1);
     let mut earlier:Vec<String>=Vec::new();let mut drawn=Vec::new();let mut best=None;let mut last=AgentRun::default();let mut history=Vec::new();
+    // CHEAPIMPORT_STRICT_TOOLS: each later attempt is told which specs the reviewer rejected.
+    let mut cheap=cheap.clone();
     for n in 1..=tries {
         let ask=if earlier.is_empty(){request.to_string()}else{retry_request(request,&earlier)};
         let maker_ask=match source_evidence {Some(evidence)=>format!("{ask}\n\n{evidence}"),None=>ask};
-        let mut run=run_with_reference_contract_async(&maker_ask,reference,chat,source_plot,cheap).await;run.tries=n;run.selected_attempt=n;
+        let mut run=run_with_reference_contract_async(&maker_ask,reference,chat,source_plot,&cheap).await;run.tries=n;run.selected_attempt=n;
         if run.declined.is_some() {history.push(AttemptTrace::capture(n,&run,None));run.attempts=history;return run;}
         let Some(spec)=run.spec.clone() else {earlier.push(format!("no figure ({})",run.error.as_deref().unwrap_or("none made")));history.push(AttemptTrace::capture(n,&run,None));last=run;continue;};
         // Reuse the check bound to the actual final preview; no hidden rerender/model call.
@@ -1098,7 +1166,7 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
         }
         let seen=drawn.contains(&spec);drawn.push(spec.clone());
         let (verdict,judge_error)=match(judge.as_mut(),run.png.as_deref()) {
-            (Some(j),Some(fig)) if reference.is_some()=>match j.judge(&judge_request_cheap(request,&spec,cheap),fig,reference).await {Ok(v)=>(Some(v),None),Err(e)=>(None,Some(e))},
+            (Some(j),Some(fig)) if reference.is_some()=>match j.judge(&judge_request_cheap(request,&spec,&cheap),fig,reference).await {Ok(v)=>(Some(v),None),Err(e)=>(None,Some(e))},
             _=>(None,None)
         };
         run.judge_turn=judge.as_mut().and_then(|j|j.take_turn_trace());
@@ -1108,6 +1176,7 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
             Some(v) if v.matches=>{run.attempts=history;return run;},
             Some(v)=>{
                 if seen||n==tries {run.attempts=history;return run;}
+                if cheap.strict_tools {cheap.rejected.push((spec.clone(),v.problems.clone()));}
                 let why=if v.problems.is_empty(){"it does not match".to_string()}else{v.problems.join("; ")};
                 earlier.push(format!("drew {}; a reviewer comparing it with the reference said: {why}",describe(&spec)));best=Some(run);
             }
@@ -1940,7 +2009,7 @@ mod tests {
         assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["get_figure","render_figure","final"]);
         assert_eq!(chat.seen.len(),3);
         // On: the schema arrives in the first turn, so the first reply renders and two turns finish.
-        let cheap=CheapContext{preload:vec!["motion-graphs"],labels:None};
+        let cheap=CheapContext{preload:vec!["motion-graphs"],labels:None,..CheapContext::default()};
         let mut chat=Script::new(&[draw,fin]);
         let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,AgentBudget::DEFAULT,&cheap));
         assert!(run.error.is_none()&&run.spec.as_ref().is_some_and(|s|s.id=="motion-graphs"),"{:?}",run.error);
@@ -1981,7 +2050,7 @@ mod tests {
         assert_eq!(asked,vec![judge_request("copy",run.spec.as_ref().unwrap())]);
         // On with recorded labels the figure lacks: one repair turn naming them, then the same final is accepted.
         // The comparison is literal: "10 cm" is not the drawn "10.0 cm".
-        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10.0 cm".into(),"10 cm".into(),"Bedrock".into()])};
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10.0 cm".into(),"10 cm".into(),"Bedrock".into()]),..CheapContext::default()};
         let (run,chat,asked)=run_with(&[get,&draw,&fin,&fin],&cheap);
         assert!(run.spec.is_some()&&run.error.is_none(),"{:?}",run.error);
         assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["get_figure","render_figure","label_check","final"]);
@@ -1991,13 +2060,13 @@ mod tests {
         assert!(asked[0].starts_with(&judge_request("copy",run.spec.as_ref().unwrap())));
         assert!(asked[0].contains("Found: \"10.0 cm\".")&&asked[0].contains("Not found: \"10 cm\", \"Bedrock\".")&&asked[0].contains("question text")&&asked[0].contains("still a mismatch"));
         // On with every label drawn: no repair turn, and the judge is told what the lookup found.
-        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10.0 cm".into()])};
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10.0 cm".into()]),..CheapContext::default()};
         let (run,chat,asked)=run_with(&[get,&draw,&fin],&cheap);
         assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
         assert_eq!(chat.seen.len(),3);
         assert!(asked[0].contains("Found: \"10.0 cm\".")&&!asked[0].contains("Not found"));
         // No turn left for a repair: the final is accepted as before and the judge hears what is missing.
-        let cheap=CheapContext{preload:vec![],labels:Some(vec!["Bedrock".into()])};
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["Bedrock".into()]),..CheapContext::default()};
         let mut replies=vec![get;MAX_STEPS-2];replies.extend([draw.as_str(),fin.as_str()]);
         let (run,_,asked)=run_with(&replies,&cheap);
         assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
@@ -2122,5 +2191,212 @@ mod tests {
         assert!(input.text.contains("confirm it is dashed or dotted there too")&&input.text.contains("a reversed arrow or chevron is a mismatch"),"hidden-edge style and arrow direction are checked edge by edge");
         assert!(input.text.contains(PROVIDED_FIELD_BORDERS));
         write_trace_fixture("judge-parse-failure",&mut run);
+    }
+}
+
+#[cfg(test)]
+mod strict_and_docs_tests {
+    //! `CHEAPIMPORT_STRICT_TOOLS` and `CHEAPIMPORT_FIELD_DOCS`.
+    use super::*;
+
+    /// Replays canned replies and keeps every user turn the loop sent.
+    struct Replay { replies: Vec<String>, users: Vec<String> }
+    impl Replay {
+        fn new(replies: &[Json]) -> Self { Self { replies: replies.iter().rev().map(Json::to_string).collect(), users: Vec::new() } }
+    }
+    impl Chat for Replay {
+        fn chat(&mut self, turns: &[Turn]) -> Result<String, String> {
+            if let Some(t) = turns.last().filter(|t| t.role == "user") { self.users.push(t.text.clone()); }
+            Ok(self.replies.pop().unwrap_or_else(|| json!({"cannot":"out of replies"}).to_string()))
+        }
+    }
+    /// Rejects every figure with one fixed problem.
+    struct Rejects(usize);
+    impl Judge for Rejects {
+        fn judge(&mut self, _: &str, _: &[u8], _: Option<&[u8]>) -> Result<Verdict, String> {
+            self.0 += 1;
+            Ok(Verdict { matches: false, problems: vec!["sectors are rotated a quarter turn".into()] })
+        }
+    }
+
+    fn pic() -> Vec<u8> {
+        let d = find("pie-chart").unwrap();
+        figures::to_png(&d.svg(&figures::start_params(d)), 1.0).unwrap()
+    }
+    fn strict() -> CheapContext { CheapContext::default().with_tool_flags(true, false) }
+    fn attempt(replies: &[Json], cheap: &CheapContext) -> (AgentRun, Vec<String>) {
+        let mut chat = Replay::new(replies);
+        let pic = pic();
+        let run = crate::ai::block_on(run_with_reference_budget_async("Copy the figure.", Some(&pic), &mut BlockingChat(&mut chat), None, AgentBudget::DEFAULT, cheap));
+        (run, chat.users)
+    }
+    fn get(id: &str) -> Json { json!({"tool":"get_figure","args":{"id":id}}) }
+    fn draw(id: &str, params: Json) -> Json { json!({"tool":"render_figure","args":{"id":id,"params":params}}) }
+
+    #[test]
+    fn flags_off_keep_schemas_and_tool_replies_as_today() {
+        for d in registry() {
+            for has_reference in [false, true] {
+                let args = json!({"id": d.id});
+                assert_eq!(tool_get_docs(&args, has_reference, false), tool_get_context(&args, has_reference), "{}", d.id);
+            }
+        }
+        assert_eq!(CheapContext::default().with_tool_flags(false, false), CheapContext::default());
+        // A value out of range is clamped and rendered with today's note, and nothing is appended.
+        let params = json!({"xmin":0,"xmax":10,"ymin":0,"ymax":3500,"equations":""});
+        let (run, users) = attempt(&[get("coordinate-grid"), draw("coordinate-grid", params.clone())], &CheapContext::default());
+        let rendered = render_context("coordinate-grid", &params, true).unwrap();
+        assert_eq!(users[2], format!("{}\n(6 turns left)", render_feedback_with_contract("coordinate-grid", &rendered, None)));
+        assert!(users[2].contains(r#"param "ymax": asked 3500, used 1000.0 (out of range or not an option)"#), "{}", users[2]);
+        assert_eq!(users[1], format!("{}\n(7 turns left)", tool_get_context(&json!({"id":"coordinate-grid"}), true).unwrap()));
+        assert!(users.iter().all(|u| !u.contains("Not rendered") && !u.contains("What this render shows") && !u.contains("rule:")));
+        assert!(run.steps.iter().all(|s| s.tool != "strict_check"));
+    }
+
+    #[test]
+    fn strict_tools_refuse_out_of_range_unknown_and_unlisted_values_with_the_valid_ones() {
+        let defs = |id: &str| context_param_defs(find(id).unwrap(), true);
+        let issues = strict_tools::param_issues(&defs("coordinate-grid"), &json!({"ymax":3500,"width":300,"xnum":"Every 3rd line","minor":2.5,"square":"false","show_answers":null,"title":5}));
+        let text = issues.join("\n");
+        assert_eq!(issues.len(), 5, "{text}");
+        assert!(text.contains(r#""ymax" (y-axis to): 3500 is outside its range -1000..1000; nearest valid value 1000"#), "{text}");
+        assert!(text.contains(r#""width" is not a parameter of this generator"#), "{text}");
+        assert!(text.contains(r#""Every 3rd line" is not one of its choices (Every line | Every 2nd line | Every 5th line | Every 10th line | No numbers); no choice has 3; nearest valid choice: "Every 2nd line""#), "{text}");
+        assert!(text.contains(r#""minor" (Minor gridlines per step): 2.5 is not a whole number; it takes whole numbers 0..10; nearest valid value 3"#), "{text}");
+        assert!(text.contains(r#""square" (Square cells): "false" is not true or false; send false without quotes"#), "{text}");
+        // Equal distance either side names both neighbours; spelling and case get the exact choice.
+        let bp = strict_tools::param_issues(&defs("box-plot"), &json!({"numbers":"Every 3rd tick"})).join("");
+        assert!(bp.contains(r#"nearest valid choice: "Every 2nd tick" or "Every 4th tick""#), "{bp}");
+        assert!(strict_tools::nearest_choice("every 2nd  TICK", &["Every tick", "Every 2nd tick"]).contains(r#""Every 2nd tick" (choices are case- and spelling-exact)"#));
+        assert!(strict_tools::nearest_choice("Every 12th tick", &["Every tick", "Every 2nd tick", "Every 10th tick"]).contains(r#""Every 10th tick""#));
+        assert!(strict_tools::nearest_choice("Purple stripes", &["Red", "Blue"]).starts_with("no choice is close"));
+        // What the renderer applies as sent is not refused: a number for a numeric choice or text,
+        // a list for a list, a null (left out), an in-range number.
+        assert!(strict_tools::param_issues(&defs("venn-diagram"), &json!({"sets":3,"counts":[1,2,3,4,5,6,7,8],"title":null,"a_name":7})).is_empty());
+        assert!(strict_tools::param_issues(&defs("coordinate-grid"), &json!({"ymax":1000,"minor":2,"square":false})).is_empty());
+
+        // In the loop: nothing is rendered, the reply lists every problem, and a corrected call renders.
+        let bad = json!({"xmin":0,"xmax":10,"ymin":0,"ymax":3500,"equations":"","width":300});
+        let good = json!({"xmin":0,"xmax":10,"ymin":0,"ymax":1000,"ystep":100,"equations":""});
+        let (run, users) = attempt(&[get("coordinate-grid"), draw("coordinate-grid", bad.clone()), json!({"final":{"id":"coordinate-grid","params":bad,"note":"grid"}}), draw("coordinate-grid", good)], &strict());
+        assert!(users[2].starts_with("Not rendered: 2 parameter values are outside what coordinate-grid accepts."), "{}", users[2]);
+        assert!(users[2].contains("nearest valid value 1000") && users[2].ends_with("(6 turns left)"), "{}", users[2]);
+        assert!(users[3].starts_with("Not rendered:"), "a final is checked too: {}", users[3]);
+        assert!(users[4].starts_with("Rendered coordinate-grid.") && users[4].contains("Every value was applied as asked."), "{}", users[4]);
+        // A number sent to a choice or text it is read as is applied, and not reported as a problem.
+        let venn = json!({"sets":3,"a_name":7,"counts":"1, 2, 3, 4, 5, 6, 7, 8"});
+        let (_, users) = attempt(&[get("venn-diagram"), draw("venn-diagram", venn.clone())], &strict());
+        assert!(users[2].starts_with("Rendered venn-diagram.") && users[2].contains("Every value was applied as asked."), "{}", users[2]);
+        let (_, users) = attempt(&[get("venn-diagram"), draw("venn-diagram", venn)], &CheapContext::default());
+        assert!(users[2].contains(r#"param "sets": asked 3, used "3""#), "off keeps today's note: {}", users[2]);
+        let tools: Vec<&str> = run.steps.iter().map(|s| s.tool.as_str()).collect();
+        assert_eq!(tools, ["get_figure", "strict_check", "strict_check", "render_figure", "discover_fallback", "cannot"]);
+        assert!(run.error.is_none(), "a refusal is not a bad reply: {:?}", run.error);
+    }
+
+    #[test]
+    fn strict_tools_refuse_a_spec_the_reviewer_already_rejected() {
+        let pie = json!({"data":"Red, 3\nBlue, 1","title_kind":"None"});
+        // The same spec written differently: a default spelled out still normalises to it.
+        let same = json!({"data":"Red, 3\nBlue, 1","title_kind":"None","dot":false});
+        let other = json!({"data":"Blue, 1\nRed, 3","title_kind":"None"});
+        let replies = [get("pie-chart"), draw("pie-chart", pie.clone()), json!({"final":{"id":"pie-chart","params":pie,"note":"pie"}}),
+            get("pie-chart"), draw("pie-chart", same.clone()), json!({"final":{"id":"pie-chart","params":same,"note":"pie"}}), draw("pie-chart", other.clone()), json!({"final":{"id":"pie-chart","params":other,"note":"pie"}})];
+        let pic = pic();
+        let mut chat = Replay::new(&replies);
+        let mut judge = Rejects(0);
+        let run = crate::ai::block_on(run_with_retries_context_async("Copy.", Some(&pic), &mut BlockingChat(&mut chat), Some(&mut BlockingJudge(&mut judge)), 2, None, None, &strict()));
+        let refusals: Vec<&String> = chat.users.iter().filter(|u| u.starts_with("Not rendered: this exact pie-chart spec")).collect();
+        assert_eq!(refusals.len(), 2, "render and final of the rejected spec are both refused");
+        assert!(refusals[0].contains("the reviewer rejected it for: sectors are rotated a quarter turn."), "{}", refusals[0]);
+        assert_eq!(judge.0, 2);
+        assert_eq!(run.spec.as_ref().unwrap().params["data"], json!("Blue, 1\nRed, 3"));
+        // Off: the same replies render and finish the rejected spec again, and the run stops there.
+        let mut chat = Replay::new(&replies);
+        let mut judge = Rejects(0);
+        let run = crate::ai::block_on(run_with_retries_context_async("Copy.", Some(&pic), &mut BlockingChat(&mut chat), Some(&mut BlockingJudge(&mut judge)), 2, None, None, &CheapContext::default()));
+        assert!(chat.users.iter().all(|u| !u.starts_with("Not rendered")));
+        assert_eq!(run.spec.as_ref().unwrap().params["data"], json!("Red, 3\nBlue, 1"));
+    }
+
+    fn echo(id: &str, params: Json) -> String {
+        strict_tools::render_echo(&render_context(id, &params, true).unwrap().svg)
+    }
+
+    #[test]
+    fn the_render_echo_states_axis_numbers_labels_and_marks() {
+        // Graph family: the printed numbers along each axis, their cadence, and the curve.
+        let e = echo("coordinate-grid", json!({"xmin":0,"xmax":10,"ymin":0,"ymax":1000,"ystep":100,"ynum":"Every 2nd line","square":false,"equations":"y = 50x","points":"A(4, 200)"}));
+        assert!(e.contains("- Numbers in a row (bottom far left, left to right): 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (11 numbers, evenly every 1)"), "{e}");
+        assert!(e.contains("bottom to top): 200, 400, 600, 800, 1000 (5 numbers, evenly every 200)"), "{e}");
+        assert!(e.contains(r#""A" ("#) && e.contains("1 round dot or circle") && e.contains("1 sloped or curved line"), "{e}");
+        // Number-line family: Every 2nd tick counts from the axis start.
+        let e = echo("box-plot", json!({"summary":"12, 18, 22, 27, 35","auto":false,"axis_min":11,"axis_max":37,"axis_step":1,"numbers":"Every 2nd tick"}));
+        assert!(e.contains("left to right): 11, 13, 15, 17, 19, 21, ..., 33, 35, 37 (14 numbers, evenly every 2)"), "{e}");
+        assert!(e.contains("1 filled rectangle"), "{e}");
+        // Region families: where each typed value lands.
+        let e = echo("venn-diagram", json!({"sets":"2","a_name":"A","b_name":"B","counts":"14, 6, 9, 21","totals":false}));
+        assert!(e.contains("left to right): 14, 9, 6 (3 numbers)"), "the 3rd value sits between the 1st and 2nd: {e}");
+        assert!(e.contains(r#""21" (bottom"#), "{e}");
+        let e = echo("pie-chart", json!({"data":"Red, 1\nBlue, 1\nGreen, 1\nGold, 1","labels":"Name","key":"None","title_kind":"None"}));
+        assert!(e.contains(r#""Red" (upper right)"#) && e.contains(r#""Blue" (lower right)"#) && e.contains(r#""Green" (lower left)"#) && e.contains(r#""Gold" (upper left)"#), "{e}");
+        assert!(e.contains("4 filled curved regions"), "{e}");
+        // Before-and-after boxes: each label under its own box.
+        let e = echo("particle-diagram", json!({"boxes":"Before and after","a_count":3,"a2_count":5,"a_charge":"None","b_count":0,"b2_count":0}));
+        assert!(e.contains(r#""Before" (bottom left)"#) && e.contains(r#""After" (bottom right)"#) && e.contains("8 round dots or circles"), "{e}");
+    }
+
+    #[test]
+    fn strict_tools_append_the_echo_to_renders_and_automatic_final_previews() {
+        let params = json!({"data":"Red, 1\nBlue, 1","key":"None","title_kind":"None"});
+        let (_, users) = attempt(&[get("pie-chart"), draw("pie-chart", params.clone()), json!({"final":{"id":"pie-chart","params":{"data":"Red, 2\nBlue, 1","key":"None","title_kind":"None"},"note":"pie"}})], &strict());
+        assert!(users[2].starts_with("Rendered pie-chart.") && users[2].contains("\nWhat this render shows, read from its drawing"), "{}", users[2]);
+        assert!(users[3].starts_with("Your final parameters had not been rendered") && users[3].contains("\nWhat this render shows"), "{}", users[3]);
+    }
+
+    #[test]
+    fn field_docs_add_rule_lines_and_an_example_under_the_parameters_they_explain() {
+        for (id, key, needle) in [
+            ("venn-diagram", "counts", "1st = A only (left), 2nd = B only (right), 3rd = A and B (middle), 4th = outside both"),
+            ("pie-chart", "data", "starts at 12 o'clock and runs CLOCKWISE"),
+            ("particle-diagram", "a2_count", "RIGHT (after) box"),
+            ("gas-syringe", "volume", "the plunger's LEFT, gas-side face"),
+            ("heating-cooling-curve", "phase_names", "Always in HEATING order, even in Cooling"),
+            ("coordinate-grid", "xnum", "counted from 0, not from xmin"),
+        ] {
+            let on = tool_get_docs(&json!({"id": id}), true, true).unwrap();
+            let off = tool_get_context(&json!({"id": id}), true).unwrap();
+            let line = off.lines().find(|l| l.starts_with(&format!("  {key} ("))).unwrap();
+            let after: Vec<&str> = on.lines().skip_while(|l| *l != line).skip(1).take_while(|l| l.starts_with("    rule: ")).collect();
+            assert!(after.iter().any(|r| r.contains(needle)), "{id}.{key}: {after:?}");
+            assert!(on.contains(&format!("example params (generic, not any source's values): {}", field_docs::example(id).unwrap())));
+            assert!(!off.contains("rule:") && !off.contains("example params"));
+            // Removing the additions gives back today's schema exactly.
+            let stripped: String = on.lines().filter(|l| !l.starts_with("    rule: ") && !l.starts_with("example params (")).map(|l| format!("{l}\n")).collect();
+            assert_eq!(stripped, off, "{id}");
+        }
+        // Preloaded schemas and a get_figure reply in the loop carry them too.
+        assert!(cheap_figure::preload_text(&["venn-diagram"], true, true).contains("    rule: Two overlapping sets"));
+        let docs = CheapContext::default().with_tool_flags(false, true);
+        let (_, users) = attempt(&[get("pie-chart")], &docs);
+        assert!(users[1].contains("    rule: 1st line's sector starts at 12 o'clock"), "{}", users[1]);
+    }
+
+    #[test]
+    fn every_documented_parameter_exists_and_every_example_is_valid_and_renders() {
+        for (id, key, rule) in field_docs::RULES {
+            let d = find(id).unwrap_or_else(|| panic!("no generator {id}"));
+            assert!((d.params)().iter().any(|p| p.key == *key), "{id} has no parameter {key}");
+            assert!(!rule.is_empty() && rule.chars().count() <= 200 && !rule.contains('\n'), "{id}.{key}");
+        }
+        let documented: BTreeSet<&str> = field_docs::RULES.iter().map(|(id, _, _)| *id).collect();
+        for id in &documented { assert!(field_docs::example(id).is_some(), "{id} has rules but no example"); }
+        for (id, example) in field_docs::EXAMPLES {
+            let params: Json = serde_json::from_str(example).unwrap_or_else(|e| panic!("{id}: {e}"));
+            let d = find(id).unwrap();
+            assert_eq!(strict_tools::param_issues(&context_param_defs(d, true), &params), Vec::<String>::new(), "{id}");
+            let r = render_context(id, &params, true).unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert!(r.notes.is_empty(), "{id}: {:?}", r.notes);
+        }
     }
 }

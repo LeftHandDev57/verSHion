@@ -16,6 +16,13 @@ pub const TYPE_IN_CODE: &str = "CHEAPIMPORT_TYPE_IN_CODE";
 /// judge, and treat a caption that repeats a question line as question text on every side
 /// (see `figure_agent::cheap_figure`).
 pub const LABEL_CHECK: &str = "CHEAPIMPORT_LABEL_CHECK";
+/// Stricter, more informative figure-tool replies: refuse out-of-range or unknown parameter
+/// values and repeats of a spec the reviewer rejected, and describe what each render shows
+/// (see `figure_agent::strict_tools`).
+pub const STRICT_TOOLS: &str = "CHEAPIMPORT_STRICT_TOOLS";
+/// A one-line rule for order-, position-, edge- and mode-dependent parameters, and a small
+/// example, in every generator schema the figure agent sees (see `figure_agent::field_docs`).
+pub const FIELD_DOCS: &str = "CHEAPIMPORT_FIELD_DOCS";
 
 /// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;
