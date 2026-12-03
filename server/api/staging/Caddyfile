@@ -47,7 +47,11 @@
 		header Cache-Control "no-cache"
 		# A folder path such as /contact/ or /legal/ serves that folder's index.html; anything else with no file is the app.
 		try_files {path} {path}index.html /index.html
-		file_server
+		# tools/precompress-web.sh writes .br beside the wasm and fonts: send those to browsers that take brotli
+		# (smaller than encode gzip's on-the-fly copy, and no compression work per request).
+		file_server {
+			precompressed br
+		}
 	}
 
 	header {

@@ -938,7 +938,7 @@ struct State {
     ai_auto_checked: bool,
     /// A key typed into the AI card for the AI in use (when it has none).
     ai_card_key: String,
-    /// "Sign In to D.A.D" was pressed in the AI card: the app opens the Account window.
+    /// "Sign In" was pressed in the AI card: the app opens the Account window.
     open_account: bool,
 }
 
@@ -2580,7 +2580,7 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
         }
         if !ready && cfg.provider == "account" {
             ui.add(egui::Label::new(theme::muted("The hosted AI needs no key: sign in once and it uses your account's credits.").size(12.0)).wrap());
-            if crate::kit::secondary(ui, "Sign In to D.A.D", 36.0).clicked() { st.open_account = true; }
+            if crate::kit::secondary(ui, "Sign In", 36.0).clicked() { st.open_account = true; }
             ui.add_space(8.0);
         } else if !ready && cfg.uses_key() {
             // The fix for the AI in use, right here: its key, not a trip to Settings.
@@ -2808,7 +2808,7 @@ fn auto_ai(cfg: &crate::ai::AiCfg) -> Option<AutoAi> {
         }
     }
     // A build with its school server built in: D.A.D AI needs only a sign-in, which beats asking a
-    // teacher to go and buy a key. The card then shows one action, Sign In to D.A.D.
+    // teacher to go and buy a key. The card then shows one action, Sign In.
     if crate::share::ShareSettings::built_in().is_some() {
         return Some(AutoAi::Pick(AiPick { provider: "account", model: String::new(), key: None }));
     }
