@@ -1174,7 +1174,16 @@ fn figure_request(stem: &str, rejected: &str) -> String {
 }
 
 fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&str>) -> String {
+    figure_request_for_item_with(stem, rejected, printed_label, cheap::cheap_flag(cheap::LABEL_CHECK))
+}
+
+/// [`figure_request_for_item`] with the `CHEAPIMPORT_LABEL_CHECK` flag passed in. On, the request
+/// also states the caption rule (`figure_agent::cheap_figure::CAPTION_RULE`); off, it is unchanged.
+fn figure_request_for_item_with(stem: &str, rejected: &str, printed_label: Option<&str>, label_check: bool) -> String {
     let mut request = figure_request(stem, rejected);
+    if label_check {
+        request.push_str(&format!("\n{}", crate::figure_agent::CAPTION_RULE));
+    }
     if let Some(marker) = source_item_marker(printed_label) {
         request.push_str(&format!("\nApplication-owned source identification: {marker} is the external worksheet item number, not a diagram label. A padded crop or unverified source observation may include it; do not print that item marker in the recreated figure. Exception: when the same number is printed inside the drawing beside one of its rows or parts (a numbered row of a ladder or table, a numbered leader), it is also that row's label: draw it there exactly as printed, like the other row numbers. Preserve actual dimensions, variables and point names."));
     }
@@ -1210,16 +1219,15 @@ fn copied_source_item_marker(spec: &crate::model::FigureSpec, printed_label: Opt
     visit(&json!(spec.params), &marker).then(|| format!("a printed label {marker:?} copies the external worksheet item number rather than a figure given"))
 }
 
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace() && *c != '$').map(|c| if c == '\u{2212}' || c == '\u{2013}' { '-' } else { c }).collect::<String>().to_lowercase()
 }
 
-/// A visible figure title or caption that repeats a line of the question's own text, which a crop that
-/// reached into the question produces. A legitimate printed title is unlikely to equal a stem line.
-pub(crate) fn copied_question_text(spec: &crate::model::FigureSpec, stem: &str) -> Option<String> {
-    // The short heading lines stacked directly above a pipe table (its title, a spanning column header) are
-    // that table's printed text: a data table is kept both as the stem's table and as its figure, so the figure
-    // printing them copies nothing from the question. A sentence above a table is still question text.
+/// The question's own lines in [`plain`] form, at least 3 characters each. The short heading lines
+/// stacked directly above a pipe table (its title, a spanning column header) are that table's printed
+/// text, not question text: a data table is kept both as the stem's table and as its figure, so the
+/// figure printing them copies nothing from the question. A sentence above a table is still question text.
+pub(crate) fn question_lines(stem: &str) -> Vec<String> {
     let raw: Vec<&str> = stem.lines().collect();
     let heading = |l: &str| { let t = l.trim(); !t.is_empty() && !t.contains(" | ") && t.chars().count() <= 40 && !t.ends_with(['.', '?', ':', '!']) };
     let mut table_text = vec![false; raw.len()];
@@ -1229,7 +1237,13 @@ pub(crate) fn copied_question_text(spec: &crate::model::FigureSpec, stem: &str) 
             while j > 0 && i - j < 3 && heading(raw[j - 1]) { j -= 1; table_text[j] = true; }
         }
     }
-    let lines: Vec<String> = raw.iter().enumerate().filter(|(i, _)| !table_text[*i]).map(|(_, l)| plain(l)).filter(|l| l.chars().count() >= 3).collect();
+    raw.iter().enumerate().filter(|(i, _)| !table_text[*i]).map(|(_, l)| plain(l)).filter(|l| l.chars().count() >= 3).collect()
+}
+
+/// A visible figure title or caption that repeats a line of the question's own text, which a crop that
+/// reached into the question produces. A legitimate printed title is unlikely to equal a stem line.
+pub(crate) fn copied_question_text(spec: &crate::model::FigureSpec, stem: &str) -> Option<String> {
+    let lines = question_lines(stem);
     for (key, value) in &spec.params {
         let lower = key.to_lowercase();
         if !(lower.contains("title") || lower.contains("caption")) || lower.ends_with("_mode") {
@@ -1274,7 +1288,7 @@ struct FigureDone {
 /// One redraw: the figure agent, and one more try when its title copied the question text.
 async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
     let request = figure_request_for_item(&job.stem, "", job.printed_label.as_deref());
-    let mut run = crate::figure_agent::run_model_async(&request, Some(&job.crop), cfg).await;
+    let mut run = crate::figure_agent::run_model_for_question_async(&request, Some(&job.crop), cfg, &job.stem).await;
     let mut executions = Vec::new();
     let mut earlier_steps = Vec::new();
     // A title that copies a line of the question text is how a crop that reached into the question
@@ -1282,7 +1296,7 @@ async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
     let mut leak = record_figure_execution(&mut run, &job.stem, job.printed_label.as_deref(), &mut executions);
     if let Some(problem) = leak.clone() {
         earlier_steps = std::mem::take(&mut run.steps);
-        run = crate::figure_agent::run_model_async(&figure_request_for_item(&job.stem, &problem, job.printed_label.as_deref()), Some(&job.crop), cfg).await;
+        run = crate::figure_agent::run_model_for_question_async(&figure_request_for_item(&job.stem, &problem, job.printed_label.as_deref()), Some(&job.crop), cfg, &job.stem).await;
         leak = record_figure_execution(&mut run, &job.stem, job.printed_label.as_deref(), &mut executions);
     }
     earlier_steps.append(&mut run.steps);
@@ -2194,6 +2208,27 @@ pub(crate) mod tests {
         let two_way = "The two-way table shows whether 100 students have a job.\nPart-time Jobs\nHas a job\nClass | Yes | No\nJuniors | 36 | 24";
         assert!(copied_question_text(&spec("Part-time Jobs", "Text"), two_way).is_none(), "a title above a spanning header is table text");
         assert!(copied_question_text(&spec("The two-way table shows whether 100 students have a job.", "Text"), two_way).is_some(), "a sentence above a table is question text");
+    }
+
+    #[test]
+    fn label_check_flag_states_one_caption_rule_on_every_side_and_off_keeps_todays_request() {
+        let stem = "Rocks change from one type to another.\n(a) Write a process in each empty box.";
+        let caption = "(a) Write a process in each empty box.";
+        // Off: exactly today's request.
+        let today = figure_request_for_item_with(stem, "", Some("3"), false);
+        assert!(!today.contains(crate::figure_agent::CAPTION_RULE));
+        assert!(today.starts_with(&figure_request(stem, "")) && today.contains("do not print that item marker"));
+        // On: the maker is told to leave such a caption out ...
+        let on = figure_request_for_item_with(stem, "", Some("3"), true);
+        assert!(on.contains(crate::figure_agent::CAPTION_RULE));
+        assert_eq!(on.replacen(&format!("\n{}", crate::figure_agent::CAPTION_RULE), "", 1), today);
+        // ... the code text check does not require it, while a real printed title still is ...
+        let facts = json!({"structure": "A rock cycle diagram.", "labels": [caption, "Magma"]});
+        let ctx = crate::figure_agent::CheapContext::new(Some(&facts), &question_lines(stem), false, true);
+        assert_eq!(ctx.labels, Some(vec!["Magma".to_string()]));
+        // ... and a figure title that repeats it is still rejected as copied question text.
+        let titled = crate::model::FigureSpec { id: "flowchart".into(), params: [("title".to_string(), json!(caption))].into() };
+        assert!(copied_question_text(&titled, stem).is_some());
     }
 
     #[test]

@@ -28,6 +28,8 @@ use crate::model::FigureSpec;
 mod trace;
 mod judge_detail;
 mod plot_contract;
+mod cheap_figure;
+pub(crate) use cheap_figure::{CheapContext, CAPTION_RULE};
 pub use judge_detail::{ImageDerivation,TileDerivation};
 pub use trace::{TurnTrace,AttemptTrace,ExecutionTrace};
 
@@ -123,6 +125,13 @@ impl AsyncChat for BlockingChat<'_> {
 
 /// Runs the very same local tools and rendering loop in a browser future.
 pub async fn run_model_async(request: &str, reference: Option<&[u8]>, cfg: &AiCfg) -> AgentRun {
+    run_model_for_question_async(request,reference,cfg,"").await
+}
+
+/// [`run_model_async`] for a worksheet item whose question text is `question`. The question is
+/// used only by `CHEAPIMPORT_LABEL_CHECK` (see [`cheap_figure::CAPTION_RULE`]); with the
+/// cheap-import flags off this is [`run_model_async`] exactly.
+pub async fn run_model_for_question_async(request: &str, reference: Option<&[u8]>, cfg: &AiCfg, question: &str) -> AgentRun {
     let started=if cfg.operation.is_none() {
         match crate::ai::begin_service_async(cfg,"figure",0).await { Ok(s)=>s,Err(e)=>return AgentRun{error:Some(e),..AgentRun::default()} }
     } else { crate::ai::Started {cfg:cfg.clone(),credits:0,left:None} };
@@ -140,7 +149,9 @@ pub async fn run_model_async(request: &str, reference: Option<&[u8]>, cfg: &AiCf
     }else{(None,None)};
     let evidence=observation.as_ref().and_then(|o|o.0.facts.as_ref()).map(|facts|format!("Separate source-only observation, made before a candidate existed (unverified model evidence, not a gold reference): {facts}. Recheck it against the actual source pixels; correct any contradictory observation rather than obeying it. Never infer missing marks or answers."));
     let source_plot=observation.as_ref().and_then(|o|o.0.facts.as_ref()).and_then(|facts|facts.get("plot")).filter(|p|!p.is_null());
-    let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot).await;
+    let cheap=CheapContext::new(observation.as_ref().and_then(|o|o.0.facts.as_ref()),&crate::ai::question_lines(question),
+        crate::ai::cheap::cheap_flag(crate::ai::cheap::TYPE_IN_CODE),crate::ai::cheap::cheap_flag(crate::ai::cheap::LABEL_CHECK));
+    let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot,&cheap).await;
     if let Some((observation,first))=observation {run.observation=Some(observation);run.first_observation=first;}
     run
 }
@@ -359,12 +370,7 @@ fn render_context(id: &str, over: &Json, has_reference: bool) -> Result<Rendered
     if id == "polar-grid" { figures::polar::validate(&p)?; }
     if id == "direction-field" { figures::direction_field::validate(&p)?; }
     let geometry=if id=="geometry-diagram"{Some(figures::geometry_diagram::semantic_report(&p)?)}else{None};
-    let (svg,drawing) = match id {
-        "coordinate-grid" => { let (svg,report)=figures::math::grid_render_with_diagnostics(&p); (svg,Some(report)) },
-        "scatterplot" => { let (svg,report)=figures::stats::scatter::render_with_diagnostics(&p); (svg,Some(report)) },
-        "direction-field" => { let (svg,report)=figures::direction_field::render_with_diagnostics(&p); (svg,Some(report)) },
-        _ => (d.svg(&p),None),
-    };
+    let (svg,drawing) = draw(d,&p);
     if drawing.as_ref().is_some_and(|d|d["status"]=="unsupported_request"){
         return Err(format!("The requested drawing cannot be rendered safely: {}. Reduce the axis extension or grid-step/window ratio.",drawing.as_ref().unwrap()["reason"].as_str().unwrap_or("unsupported native request")));
     }
@@ -372,6 +378,21 @@ fn render_context(id: &str, over: &Json, has_reference: bool) -> Result<Rendered
     let png = figures::to_png(&svg, 1.0).map_err(|e| format!("render failed: {e}"))?;
     let png = flatten_white(&png).unwrap_or(png);
     Ok(Rendered { spec: spec_for(d.id, &p), png, notes,geometry,drawing })
+}
+
+/// The SVG a render draws, with the native diagnostics of the generators that report them.
+fn draw(d:&FigureDef,p:&Params)->(String,Option<Json>){
+    match d.id {
+        "coordinate-grid" => { let (svg,report)=figures::math::grid_render_with_diagnostics(p); (svg,Some(report)) },
+        "scatterplot" => { let (svg,report)=figures::stats::scatter::render_with_diagnostics(p); (svg,Some(report)) },
+        "direction-field" => { let (svg,report)=figures::direction_field::render_with_diagnostics(p); (svg,Some(report)) },
+        _ => (d.svg(p),None),
+    }
+}
+
+/// The text a saved figure draws (its SVG `<text>` elements), for `CHEAPIMPORT_LABEL_CHECK`.
+fn spec_texts(spec:&FigureSpec)->Vec<String>{
+    find(&spec.id).map(|d|cheap_figure::svg_texts(&draw(d,&figures::spec::params_from_spec(d,spec)).0)).unwrap_or_default()
 }
 
 fn geometry_warnings(r:&Rendered)->String{r.geometry.as_ref().filter(|g|!g.warnings.is_empty()).map(|g|format!(" Geometry checks to resolve against the source: {}",g.warnings.join(" "))).unwrap_or_default()}
@@ -573,28 +594,37 @@ pub fn run_with_reference(request: &str, reference: Option<&[u8]>, chat: &mut dy
 }
 
 pub async fn run_with_reference_async<C: AsyncChat + ?Sized>(request: &str, reference: Option<&[u8]>, chat: &mut C) -> AgentRun {
-    run_with_reference_contract_async(request,reference,chat,None).await
+    run_with_reference_contract_async(request,reference,chat,None,&CheapContext::default()).await
 }
 
-async fn run_with_reference_contract_async<C:AsyncChat+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,source_plot:Option<&Json>)->AgentRun {
-    run_with_reference_budget_async(request,reference,chat,source_plot,AgentBudget::current()).await
+async fn run_with_reference_contract_async<C:AsyncChat+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,source_plot:Option<&Json>,cheap:&CheapContext)->AgentRun {
+    run_with_reference_budget_async(request,reference,chat,source_plot,AgentBudget::current(),cheap).await
 }
 
 /// One attempt within `budget.steps` turns (plus `budget.recovery` reserved recovery turns).
-async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,source_plot:Option<&Json>,budget:AgentBudget)->AgentRun {
+async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,source_plot:Option<&Json>,budget:AgentBudget,cheap:&CheapContext)->AgentRun {
     let mut out = AgentRun {tries:1,selected_attempt:1,..AgentRun::default()};
-    let mut first = Turn::new("user", format!("Request: {request}"));
+    let native_tools = chat.native_tools();
+    let has_reference = reference.is_some();
+    let mut inspected = BTreeSet::new();
+    let mut first_text = format!("Request: {request}");
+    // CHEAPIMPORT_TYPE_IN_CODE: the generators chosen from the source reading arrive already
+    // inspected, so the first turn can render. Discovery and declining stay available.
+    if !cheap.preload.is_empty() {
+        first_text.push_str(&cheap_figure::preload_text(&cheap.preload, has_reference));
+        inspected.extend(cheap.preload.iter().map(|id| id.to_string()));
+        out.steps.push(StepLog { tool:"preload_figures".into(), summary:cheap.preload.join(", ") });
+    }
+    let mut first = Turn::new("user", first_text);
     if let Some(img) = reference {
         first.images.push(img.to_vec());
     }
-    let native_tools = chat.native_tools();
-    let has_reference = reference.is_some();
     let mut turns = vec![Turn::new("system", system_prompt_steps(has_reference, native_tools, budget.steps)), first];
     let mut bad = 0;
     let mut asked_note = false;
+    let mut label_repair_sent = false;
     let mut last: Option<Rendered> = None;
     let mut shown = Vec::new();
-    let mut inspected = BTreeSet::new();
     let mut offered_geometry = false;
     let mut limit = budget.steps;
     let mut retried_empty_answer = false;
@@ -728,6 +758,18 @@ If anything the request asked for is not in the figure (a value beyond the gener
                         if let Some(reason)=source_plot_conflict(&check) {
                             out.steps.push(StepLog{tool:"final".into(),summary:format!("rejected: {reason}")});
                             turns.push(Turn::new("user",format!("{reason} Compare the unchanged source pixels and correct only a real mismatch. The source-only reading is unverified; if it is wrong or genuinely uncertain, decline with the specific reason rather than force a misleading figure. Existing turn limits still apply.\n{check}")));
+                            continue;
+                        }
+                    }
+                    // CHEAPIMPORT_LABEL_CHECK: a final whose own text lacks printed labels the
+                    // source reading recorded gets one repair turn naming them, before any review.
+                    // Sending the same final again accepts it; the judge is told what is missing.
+                    if let Some(required)=cheap.labels.as_ref().filter(|_|!label_repair_sent&&step+1<limit) {
+                        let missing=cheap_figure::missing_labels(required,&spec_texts(&r.spec));
+                        if !missing.is_empty() {
+                            label_repair_sent=true;
+                            out.steps.push(StepLog{tool:"label_check".into(),summary:format!("{id}: missing {}",brief(&missing.join(", "),120))});
+                            turns.push(Turn::new("user",cheap_figure::label_feedback(&missing,limit-step-1)));
                             continue;
                         }
                     }
@@ -1017,16 +1059,28 @@ pub fn run_with_retries(request: &str, reference: Option<&[u8]>, chat: &mut dyn 
 pub async fn run_with_retries_async<C: AsyncChat+?Sized,J:AsyncJudge+?Sized>(
     request: &str, reference: Option<&[u8]>, chat: &mut C, judge: Option<&mut J>, tries:usize,
 ) -> AgentRun {
-    run_with_retries_context_async(request,reference,chat,judge,tries,None,None).await
+    run_with_retries_context_async(request,reference,chat,judge,tries,None,None,&CheapContext::default()).await
 }
-async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,mut judge:Option<&mut J>,tries:usize,source_evidence:Option<&str>,source_plot:Option<&Json>)->AgentRun {
+
+/// [`judge_request`] plus, with `CHEAPIMPORT_LABEL_CHECK`, the caption rule and the code text
+/// check of this figure ([`cheap_figure::judge_note`]). Without the flag it is unchanged.
+fn judge_request_cheap(request:&str,spec:&FigureSpec,cheap:&CheapContext)->String{
+    let mut ask=judge_request(request,spec);
+    if let Some(required)=&cheap.labels {
+        ask.push_str(&cheap_figure::judge_note(required,&cheap_figure::missing_labels(required,&spec_texts(spec))));
+    }
+    ask
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,mut judge:Option<&mut J>,tries:usize,source_evidence:Option<&str>,source_plot:Option<&Json>,cheap:&CheapContext)->AgentRun {
     let source_plot=source_plot.filter(|p|!p.is_null());
     let tries = tries.max(1);
     let mut earlier:Vec<String>=Vec::new();let mut drawn=Vec::new();let mut best=None;let mut last=AgentRun::default();let mut history=Vec::new();
     for n in 1..=tries {
         let ask=if earlier.is_empty(){request.to_string()}else{retry_request(request,&earlier)};
         let maker_ask=match source_evidence {Some(evidence)=>format!("{ask}\n\n{evidence}"),None=>ask};
-        let mut run=run_with_reference_contract_async(&maker_ask,reference,chat,source_plot).await;run.tries=n;run.selected_attempt=n;
+        let mut run=run_with_reference_contract_async(&maker_ask,reference,chat,source_plot,cheap).await;run.tries=n;run.selected_attempt=n;
         if run.declined.is_some() {history.push(AttemptTrace::capture(n,&run,None));run.attempts=history;return run;}
         let Some(spec)=run.spec.clone() else {earlier.push(format!("no figure ({})",run.error.as_deref().unwrap_or("none made")));history.push(AttemptTrace::capture(n,&run,None));last=run;continue;};
         // Reuse the check bound to the actual final preview; no hidden rerender/model call.
@@ -1044,7 +1098,7 @@ async fn run_with_retries_context_async<C:AsyncChat+?Sized,J:AsyncJudge+?Sized>(
         }
         let seen=drawn.contains(&spec);drawn.push(spec.clone());
         let (verdict,judge_error)=match(judge.as_mut(),run.png.as_deref()) {
-            (Some(j),Some(fig)) if reference.is_some()=>match j.judge(&judge_request(request,&spec),fig,reference).await {Ok(v)=>(Some(v),None),Err(e)=>(None,Some(e))},
+            (Some(j),Some(fig)) if reference.is_some()=>match j.judge(&judge_request_cheap(request,&spec,cheap),fig,reference).await {Ok(v)=>(Some(v),None),Err(e)=>(None,Some(e))},
             _=>(None,None)
         };
         run.judge_turn=judge.as_mut().and_then(|j|j.take_turn_trace());
@@ -1079,7 +1133,7 @@ mod tests {
         let fin=json!({"final":{"id":"coordinate-grid","params":params,"note":"Attempted supplied grid."}}).to_string();for _ in 0..10{commands.push(fin.clone());}
         let mut chat=Script::new(&commands.iter().map(String::as_str).collect::<Vec<_>>());let mut judge=NeverJudge;
         let source=source_requiring_right_shaft_overhang();
-        let run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),1,Some("PRIVATE_SOURCE_GUIDANCE"),Some(&source)));
+        let run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),1,Some("PRIVATE_SOURCE_GUIDANCE"),Some(&source),&CheapContext::default()));
         assert!(run.error.as_deref().is_some_and(|e|e.starts_with(SOURCE_PLOT_CONFLICT)),"{:?}",run.error);
         assert!(run.review.is_none()&&run.judge_turn.is_none());assert_eq!(run.attempts.len(),1);
         let check=run.attempts[0].source_plot_check.as_ref().unwrap();assert!(!check["issues"].as_array().unwrap().is_empty());
@@ -1094,7 +1148,7 @@ mod tests {
         let bad=json!({"equations":"","arrows":false,"xmin":0,"xmax":4,"ymin":0,"ymax":4,"square":false});let mut good=bad.clone();good["x_right_extension"]=json!(0.5);
         let commands=[json!({"tool":"get_figure","args":{"id":"coordinate-grid"}}),json!({"tool":"render_figure","args":{"id":"coordinate-grid","params":bad}}),json!({"final":{"id":"coordinate-grid","params":bad,"note":"Initial supplied grid."}}),json!({"tool":"render_figure","args":{"id":"coordinate-grid","params":good}}),json!({"final":{"id":"coordinate-grid","params":good,"note":"Corrected supplied shaft."}})].map(|v|v.to_string());
         let mut chat=Script::new(&commands.iter().map(String::as_str).collect::<Vec<_>>());let mut judge=IsolatedJudge{calls:0};let source=source_requiring_right_shaft_overhang();
-        let run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),1,Some("PRIVATE_SOURCE_GUIDANCE"),Some(&source)));
+        let run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),1,Some("PRIVATE_SOURCE_GUIDANCE"),Some(&source),&CheapContext::default()));
         assert!(run.error.is_none()&&run.review.as_ref().is_some_and(|v|v.matches),"{:?}",run.error);assert_eq!(judge.calls,1);
         assert!(run.source_plot_check.as_ref().unwrap()["issues"].as_array().unwrap().is_empty());
         assert_eq!(run.spec.as_ref().unwrap().params["x_right_extension"],json!(0.5));
@@ -1799,7 +1853,7 @@ mod tests {
         struct ReviewWithoutEvidence;
         impl Judge for ReviewWithoutEvidence {fn judge(&mut self,request:&str,_:&[u8],_:Option<&[u8]>)->Result<Verdict,String>{assert!(!request.contains("PRIVATE_SOURCE_READ"));Ok(Verdict{matches:true,problems:Vec::new()})}}
         let(a,_)=two_figures();let mut chat=Script::checked_finals(&[&final_for(&a,"{}")]);let mut judge=ReviewWithoutEvidence;
-        let mut run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),3,Some("PRIVATE_SOURCE_READ"),None));
+        let mut run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),3,Some("PRIVATE_SOURCE_READ"),None,&CheapContext::default()));
         assert!(run.review.as_ref().unwrap().matches);assert!(chat.seen[0][1].text.contains("PRIVATE_SOURCE_READ"));
         let execution=run.take_execution_trace();assert_eq!(execution.selected_attempt,1);assert_eq!(execution.attempts.len(),1);assert!(run.attempts.is_empty());
     }
@@ -1834,14 +1888,14 @@ mod tests {
         for budget in [few,default] {
             let mut commands=vec![get,draw];commands.extend(std::iter::repeat_n(get,budget.steps));
             let mut chat=Script::new(&commands);
-            let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,budget));
+            let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,budget,&CheapContext::default()));
             assert_eq!(chat.seen.len(),budget.steps);
             assert!(run.note.contains("turn limit")&&run.spec.is_some()&&run.error.is_none());
             assert!(run.turns.iter().all(|t|t.limit<=budget.cap()));
         }
         // With nothing rendered the capped attempt fails as before (the import keeps the crop).
         let mut chat=Script::new(&vec![get;MAX_STEPS+GENERIC_RECOVERY_STEPS]);
-        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,few));
+        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,few,&CheapContext::default()));
         assert_eq!(chat.seen.len(),FEW_TRIES_MAX_STEPS);
         assert!(run.spec.is_none()&&run.error.as_deref().unwrap().contains("used all its turns"));
         // Two attempts: the first render plus one repair told what the reviewer saw, then it stops.
@@ -1872,6 +1926,80 @@ mod tests {
             assert!(ModelJudge::parse_verdict_with("a malformed reviewer reply".into(),tolerant).is_err());
             assert!(ModelJudge::parse_verdict_with(r#"{"problems":[]}"#.into(),tolerant).unwrap_err().contains("no matches field"));
         }
+    }
+
+    #[test]
+    fn type_in_code_preload_lets_the_first_turn_render_and_off_is_todays_discovery() {
+        let draw=r#"{"tool":"render_figure","args":{"id":"motion-graphs","params":{}}}"#;
+        let fin=r#"{"final":{"id":"motion-graphs","params":{},"note":"Position-time graph."}}"#;
+        let schema=tool_get_context(&json!({"id":"motion-graphs"}),true).unwrap();
+        // Off: the first turn is today's and the agent must fetch the schema before its first render.
+        let mut chat=Script::new(&[draw,draw,fin]);
+        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,AgentBudget::DEFAULT,&CheapContext::default()));
+        assert_eq!(chat.seen[0][1].text,"Request: Draw.");
+        assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["get_figure","render_figure","final"]);
+        assert_eq!(chat.seen.len(),3);
+        // On: the schema arrives in the first turn, so the first reply renders and two turns finish.
+        let cheap=CheapContext{preload:vec!["motion-graphs"],labels:None};
+        let mut chat=Script::new(&[draw,fin]);
+        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,AgentBudget::DEFAULT,&cheap));
+        assert!(run.error.is_none()&&run.spec.as_ref().is_some_and(|s|s.id=="motion-graphs"),"{:?}",run.error);
+        assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["preload_figures","render_figure","final"]);
+        assert_eq!(chat.seen.len(),2);
+        let first=&chat.seen[0][1];
+        assert!(first.text.starts_with("Request: Draw.")&&first.text.contains(&schema)&&first.images==vec![PIC.to_vec()]);
+        assert_eq!(chat.seen[0][0].text,system_prompt(true,false),"the system prompt is unchanged");
+        // Discovery and declining stay available: another generator still gets its own schema.
+        let other=r#"{"tool":"render_figure","args":{"id":"geometry-diagram","params":{}}}"#;
+        let mut chat=Script::new(&[r#"{"tool":"list_figures","args":{}}"#,other,other,r#"{"final":{"id":"geometry-diagram","params":{},"note":"Explicit drawing."}}"#]);
+        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,AgentBudget::DEFAULT,&cheap));
+        assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["preload_figures","list_figures","get_figure","render_figure","final"]);
+        let mut chat=Script::new(&[r#"{"cannot":"No listed generator fits."}"#,r#"{"cannot":"Still no fit."}"#]);
+        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,AgentBudget::DEFAULT,&cheap));
+        assert!(run.declined.is_some());
+    }
+
+    struct CapturingJudge{requests:Vec<String>}
+    impl Judge for CapturingJudge{fn judge(&mut self,request:&str,_:&[u8],_:Option<&[u8]>)->Result<Verdict,String>{self.requests.push(request.to_string());Ok(Verdict{matches:true,problems:vec![]})}}
+
+    #[test]
+    fn label_check_sends_one_repair_turn_before_review_and_off_never_does(){
+        let params=json!({"diagram":{"nodes":{"A":[30,30],"B":[170,130]},"segments":[{"from":"A","to":"B"}],"labels":[{"at":[100,80],"text":"10.0 cm"}]}});
+        let get=r#"{"tool":"get_figure","args":{"id":"geometry-diagram"}}"#;
+        let draw=json!({"tool":"render_figure","args":{"id":"geometry-diagram","params":params}}).to_string();
+        let fin=json!({"final":{"id":"geometry-diagram","params":params,"note":"Copied the segment."}}).to_string();
+        assert!(spec_texts(&render("geometry-diagram",&params).unwrap().spec).contains(&"10.0 cm".to_string()));
+        let run_with=|replies:&[&str],cheap:&CheapContext|{
+            let mut chat=Script::new(replies);let mut judge=CapturingJudge{requests:vec![]};
+            let run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),1,None,None,cheap));
+            (run,chat,judge.requests)
+        };
+        // Off: no check, no repair turn, and the judge gets today's request.
+        let (run,chat,asked)=run_with(&[get,&draw,&fin],&CheapContext::default());
+        assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
+        assert_eq!(chat.seen.len(),3);
+        assert_eq!(asked,vec![judge_request("copy",run.spec.as_ref().unwrap())]);
+        // On with a recorded label the figure lacks: one repair turn naming it, then the same final is accepted.
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10 cm".into(),"Magnesium".into()])};
+        let (run,chat,asked)=run_with(&[get,&draw,&fin,&fin],&cheap);
+        assert!(run.spec.is_some()&&run.error.is_none(),"{:?}",run.error);
+        assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["get_figure","render_figure","label_check","final"]);
+        let repair=&chat.seen[3].last().unwrap().text;
+        assert!(repair.contains("\"Magnesium\"")&&!repair.contains("\"10 cm\""),"trailing zeros are not a missing label: {repair}");
+        assert_eq!(asked.len(),1);
+        assert!(asked[0].starts_with(&judge_request("copy",run.spec.as_ref().unwrap()))&&asked[0].contains("Not found: \"Magnesium\"")&&asked[0].contains("question text"));
+        // On with every label drawn: no repair turn, and the judge is told the text was checked.
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10 cm".into()])};
+        let (run,chat,asked)=run_with(&[get,&draw,&fin],&cheap);
+        assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
+        assert_eq!(chat.seen.len(),3);
+        assert!(asked[0].contains("All were found")&&asked[0].contains("Focus on geometry"));
+        // No turn left for a repair: the final is accepted as before and the judge hears what is missing.
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["Magnesium".into()])};
+        let mut replies=vec![get;MAX_STEPS-2];replies.extend([draw.as_str(),fin.as_str()]);
+        let (run,_,asked)=run_with(&replies,&cheap);
+        assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
+        assert!(asked[0].contains("Not found: \"Magnesium\""));
     }
 
     #[test]

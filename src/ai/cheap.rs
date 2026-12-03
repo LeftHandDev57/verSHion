@@ -9,6 +9,13 @@ use serde_json::Value;
 pub const TOLERANT_JSON: &str = "CHEAPIMPORT_TOLERANT_JSON";
 /// Fewer and shorter figure-agent attempts (see `figure_agent::AgentBudget`).
 pub const FEW_TRIES: &str = "CHEAPIMPORT_FEW_TRIES";
+/// Choose likely figure generators in code from the source observation's description and hand
+/// the agent their schemas in its first turn (see `figure_agent::cheap_figure`).
+pub const TYPE_IN_CODE: &str = "CHEAPIMPORT_TYPE_IN_CODE";
+/// Check the observation's printed labels against the figure's own text in code before the
+/// judge, and treat a caption that repeats a question line as question text on every side
+/// (see `figure_agent::cheap_figure`).
+pub const LABEL_CHECK: &str = "CHEAPIMPORT_LABEL_CHECK";
 
 /// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;
