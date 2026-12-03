@@ -88,7 +88,7 @@ pub fn start() {
                     fade_loader().await;
                     el.remove();
                 }
-                Err(e) => show_error(&document, &format!("D.A.D failed to start: {e:?}")),
+                Err(e) => show_error(&document, &format!("verSHion failed to start: {e:?}")),
             }
         }
     });

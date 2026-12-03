@@ -690,6 +690,16 @@ impl crate::App {
     }
 }
 
+/// A file opened from outside the app (dropped on the window, the command line, a host app) goes to
+/// this page, staged for a question bank.
+pub fn open_external(app: &mut crate::App, name: &str, bytes: Vec<u8>) {
+    let mut st = ST.with(|s| std::mem::take(&mut *s.borrow_mut()));
+    st.inited = true;
+    add_bytes(app, &mut st, name, bytes, "file");
+    ST.with(|s| *s.borrow_mut() = st);
+    app.screen = crate::Screen::Imports;
+}
+
 // ----- the bank's Import modal (the same import, in place over the bank) -----
 
 fn modal_key() -> egui::Id {
@@ -1239,19 +1249,15 @@ fn page(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &mut S
         };
         ui.allocate_ui_with_layout(Vec2::new(w, 0.0), Layout::top_down(Align::Min), |ui| {
             ui.set_max_width(w);
-            // This page fills exam question banks. The dock's Import is the one for MyOpenMath
-            // question code: name this one for its own job and point there, so "Import" is not two
-            // pages that promise different things.
+            // This page fills exam question banks; D.A.D.'s import of MyOpenMath question code is the
+            // Import item's other tab, so "Import" is one place with two clearly named tools.
+            crate::screens::tool_tabs(app, ui, crate::screens::ToolPair::Import, false);
             kit::page_header(
                 ui,
                 &[],
                 "Import into a question bank",
                 Some("For exams and question banks: pasted text, files, spreadsheets or a photo of a worksheet. We work out the format for you."),
             );
-            if kit::link(ui, "MyOpenMath question code has its own page: Import MyOpenMath questions", true).clicked() {
-                crate::momui::request_destination(ui.ctx(), crate::momui::Destination::Import);
-                app.screen = crate::Screen::Mom;
-            }
             // Spaced so the history heading and its first line sit in the first view at 1280x800
             // and at 760 wide while nothing is staged.
             let empty = st.sources.is_empty();

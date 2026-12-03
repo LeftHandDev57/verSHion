@@ -521,17 +521,17 @@ fn main() -> Result<(), eframe::Error> {
         })
         .unwrap_or([1180.0, 780.0]);
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/favicon-48x48.png"))
-        .expect("bundled D.A.D. icon is a valid PNG");
+        .expect("bundled verSHion icon is a valid PNG");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("D.A.D")
+            .with_title("verSHion")
             .with_icon(icon)
             .with_decorations(true)
             .with_inner_size(size)
             .with_min_inner_size([760.0, 520.0]),
         ..Default::default()
     };
-    eframe::run_native("D.A.D", options, Box::new(|cc| Ok(Box::new(Desktop::new(&cc.egui_ctx)))))
+    eframe::run_native("verSHion", options, Box::new(|cc| Ok(Box::new(Desktop::new(&cc.egui_ctx)))))
 }
 fn import_pdf_headless(pdf: &str) {
     let bytes = std::fs::read(pdf).unwrap_or_else(|e| panic!("cannot read {pdf}: {e}"));

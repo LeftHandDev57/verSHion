@@ -784,7 +784,24 @@ struct Job {
 enum Step { #[default] Describe, Try, Copy }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) enum Destination { #[default] Questions, Import, Convert, Share }
+pub(crate) enum Destination {
+    #[default] Questions, Import, Convert, Share,
+    /// D.A.D.'s own page as the teacher left it (Questions or Convert): what verSHion's D.A.D. dock
+    /// item opens. Only ever requested, never reported as the active destination.
+    Page,
+}
+
+/// D.A.D.'s two jobs, write a question and convert a worksheet, as a tab strip at the top of its
+/// page (verSHion's dock has one D.A.D. item, where D.A.D.'s own dock had one item each).
+fn dad_tabs(ui: &mut Ui, converting: bool) {
+    let mut pick = None;
+    ui.horizontal(|ui| {
+        if crate::kit::chip_toggle(ui, "Write a question", !converting).clicked() && converting { pick = Some(Destination::Questions); }
+        if crate::kit::chip_toggle(ui, "Convert a worksheet", converting).clicked() && !converting { pick = Some(Destination::Convert); }
+    });
+    ui.add_space(10.0);
+    if let Some(destination) = pick { request_destination(ui.ctx(), destination); }
+}
 
 pub(crate) fn request_destination(ctx: &egui::Context, destination: Destination) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("dad_destination_request"), destination));
@@ -972,7 +989,8 @@ thread_local! {
 
 /// What a running job is called, for the dock while the teacher is on another screen. None when
 /// nothing runs, or while the Questions page itself is drawing (it shows the job in full).
-/// The dock item (0 Questions, 1 Convert) and what to call it while a job runs elsewhere.
+/// What to call it while a job runs elsewhere, with the job's page (0 Questions, 1 Convert); verSHion's
+/// dock shows both on its one D.A.D. item.
 pub fn job_label() -> Option<(usize, &'static str)> {
     ST.with(|state| {
         let Ok(st) = state.try_borrow() else { return JOB_LABEL.with(std::cell::Cell::get) };
@@ -1140,20 +1158,34 @@ impl crate::App {
             && st.browser.layout() == crate::mom::desktop_browser::Layout::Full;
         #[cfg(target_arch = "wasm32")]
         let browser_full = false;
-        crate::screens::shell_frame(self, ctx, !browser_full, |_app, ui| {
+        // D.A.D.'s own page (Questions, Convert) wears its wordmark; its import and share tools sit
+        // under verSHion's Import and Shared items and keep verSHion's plain header.
+        let draw = |app: &mut crate::App, st: &mut State| crate::screens::shell_frame(app, ctx, !browser_full, |app, ui| {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(surface) = st.browser.surface() {
                 browser_layout(ui, st.browser.layout(), |ui, browser| {
                     if browser {
-                        if st.browser.surface() == Some(surface) { browser_workspace(ui, &mut st, surface); }
+                        if st.browser.surface() == Some(surface) { browser_workspace(ui, st, surface); }
                     } else {
-                        question_workspace(ui, ctx, &mut st, &cfg, chosen);
+                        question_workspace(ui, ctx, st, &cfg, chosen);
                     }
                 });
                 return;
             }
-            question_workspace(ui, ctx, &mut st, &cfg, chosen);
+            // The strip that switches between this page's two jobs (or, on Import and Share, between
+            // verSHion's tool and D.A.D.'s): in verSHion's dock they are one item each.
+            match st.tool_page {
+                Some(Destination::Import) => crate::screens::tool_tabs(app, ui, crate::screens::ToolPair::Import, true),
+                Some(Destination::Share) => crate::screens::tool_tabs(app, ui, crate::screens::ToolPair::Share, true),
+                _ => dad_tabs(ui, st.step == Step::Describe && st.worksheet_mode),
+            }
+            question_workspace(ui, ctx, st, &cfg, chosen);
         });
+        if st.tool_page.is_none() {
+            crate::pageshell::with_dad_wordmark(|| draw(self, &mut st));
+        } else {
+            draw(self, &mut st);
+        }
         if let Some(p) = st.ai_pick.take() {
             self.settings.ai_provider = p.provider.to_string();
             self.settings.ai_model = p.model;
@@ -1207,6 +1239,7 @@ fn question_workspace(ui: &mut Ui, ctx: &egui::Context, st: &mut State, cfg: &cr
                 st.tool_page = None;
                 if st.step == Step::Describe { st.worksheet_mode = false; }
             }
+            Some(Destination::Page) => st.tool_page = None,
             None => {}
         }
     }

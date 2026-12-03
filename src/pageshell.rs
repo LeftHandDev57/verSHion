@@ -147,8 +147,22 @@ pub fn header_with(ui: &mut Ui, crumbs: &str, title: &str, sub: Option<&str>, mu
     header_impl(ui, crumbs, title, sub, Some(&mut actions));
 }
 
-/// The wordmark's width in every page header.
+/// The wordmark's width in a page header.
 const WORDMARK_W: f32 = 208.0;
+
+thread_local! {
+    /// Set while D.A.D.'s own page draws: only that page wears the D.A.D. wordmark. Every other
+    /// screen is verSHion's and keeps the plain header.
+    static DAD_WORDMARK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Draw `f` with the D.A.D. wordmark in its page headers (D.A.D.'s Questions and Convert page).
+pub(crate) fn with_dad_wordmark<R>(f: impl FnOnce() -> R) -> R {
+    let before = DAD_WORDMARK.with(|w| w.replace(true));
+    let out = f();
+    DAD_WORDMARK.with(|w| w.set(before));
+    out
+}
 
 /// The D.A.D wordmark for the current theme, loaded once per theme and kept in egui's memory.
 fn wordmark_texture(ctx: &egui::Context) -> Option<egui::TextureHandle> {
@@ -184,7 +198,7 @@ fn header_impl(ui: &mut Ui, crumbs: &str, title: &str, sub: Option<&str>, action
     };
     let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
     let available = ui.available_width();
-    let Some(texture) = wordmark_texture(ui.ctx()) else {
+    let Some(texture) = DAD_WORDMARK.with(std::cell::Cell::get).then(|| wordmark_texture(ui.ctx())).flatten() else {
         title_block(ui);
         if let Some(actions) = actions {
             ui.add_space(8.0);

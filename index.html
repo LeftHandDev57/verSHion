@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>D.A.D · Dynamic Assessment Developer</title>
-  <link data-trunk rel="icon" href="assets/icons/favicon.ico" sizes="16x16 32x32 48x48" />
-  <link data-trunk rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml" sizes="any" />
+  <title>verSHion</title>
+  <link data-trunk rel="icon" href="assets/icons/favicon.ico" sizes="48x48" />
+  <link data-trunk rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml" />
   <link data-trunk rel="copy-file" href="assets/icons/apple-touch-icon.png" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
   <link data-trunk rel="copy-file" href="assets/icons/site.webmanifest" />
@@ -13,8 +13,8 @@
   <link data-trunk rel="copy-file" href="assets/icons/icon-512.png" />
   <link data-trunk rel="copy-file" href="assets/icons/icon-maskable-512.png" />
   <link rel="manifest" href="site.webmanifest" />
-  <meta name="theme-color" content="#234839" />
-  <link data-trunk rel="copy-file" href="assets/dad-logo.svg" />
+  <meta name="theme-color" content="#2F5D46" />
+  <link data-trunk rel="copy-file" href="assets/loading-logo.svg" />
   <link data-trunk rel="copy-dir" href="assets/help" data-target-path="help" />
   <link data-trunk rel="copy-dir" href="licenses" data-target-path="licenses" />
   <!-- The contact page (the shared Left Hand Dev form), served at /contact/ beside the app. -->
@@ -47,26 +47,28 @@
   <style>
     :root {
       color-scheme: light dark;
-      --dad-desk: #fff5df;
-      --dad-card: #fffdf8;
-      --dad-ink: #234839;
-      --dad-edge: #9c8672;
+      --app-desk: #f7f4ed;
+      --app-card: #fffdf8;
+      --app-ink: #2b211c;
+      --app-edge: #bda995;
+      --app-accent: #2f6144;
     }
     /* egui-web's hidden text-input element (the keyboard/IME bridge) sits at the text caret, 1px
        wide, and shows a sliver of the last typed character there; keep its text invisible */
     body > input { color: transparent !important; background: transparent !important; }
     html, body { margin: 0; height: 100%; overflow: hidden; }
     body {
-      background: var(--dad-desk);
-      color: var(--dad-ink);
+      background: var(--app-desk);
+      color: var(--app-ink);
       font-family: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --dad-desk: #211c18;
-        --dad-card: #2b2520;
-        --dad-ink: #fff5df;
-        --dad-edge: #85725f;
+        --app-desk: #211c18;
+        --app-card: #2b2520;
+        --app-ink: #ece4dc;
+        --app-edge: #6d5c4b;
+        --app-accent: #9dcba0;
       }
     }
     #vershion_canvas { display: block; width: 100vw; height: 100vh; }
@@ -76,15 +78,11 @@
       background: inherit; transition: opacity .35s ease;
     }
     #vershion_loading img {
-      width: min(88vw, 390px); height: auto;
+      width: min(52vw, 340px); height: auto;
       max-height: 60vh;
     }
-    @media (prefers-reduced-motion: no-preference) {
-      #vershion_loading img { animation: dad-loading-logo 2s ease-in-out infinite; }
-    }
-    @keyframes dad-loading-logo {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.035); }
+    @media (prefers-reduced-motion: reduce) {
+      #vershion_loading img { animation: none !important; }
     }
     #vershion_loading p { margin: 12px 24px; max-width: 46ch; line-height: 1.45; }
     #vershion_loading progress:not([hidden]) {
@@ -92,12 +90,12 @@
       width: min(16rem, 70vw);
       height: .75rem;
       margin: 1rem auto 0;
-      accent-color: var(--dad-ink);
+      accent-color: var(--app-accent);
     }
     #mom-bookmark-setup {
       width: min(25rem, calc(100vw - 4rem)); max-height: calc(100vh - 4rem);
-      padding: 1.5rem; overflow: auto; border: 1px solid var(--dad-edge);
-      border-radius: 12px; background: var(--dad-card); color: var(--dad-ink);
+      padding: 1.5rem; overflow: auto; border: 1px solid var(--app-edge);
+      border-radius: 12px; background: var(--app-card); color: var(--app-ink);
     }
     #mom-bookmark-setup::backdrop { background: #0008; }
     #mom-bookmark-setup h2 { margin-top: 0; }
@@ -108,7 +106,7 @@
     }
     #mom-bookmark-setup nav { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin-top: 1rem; }
     #mom-bookmark-setup .continue {
-      padding: .55rem .7rem; border-radius: 8px; background: #234839;
+      padding: .55rem .7rem; border-radius: 8px; background: #2f6144;
       color: white; font-weight: 600; text-decoration: none;
     }
     #mom-bookmark-address { box-sizing: border-box; width: 100%; }
@@ -128,12 +126,12 @@
 <body>
   <div id="vershion_loading">
     <div>
-      <img src="dad-logo.svg" alt="D.A.D · Dynamic Assessment Developer" />
-      <progress id="dad-startup-progress" max="100" value="0" aria-label="D.A.D. startup"></progress>
+      <img src="loading-logo.svg" alt="Loading verSHion" />
+      <progress id="dad-startup-progress" max="100" value="0" aria-label="verSHion startup"></progress>
       <p><span id="vershion_loading_status" role="status">Downloading the browser app</span> <span id="dad-startup-percent" aria-hidden="true">0%</span></p>
-      <p id="dad-startup-detail">Getting the app code and fonts your browser needs to open D.A.D.</p>
+      <p id="dad-startup-detail">Getting the app code and fonts your browser needs to open verSHion.</p>
       <p>First load takes the longest. Your browser can reuse the downloaded files on later visits.</p>
-      <noscript><p>D.A.D needs JavaScript and WebGL2.</p></noscript>
+      <noscript><p>verSHion needs JavaScript and WebGL2.</p></noscript>
     </div>
   </div>
   <canvas id="vershion_canvas"></canvas>

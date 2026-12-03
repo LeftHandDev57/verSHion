@@ -179,7 +179,8 @@ impl App {
         }
     }
 
-    /// Screens where a file dropped on the window goes to Questions (Import or Convert, by type).
+    /// Screens where a file dropped on the window is routed by [`App::open_import_bytes`]: on D.A.D.'s
+    /// page to its Import or Convert (by type), elsewhere to verSHion's Import.
     /// Imports, Banks, Exams, Grade and Figures take drops of their own, as do the bank Import window
     /// and the resolve-images dialog (either can open over Home), and the browser workspace is the
     /// teacher's MyOpenMath tab.
@@ -199,7 +200,9 @@ impl App {
         painter.rect(rect, 16.0, theme::card().gamma_multiply(0.92), egui::Stroke::new(3.0, theme::accent_col()), egui::StrokeKind::Inside);
         painter.text(rect.center() - egui::vec2(0.0, 14.0), egui::Align2::CENTER_CENTER, "Drop to add",
             egui::FontId::proportional(26.0), theme::ink());
-        let where_to = if matches!(self.screen, Screen::Mom) && crate::momui::picture_drop_target(self.settings.ai_provider != "claude-cli") {
+        let where_to = if !matches!(self.screen, Screen::Mom) {
+            "It goes to Import, ready to add to a question bank."
+        } else if crate::momui::picture_drop_target(self.settings.ai_provider != "claude-cli") {
             "A photo becomes this question's reference picture. Question files go to Import; PDF and Word worksheets go to Convert."
         } else {
             "Question files go to Import. Worksheets (PDF, Word, photos) go to Convert."
@@ -210,7 +213,15 @@ impl App {
 
     /// Opens a file already in memory (browser drop/picker, officecraft `deliver`).
     pub fn open_import_bytes(&mut self, name: &str, bytes: Vec<u8>) {
-        if matches!(self.screen, Screen::Mom) && crate::momui::take_dropped_picture(name, &bytes, self.settings.ai_provider != "claude-cli") {
+        let on_dad = matches!(self.screen, Screen::Mom);
+        if on_dad && crate::momui::take_dropped_picture(name, &bytes, self.settings.ai_provider != "claude-cli") {
+            return;
+        }
+        // Outside D.A.D.'s page a file goes to verSHion's Import, for a question bank, as it always
+        // did; only MyOpenMath question code (.php), which a bank can't take, goes to D.A.D.
+        let php = name.rsplit_once('.').is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("php"));
+        if !on_dad && !php {
+            crate::importui::open_external(self, name, bytes);
             return;
         }
         if crate::momui::is_question_file(name, &bytes) {
@@ -245,8 +256,8 @@ impl App {
         theme::set_dark(settings.dark, Some(ctx));
         let app = App {
             store: Store::load(),
-            // D.A.D opens on its MyOpenMath question workspace.
-            screen: Screen::Mom,
+            // verSHion opens on Get Started for a first visit, Home after that (screens.rs).
+            screen: Screen::Welcome,
             bank: None,
             exam: None,
             qedit: None,

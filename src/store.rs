@@ -23,7 +23,7 @@ fn store_dir_from_env() -> PathBuf {
     data_base().join("vershion")
 }
 
-/// A `portable` file beside the app keeps its data in a sibling `DAD-data` directory.
+/// A `portable` file beside the app keeps its data in a sibling `verSHion-data` directory.
 fn portable_dir() -> Option<PathBuf> {
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -41,7 +41,7 @@ fn portable_dir() -> Option<PathBuf> {
             }
         };
         if dir.join("portable").is_file() {
-            return Some(dir.join("DAD-data"));
+            return Some(dir.join("verSHion-data"));
         }
     }
     None

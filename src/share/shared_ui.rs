@@ -128,6 +128,9 @@ impl crate::App {
     /// The Shared screen.
     pub fn draw_shared(&mut self, ctx: &egui::Context) {
         crate::screens::shell_frame(self, ctx, true, |app, ui| {
+            // D.A.D.'s MyOpenMath question packages are the Shared item's other tab.
+            crate::screens::tool_tabs(app, ui, crate::screens::ToolPair::Share, false);
+            if !matches!(app.screen, crate::Screen::Shared) { return; }
             let crate::App { shared, account, browse, mine, store, qedit, .. } = app;
             if shared.draw(ui, account, browse, mine, &mut store.banks, &store.exams) {
                 store.save_banks();

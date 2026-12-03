@@ -27,7 +27,7 @@ on:
 permissions:
   contents: write
 
-# The D.A.D server these packages talk to (D.A.D AI credits, sharing) and where its legal pages
+# The verSHion server these packages talk to (AI credits, sharing) and where its legal pages
 # live, from the repository's Actions variables (Settings > Secrets and variables > Actions >
 # Variables). Unset or empty, the packages are built without a server, as before; build.rs refuses
 # an address that isn't https.
@@ -61,7 +61,7 @@ jobs:
         run: tools/package.sh x86_64-unknown-linux-gnu
       - uses: actions/upload-artifact@v4
         with:
-          name: DAD-x86_64-unknown-linux-gnu
+          name: verSHion-x86_64-unknown-linux-gnu
           path: dist/desktop/*.tar.gz
           if-no-files-found: error
       - name: Attach to a draft release
@@ -97,7 +97,7 @@ jobs:
           # archive still gets its signature verified but is not launched.
           sandbox=$(mktemp -d)
           ditto -x -k dist/desktop/*.zip "$sandbox"
-          apps=("$sandbox"/*/DAD.app)
+          apps=("$sandbox"/*/verSHion.app)
           app="${apps[0]}"
           app_dir=$(dirname "$app")
           codesign --verify --deep --strict "$app"
@@ -105,11 +105,11 @@ jobs:
             echo "no Rosetta on this runner: skipping launch of the Intel build"; exit 0
           fi
           touch "$app_dir/portable"
-          XDG_DATA_HOME="$sandbox/data" VERSHION_SEED=1 "$app/Contents/MacOS/DAD"
-          test -s "$app_dir/DAD-data/banks.json"
+          XDG_DATA_HOME="$sandbox/data" VERSHION_SEED=1 "$app/Contents/MacOS/verSHion"
+          test -s "$app_dir/verSHion-data/banks.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: DAD-${{ matrix.target }}
+          name: verSHion-${{ matrix.target }}
           path: dist/desktop/*.zip
           if-no-files-found: error
       - name: Attach to a draft release

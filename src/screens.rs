@@ -1021,33 +1021,43 @@ impl crate::App {
         let who = self.account.model.me.as_ref().map(|m| (initials_of(&m.display_name, &m.email), m.email.clone()));
         use crate::momui::Destination;
         use crate::Screen;
-        let destinations = [Destination::Questions, Destination::Convert, Destination::Import, Destination::Share];
         let mut active = [false; DOCK_NAV.len()];
-        match self.screen {
-            Screen::Mom => {
-                let current = crate::momui::active_destination(root.ctx());
-                for (item, destination) in active.iter_mut().zip(destinations) { *item = destination == current; }
-            }
-            Screen::Figures => active[4] = true,
-            // The older import and sharing pages are reached through Import and Share too: the dock
-            // still says where you are.
-            Screen::Imports => active[2] = true,
-            Screen::Shared => active[3] = true,
-            Screen::Settings | Screen::Account => active[5] = true,
-            _ => {}
-        }
+        let item = match &self.screen {
+            Screen::Home => Some(DOCK_HOME),
+            Screen::Banks | Screen::BankEdit(_) => Some(DOCK_BANKS),
+            Screen::Exams | Screen::ExamEdit(_) => Some(DOCK_EXAMS),
+            Screen::Grade => Some(DOCK_GRADE),
+            Screen::Imports => Some(DOCK_IMPORT),
+            Screen::Figures => Some(DOCK_FIGURES),
+            Screen::Shared => Some(DOCK_SHARED),
+            // D.A.D.'s import and share tools live under verSHion's Import and Shared items.
+            Screen::Mom => Some(match crate::momui::active_destination(root.ctx()) {
+                Destination::Import => DOCK_IMPORT,
+                Destination::Share => DOCK_SHARED,
+                _ => DOCK_DAD,
+            }),
+            Screen::Settings | Screen::Account => Some(DOCK_ACCOUNT),
+            _ => None,
+        };
+        if let Some(i) = item { active[i] = true; }
         let wants_report = crate::alphanote::wants_dock(root.ctx());
-        // A job that keeps going while the teacher is elsewhere says so on the Questions item.
-        let working = crate::momui::job_label().filter(|(item, _)| !active[*item]);
+        // A D.A.D. job that keeps going while the teacher is elsewhere says so on the D.A.D. item.
+        let working = crate::momui::job_label().map(|(_, word)| (DOCK_DAD, word)).filter(|(i, _)| !active[*i]);
         let out = draw_dock(root, active, who.as_ref(), wants_report, theme::is_dark(), working);
         if let Some(i) = out.picked {
-            self.screen = match destinations.get(i) {
-                Some(destination) => {
-                    crate::momui::request_destination(root.ctx(), *destination);
+            self.screen = match i {
+                DOCK_HOME => Screen::Home,
+                DOCK_BANKS => Screen::Banks,
+                DOCK_EXAMS => Screen::Exams,
+                DOCK_GRADE => Screen::Grade,
+                DOCK_IMPORT => Screen::Imports,
+                DOCK_FIGURES => Screen::Figures,
+                DOCK_SHARED => Screen::Shared,
+                DOCK_DAD => {
+                    crate::momui::request_destination(root.ctx(), Destination::Page);
                     Screen::Mom
                 }
-                None if i == 4 => Screen::Figures,
-                None => Screen::Settings,
+                _ => Screen::Settings,
             };
         }
         if out.theme_pressed {
@@ -1059,17 +1069,64 @@ impl crate::App {
 }
 
 /// The dock's nav items, in order: icon and visible label (also the accessible name).
-/// The two core jobs (write a question, convert a worksheet) come first.
-const DOCK_NAV: [(NavIcon, &str); 6] = [
-    (NavIcon::Pencil, "Questions"),
-    (NavIcon::Exams, "Convert"),
+/// verSHion's pages, then D.A.D. (write a MyOpenMath question, convert a worksheet), then the account.
+const DOCK_NAV: [(NavIcon, &str); 9] = [
+    (NavIcon::Home, "Home"),
+    (NavIcon::Banks, "Banks"),
+    (NavIcon::Exams, "Exams"),
+    (NavIcon::Grade, "Grade"),
+    // Question banks and, on its second tab, D.A.D.'s MyOpenMath question import.
     (NavIcon::Import, "Import"),
-    (NavIcon::Shared, "Share"),
     (NavIcon::Figures, "Figures"),
-    // One item for the account and the settings, with the gear every app uses for Settings;
-    // signed in, it wears the person's initials in a filled disc, as Google does.
-    (NavIcon::Gear, "Settings"),
+    // Teachers' shared pool and, on its second tab, D.A.D.'s MyOpenMath question packages.
+    (NavIcon::Shared, "Shared"),
+    (NavIcon::Pencil, "D.A.D."),
+    // One item for the account and the settings: signed in, it wears the person's initials,
+    // a filled disc as Google does; signed out, the plain person icon.
+    (NavIcon::Account, "Account"),
 ];
+const DOCK_HOME: usize = 0;
+const DOCK_BANKS: usize = 1;
+const DOCK_EXAMS: usize = 2;
+const DOCK_GRADE: usize = 3;
+const DOCK_IMPORT: usize = 4;
+const DOCK_FIGURES: usize = 5;
+const DOCK_SHARED: usize = 6;
+const DOCK_DAD: usize = 7;
+const DOCK_ACCOUNT: usize = 8;
+
+/// Import and Shared each hold two tools: verSHion's (question banks and exams) and D.A.D.'s
+/// (MyOpenMath question code).
+#[derive(Clone, Copy)]
+pub(crate) enum ToolPair { Import, Share }
+
+/// The strip at the top of Import and Shared that switches between verSHion's tool and D.A.D.'s.
+/// `dad` is true on D.A.D.'s side.
+pub(crate) fn tool_tabs(app: &mut crate::App, ui: &mut egui::Ui, pair: ToolPair, dad: bool) {
+    let (ours, theirs) = match pair {
+        ToolPair::Import => ("Question banks", "MyOpenMath questions"),
+        ToolPair::Share => ("Shared by teachers", "MyOpenMath packages"),
+    };
+    let mut pick = None;
+    ui.horizontal(|ui| {
+        if crate::kit::chip_toggle(ui, ours, !dad).clicked() && dad { pick = Some(false); }
+        if crate::kit::chip_toggle(ui, theirs, dad).clicked() && !dad { pick = Some(true); }
+    });
+    ui.add_space(10.0);
+    match (pick, pair) {
+        (Some(true), ToolPair::Import) => {
+            crate::momui::request_destination(ui.ctx(), crate::momui::Destination::Import);
+            app.screen = crate::Screen::Mom;
+        }
+        (Some(true), ToolPair::Share) => {
+            crate::momui::request_destination(ui.ctx(), crate::momui::Destination::Share);
+            app.screen = crate::Screen::Mom;
+        }
+        (Some(false), ToolPair::Import) => app.screen = crate::Screen::Imports,
+        (Some(false), ToolPair::Share) => app.screen = crate::Screen::Shared,
+        (None, _) => {}
+    }
+}
 
 /// What the dock drew and what was pressed this frame.
 struct DockOut {
@@ -1121,7 +1178,7 @@ fn draw_dock(root: &mut egui::Ui, active: [bool; DOCK_NAV.len()], who: Option<&(
             ui.add_space(2.0);
 
             for (i, (icon, label)) in DOCK_NAV.into_iter().enumerate() {
-                let badge = if matches!(icon, NavIcon::Gear) { who } else { None };
+                let badge = if matches!(icon, NavIcon::Account) { who } else { None };
                 let label = working.filter(|(item, _)| *item == i).map_or(label, |(_, word)| word);
                 if dock_item(ui, icon, label, active[i], item_w, narrow, badge) {
                     out.picked = Some(i);

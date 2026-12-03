@@ -18,7 +18,7 @@ export default function initialize() {
     // with reduced motion. It replaces the bar with an error message if startup fails.
     const ready = new MutationObserver(() => {
         if (splash.style.opacity === "0" || !splash.isConnected) {
-            update(100, "D.A.D. is ready.", "Your workspace is ready to use.");
+            update(100, "verSHion is ready.", "Your workspace is ready to use.");
             ready.disconnect();
         } else if (!progress.isConnected) {
             ready.disconnect();
@@ -35,7 +35,7 @@ export default function initialize() {
             if (value < 90) {
                 update(value, undefined, `${mb(current)} of ${mb(total)} MB of app code received (uncompressed).`);
             } else {
-                update(90, "Starting the app engine", "Your browser is preparing the code that runs D.A.D.");
+                update(90, "Starting the app engine", "Your browser is preparing the code that runs verSHion.");
             }
         },
         onSuccess() {
@@ -47,8 +47,8 @@ export default function initialize() {
             progress.hidden = true;
             percent.hidden = true;
             detail.hidden = true;
-            status.textContent = "D.A.D. couldn't load. Refresh to try again.";
-            console.error("D.A.D. could not initialize WebAssembly", error);
+            status.textContent = "verSHion couldn't load. Refresh to try again.";
+            console.error("verSHion could not initialize WebAssembly", error);
         },
     };
 }

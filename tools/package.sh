@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Portable desktop packages of D.A.D: nothing to install, no admin rights.
-#   Linux:  dist/desktop/DAD-<version>-linux-<arch>.tar.gz  (DAD + engine/ in one folder)
-#   macOS:  dist/desktop/DAD-<version>-macos-<arch>.zip     (DAD.app; engine in Contents/Resources)
-# The question checker's files ship beside the app; PHP is fetched once on first use (see
-# src/mom/localengine.rs). Put a file named `portable` next to DAD or DAD.app to keep data in DAD-data/.
+# Portable desktop packages of verSHion: nothing to install, no admin rights.
+#   Linux:  dist/desktop/verSHion-<version>-linux-<arch>.tar.gz  (verSHion + engine/ in one folder)
+#   macOS:  dist/desktop/verSHion-<version>-macos-<arch>.zip     (verSHion.app; engine in Contents/Resources)
+# D.A.D.'s question checker files ship beside the app; PHP is fetched once on first use (see
+# src/mom/localengine.rs). Put a file named `portable` next to verSHion or verSHion.app to keep data
+# in verSHion-data/.
 # usage: tools/package.sh [rust-target-triple]     (default: this machine)
 # Builds with the `dist` profile (.cargo/config.toml): release with thin LTO, ~5x faster to build
-# than fat LTO for a ~10% larger download. DAD_PROFILE=release gives the smallest binary.
+# than fat LTO for a ~10% larger download. VERSHION_PROFILE=release gives the smallest binary.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TARGET="${1:-}"
@@ -21,36 +22,36 @@ case "${TARGET:-$(rustc -vV | sed -n 's/^host: //p')}" in
 esac
 
 engine/browser/checker-files.sh target/checker-files
-PROFILE="${DAD_PROFILE:-dist}"
+PROFILE="${VERSHION_PROFILE:-${DAD_PROFILE:-dist}}"
 cargo build --profile "$PROFILE" --locked --bin vershion ${TARGET:+--target "$TARGET"}
 BIN="target/${TARGET:+$TARGET/}$PROFILE/vershion"
 
-NAME="DAD-$VERSION-$PLAT"
+NAME="verSHion-$VERSION-$PLAT"
 OUT="dist/desktop"
 rm -rf "$OUT/$NAME" && mkdir -p "$OUT/$NAME"
 README="$OUT/$NAME/README.txt"
 
 if [ "$OS" = Darwin ]; then
-  APP="$OUT/$NAME/DAD.app"
+  APP="$OUT/$NAME/verSHion.app"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  cp "$BIN" "$APP/Contents/MacOS/DAD"
+  cp "$BIN" "$APP/Contents/MacOS/verSHion"
   cp -R target/checker-files "$APP/Contents/Resources/engine"
   # The icon, from the 512 px PNG (iconutil wants a .iconset of sizes).
-  ICONSET="$(mktemp -d)/DAD.iconset"; mkdir -p "$ICONSET"
+  ICONSET="$(mktemp -d)/verSHion.iconset"; mkdir -p "$ICONSET"
   for s in 16 32 128 256 512; do
     sips -z $s $s assets/icons/icon-512.png --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
     d=$((s * 2)); [ $d -le 512 ] && sips -z $d $d assets/icons/icon-512.png --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
   done
-  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/DAD.icns"
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/verSHion.icns"
   cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>DAD</string>
-  <key>CFBundleDisplayName</key><string>D.A.D</string>
-  <key>CFBundleIdentifier</key><string>com.shuff57.dad</string>
-  <key>CFBundleExecutable</key><string>DAD</string>
-  <key>CFBundleIconFile</key><string>DAD</string>
+  <key>CFBundleName</key><string>verSHion</string>
+  <key>CFBundleDisplayName</key><string>verSHion</string>
+  <key>CFBundleIdentifier</key><string>com.shuff57.vershion</string>
+  <key>CFBundleExecutable</key><string>verSHion</string>
+  <key>CFBundleIconFile</key><string>verSHion</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION#v}</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
@@ -59,9 +60,9 @@ if [ "$OS" = Darwin ]; then
 PLIST
   LICENSES="$APP/Contents/Resources"
 else
-  cp "$BIN" "$OUT/$NAME/DAD"
+  cp "$BIN" "$OUT/$NAME/verSHion"
   cp -r target/checker-files "$OUT/$NAME/engine"
-  cp assets/icons/icon-512.png "$OUT/$NAME/DAD.png"
+  cp assets/icons/icon-512.png "$OUT/$NAME/verSHion.png"
   LICENSES="$OUT/$NAME"
 fi
 cp LICENSE "$LICENSES/LICENSE.txt"
@@ -69,15 +70,16 @@ cp engine/LICENSE.md "$LICENSES/ENGINE-LICENSE.md"
 cp licenses/PDFium-Foxit-fonts.txt "$LICENSES/"
 
 cat > "$README" <<TXT
-D.A.D $VERSION ($PLAT)
+verSHion $VERSION ($PLAT)
 
-Writes MyOpenMath questions with an AI, checks them in a built-in copy of IMathAS, lets you try
-them as a student, and adds them to MyOpenMath for you.
+Question banks, printable exams and grading, plus D.A.D.: writes MyOpenMath questions with an AI,
+checks them in a built-in copy of IMathAS, lets you try them as a student, and adds them to
+MyOpenMath for you.
 
-Start: $( [ "$OS" = Darwin ] && echo "open DAD.app (the first time: right-click it, choose Open, then Open)" || echo "run ./DAD" )
-Nothing to install. The first question check downloads the checker's PHP once (about 12 MB).
+Start: $( [ "$OS" = Darwin ] && echo "open verSHion.app (the first time: right-click it, choose Open, then Open)" || echo "run ./verSHion" )
+Nothing to install. D.A.D.'s first question check downloads the checker's PHP once (about 12 MB).
 Keep all your data next to the app (USB stick, locked-down computer): create an empty file named
-"portable" next to $( [ "$OS" = Darwin ] && echo "DAD.app" || echo "DAD" ).
+"portable" next to $( [ "$OS" = Darwin ] && echo "verSHion.app" || echo "verSHion" ).
 
 The app is MIT-licensed; the IMathAS question checker it runs is GPL-2.0-only (see the licenses).
 TXT
