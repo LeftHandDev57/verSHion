@@ -1979,27 +1979,29 @@ mod tests {
         assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
         assert_eq!(chat.seen.len(),3);
         assert_eq!(asked,vec![judge_request("copy",run.spec.as_ref().unwrap())]);
-        // On with a recorded label the figure lacks: one repair turn naming it, then the same final is accepted.
-        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10 cm".into(),"Magnesium".into()])};
+        // On with recorded labels the figure lacks: one repair turn naming them, then the same final is accepted.
+        // The comparison is literal: "10 cm" is not the drawn "10.0 cm".
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10.0 cm".into(),"10 cm".into(),"Bedrock".into()])};
         let (run,chat,asked)=run_with(&[get,&draw,&fin,&fin],&cheap);
         assert!(run.spec.is_some()&&run.error.is_none(),"{:?}",run.error);
         assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["get_figure","render_figure","label_check","final"]);
         let repair=&chat.seen[3].last().unwrap().text;
-        assert!(repair.contains("\"Magnesium\"")&&!repair.contains("\"10 cm\""),"trailing zeros are not a missing label: {repair}");
+        assert!(repair.contains("\"Bedrock\"")&&repair.contains("\"10 cm\"")&&!repair.contains("\"10.0 cm\""),"{repair}");
         assert_eq!(asked.len(),1);
-        assert!(asked[0].starts_with(&judge_request("copy",run.spec.as_ref().unwrap()))&&asked[0].contains("Not found: \"Magnesium\"")&&asked[0].contains("question text"));
-        // On with every label drawn: no repair turn, and the judge is told the text was checked.
-        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10 cm".into()])};
+        assert!(asked[0].starts_with(&judge_request("copy",run.spec.as_ref().unwrap())));
+        assert!(asked[0].contains("Found: \"10.0 cm\".")&&asked[0].contains("Not found: \"10 cm\", \"Bedrock\".")&&asked[0].contains("question text")&&asked[0].contains("still a mismatch"));
+        // On with every label drawn: no repair turn, and the judge is told what the lookup found.
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["10.0 cm".into()])};
         let (run,chat,asked)=run_with(&[get,&draw,&fin],&cheap);
         assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
         assert_eq!(chat.seen.len(),3);
-        assert!(asked[0].contains("All were found")&&asked[0].contains("Focus on geometry"));
+        assert!(asked[0].contains("Found: \"10.0 cm\".")&&!asked[0].contains("Not found"));
         // No turn left for a repair: the final is accepted as before and the judge hears what is missing.
-        let cheap=CheapContext{preload:vec![],labels:Some(vec!["Magnesium".into()])};
+        let cheap=CheapContext{preload:vec![],labels:Some(vec!["Bedrock".into()])};
         let mut replies=vec![get;MAX_STEPS-2];replies.extend([draw.as_str(),fin.as_str()]);
         let (run,_,asked)=run_with(&replies,&cheap);
         assert!(run.spec.is_some()&&!run.steps.iter().any(|s|s.tool=="label_check"));
-        assert!(asked[0].contains("Not found: \"Magnesium\""));
+        assert!(asked[0].contains("Not found: \"Bedrock\"."));
     }
 
     #[test]

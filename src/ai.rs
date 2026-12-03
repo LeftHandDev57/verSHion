@@ -2212,8 +2212,8 @@ pub(crate) mod tests {
 
     #[test]
     fn label_check_flag_states_one_caption_rule_on_every_side_and_off_keeps_todays_request() {
-        let stem = "Rocks change from one type to another.\n(a) Write a process in each empty box.";
-        let caption = "(a) Write a process in each empty box.";
+        let stem = "Water moves between these stages.\n(c) Fill in each blank stage.";
+        let caption = "(c) Fill in each blank stage.";
         // Off: exactly today's request.
         let today = figure_request_for_item_with(stem, "", Some("3"), false);
         assert!(!today.contains(crate::figure_agent::CAPTION_RULE));
@@ -2223,9 +2223,9 @@ pub(crate) mod tests {
         assert!(on.contains(crate::figure_agent::CAPTION_RULE));
         assert_eq!(on.replacen(&format!("\n{}", crate::figure_agent::CAPTION_RULE), "", 1), today);
         // ... the code text check does not require it, while a real printed title still is ...
-        let facts = json!({"structure": "A rock cycle diagram.", "labels": [caption, "Magma"]});
+        let facts = json!({"structure": "A water cycle diagram.", "labels": [caption, "Ocean"]});
         let ctx = crate::figure_agent::CheapContext::new(Some(&facts), &question_lines(stem), false, true);
-        assert_eq!(ctx.labels, Some(vec!["Magma".to_string()]));
+        assert_eq!(ctx.labels, Some(vec!["Ocean".to_string()]));
         // ... and a figure title that repeats it is still rejected as copied question text.
         let titled = crate::model::FigureSpec { id: "flowchart".into(), params: [("title".to_string(), json!(caption))].into() };
         assert!(copied_question_text(&titled, stem).is_some());

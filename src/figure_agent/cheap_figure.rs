@@ -8,11 +8,11 @@
 //! schemas ride along in the agent's first turn so it can render at once. No match leaves the
 //! agent to discover a generator as before; list_figures, get_figure and cannot stay available.
 //!
-//! `CHEAPIMPORT_LABEL_CHECK=1`: the observation's printed `labels` are compared in code with the
-//! text the candidate SVG actually draws (see [`label_found`] for the normalization). A final
-//! that lacks some gets one repair turn naming them instead of a judge call, and the judge is
-//! told the text was checked so it can concentrate on geometry and data. It also settles the
-//! caption rule, see [`CAPTION_RULE`].
+//! `CHEAPIMPORT_LABEL_CHECK=1`: the observation's printed `labels` are looked up in code, literally,
+//! in the text the candidate SVG actually draws (see [`label_found`] for the only normalization).
+//! A final that lacks some gets one repair turn naming them before a judge call, and the judge is
+//! told what the lookup found and did not find; it still compares printed text itself. It also
+//! settles the caption rule, see [`CAPTION_RULE`].
 
 use serde_json::Value as Json;
 
@@ -74,7 +74,7 @@ pub(crate) const KIND_GENERATORS: &[(&[&str], &[&str])] = &[
     (&["electric field"], &["electric-field"]),
     (&["magnetic field"], &["magnetic-field"]),
     // Chemistry.
-    (&["mass spectrum", "mass to charge", "m z"], &["mass-spectrum", "bar-chart"]),
+    (&["mass spectrum"], &["mass-spectrum", "bar-chart"]),
     (&["bohr", "electron shell"], &["bohr-model"]),
     (&["lewis", "dot and cross"], &["lewis-structures", "dot-and-cross"]),
     (&["nuclide", "mass number+atomic number"], &["nuclide-notation"]),
@@ -100,7 +100,7 @@ pub(crate) const KIND_GENERATORS: &[(&[&str], &[&str])] = &[
     (&["population growth", "growth curve"], &["population-growth"]),
     // Earth and space.
     (&["rock cycle", "water cycle"], &["earth-cycles", "flowchart"]),
-    (&["rock layer", "strata", "road cut", "fault+layer", "cross section+rock"], &["strata"]),
+    (&["strata", "stratigraphy", "fault+layer", "cross section+rock"], &["strata"]),
     (&["soil texture", "ternary"], &["soil-texture"]),
     (&["topographic", "contour map"], &["topo-contours"]),
     (&["hertzsprung", "hr diagram"], &["hr-diagram"]),
@@ -169,92 +169,33 @@ const JUDGE_CAPTION_RULE: &str = "A caption or instruction line printed in Image
 
 /// Most words a recorded label may have and still be taken as literal printed text rather than a
 /// description of it ("y tick labels 0, 10, 20, ...", "circled A in the upper-left corner").
-const LABEL_MAX_TOKENS: usize = 6;
-
-/// The label with one trailing parenthetical removed ("78.99% (above bar at 24)" -> "78.99%"),
-/// when there is one; observers sometimes annotate a literal label that way.
-fn without_trailing_note(label: &str) -> Option<&str> {
-    let t = label.trim_end();
-    if !t.ends_with(')') { return None; }
-    let open = t.rfind('(')?;
-    let core = t[..open].trim_end();
-    (!core.is_empty()).then_some(core)
-}
+const LABEL_MAX_WORDS: usize = 6;
 
 /// The recorded labels that read as literal printed text: not an uncertain reading (`?`), not a
-/// described list (`:` or more than [`LABEL_MAX_TOKENS`] words), and not a line of the question
+/// described list (`:` or more than [`LABEL_MAX_WORDS`] words), and not a line of the question
 /// (see [`CAPTION_RULE`]). Duplicates are dropped.
 pub(crate) fn checkable_labels(facts: &Json, question_lines: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for label in facts.get("labels").and_then(Json::as_array).into_iter().flatten().filter_map(Json::as_str) {
         let label = label.trim();
         if label.is_empty() || label.contains('?') || label.contains(':') { continue; }
-        let shortest = without_trailing_note(label).unwrap_or(label);
-        let n = tokens(shortest).len();
-        if n == 0 || n > LABEL_MAX_TOKENS { continue; }
+        if label.split_whitespace().count() > LABEL_MAX_WORDS { continue; }
         if question_lines.contains(&crate::ai::plain(label)) { continue; }
         if !out.iter().any(|l| l == label) { out.push(label.to_string()); }
     }
     out
 }
 
-/// Plain characters for the look-alikes a printed label and a rendered one may differ by:
-/// superscript and subscript digits and signs, and the Unicode minus and dashes.
-fn fold(c: char) -> char {
-    const SUP: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
-    if let Some(d) = SUP.iter().position(|&s| s == c) { return char::from(b'0' + d as u8); }
-    if ('₀'..='₉').contains(&c) { return char::from(b'0' + (c as u32 - '₀' as u32) as u8); }
-    match c {
-        '⁺' | '₊' => '+',
-        '⁻' | '₋' | '\u{2212}' | '\u{2013}' | '\u{2014}' | '\u{2010}' | '\u{2011}' => '-',
-        _ => c,
-    }
-}
-
-/// A decimal literal in canonical form: no leading zeros before the integer digit, no trailing
-/// zeros after the point. Two literals are then equal exactly when their values are equal
-/// ("10.00" = "10", "0.50" = ".5"). Anything else is returned unchanged.
-fn canonical_number(token: &str) -> String {
-    let (sign, digits) = token.strip_prefix('-').map_or(("", token), |rest| ("-", rest));
-    let valid = !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit() || c == '.') && digits.matches('.').count() <= 1 && digits != ".";
-    if !valid { return token.to_string(); }
-    let (int, frac) = digits.split_once('.').unwrap_or((digits, ""));
-    let int = int.trim_start_matches('0');
-    let frac = frac.trim_end_matches('0');
-    let int = if int.is_empty() { "0" } else { int };
-    if frac.is_empty() { format!("{sign}{int}") } else { format!("{sign}{int}.{frac}") }
-}
-
-/// Comparable tokens of printed text, in order. Case, spacing, brackets, slashes and other
-/// punctuation are ignored; letters and digits form words; `%`, `°` and `+` stay as tokens; a
-/// minus sign stays only directly before a digit (where it changes a value); a decimal point
-/// stays inside a number; a thousands comma ("1,000") is dropped; numbers are compared by value
-/// ([`canonical_number`]).
-pub(crate) fn tokens(text: &str) -> Vec<String> {
-    let chars: Vec<char> = text.chars().map(fold).flat_map(char::to_lowercase).collect();
-    let digit = |i: usize| chars.get(i).is_some_and(|c| c.is_ascii_digit());
-    let mut out = Vec::new();
-    let mut word = String::new();
-    let flush = |word: &mut String, out: &mut Vec<String>| if !word.is_empty() { out.push(canonical_number(word)); word.clear(); };
-    for i in 0..chars.len() {
-        let c = chars[i];
-        let thousands = c == ',' && i > 0 && digit(i - 1) && (1..=3).all(|k| digit(i + k)) && !digit(i + 4);
-        if thousands { continue; }
-        if c.is_alphanumeric() || (c == '.' && digit(i + 1) && (word.is_empty() || word.chars().all(|w| w.is_ascii_digit() || w == '-'))) {
-            word.push(c);
-        } else if c == '-' && digit(i + 1) && word.is_empty() {
-            word.push(c);
-        } else {
-            flush(&mut word, &mut out);
-            if matches!(c, '%' | '°' | '+') { out.push(c.to_string()); }
-        }
-    }
-    flush(&mut word, &mut out);
-    out
+/// The only normalization of printed text: each whitespace run becomes one space, the ends are
+/// trimmed, and the Unicode minus sign (U+2212) is read as the hyphen-minus. Letter case,
+/// superscripts and subscripts, and the printed form of a number ("10.00%" is not "10%") are kept.
+pub(crate) fn normalize(text: &str) -> String {
+    text.replace('\u{2212}', "-").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The text of every `<text>` element of an SVG, in document order, with nested `<tspan>` text
-/// joined and XML entities decoded. `<title>`, `<desc>` and attributes are not drawn text.
+/// joined and XML entities decoded. `<title>`, `<desc>` and attributes are not drawn text. A
+/// raised or lowered `<tspan>` reads as its plain characters (a drawn superscript `+` is `+`).
 pub(crate) fn svg_texts(svg: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = svg;
@@ -276,17 +217,34 @@ pub(crate) fn svg_texts(svg: &str) -> Vec<String> {
     out
 }
 
-/// Whether `needle` occurs as a contiguous run of tokens in `hay`.
-fn contains_run(hay: &[String], needle: &[String]) -> bool {
-    !needle.is_empty() && hay.windows(needle.len()).any(|w| w == needle)
+/// Whether the match of `needle` at byte `at` of `hay` stands alone: no letter or digit touches
+/// either end; a number is not the start or end of a longer one ("10" is not in "10.00" or
+/// "1,000"); and a leading digit has no minus sign before it ("5" is not in "-5").
+fn stands_alone(hay: &str, at: usize, needle: &str) -> bool {
+    let before: Vec<char> = hay[..at].chars().rev().take(2).collect();
+    let after: Vec<char> = hay[at + needle.len()..].chars().take(2).collect();
+    let alnum = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
+    let digit = |c: Option<&char>| c.is_some_and(|c| c.is_ascii_digit());
+    let sep = |c: Option<&char>| c.is_some_and(|c| *c == '.' || *c == ',');
+    let first_digit = needle.chars().next().is_some_and(|c| c.is_ascii_digit());
+    let last_digit = needle.chars().last().is_some_and(|c| c.is_ascii_digit());
+    if alnum(before.first()) || alnum(after.first()) { return false; }
+    if first_digit && ((sep(before.first()) && digit(before.get(1))) || before.first() == Some(&'-')) { return false; }
+    if last_digit && sep(after.first()) && digit(after.get(1)) { return false; }
+    true
 }
 
-/// Whether a recorded label is drawn: its tokens ([`tokens`]), or those of the label without a
-/// trailing note in brackets, appear as one contiguous run in the figure's text. The figure's
-/// text elements are read in order as one stream, so a label set on two lines still counts.
+/// Whether a recorded label is drawn: after [`normalize`] it occurs, exactly and standing alone
+/// ([`stands_alone`]), in the figure's text elements read in order and joined by one space, so a
+/// label set on two lines still counts. A label of one or two characters without a space must be
+/// a whole text element on its own, so a variable "s" is not found inside a unit "(s)".
 pub(crate) fn label_found(label: &str, figure_text: &[String]) -> bool {
-    let hay: Vec<String> = figure_text.iter().flat_map(|t| tokens(t)).collect();
-    contains_run(&hay, &tokens(label)) || without_trailing_note(label).is_some_and(|core| contains_run(&hay, &tokens(core)))
+    let needle = normalize(label);
+    if needle.is_empty() { return true; }
+    let texts: Vec<String> = figure_text.iter().map(|t| normalize(t)).filter(|t| !t.is_empty()).collect();
+    if needle.chars().count() <= 2 && !needle.contains(' ') { return texts.contains(&needle); }
+    let hay = texts.join(" ");
+    hay.match_indices(needle.as_str()).any(|(at, _)| stands_alone(&hay, at, &needle))
 }
 
 /// The labels in `required` that the figure's text does not show.
@@ -294,24 +252,28 @@ pub(crate) fn missing_labels(required: &[String], figure_text: &[String]) -> Vec
     required.iter().filter(|l| !label_found(l, figure_text)).cloned().collect()
 }
 
-/// The repair turn for a final whose text lacks recorded labels.
-pub(crate) fn label_feedback(missing: &[String], turns_left: usize) -> String {
-    let list = missing.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>().join(", ");
-    format!("Code check of printed text, before review: the separate source reading recorded these printed labels and your figure's own text does not contain them: {list}. Spacing, letter case and trailing zeros were already ignored. Add each one where the source prints it, exactly as printed, render to check it, then finish; switch to a generator that can print it if this one cannot. If the source does not actually print one of them in the figure, send the same final again. ({turns_left} turns left)")
+/// What the code lookup compares, as stated to the maker and the judge.
+const LOOKUP_RULE: &str = "case-sensitive and literal: only runs of spaces are collapsed and the Unicode minus sign is read as a hyphen-minus; letter case, superscripts and subscripts, and the printed form of every number count";
+
+fn quoted(labels: &[String]) -> String {
+    labels.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>().join(", ")
 }
 
-/// The judge-request addition with the flag on: the caption rule, and, when the code check ran
-/// on at least one label, that the printed text was checked and what it could not find.
+/// The repair turn for a final whose text lacks recorded labels.
+pub(crate) fn label_feedback(missing: &[String], turns_left: usize) -> String {
+    format!("Code check of printed text, before review: the separate source reading recorded these printed labels and your figure's own text does not contain them: {}. The lookup is {LOOKUP_RULE}. Add each one where the source prints it, exactly as printed, render to check it, then finish; switch to a generator that can print it if this one cannot. If the source does not actually print one of them in the figure, send the same final again. ({turns_left} turns left)", quoted(missing))
+}
+
+/// The judge-request addition with the flag on: the caption rule, and, when the code lookup ran on
+/// at least one label, exactly what it compared and what it found and did not find.
 pub(crate) fn judge_note(required: &[String], missing: &[String]) -> String {
     let mut note = format!("\n{JUDGE_CAPTION_RULE}");
     if required.is_empty() { return note; }
-    note.push_str(&format!(" Printed text was already checked in code: the {} printed labels a separate source reading recorded were compared with Image 1's own text, ignoring spacing, letter case and trailing zeros (10% equals 10.00%).", required.len()));
-    if missing.is_empty() {
-        note.push_str(" All were found.");
-    } else {
-        note.push_str(&format!(" Not found: {}. Treat those as missing unless Image 1 visibly shows them.", missing.iter().map(|l| format!("{l:?}")).collect::<Vec<_>>().join(", ")));
-    }
-    note.push_str(" Do not reject for the spelling, case, spacing or number formatting of printed text. Focus on geometry and shape, positions, plotted data and scales, arrows and connections, and on a label placed on the wrong part.");
+    let found: Vec<String> = required.iter().filter(|l| !missing.contains(l)).cloned().collect();
+    note.push_str(&format!(" A code lookup compared the {} printed labels a separate source reading recorded with the text elements of Image 1; the lookup is {LOOKUP_RULE}.", required.len()));
+    if !found.is_empty() { note.push_str(&format!(" Found: {}.", quoted(&found))); }
+    if !missing.is_empty() { note.push_str(&format!(" Not found: {}.", quoted(missing))); }
+    note.push_str(" This lookup does not replace your own comparison of the printed text in Image 2 with Image 1: any printed-text difference you see is still a mismatch.");
     note
 }
 
@@ -332,38 +294,40 @@ mod tests {
 
     #[test]
     fn the_observation_description_picks_its_generators_by_the_first_matching_row() {
+        // Generic descriptions of each kind, not copied from any worksheet.
         let cases: &[(&str, &[&str])] = &[
-            ("Cartesian position-versus-time graph with a light-gray grid and dark axes.", &["motion-graphs"]),
-            ("A Cartesian position-time graph on a coordinate grid.", &["motion-graphs"]),
-            ("Cartesian line graph with light gray gridlines at each labeled integer on the time axis and at the labeled position values.", &["motion-graphs"]),
-            ("A horizontal number-line style diagram with six solid dots above the axis.", &["motion-map", "number-line"]),
-            ("A Bohr-style atom diagram with a light-gray filled nucleus.", &["bohr-model"]),
-            ("Cartesian bar chart titled 'Magnesium'; x-axis Mass-to-charge ratio (m/z).", &["mass-spectrum", "bar-chart"]),
-            ("A flow diagram titled 'The Rock Cycle' with six grey boxes.", &["earth-cycles", "flowchart"]),
-            ("A titled cross-section diagram: four curved Rock Layers arch upward.", &["strata"]),
-            ("Two straight dark navy vector arrows drawn over a light gray grid.", &["vector-diagram"]),
-            ("A text-only chemical symbol notation: superscript mass number, subscript atomic number.", &["nuclide-notation"]),
-            ("A graduated cylinder with the meniscus between two lines.", &["volume-reading"]),
-            ("A histogram of heights.", &["histogram"]),
+            ("A velocity-time graph with three straight segments.", &["motion-graphs"]),
+            ("Position versus time graph of a cart drawn on a square grid.", &["motion-graphs"]),
+            ("Five dots along a number line, one per second.", &["motion-map", "number-line"]),
+            ("A Bohr model of an atom with two electron shells.", &["bohr-model"]),
+            ("The mass spectrum of an element with four peaks.", &["mass-spectrum", "bar-chart"]),
+            ("A water cycle diagram with labelled arrows.", &["earth-cycles", "flowchart"]),
+            ("A cross section of tilted rock with an intrusion.", &["strata"]),
+            ("A fault offsets three horizontal layers.", &["strata"]),
+            ("Two vector arrows drawn head to tail with their resultant.", &["vector-diagram"]),
+            ("A buret with the meniscus between two graduations.", &["volume-reading"]),
+            ("A bar graph of four categories.", &["bar-chart", "histogram"]),
+            ("A histogram of class marks.", &["histogram"]),
         ];
         for (structure, want) in cases { assert_eq!(generators_for(&facts(structure)), *want, "{structure}"); }
         // No confident match, or no description, keeps today's discovery.
-        for structure in ["A triangle with vertices A, B and C.", "Faint structural strokes.", "Default layout of a microwave oven."] {
+        for structure in ["A triangle with vertices P, Q and R.", "Faint structural strokes.", "Default layout of a kitchen."] {
             assert!(generators_for(&facts(structure)).is_empty(), "{structure}");
         }
         assert!(generators_for(&json!({"labels": []})).is_empty());
         // Whole words only: "default" is not "fault", "waveform" is not "wave".
         assert!(!pattern_matches(&words("default layer"), "fault+layer"));
+        assert!(!pattern_matches(&words("a waveform"), "wave"));
         assert!(pattern_matches(&words("a fault cuts the layers"), "fault+layer"));
     }
 
     #[test]
     fn the_context_is_empty_unless_a_flag_is_on_and_an_observation_exists() {
-        let f = json!({"structure": "A position-time graph.", "labels": ["Position (m)"]});
+        let f = json!({"structure": "A velocity-time graph.", "labels": ["Velocity (m/s)"]});
         assert_eq!(CheapContext::new(Some(&f), &[], false, false), CheapContext::default());
         assert_eq!(CheapContext::new(None, &[], true, true), CheapContext::default());
         assert_eq!(CheapContext::new(Some(&f), &[], true, false), CheapContext { preload: vec!["motion-graphs"], labels: None });
-        assert_eq!(CheapContext::new(Some(&f), &[], false, true), CheapContext { preload: vec![], labels: Some(vec!["Position (m)".into()]) });
+        assert_eq!(CheapContext::new(Some(&f), &[], false, true), CheapContext { preload: vec![], labels: Some(vec!["Velocity (m/s)".into()]) });
     }
 
     #[test]
@@ -376,43 +340,48 @@ mod tests {
     }
 
     #[test]
-    fn printed_text_compares_by_value_and_words_not_by_formatting() {
-        let svg = r#"<svg><title>Bar Chart</title><desc>Magnesium isotopes</desc><text x="1">Magnesium</text><text>10%</text><text>Metamorphic</text><text>rock</text><text font-size="9">8 p<tspan dy="-4">+</tspan></text><text>A &amp; B</text><textPath>hidden</textPath><text>Abundance (%)</text><text>−5</text><text>1000</text></svg>"#;
+    fn printed_text_is_compared_literally_except_for_whitespace_and_the_minus_sign() {
+        let svg = r#"<svg><title>Bar Chart</title><desc>Lake samples</desc><text x="1">Sample   Mass</text><text>10%</text><text>Upper</text><text>layer</text><text font-size="9">2 e<tspan dy="-4">-</tspan></text><text>P &amp; Q</text><textPath>hidden</textPath><text>Time (s)</text><text>−5</text><text>1,000</text><text>Y</text><text>2.50 m</text></svg>"#;
         let texts = svg_texts(svg);
-        assert_eq!(texts, ["Magnesium", "10%", "Metamorphic", "rock", "8 p+", "A & B", "Abundance (%)", "−5", "1000"]);
-        for found in ["10.00%", "magnesium", "Metamorphic rock", "8 p⁺", "10% (above bar at 25)", "Abundance (%)", "-5", "1,000", "A"] {
+        assert_eq!(texts, ["Sample   Mass", "10%", "Upper", "layer", "2 e-", "P & Q", "Time (s)", "−5", "1,000", "Y", "2.50 m"]);
+        // Whitespace runs collapse, a label may span two text elements, U+2212 is a hyphen-minus.
+        for found in ["Sample Mass", "10%", "Upper layer", "2 e-", "P & Q", "Time (s)", "-5", "−5", "1,000", "Y", "2.50 m"] {
             assert!(label_found(found, &texts), "{found}");
         }
-        for missing in ["11.01%", "Igneous rock", "5", "Rock cycle", "B Shale", "10.01%"] {
+        // Case, number format, superscripts and every other character count.
+        for missing in ["sample mass", "10.00%", "10", "2 e⁻", "2.5 m", "1000", "5", "y", "upper layer", "Time(s)", "Bar Chart", "Lake samples", "s", "0%"] {
             assert!(!label_found(missing, &texts), "{missing}");
         }
-        // A one-letter label is a whole token, never part of a word; title and desc are not drawn text.
-        assert!(!label_found("M", &texts) && !label_found("Bar Chart", &texts) && !label_found("isotopes", &texts));
-        assert_eq!(tokens("x (m) = 0.50 m/s"), ["x", "m", "0.5", "m", "s"]);
-        assert_eq!(tokens("Mass-to-charge ratio"), ["mass", "to", "charge", "ratio"]);
-        assert_eq!(canonical_number("007.100"), "7.1");
-        assert_eq!(canonical_number(".5"), "0.5");
-        assert_eq!(canonical_number("-0.0"), "-0");
+        assert_eq!(normalize("  a\t\n b  −1 "), "a b -1");
+        assert!(!label_found("10", &["10.00".to_string()]) && !label_found("1", &["1,000".to_string()]) && !label_found("5", &["-5".to_string()]));
+        assert!(!label_found("100", &["100.5".to_string()]) && !label_found("100", &["-100".to_string()]));
+        assert!(label_found("100", &["100 kg".to_string()]) && label_found("2.0", &["x = 2.0.".to_string()]));
+        // A label of one or two characters must be a whole text element.
+        assert!(label_found("10", &["10".to_string()]) && !label_found("10", &["10 kg".to_string()]));
     }
 
     #[test]
     fn only_literal_labels_are_checked_and_question_lines_are_never_required() {
-        let f = json!({"labels": ["Magnesium", "y tick labels 0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100", "Row 1: H, He", "10.?0% (partly obscured)", "78.99% (above bar at 24)", "circled A in block upper-left corner", "(a) Label each box.", "Magnesium", "", "Dyke (igneous intrusion)"]});
-        let question = vec![crate::ai::plain("(a) Label each box.")];
-        assert_eq!(checkable_labels(&f, &question), ["Magnesium", "78.99% (above bar at 24)", "Dyke (igneous intrusion)"]);
-        assert!(checkable_labels(&f, &[]).iter().any(|l| l.starts_with("(a) Label")), "without the question line it is an ordinary label");
-        let texts = vec!["78.99%".to_string(), "Dyke (igneous intrusion)".into()];
-        assert_eq!(missing_labels(&checkable_labels(&f, &question), &texts), ["Magnesium"]);
+        let f = json!({"labels": ["Gravel", "x tick labels 0, 2, 4, 6, 8, 10, 12, 14", "Row 2: P, Q", "3.?5 kg (smudged)", "Sand (coarse)", "circled B beside the second step of the stair", "(b) Name each stage.", "Gravel", "", "Clay"]});
+        let question = vec![crate::ai::plain("(b) Name each stage.")];
+        assert_eq!(checkable_labels(&f, &question), ["Gravel", "Sand (coarse)", "Clay"]);
+        assert!(checkable_labels(&f, &[]).iter().any(|l| l.starts_with("(b) Name")), "without the question line it is an ordinary label");
+        // A bracketed note is part of the label: "Sand" alone does not satisfy "Sand (coarse)".
+        let texts = vec!["Sand".to_string(), "Clay".into()];
+        assert_eq!(missing_labels(&checkable_labels(&f, &question), &texts), ["Gravel", "Sand (coarse)"]);
     }
 
     #[test]
-    fn the_feedback_and_judge_note_name_what_is_missing() {
-        let feedback = label_feedback(&["Magnesium".into()], 3);
-        assert!(feedback.contains("\"Magnesium\"") && feedback.contains("(3 turns left)") && feedback.contains("same final again"));
+    fn the_feedback_and_judge_note_state_the_lookup_and_its_result_only() {
+        let feedback = label_feedback(&["Gravel".into()], 3);
+        assert!(feedback.contains("\"Gravel\"") && feedback.contains("(3 turns left)") && feedback.contains("same final again") && feedback.contains(LOOKUP_RULE));
+        assert!(!feedback.contains("ignored"));
         let none = judge_note(&[], &[]);
-        assert!(none.contains("question text") && !none.contains("checked in code"), "with nothing checked the judge still reads text");
+        assert_eq!(none, format!("\n{JUDGE_CAPTION_RULE}"), "with nothing looked up the judge hears only the caption rule");
         let all = judge_note(&["A".into(), "B".into()], &[]);
-        assert!(all.contains("the 2 printed labels") && all.contains("All were found") && all.contains("Focus on geometry"));
-        assert!(judge_note(&["A".into()], &["A".into()]).contains("Not found: \"A\""));
+        assert!(all.contains("the 2 printed labels") && all.contains("Found: \"A\", \"B\".") && !all.contains("Not found") && all.contains("still a mismatch") && all.contains(LOOKUP_RULE));
+        let some = judge_note(&["A".into(), "B".into()], &["B".into()]);
+        assert!(some.contains("Found: \"A\".") && some.contains("Not found: \"B\"."));
+        for lenient in ["equals", "Do not reject", "Focus on", "Treat those", "ignoring"] { assert!(!some.contains(lenient), "{lenient}"); }
     }
 }
