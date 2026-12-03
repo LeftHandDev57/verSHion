@@ -2438,7 +2438,7 @@ pub(crate) fn plain_ais(local: &[&str]) -> Vec<(&'static str, &'static str, &'st
     // in): no key, no install, one sign-in.
     if dad_ai_offered() {
         let need = if crate::ai::account_ai_ready() { "No setup. Uses credits from your account." } else { "No key or install. Sign in once; it uses credits." };
-        list.push(("account", "D.A.D AI", need, ""));
+        list.push(("account", "Hosted AI", need, ""));
     }
     if local.contains(&"claude-cli") { list.push(("claude-cli", "Claude on this computer", "Uses your Claude subscription. No key needed.", "sonnet")); }
     if local.contains(&"codex-cli") { list.push(("codex-cli", "Codex on this computer", "Uses your ChatGPT subscription. No key needed.", "")); }
@@ -2467,8 +2467,8 @@ fn ai_name(cfg: &crate::ai::AiCfg) -> String {
         "openrouter" => "OpenRouter".into(),
         "ollama" => "Ollama on this computer".into(),
         "cloud" => "Ollama Cloud".into(),
-        "account" => "D.A.D AI".into(),
-        "workers" => "D.A.D relay".into(),
+        "account" => "Hosted AI".into(),
+        "workers" => "Private relay".into(),
         _ => "Your own AI server".into(),
     }
 }
@@ -2579,7 +2579,7 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
             return;
         }
         if !ready && cfg.provider == "account" {
-            ui.add(egui::Label::new(theme::muted("D.A.D AI needs no key: sign in once and it uses your account's credits.").size(12.0)).wrap());
+            ui.add(egui::Label::new(theme::muted("The hosted AI needs no key: sign in once and it uses your account's credits.").size(12.0)).wrap());
             if crate::kit::secondary(ui, "Sign In to D.A.D", 36.0).clicked() { st.open_account = true; }
             ui.add_space(8.0);
         } else if !ready && cfg.uses_key() {
@@ -2720,7 +2720,7 @@ fn ai_card(ui: &mut Ui, st: &mut State, cfg: &crate::ai::AiCfg, chosen: bool) {
             ui.add_space(8.0);
             // Where D.A.D AI needs only a sign-in, it is the way with no key at all.
             if dad_ai_offered() {
-                if crate::kit::link(ui, "No key? Use D.A.D AI instead", true).clicked() {
+                if crate::kit::link(ui, "No key? Use the hosted AI instead", true).clicked() {
                     st.ai_pick = Some(AiPick { provider: "account", model: String::new(), key: None });
                 }
                 ui.add(egui::Label::new(theme::muted("Sign in once; it uses your account's credits.").size(12.0)).wrap());

@@ -178,7 +178,7 @@ fn issue_url(kind: usize, title: &str, desc: &str) -> String {
     let title = format!("[{}] {}", KINDS[kind.min(2)], title.trim());
     let desc: String = desc.trim().chars().take(1500).collect();
     let body = format!(
-        "{desc}\n\n---\n{}\nFiled from D.A.D {}.",
+        "{desc}\n\n---\n{}\nFiled from verSHion {}.",
         environment_line(),
         env!("CARGO_PKG_VERSION")
     );
@@ -330,7 +330,7 @@ fn hero_lead(ui: &mut egui::Ui, roomy: bool, w: f32) -> egui::Response {
 }
 
 const HERO_LEAD_TEXT: &str = "PDFs, scans, screenshots, old Word documents, questions you type \
-                              yourself: D.A.D gathers them into Question Banks and lays \
+                              yourself: verSHion gathers them into Question Banks and lays \
                               them out as a clean, printable exam.";
 
 /// "How it works" and its steps card in the column `ui` was given. Returns (heading, card).
@@ -772,16 +772,16 @@ pub fn toast(app: &mut crate::App, text: impl Into<String>, is_error: bool) {
 
 // ---------- frame router ----------
 
-/// The Account section's place in Settings' section list.
-pub const SETTINGS_ACCOUNT: usize = 4;
-/// The AI section's place in Settings' section list (first).
-pub const SETTINGS_AI: usize = 0;
-/// The saved MyOpenMath login's place in Settings' section list.
-pub const SETTINGS_MOM: usize = 1;
-/// The question storage section's place in Settings' section list.
-pub const SETTINGS_STORAGE: usize = 2;
+/// The Account section's place in Settings' section list (first, as in verSHion).
+pub const SETTINGS_ACCOUNT: usize = 0;
+/// Backup & storage: verSHion's whole-app backup and D.A.D.'s My Questions backup.
+pub const SETTINGS_STORAGE: usize = 1;
+/// The AI section's place in Settings' section list.
+pub const SETTINGS_AI: usize = 2;
+/// D.A.D.'s saved MyOpenMath login.
+pub const SETTINGS_MOM: usize = 3;
 /// The help section's place in Settings' section list.
-pub const SETTINGS_HELP: usize = 3;
+pub const SETTINGS_HELP: usize = 4;
 
 impl crate::App {
     /// Draws the whole pass: the AI poll, the active screen, then the shell
@@ -2002,7 +2002,7 @@ impl crate::App {
             "chatgpt" => "Uses your local Codex CLI session. Install Codex, then run codex login and choose ChatGPT sign-in.".into(),
             "cloud" => format!("Ollama Cloud runs gemma4:31b on Ollama's servers. {}", cfg.key_source_help()),
             "ollama" => "Ollama runs on your machine: install it, pull a vision model (the \
-                  default is gemma4:31b), and D.A.D finds it at 127.0.0.1:11434."
+                  default is gemma4:31b), and verSHion finds it at 127.0.0.1:11434."
                 .to_string(),
             _ => cfg.key_source_help(),
         }
@@ -2261,7 +2261,7 @@ impl crate::App {
                     }
                 });
                 ui.label(
-                    theme::muted("This opens a prefilled issue on GitHub; nothing is sent from D.A.D.")
+                    theme::muted("This opens a prefilled issue on GitHub; nothing is sent from verSHion.")
                         .size(11.5),
                 );
             });
@@ -2302,7 +2302,7 @@ impl crate::App {
                     let _ = crate::ai::set_key(&cfg.provider, None);
                     buf = crate::ai::clean_key(&buf);
                     let name = match cfg.provider.as_str() { "openrouter" => "OpenRouter", "cloud" => "Ollama Cloud", _ => "The AI" };
-                    (format!("{name} turned that key down, so D.A.D took it off. Check it below (often a letter is missing at the end), or make a new one."), true)
+                    (format!("{name} turned that key down, so verSHion took it off. Check it below (often a letter is missing at the end), or make a new one."), true)
                 }
                 Err(e) => (e, true),
             });
@@ -2446,7 +2446,7 @@ impl crate::App {
                 // Wider than the other pages' 980: at 980 the page left a dead strip of grid right of
                 // its column on a desktop window.
                 ui.set_max_width(ui.available_width().min(1160.0));
-                pageshell::header_with(ui, "", "D.A.D Settings", Some("Manage your MyOpenMath connection and the AI that writes or converts your questions."), |ui| {
+                pageshell::header_with(ui, "", "Settings", Some("Your account, backups, the AI that converts and writes questions, and D.A.D.'s MyOpenMath connection."), |ui| {
                     // A quiet help action, the tertiary tier: as a full outlined button it
                     // outweighed Connect, the card's real action.
                     if kit::tertiary(ui, egui_phosphor::regular::QUESTION, "How it works", 34.0).clicked() {
@@ -2455,14 +2455,14 @@ impl crate::App {
                 });
                 ui.add_space(18.0);
 
-                // The section that can unblock the core job first; the optional sharing account last.
+                // In the order of the SETTINGS_* constants: verSHion's sections, with D.A.D.'s
+                // MyOpenMath login among them.
                 let items = [
+                    pageshell::NavItem { icon: crate::handicons::PERSON, label: "Account" },
+                    pageshell::NavItem { icon: crate::handicons::DOWNLOAD, label: "Backup & storage" },
                     pageshell::NavItem { icon: crate::handicons::SPARKLE, label: "AI" },
-                    pageshell::NavItem { icon: egui_phosphor::regular::KEY, label: if cfg!(target_arch = "wasm32") { "MyOpenMath" } else { "Password manager" } },
-                    // A shelf, not the download tray Import and Share use: one icon, one meaning.
-                    pageshell::NavItem { icon: crate::handicons::BANKS, label: "My Questions" },
+                    pageshell::NavItem { icon: egui_phosphor::regular::KEY, label: if cfg!(target_arch = "wasm32") { "MyOpenMath" } else { "MyOpenMath login" } },
                     pageshell::NavItem { icon: crate::handicons::HELP, label: "Help & community" },
-                    pageshell::NavItem { icon: crate::handicons::PERSON, label: "D.A.D account (optional)" },
                 ];
                 pageshell::sections_aside(ui, "settings", &items, &[SETTINGS_ACCOUNT], |_| {}, |ui, section| {
                 // fields and menus share the buttons' 12 px corners
@@ -2531,17 +2531,43 @@ impl crate::App {
                 }
                 SETTINGS_MOM => crate::momui::connection_settings(ui),
                 SETTINGS_STORAGE => {
+                // --- verSHion: back up / restore everything ---
                 pageshell::card(ui, |ui| {
-                    pageshell::heading(ui, "My Questions storage");
+                    pageshell::heading(ui, "Back up");
+                    ui.add_space(4.0);
+                    ui.label(theme::muted(
+                        "Zips up every bank, exam, import, export, setting and picture into one file.",
+                    ));
+                    ui.add_space(2.0);
+                    ui.label(
+                        theme::muted(
+                            "Restoring replaces everything in verSHion with that file's contents, so keep the backup somewhere else too.",
+                        )
+                        .size(crate::kit::ty::META),
+                    );
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| {
+                        if pageshell::primary(ui, "Download backup").clicked() {
+                            app.backup_now();
+                        }
+                        if pageshell::outline(ui, "Restore from backup…").clicked() {
+                            app.start_restore();
+                        }
+                    });
+                });
+                ui.add_space(12.0);
+                // --- D.A.D.: its MyOpenMath questions, backed up on their own ---
+                pageshell::card(ui, |ui| {
+                    pageshell::heading(ui, "D.A.D. questions");
                     // What it is in a teacher's words; where it lives is behind Open data folder (and
                     // its hover), not printed as a path.
-                    ui.add(egui::Label::new(theme::muted("Your questions and worksheet drafts are kept on this computer. Back them up to move them to another computer or keep a copy. On the other computer, open Import and choose the backup file.")).wrap());
+                    ui.add(egui::Label::new(theme::muted("D.A.D.'s MyOpenMath questions and worksheet drafts are kept on this computer. Back them up to move them to another computer or keep a copy. On the other computer, open Import, then MyOpenMath questions, and choose the backup file.")).wrap());
                     // A backup keeps approvals, requests and worksheet sources; Share's download is
                     // only the questions, for another teacher.
                     // One row, as Help & community's buttons are.
                     ui.horizontal_wrapped(|ui| {
-                        // Backing up is what this section is for: the filled one; the folder is beside it.
-                        if pageshell::primary(ui, "Back Up My Questions").on_hover_text("Saves every question with its approval and history, to restore on another computer").clicked()
+                        // Outlined: the whole-app backup above is the section's filled button.
+                        if pageshell::outline(ui, "Back Up My Questions").on_hover_text("Saves every question with its approval and history, to restore on another computer").clicked()
                             && let Err(error) = crate::momui::export_my_questions()
                         {
                             app.toast_err(format!("Could not back up My Questions: {error}"));
@@ -2561,7 +2587,7 @@ impl crate::App {
                     pageshell::heading(ui, "AI");
                     ui.add_space(4.0);
                     ui.label(theme::muted(
-                        "D.A.D uses this AI to write MyOpenMath questions and read uploaded worksheets.",
+                        "verSHion uses this AI to turn files into questions; D.A.D. uses it to write MyOpenMath questions and read worksheets.",
                     ));
                     ui.add_space(10.0);
                     let before = app.settings.clone();
@@ -2573,11 +2599,11 @@ impl crate::App {
                     let local: Vec<&'static str> = Vec::new();
                     // The same list, in the same order, as the Questions page's AI card.
                     let main: Vec<(&str, &str)> = crate::momui::plain_ais(&local).into_iter().map(|a| (a.0, a.1)).collect();
-                    // D.A.D AI needs no key or install, only a signed-in school-server account: listed
+                    // The hosted AI needs no key or install, only a signed-in school-server account: listed
                     // with the others, saying so, rather than filed under IT.
-                    // D.A.D AI needs a school server; until one is signed in it sits with the IT options.
-                    let technical_list: Vec<(&str, &str)> = [("ollama", "Ollama (local)"), ("workers", "D.A.D relay"), ("custom", "Custom endpoint")]
-                        .into_iter().chain((!crate::momui::dad_ai_offered()).then_some(("account", "D.A.D AI (school server)"))).collect();
+                    // The hosted AI needs a school server; until one is signed in it sits with the IT options.
+                    let technical_list: Vec<(&str, &str)> = [("ollama", "Ollama (local)"), ("workers", "Private relay"), ("custom", "Custom endpoint")]
+                        .into_iter().chain((!crate::momui::dad_ai_offered()).then_some(("account", "Hosted AI (school server)"))).collect();
                     // Which of these work here already and which need a key, so a teacher needn't press
                     // each one to find out.
                     let works = |p: &str| -> bool {
@@ -2665,9 +2691,9 @@ impl crate::App {
                         if crate::ai::account_ai_ready() {
                             ui.label(theme::text("Signed in. Each conversion uses credits from your account."));
                         } else {
-                            ui.label(theme::muted("Sign in under D.A.D account (the last section here) to use it. It needs your school's server address."));
+                            ui.label(theme::muted("Sign in under Account (the first section here) to use it. It needs your school's server address."));
                         }
-                        if pageshell::outline(ui, "Sign In to D.A.D").clicked() {
+                        if pageshell::outline(ui, "Sign In").clicked() {
                             app.account.open();
                         }
                         ui.add_space(6.0);
@@ -2696,7 +2722,7 @@ impl crate::App {
                         }
                     } else if app.settings.ai_provider == "account" {
                         // The server chooses the model and holds the key; the picker would show another provider's default.
-                        ui.label(theme::muted("The D.A.D server chooses the model and keeps the key, so there is nothing to pick here.").size(12.0));
+                        ui.label(theme::muted("The verSHion server chooses the model and keeps the key, so there is nothing to pick here.").size(12.0));
                     } else {
                         // The key is what a teacher must give; the model has a working default, so
                         // its menu and free-text field sit one level down.
@@ -2725,7 +2751,7 @@ impl crate::App {
                     if !cli {
                         ui.add_space(6.0);
                         // Where the key is looked for (environment variables, files) is for IT.
-                        egui::CollapsingHeader::new(theme::muted("Where D.A.D looks for the key").size(12.5))
+                        egui::CollapsingHeader::new(theme::muted("Where verSHion looks for the key").size(12.5))
                             .id_salt("settings_ai_key_sources")
                             .show(ui, |ui| { ui.label(theme::muted(app.ai_help_line()).size(11.5)); });
                     }
@@ -2763,9 +2789,9 @@ impl crate::App {
                 crate::pageshell::footer(
                     ui,
                     if ui.ctx().content_rect().width() < 900.0 {
-                        "D.A.D · saved on this machine"
+                        "verSHion · saved on this machine"
                     } else {
-                        "D.A.D · your work is saved on this machine, and nothing leaves it unless you share it"
+                        "verSHion · your work is saved on this machine, and nothing leaves it unless you share it"
                     },
                 );
             });
@@ -2902,7 +2928,7 @@ impl crate::App {
             )
             .show(ctx, |ui| {
                 ui.set_width(540.0);
-                ui.label(theme::serif("How D.A.D works").size(26.0));
+                ui.label(theme::serif("How verSHion works").size(26.0));
                 ui.add_space(4.0);
                 ui.label(theme::muted(
                     "Two ideas: Question Banks hold questions; Exams pick and arrange them for printing.",
@@ -2949,7 +2975,7 @@ impl crate::App {
     pub fn backup_now(&mut self) {
         let dest = crate::platform::save_path(
             &format!("vershion-backup-{}.zip", fmt_date(now_secs())),
-            "D.A.D backups",
+            "verSHion backups",
             &["zip"],
         );
         let Some(dest) = dest else { return };
@@ -2960,7 +2986,7 @@ impl crate::App {
     }
 
     pub fn start_restore(&mut self) {
-        let Some(path) = crate::platform::pick_file("D.A.D backups", &["zip"])
+        let Some(path) = crate::platform::pick_file("verSHion backups", &["zip"])
         else {
             return;
         };
@@ -4456,5 +4482,110 @@ mod welcome_sheet_tests {
         h.set_size(egui::vec2(1280.0, 800.0));
         h.step();
         check(&h, "first frame back at 1280");
+    }
+}
+
+/// verSHion's dock with D.A.D. in it: every item opens its page, and Import and Shared each switch
+/// between verSHion's tool and D.A.D.'s while the dock keeps marking the same item.
+#[cfg(test)]
+mod merged_nav_tests {
+    use super::*;
+    use crate::momui::{active_destination, Destination};
+    use crate::Screen;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    fn harness() -> Harness<'static, crate::App> {
+        crate::store::init(Box::new(crate::store::FsBackend::new(
+            std::env::temp_dir().join(format!("vershion-merged-nav-{}", std::process::id())),
+        )));
+        let ctx = egui::Context::default();
+        let mut app = crate::App::new_from(&ctx);
+        app.screen = Screen::Home;
+        // The harness has its own context: the app's fonts and palette go on it in the first frame.
+        let mut first = true;
+        let mut h = Harness::builder().with_size(egui::vec2(1280.0, 900.0)).build_ui_state(
+            move |ui, app: &mut crate::App| {
+                if std::mem::take(&mut first) {
+                    theme::setup(ui.ctx());
+                    // A returning visitor, said only to this context (the store is shared by every
+                    // test): the first-visit alpha note is a modal that would take the clicks.
+                    ui.ctx().data_mut(|d| {
+                        d.insert_temp(egui::Id::new("alpha_note_seen"), true);
+                        d.insert_temp(egui::Id::new("visited_before"), true);
+                    });
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                app.ui(ui);
+            },
+            app,
+        );
+        h.run_steps(4);
+        h
+    }
+
+    fn press(h: &mut Harness<'static, crate::App>, label: &str) {
+        h.get_by_label(label).click();
+        h.run_steps(4);
+    }
+
+    #[test]
+    fn the_dock_lists_vershions_pages_then_dad_then_the_account() {
+        let names: Vec<&str> = DOCK_NAV.iter().map(|(_, l)| *l).collect();
+        assert_eq!(names, ["Home", "Banks", "Exams", "Grade", "Import", "Figures", "Shared", "D.A.D.", "Account"]);
+        let h = harness();
+        for name in names {
+            let _ = h.get_by_label(name);
+        }
+    }
+
+    #[test]
+    fn each_dock_item_opens_its_page() {
+        let mut h = harness();
+        for (label, screen) in [
+            ("Banks", Screen::Banks),
+            ("Exams", Screen::Exams),
+            ("Grade", Screen::Grade),
+            ("Figures", Screen::Figures),
+            ("Home", Screen::Home),
+            ("Account", Screen::Settings),
+        ] {
+            press(&mut h, label);
+            assert_eq!(std::mem::discriminant(&h.state().screen), std::mem::discriminant(&screen), "{label}");
+        }
+    }
+
+    #[test]
+    fn import_and_shared_switch_between_vershion_and_dad_under_one_dock_item() {
+        let mut h = harness();
+        press(&mut h, "Import");
+        assert!(matches!(h.state().screen, Screen::Imports));
+        press(&mut h, "MyOpenMath questions");
+        assert!(matches!(h.state().screen, Screen::Mom));
+        assert_eq!(active_destination(&h.ctx), Destination::Import);
+        press(&mut h, "Question banks");
+        assert!(matches!(h.state().screen, Screen::Imports));
+
+        press(&mut h, "Shared");
+        assert!(matches!(h.state().screen, Screen::Shared));
+        press(&mut h, "MyOpenMath packages");
+        assert!(matches!(h.state().screen, Screen::Mom));
+        assert_eq!(active_destination(&h.ctx), Destination::Share);
+    }
+
+    #[test]
+    fn the_dad_item_opens_its_page_with_write_and_convert_tabs() {
+        let mut h = harness();
+        // From D.A.D.'s import tool, the D.A.D. item goes to its own page, not back to the tool.
+        press(&mut h, "Import");
+        press(&mut h, "MyOpenMath questions");
+        press(&mut h, "D.A.D.");
+        assert!(matches!(h.state().screen, Screen::Mom));
+        assert_eq!(active_destination(&h.ctx), Destination::Questions);
+        press(&mut h, "Convert a worksheet");
+        assert_eq!(active_destination(&h.ctx), Destination::Convert);
+        press(&mut h, "Write a question");
+        assert_eq!(active_destination(&h.ctx), Destination::Questions);
     }
 }

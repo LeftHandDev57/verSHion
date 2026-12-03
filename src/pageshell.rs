@@ -629,7 +629,7 @@ pub fn sections_aside(
                             ui.set_width(NAV_W - 30.0);
                             crate::kit::label(ui, "Account optional");
                             ui.add_space(6.0);
-                            ui.add(egui::Label::new(theme::muted("Writing, testing, adding and sharing questions as files work without an account. D.A.D AI credits and sharing through a school server need one.").size(13.0)).wrap());
+                            ui.add(egui::Label::new(theme::muted("Writing, testing, adding and sharing questions as files work without an account. Hosted AI credits and sharing through a school server need one.").size(13.0)).wrap());
                         });
                     });
                 }

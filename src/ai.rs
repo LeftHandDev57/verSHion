@@ -218,7 +218,7 @@ impl AiCfg {
             "custom" => format!(
                 "A custom endpoint may need an API key. A key saved here is used first, otherwise the {CUSTOM_KEY_ENV} environment variable."
             ),
-            "account" => "D.A.D AI runs on the school server you signed in to. Each conversion costs credits from your account: 40 are free every week, and you can buy more under Settings, then D.A.D account.".to_string(),
+            "account" => "The hosted AI runs on the verSHion server you signed in to. Each conversion costs credits from your account: 40 are free every week, and you can buy more under Settings, then Account.".to_string(),
             "workers" => format!(
                 "A private relay keeps its AI provider key on the server. Use the relay key issued by its administrator (saved here first, otherwise {WORKERS_KEY_ENV}). The relay chooses the provider and model."
             ),
@@ -1894,7 +1894,7 @@ pub async fn begin_service_async(cfg: &AiCfg, service: &str, pages: usize) -> Re
 /// The hosted AI has no address until the account is signed in: say so, instead of posting to a relative `/service`.
 fn account_signed_in_check(cfg: &AiCfg) -> Result<(), String> {
     if cfg.provider == "account" && (cfg.base.trim().is_empty() || !account_ai_ready()) {
-        return Err("Sign in first: Settings, then D.A.D account (or wait a moment if you just opened the page), then try again.".to_string());
+        return Err("Sign in first: Settings, then Account (or wait a moment if you just opened the page), then try again.".to_string());
     }
     Ok(())
 }
@@ -1907,25 +1907,34 @@ pub async fn start_service(cfg: &AiCfg, service: &str, pages: usize) -> Result<S
     { begin_service_async(cfg, service, pages).await }
 }
 
-/// What a refusal from the D.A.D server means for the teacher, in their words. Other AIs' errors pass
+/// What a refusal from the verSHion server's hosted AI means for the teacher, in their words. Other AIs' errors pass
 /// through unchanged (the Questions screen has its own sentences for those). Every sentence here starts
-/// with "D.A.D" or "Your D.A.D", which the screen shows as it is.
+/// with one of [`ACCOUNT_MESSAGE_STARTS`], which the screen shows as it is.
+/// How every sentence [`account_message`] writes begins, so one already written passes through.
+pub(crate) const ACCOUNT_MESSAGE_STARTS: [&str; 5] = [
+    "Sign in first: Settings, then Account",
+    "The hosted AI ",
+    "Your sign-in has ended",
+    "Your account can't use the hosted AI",
+    "Couldn't reach the verSHion server",
+];
+
 pub fn account_message(cfg: &AiCfg, err: &str) -> String {
     if cfg.provider != "account" { return err.to_string(); }
-    if err.starts_with("Sign in first") || err.starts_with("D.A.D") || err.starts_with("Your D.A.D") { return err.to_string(); }
+    if ACCOUNT_MESSAGE_STARTS.iter().any(|start| err.starts_with(start)) { return err.to_string(); }
     let status = err.find(" answered ").and_then(|i| err[i + 10..].get(..3)).and_then(|s| s.parse::<u16>().ok());
     let lower = err.to_ascii_lowercase();
     match status {
-        Some(401) => "Your D.A.D sign-in has ended. Sign in again: Settings, then D.A.D account.".into(),
-        Some(403) => "Your D.A.D account can't use D.A.D AI yet. Open Settings, then D.A.D account, to see why.".into(),
-        Some(402) if lower.contains("session") => "D.A.D AI stopped partway through. Press Write again; it starts a fresh try.".into(),
-        Some(429) if lower.contains("today") => "D.A.D AI has reached today's limit for everyone. Try again tomorrow, or pick another AI in Settings, then AI.".into(),
-        Some(429) => "D.A.D AI is busy right now. Wait a minute and try again.".into(),
-        Some(503) => "The D.A.D server isn't ready to write questions right now. Try again later, or pick another AI in Settings, then AI.".into(),
-        Some(500..=599) => "D.A.D AI didn't answer this time. Wait a minute and try again.".into(),
+        Some(401) => "Your sign-in has ended. Sign in again: Settings, then Account.".into(),
+        Some(403) => "Your account can't use the hosted AI yet. Open Settings, then Account, to see why.".into(),
+        Some(402) if lower.contains("session") => "The hosted AI stopped partway through. Press Write again; it starts a fresh try.".into(),
+        Some(429) if lower.contains("today") => "The hosted AI has reached today's limit for everyone. Try again tomorrow, or pick another AI in Settings, then AI.".into(),
+        Some(429) => "The hosted AI is busy right now. Wait a minute and try again.".into(),
+        Some(503) => "The hosted AI isn't ready to write questions right now. Try again later, or pick another AI in Settings, then AI.".into(),
+        Some(500..=599) => "The hosted AI didn't answer this time. Wait a minute and try again.".into(),
         // A refused service carries the server's own count, without an " answered " prefix (credit_message).
-        _ if lower.contains("credits") && lower.contains("you have") => "D.A.D AI is out of credits for this week. Free credits come back every Monday, or you can buy more in Settings, then D.A.D account.".into(),
-        _ if lower.starts_with("can't reach") => "Couldn't reach the D.A.D server. Check your internet connection and try again.".into(),
+        _ if lower.contains("credits") && lower.contains("you have") => "The hosted AI is out of credits for this week. Free credits come back every Monday, or you can buy more in Settings, then Account.".into(),
+        _ if lower.starts_with("can't reach") => "Couldn't reach the verSHion server. Check your internet connection and try again.".into(),
         _ => err.to_string(),
     }
 }
@@ -2955,8 +2964,8 @@ pub(crate) mod tests {
         // The address comes from the signed-in account; without it the old code posted to a relative "/service".
         let cfg = AiCfg { provider: "account".into(), base: String::new(), model: "m".into(), ..AiCfg::default() };
         let err = begin_service(&cfg, "import", 1).unwrap_err();
-        // It names a place the teacher can find: Settings, then D.A.D account.
-        assert!(err.starts_with("Sign in first: Settings, then D.A.D account"), "{err}");
+        // It names a place the teacher can find: Settings, then Account.
+        assert!(err.starts_with("Sign in first: Settings, then Account"), "{err}");
     }
 
     #[test]
@@ -2983,12 +2992,12 @@ pub(crate) mod tests {
     fn dad_ai_refusals_read_as_teacher_sentences() {
         let dad = AiCfg { provider: "account".into(), base: "http://x/ai".into(), model: String::new(), ..AiCfg::default() };
         let m = |e: &str| account_message(&dad, e);
-        assert!(m("This needs 1 credits and you have 0 left this week and 0 purchased.").starts_with("D.A.D AI is out of credits for this week."));
-        assert!(m("http://x/ai/chat/completions answered 401: Sign in first, or use the relay key.").starts_with("Your D.A.D sign-in has ended."));
+        assert!(m("This needs 1 credits and you have 0 left this week and 0 purchased.").starts_with("The hosted AI is out of credits for this week."));
+        assert!(m("http://x/ai/chat/completions answered 401: Sign in first, or use the relay key.").starts_with("Your sign-in has ended."));
         assert!(m("http://x/ai/chat/completions answered 402: This AI session has ended or used its calls.").contains("Press Write again"));
         assert!(m("http://x/ai/service answered 429: The AI allowance for today is used up.").contains("today's limit"));
-        assert!(m("http://x/ai/chat/completions answered 503: This deployment has no OpenRouter key.").starts_with("The D.A.D server isn't ready"));
-        assert!(m("Can't reach http://x/ai/service: Connection refused").starts_with("Couldn't reach the D.A.D server"));
+        assert!(m("http://x/ai/chat/completions answered 503: This deployment has no OpenRouter key.").starts_with("The hosted AI isn't ready"));
+        assert!(m("Can't reach http://x/ai/service: Connection refused").starts_with("Couldn't reach the verSHion server"));
         // Every one is shown as written, not replaced by the general "out of credit with your AI provider" line.
         for e in ["This needs 1 credits and you have 0 left this week and 0 purchased.", "x answered 401: no", "x answered 503: no", "Can't reach x: y"] {
             assert_eq!(crate::mom::form::plain_error(&m(e)), m(e));
@@ -3234,7 +3243,7 @@ pub(crate) mod tests {
         let msg = key_shape_problem("cloud", "  Key: sk-or-v1-0000demo00000000").unwrap();
         assert!(msg.contains("OpenRouter key") && msg.contains("choose OpenRouter instead"), "{msg}");
         let msg = key_shape_problem("cloud", "sk-ant-api03-abcdefgh").unwrap();
-        assert!(msg.contains("Anthropic key") && !msg.contains("instead"), "no switch offered to an AI D.A.D doesn't list: {msg}");
+        assert!(msg.contains("Anthropic key") && !msg.contains("instead"), "no switch offered to an AI verSHion doesn't list: {msg}");
         assert!(key_shape_problem("cloud", "sk-proj-abcdefgh").unwrap().contains("OpenAI key"));
         // Ollama keys have no fixed start: anything else passes untouched.
         for ok in ["0123456789abcdef0123456789abcdef.ABCdef0123456789", "ollama_abc123xyz", "abcDEF123=="] {

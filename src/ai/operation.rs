@@ -90,7 +90,7 @@ pub(super) async fn start_controlled(
         request_key(&cfg)
     };
     if cfg.provider == "account" && key.is_none() {
-        return Err("Sign in first: Settings, then D.A.D account, before using D.A.D AI.".into());
+        return Err("Sign in first: Settings, then Account, before using the hosted AI.".into());
     }
     let mut credits = 0;
     let mut left = None;

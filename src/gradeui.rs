@@ -1427,7 +1427,7 @@ impl crate::App {
                     ui.add_space(14.0);
                     how_it_works(ui, 0.0, !exams.is_empty());
                 }
-                pageshell::footer(ui, "D.A.D · student work stays on this machine");
+                pageshell::footer(ui, "verSHion · student work stays on this machine");
                 return;
             }
 

@@ -117,7 +117,7 @@ fn open_input(
 
 /// Ask for a single image reference for the question author.
 pub(crate) fn pick_question_image() -> Result<Option<PickedFile>, String> {
-    // iPhone photos are offered so choosing one says how to fix it (D.A.D can't read them yet).
+    // iPhone photos are offered so choosing one says how to fix it (the app can't read them yet).
     let extensions = &["png", "jpg", "jpeg", "webp", "heic", "heif"];
     #[cfg(not(target_arch = "wasm32"))]
     {

@@ -355,8 +355,8 @@ fn trust_modal(ctx: &egui::Context, m: &mut AccountModel) {
             ui.add_space(8.0);
             para(
                 ui,
-                "Only continue if this is your school's D.A.D pool server. Your email and password will be sent to \
-                 it. D.A.D asks again whenever the address changes.",
+                "Only continue if this is your school's verSHion pool server. Your email and password will be sent to \
+                 it. verSHion asks again whenever the address changes.",
             );
             ui.horizontal_wrapped(|ui| {
                 yes = pageshell::primary(ui, "Yes, it is my school's server").clicked();
@@ -377,7 +377,7 @@ fn trust_modal(ctx: &egui::Context, m: &mut AccountModel) {
 
 fn title(page: Page) -> &'static str {
     match page {
-        Page::NotConfigured | Page::Server | Page::NotSetUp | Page::Opening => "D.A.D account",
+        Page::NotConfigured | Page::Server | Page::NotSetUp | Page::Opening => "Account",
         Page::SignIn => "Sign in",
         Page::SignUp => "Create an account",
         Page::CheckEmail(_) => "Check your email",
@@ -508,7 +508,7 @@ fn server_field_width(avail: f32, btn_w: f32) -> f32 {
 fn server_page(ui: &mut Ui, m: &mut AccountModel, address_source: bool) {
     para(
         ui,
-        "Sharing questions with other teachers needs an account on a D.A.D pool server.",
+        "Sharing questions with other teachers needs an account on a verSHion pool server.",
     );
     // The field and its action on one row, the usual address-and-submit pair: below the field, a
     // locked Connect was read in turn as washed out, as a pressable pill and as a drop zone. Beside
@@ -815,13 +815,13 @@ fn enrol_page(ui: &mut Ui, m: &mut AccountModel) {
 fn credits_block(ui: &mut Ui, m: &mut AccountModel) {
     m.want_credits();
     ui.add_space(4.0);
-    ui.label(theme::strong("D.A.D AI credits").size(13.0));
+    ui.label(theme::strong("Hosted AI credits").size(13.0));
     match m.credits.clone() {
         None => {
             ui.label(theme::muted("Looking up your balance...").size(12.5));
         }
         Some(super::api::Credits::Unlimited) => {
-            ui.label(theme::muted("This server does not count credits: D.A.D AI is not limited for you.").size(12.5));
+            ui.label(theme::muted("This server does not count credits: the hosted AI is not limited for you.").size(12.5));
         }
         Some(super::api::Credits::Counted { purchased, left, allowance }) => {
             // the balance and the way to add to it share a row (they wrap together on a narrow card)
@@ -1071,7 +1071,7 @@ pub(super) fn status_text(s: &Status) -> (&'static str, &'static str) {
         Status::Rejected { revoked: true, .. } => ("Approval withdrawn", "Your account's approval was withdrawn."),
         Status::Suspended { .. } => ("Suspended", "This account is suspended and cannot share."),
         Status::Unverified => ("Not finished", "Finish the account with the link in the confirmation email."),
-        Status::Other(_) => ("Status unknown", "This version of D.A.D does not know this account state."),
+        Status::Other(_) => ("Status unknown", "This version of verSHion does not know this account state."),
     }
 }
 

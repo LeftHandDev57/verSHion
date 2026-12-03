@@ -160,7 +160,7 @@ pub(crate) fn account_reasons_inline(ui: &mut Ui, row_gap: f32) {
     let perks = [
         (crate::handicons::SHARED, "Share banks", "Send banks to colleagues."),
         (ph::MAGNIFYING_GLASS, "Browse the pool", "Copy published questions."),
-        (crate::handicons::SPARKLE, "D.A.D AI", "Writes questions, no key."),
+        (crate::handicons::SPARKLE, "Hosted AI", "Converts and writes questions, no key."),
     ];
     crate::kit::label(ui, "What an account adds");
     ui.add_space(if ui.ctx().content_rect().width() < 900.0 { 6.0 } else { 18.0 });
@@ -328,7 +328,7 @@ impl SharedUi {
             ui.add_space(20.0);
             pageshell::footer(
                 ui,
-                "D.A.D · sharing is the only part that needs a server, and only when you use it",
+                "verSHion · sharing is the only part that needs a server, and only when you use it",
             );
         });
         changed
