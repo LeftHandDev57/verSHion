@@ -32,6 +32,12 @@ pub(crate) struct CheapContext {
     /// Specs the reviewer rejected in earlier attempts at this figure, with its problems. The
     /// retry loop fills it, and only with `strict_tools` on.
     pub rejected: Vec<(crate::model::FigureSpec, Vec<String>)>,
+    /// `CHEAPIMPORT_PREFILL`: the observation's structured reading, mapped to starting specs
+    /// (see `super::prefill`); `None` = off or nothing usable was read.
+    pub prefill: Option<super::prefill::SourcePrefill>,
+    /// `CHEAPIMPORT_GEO_FRIENDLY`: forgiving geometry-diagram input and all-at-once errors (see
+    /// `crate::figures::geometry_diagram::friendly`).
+    pub geo_friendly: bool,
 }
 
 impl CheapContext {
@@ -49,6 +55,13 @@ impl CheapContext {
     /// The same context with the two tool flags set (they do not need a source observation).
     pub fn with_tool_flags(self, strict_tools: bool, field_docs: bool) -> Self {
         Self { strict_tools, field_docs, ..self }
+    }
+
+    /// The same context with `CHEAPIMPORT_PREFILL` (`prefill`: the observation's structured
+    /// block, read only when the flag is on) and `CHEAPIMPORT_GEO_FRIENDLY` set.
+    pub fn with_input_flags(self, facts: Option<&Json>, prefill: bool, geo_friendly: bool) -> Self {
+        let prefill = if prefill { facts.and_then(|f| f.get("prefill")).and_then(super::prefill::SourcePrefill::read) } else { None };
+        Self { prefill, geo_friendly, ..self }
     }
 }
 

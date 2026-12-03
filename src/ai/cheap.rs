@@ -23,6 +23,13 @@ pub const STRICT_TOOLS: &str = "CHEAPIMPORT_STRICT_TOOLS";
 /// A one-line rule for order-, position-, edge- and mode-dependent parameters, and a small
 /// example, in every generator schema the figure agent sees (see `figure_agent::field_docs`).
 pub const FIELD_DOCS: &str = "CHEAPIMPORT_FIELD_DOCS";
+/// Ask the observation step for an optional structured block (generator family, axes, ordered
+/// values, instrument readings) and hand the figure agent a starting spec mapped from it in code
+/// (see `figure_agent::prefill`).
+pub const PREFILL: &str = "CHEAPIMPORT_PREFILL";
+/// A forgiving geometry-diagram front end: inline coordinates, defaults, rectangles and polygons,
+/// and every problem reported at once (see `figures::geometry_diagram::friendly`).
+pub const GEO_FRIENDLY: &str = "CHEAPIMPORT_GEO_FRIENDLY";
 
 /// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;

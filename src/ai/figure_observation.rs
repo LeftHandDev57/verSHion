@@ -213,17 +213,35 @@ fn read_description_with(
     schema: &OutputSchema,
     tolerant: bool,
 ) -> Result<Value, (String, ObservationErrorStage)> {
-    let facts = serde_json::from_str::<Value>(text)
+    read_description_full(text, schema, tolerant, false)
+}
+
+/// [`read_description_with`] with the `CHEAPIMPORT_PREFILL` flag passed in. Off, it is that
+/// function exactly. On, the optional `prefill` block is taken out before the rest is checked
+/// against the unchanged `schema` and structural contract, then read tolerantly (see
+/// `crate::figure_agent::prefill::SourcePrefill::read`) and put back in its canonical form; a
+/// missing or malformed block is dropped and never fails the observation.
+fn read_description_full(
+    text: &str,
+    schema: &OutputSchema,
+    tolerant: bool,
+    prefill: bool,
+) -> Result<Value, (String, ObservationErrorStage)> {
+    let mut facts = serde_json::from_str::<Value>(text)
         .or_else(|e| if tolerant { super::cheap::tolerant_object(text).ok_or(e) } else { Err(e) })
         .map_err(|_| {
             let error = "Source observations were not valid JSON.";
             if tolerant { super::cheap::report_parse_failure("observe", error, text); }
             (error.into(), ObservationErrorStage::DescriptionFormat)
         })?;
+    let block = if prefill { facts.as_object_mut().and_then(|o| o.remove("prefill")) } else { None };
     schema
         .validate(&facts)
         .map_err(|e| (e, ObservationErrorStage::DescriptionSchema))?;
     validate_topology(&facts).map_err(|e| (e, ObservationErrorStage::StructuralContract))?;
+    if let Some(read) = block.as_ref().and_then(crate::figure_agent::prefill::SourcePrefill::read) {
+        facts["prefill"] = read.to_json();
+    }
     Ok(facts)
 }
 
@@ -260,6 +278,13 @@ pub(crate) fn vision_reference(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObservation) {
+    observe_with(bytes, cfg, super::cheap::cheap_flag(super::cheap::PREFILL)).await
+}
+
+/// [`observe`] with the `CHEAPIMPORT_PREFILL` flag passed in. Off, the request, schema and
+/// parsing are exactly as before. On, the schema gains the optional `prefill` block and the
+/// prompt the rule for filling it (see `crate::figure_agent::prefill`).
+pub(crate) async fn observe_with(bytes: &[u8], cfg: &AiCfg, prefill: bool) -> (Vec<u8>, SourceObservation) {
     let (vision, image_error) = match vision_reference(bytes) {
         Ok(vision) => (vision, None),
         Err(error) => (bytes.to_vec(), Some(error)),
@@ -286,7 +311,8 @@ pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObserv
         trace.error_stage = Some(ObservationErrorStage::ImageInput);
         return (vision, trace);
     }
-    let schema = vershion_ai_core::figure_observation();
+    let base = vershion_ai_core::figure_observation();
+    let schema = if prefill { crate::figure_agent::prefill::observation_schema(&base) } else { base.clone() };
     trace.schema = Some(schema.clone());
     let cfg = cfg.with_output(schema.clone()).with_step("observe");
     let prompt = format!(
@@ -300,6 +326,7 @@ pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObserv
     let prompt = format!(
         "{prompt}\n\nRequired source-only plot contract: always include plot and focus_box_xyxy_1000; neither field may be omitted. For non-Cartesian figures (including geometry or polar plots) use plot=null. For a Cartesian grid/plot return every plot field from the schema, based only on visible supplied ink. These are unverified visual assertions, not numeric data or source truth. axis_ends describes finite endpoints of each present axis shaft, not whether it has a negative arm: arrow, line (visible shaft without endpoint marker), circle, uncertain or not_applicable. If plain horizontal and vertical shafts meet at a lower-left origin, the x_negative and y_negative endpoints there are line even when no shaft continues left or down. Use not_applicable for both ends only when that x/y axis is not applicable/present; it does not mean an absent negative continuation. The word none is not allowed. Do not map an old none assertion into a default: read each endpoint afresh and keep uncertain when its ink or marker cannot be settled. Curve/data endpoint marks are not axis ends. axis_overhang asks whether an axis SHAFT continues beyond the OUTER EXTENT OF GRID STROKES, not linecap thickness, the last numbered tick or only the last perpendicular lattice position; without a readable grid use not_applicable. grid_spill asks whether horizontal grid strokes extend beyond the first/last vertical lattice position, or vertical strokes below/above the first/last horizontal lattice position. Use not_applicable for a side supplied by/coincident with an axis, or where its perpendicular boundary does not apply; invent no gridline under an axis. points_present concerns independent supplied scatter-cloud point marks, never table values to be solved/plotted or curve-endpoint-only markers. For curve-endpoint-only or other non-cloud marker plots use points_present=not_applicable and point_axis_contact values not_applicable. point_axis_contact records whether at least one such mark visibly touches/overlaps the x/y axis ink; no supplied points or axis means not_applicable. Do not infer latent point counts or coordinates. Keep at most 12 concise literal evidence strings, each at most 256 characters. Mark genuinely unresolved applicable plot facts uncertain. focus_box_xyxy_1000 is null or [x0,y0,x1,y1] in 0..1000 of this FULL attached figure: a suggested small attention region for an unclear detail only, never geometry evidence or a confidence claim. Do not invent a focus box when no extra attention is needed."
     );
+    let prompt = if prefill { format!("{prompt}\n\n{}", crate::figure_agent::prefill::OBSERVATION_RULE) } else { prompt };
     trace.prompt = Some(prompt.clone());
     let mut instruction = prompt.clone();
     let mut attempt_kind = "initial";
@@ -328,7 +355,7 @@ pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObserv
                 let result = text
                     .as_ref()
                     .map_err(|e| (e.clone(), ObservationErrorStage::DescriptionFormat))
-                    .and_then(|s| read_description(s, &schema));
+                    .and_then(|s| read_description_full(s, &base, super::cheap::cheap_flag(super::cheap::TOLERANT_JSON), prefill));
                 trace.replies.push(json!({"attempt":attempt+1,"attempt_kind":attempt_kind,"instruction":instruction,"original_input_sha256":trace.original_sha256,"input_image_sha256":input_hashes,"input_image_bytes":input_lengths,"image_derivations":derivations,"image_detail_error":image_detail_error,"image_detail_selection":detail_mode,"requested_focus_box_xyxy_1000":requested_focus,"focus_detail_error":focus_detail_error,"provider_reply":provider_reply,"assistant_message":message,"raw_reply":text.as_ref().ok(),"result":result.as_ref().ok(),"error":result.as_ref().err().map(|(e,_)|e),"error_stage":result.as_ref().err().map(|(_,stage)|stage)}));
                 result
             }
@@ -1389,6 +1416,68 @@ mod tests {
         assert!(trace.error.as_deref().unwrap().contains("decoded"));
         assert_eq!(trace.error_stage, Some(ObservationErrorStage::ImageInput));
         assert!(trace.replies.is_empty());
+    }
+
+    /// The observation request and parsing with `CHEAPIMPORT_PREFILL` off: hashes taken from the
+    /// code before the flag existed, so the request body, schema and instruction stay byte-identical.
+    #[test]
+    fn prefill_off_keeps_the_observation_request_byte_identical() {
+        unsafe { std::env::set_var("VERSHION_STORE_DIR", std::env::temp_dir().join(format!("vershion-observer-golden-{}", std::process::id()))); }
+        let mut source = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(30, 20)).write_to(&mut std::io::Cursor::new(&mut source), image::ImageFormat::Png).unwrap();
+        let facts = crossing_facts();
+        let reply = (200, json!({"choices":[{"message":{"content":facts.to_string()}}]}).to_string());
+        let (base, server) = super::super::tests::stub_relay(vec![reply]);
+        let cfg = AiCfg { provider: "custom".into(), base, model: "stub".into(), ..AiCfg::default() };
+        let (_, trace) = block_on(observe_with(&source, &cfg, false));
+        let seen = server.join().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(trace.facts, Some(facts));
+        let body: Value = serde_json::from_str(&seen[0].1).unwrap();
+        let text = body["messages"][0]["content"][0]["text"].as_str().unwrap();
+        assert_eq!(digest(text.as_bytes()), "7b0ede61149d280bbb86d44e224d0d1f2ef71f1dae198791b40896f2509edc84", "{}", digest(text.as_bytes()));
+        assert_eq!(digest(serde_json::to_string(&trace.schema).unwrap().as_bytes()), "ac8c58f6b5437cf98cef6c12c4b91a6c409820ad377d0a33eef6f297eff67bd1", "{}", digest(serde_json::to_string(&trace.schema).unwrap().as_bytes()));
+        let mut body = body;
+        body["messages"][0]["content"][0]["text"] = json!("");
+        assert_eq!(digest(body.to_string().as_bytes()), "1d6aadca81cf4324664b8a063a5dda06d414b4455e5a55072ae36787250382a2", "{}", digest(body.to_string().as_bytes()));
+    }
+
+    #[test]
+    fn prefill_asks_for_an_optional_block_and_never_fails_the_reading_over_it() {
+        let base = vershion_ai_core::figure_observation();
+        let facts = crossing_facts();
+        let with = |block: Value| { let mut f = facts.clone(); f["prefill"] = block; f.to_string() };
+        // Missing, null or malformed: the reading stands, without a block.
+        for text in [facts.to_string(), with(Value::Null), with(json!("garbage")), with(json!({"axes":5,"values":"x","readings":[{"unit":"mL"}]})), with(json!({"family":"other"}))] {
+            let read = read_description_full(&text, &base, false, true).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+            assert_eq!(read, facts, "{text}");
+        }
+        // A usable block is kept in its canonical form; the rest is still held to the schema.
+        let read = read_description_full(&with(json!({"family":"syringe","axes":null,"values":null,"readings":[{"value":"37.5","unit":"cm3","edge":"gas-side face of the plunger"}],"extra":1})), &base, false, true).unwrap();
+        assert_eq!(read["prefill"], json!({"family":"syringe","axes":{"x":null,"y":null},"values":[],"readings":[{"value":37.5,"unit":"cm3","edge":"gas-side face of the plunger"}]}));
+        let mut broken = facts.clone();
+        broken.as_object_mut().unwrap().remove("labels");
+        broken["prefill"] = json!({"family":"syringe"});
+        assert_eq!(read_description_full(&broken.to_string(), &base, false, true).unwrap_err().1, ObservationErrorStage::DescriptionSchema);
+        // Off, a prefill key is an unknown field exactly as before.
+        assert_eq!(read_description_full(&with(Value::Null), &base, false, false).unwrap_err().1, ObservationErrorStage::DescriptionSchema);
+        // The request: the schema and the prompt carry the block and its rule; one call suffices.
+        unsafe { std::env::set_var("VERSHION_STORE_DIR", std::env::temp_dir().join(format!("vershion-observer-prefill-{}", std::process::id()))); }
+        let mut source = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(30, 20)).write_to(&mut std::io::Cursor::new(&mut source), image::ImageFormat::Png).unwrap();
+        let reply = (200, json!({"choices":[{"message":{"content":with(json!({"family":"syringe","readings":[{"value":40,"unit":"mL","edge":null}]}))}}]}).to_string());
+        let (url, server) = super::super::tests::stub_relay(vec![reply]);
+        let cfg = AiCfg { provider: "custom".into(), base: url, model: "stub".into(), ..AiCfg::default() };
+        let (_, trace) = block_on(observe_with(&source, &cfg, true));
+        let seen = server.join().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(trace.error.is_none(), "{:?}", trace.error);
+        assert_eq!(trace.schema.as_ref().unwrap().name, "source_figure_observation_v4_prefill");
+        assert_eq!(trace.facts.as_ref().unwrap()["prefill"]["readings"][0]["value"], json!(40.0));
+        let body: Value = serde_json::from_str(&seen[0].1).unwrap();
+        let text = body["messages"][0]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(crate::figure_agent::prefill::OBSERVATION_RULE) && text.contains("\"prefill\"") && text.contains("graduated_cylinder_or_buret"));
+        assert!(trace.prompt.as_deref().unwrap().ends_with(crate::figure_agent::prefill::OBSERVATION_RULE), "a format repair or reinspection repeats the rule");
     }
 
     #[test]

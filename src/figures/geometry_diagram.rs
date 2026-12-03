@@ -11,6 +11,7 @@ use super::{
 };
 mod semantics;
 pub use semantics::SemanticReport;
+pub mod friendly;
 
 type Pt = [f64; 2];
 fn black() -> String {
@@ -1462,6 +1463,29 @@ mod tests {
             let mut segment=serde_json::json!({"from":"A","to":"B"});for(k,v)in fields.as_object().unwrap(){segment[k]=v.clone();}
             let(p,_)=draw(serde_json::json!({"nodes":{"A":[50,80],"B":[270,80]},"segments":[segment]}));
             assert!(validate(&p).is_err());
+        }
+    }
+    /// Bad diagrams and the exact first error today's parser returns; the strict path must keep it.
+    pub(crate) fn golden_bad_diagrams() -> Vec<(serde_json::Value, &'static str)> {
+        use serde_json::json;
+        vec![
+            (json!({"nodes":{"A":[0,0],"B":[50,0]},"segments":[{"from":"A","to":"B","width":0}]}), "Segment width must be 0.2..12; ticks and parallel_marks must each be 0..3"),
+            (json!({"nodes":{"A":[0,0]},"segments":[{"from":"A","to":"missing"}]}), "Unknown node \"missing\""),
+            (json!({"nodes":{},"segements":[]}), "Invalid diagram JSON: unknown field `segements`, expected one of `nodes`, `segments`, `lines`, `angles`, `labels`, `dimensions`, `points`, `paths`, `ellipses`, `scales` at line 1 column 23"),
+            (json!({"nodes":{"A":[0,0],"B":"10,20"}}), "Invalid diagram JSON: invalid type: string \"10,20\", expected an array of length 2 at line 1 column 31"),
+            (json!({"nodes":{"A":[0,0],"B":[50,0]},"segments":[{"from":"A","to":"B","color":"red"}]}), "Color \"red\" must be #rrggbb"),
+            (json!({"nodes":{"A":[0,0],"B":[50,0],"C":[0,50]},"segments":[{"from":"A","to":"B"}],"points":[{"node":"A","radius":0}],"labels":[{"text":"x","node":"A","size":0}]}), "Invalid label position or size"),
+            (json!({"nodes":{"O":[385,280],"A":[388,280],"B":[385,283]},"angles":[{"vertex":"O","from":"A","to":"B","label":"a very long angle label"}]}), "Angle label \"a very long angle label\" at \"O\" cannot fit inside its declared sector and canvas without crossing a ray; adjust its radius/size/canvas or use an explicit source leader"),
+            (json!({"nodes":{"A":[0,0],"B":[50,0],"C":[0,50]},"paths":[{"nodes":["A","B"],"fill":"#ff0000"}]}), "A filled polyline path needs at least three nodes"),
+        ]
+    }
+    #[test]
+    fn todays_first_errors_are_unchanged() {
+        for (j, want) in golden_bad_diagrams() {
+            let (p, s) = draw(j.clone());
+            let e = validate(&p).unwrap_err();
+            assert_eq!(e, want, "{j}");
+            assert!(!s.contains("data-segment="));
         }
     }
     #[test]

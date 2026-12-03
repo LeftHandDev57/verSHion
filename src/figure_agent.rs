@@ -31,6 +31,7 @@ mod plot_contract;
 mod cheap_figure;
 mod field_docs;
 mod strict_tools;
+pub(crate) mod prefill;
 pub(crate) use cheap_figure::{CheapContext, CAPTION_RULE};
 pub use judge_detail::{ImageDerivation,TileDerivation};
 pub use trace::{TurnTrace,AttemptTrace,ExecutionTrace};
@@ -153,7 +154,8 @@ pub async fn run_model_for_question_async(request: &str, reference: Option<&[u8]
     let source_plot=observation.as_ref().and_then(|o|o.0.facts.as_ref()).and_then(|facts|facts.get("plot")).filter(|p|!p.is_null());
     let cheap=CheapContext::new(observation.as_ref().and_then(|o|o.0.facts.as_ref()),&crate::ai::question_lines(question),
         crate::ai::cheap::cheap_flag(crate::ai::cheap::TYPE_IN_CODE),crate::ai::cheap::cheap_flag(crate::ai::cheap::LABEL_CHECK))
-        .with_tool_flags(crate::ai::cheap::cheap_flag(crate::ai::cheap::STRICT_TOOLS),crate::ai::cheap::cheap_flag(crate::ai::cheap::FIELD_DOCS));
+        .with_tool_flags(crate::ai::cheap::cheap_flag(crate::ai::cheap::STRICT_TOOLS),crate::ai::cheap::cheap_flag(crate::ai::cheap::FIELD_DOCS))
+        .with_input_flags(observation.as_ref().and_then(|o|o.0.facts.as_ref()),crate::ai::cheap::cheap_flag(crate::ai::cheap::PREFILL),crate::ai::cheap::cheap_flag(crate::ai::cheap::GEO_FRIENDLY));
     let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot,&cheap).await;
     if let Some((observation,first))=observation {run.observation=Some(observation);run.first_observation=first;}
     run
@@ -299,6 +301,51 @@ fn tool_get_docs(args: &Json, has_reference: bool, field_docs: bool) -> Result<S
         out.push_str("\nSource-copy alternative: geometry-diagram draws explicit editable 2D geometry and projected solids with arbitrary vertex/side labels, independent visible/hidden edges, full or partial ellipses, colored marks, dimensions and curved arrow leaders. If this specialized schema cannot preserve the source's given labels, markers, topology, placement or projection, call get_figure for geometry-diagram before rendering a compromise or saying unsupported. right-triangle-trig deliberately uses opposite/adjacent/hypotenuse names; a plain printed triangle can use triangle's name_a/name_b/name_c or geometry-diagram.\n");
     }
     Ok(out)
+}
+
+/// [`tool_get_docs`] for the agent loop: plus, with `CHEAPIMPORT_GEO_FRIENDLY`, the friendly
+/// geometry-diagram input, and with `CHEAPIMPORT_PREFILL`, this generator's starting values.
+/// With both off it is [`tool_get_docs`] exactly.
+fn tool_get_cheap(args: &Json, has_reference: bool, cheap: &CheapContext) -> Result<String, String> {
+    let mut out = tool_get_docs(args, has_reference, cheap.field_docs)?;
+    let id = args.get("id").and_then(Json::as_str).unwrap_or("");
+    if cheap.geo_friendly && id == "geometry-diagram" {
+        out.push_str(figures::geometry_diagram::friendly::DOC);
+    }
+    if let Some(text) = cheap.prefill.as_ref().and_then(|p| prefill::starting_text(id, has_reference, p)) {
+        out.push_str(&text);
+    }
+    Ok(out)
+}
+
+/// `CHEAPIMPORT_GEO_FRIENDLY`: in a geometry-diagram render or final, a diagram the strict parser
+/// refuses is rewritten into its canonical form (see [`figures::geometry_diagram::friendly`]).
+/// A diagram that already parses is left byte-for-byte as sent. Returns the reply listing every
+/// remaining problem when the diagram still cannot be drawn; the command is then not run.
+fn geo_friendly_command(cmd: &mut Json, has_reference: bool) -> Option<String> {
+    use figures::geometry_diagram::{self as geo, friendly};
+    let args = if cmd.get("final").is_some() { cmd.get_mut("final") }
+        else if cmd.get("tool").and_then(Json::as_str) == Some("render_figure") { cmd.get_mut("args") } else { None }?;
+    if args.get("id").and_then(Json::as_str) != Some("geometry-diagram") { return None; }
+    let d = find("geometry-diagram")?;
+    let params = args.get("params")?.clone();
+    let raw = params.get("diagram")?.clone();
+    if geo::validate(&build_params_context(d, &params, has_reference).0).is_ok() { return None; }
+    let value = match &raw {
+        Json::String(s) => match serde_json::from_str::<Json>(s) {
+            Ok(v) => v,
+            Err(e) => return Some(friendly::errors_reply(&[format!("diagram: not valid JSON ({e}); send the diagram as a JSON object, with double quotes")])),
+        },
+        Json::Object(_) => raw.clone(),
+        other => return Some(friendly::errors_reply(&[format!("diagram: expected a JSON object such as {{\"nodes\": {{\"A\": [x, y]}}, \"segments\": [...]}}, got {}", brief(&other.to_string(), 80))])),
+    };
+    let (canonical, mut errors) = friendly::normalize(&value);
+    let mut over = params.clone();
+    over["diagram"] = canonical.clone();
+    errors.extend(friendly::check(&build_params_context(d, &over, has_reference).0));
+    if !errors.is_empty() { return Some(friendly::errors_reply(&errors)); }
+    args["params"]["diagram"] = canonical;
+    None
 }
 
 fn source_geometry_candidate(id: &str) -> bool {
@@ -669,6 +716,15 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
         inspected.extend(cheap.preload.iter().map(|id| id.to_string()));
         out.steps.push(StepLog { tool:"preload_figures".into(), summary:cheap.preload.join(", ") });
     }
+    // CHEAPIMPORT_PREFILL: starting values for the offered generators, and the source reading's
+    // family generators with theirs. Text only: nothing is applied unless the agent sends it.
+    if let Some(p) = &cheap.prefill {
+        let (text, family) = prefill::first_turn_text(&cheap.preload, has_reference, p);
+        if !text.is_empty() {
+            first_text.push_str(&text);
+            out.steps.push(StepLog { tool:"prefill_offer".into(), summary:if family.is_empty() { "starting values".into() } else { format!("starting values; family {}", family.join(", ")) } });
+        }
+    }
     let mut first = Turn::new("user", first_text);
     if let Some(img) = reference {
         first.images.push(img.to_vec());
@@ -749,7 +805,7 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
                 inspected.insert("geometry-diagram".to_string());
                 limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                 out.steps.push(StepLog {tool:"discover_fallback".into(),summary:"inspected geometry-diagram before declining source recreation".into()});
-                let schema = tool_get_docs(&json!({"id":"geometry-diagram"}), has_reference, cheap.field_docs).unwrap_or_default();
+                let schema = tool_get_cheap(&json!({"id":"geometry-diagram"}), has_reference, cheap).unwrap_or_default();
                 turns.push(Turn::new("user",format!("Before declining, inspect this available explicit source renderer. The limitation of one specialized generator is not the capability of the catalog. It can copy the visible 2D projection with editable primitives; preserve only readable givens and do not invent content missing from a crop. If these primitives cover the source, render it and inspect the result, then finish. If they truly cannot represent it, explain why and decline. This recovery is offered only once.\n{schema}\n({} turns left)",limit-step-1)));
                 continue;
             }
@@ -767,7 +823,7 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
         });
         if let Some(id) = drawing.and_then(|a| a.get("id")).and_then(Json::as_str) {
             if !inspected.contains(id) {
-                if let Ok(schema) = tool_get_docs(&json!({"id":id}), has_reference, cheap.field_docs) {
+                if let Ok(schema) = tool_get_cheap(&json!({"id":id}), has_reference, cheap) {
                     inspected.insert(id.to_string());
                     limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                     out.steps.push(StepLog { tool:"get_figure".into(), summary:format!("{id} (required schema before drawing; submitted figure not rendered)") });
@@ -776,6 +832,28 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
                 }
             }
         }
+
+        // CHEAPIMPORT_GEO_FRIENDLY: a geometry-diagram the strict parser refuses is rewritten into
+        // its canonical form before anything else sees it, or every problem is reported at once.
+        if cheap.geo_friendly {
+            if let Some(reply) = geo_friendly_command(&mut cmd, has_reference) {
+                // A final that cannot be drawn counts as a bad reply, as it does without the flag.
+                if cmd.get("final").is_some() {
+                    bad += 1;
+                    if bad > MAX_BAD_REPLIES {
+                        out.error = Some(format!("the final figure was invalid ({})", brief(&reply, 300)));
+                        return out;
+                    }
+                }
+                out.steps.push(StepLog { tool: "geo_check".into(), summary: brief(&reply, 120) });
+                turns.push(Turn::new("user", format!("{reply}\n({} turns left)", limit - step - 1)));
+                continue;
+            }
+        }
+        let drawing = cmd.get("final").or_else(|| {
+            (cmd.get("tool").and_then(Json::as_str) == Some("render_figure"))
+                .then(|| cmd.get("args")).flatten()
+        });
 
         // CHEAPIMPORT_STRICT_TOOLS: refuse a drawing with values the generator would clamp,
         // ignore or replace, or one the reviewer already rejected, before anything is rendered.
@@ -876,7 +954,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                 let n = t.lines().count();
                 (t, None, format!("{n} figures"))
             }
-            "get_figure" => match tool_get_docs(&args, has_reference, cheap.field_docs) {
+            "get_figure" => match tool_get_cheap(&args, has_reference, cheap) {
                 Ok(t) => {
                     let id = args.get("id").and_then(Json::as_str).unwrap_or("");
                     inspected.insert(id.to_string());
@@ -2233,6 +2311,42 @@ mod strict_and_docs_tests {
     fn get(id: &str) -> Json { json!({"tool":"get_figure","args":{"id":id}}) }
     fn draw(id: &str, params: Json) -> Json { json!({"tool":"render_figure","args":{"id":id,"params":params}}) }
 
+    /// Every turn the loop sends, hashed, for a scripted run that touches the first turn (with and
+    /// without a TYPE_IN_CODE preload), get_figure, geometry-diagram errors, the geometry recovery,
+    /// renders and a final. Golden hashes were taken before CHEAPIMPORT_PREFILL and
+    /// CHEAPIMPORT_GEO_FRIENDLY existed: with both off every byte must stay the same.
+    fn transcript_digest(cheap: &CheapContext) -> String {
+        struct Keep { replies: Vec<String>, all: Vec<Vec<Turn>> }
+        impl Chat for Keep {
+            fn chat(&mut self, turns: &[Turn]) -> Result<String, String> {
+                self.all.push(turns.to_vec());
+                Ok(self.replies.pop().unwrap_or_else(|| json!({"cannot":"out of replies"}).to_string()))
+            }
+        }
+        let geo_bad = json!({"diagram":{"nodes":{"A":[10,10],"B":[200,10]},"segments":[{"from":"A","to":"B","width":0},{"from":"A","to":"C"}]}});
+        let geo_inline = json!({"diagram":{"segments":[{"from":[10,10],"to":[200,10]}]}});
+        let geo_good = json!({"diagram":{"nodes":{"A":[10,10],"B":[200,10]},"segments":[{"from":"A","to":"B"}]}});
+        let replies = [get("pie-chart"), draw("pie-chart", json!({"data":"Red, 3\nBlue, 1"})), json!({"cannot":"no"}),
+            draw("geometry-diagram", geo_bad), draw("geometry-diagram", geo_inline), draw("geometry-diagram", geo_good.clone()),
+            json!({"final":{"id":"geometry-diagram","params":geo_good,"note":"line"}})];
+        let mut chat = Keep { replies: replies.iter().rev().map(Json::to_string).collect(), all: Vec::new() };
+        let pic = pic();
+        let run = crate::ai::block_on(run_with_reference_budget_async("Copy the figure.", Some(&pic), &mut BlockingChat(&mut chat), None, AgentBudget::DEFAULT, cheap));
+        let last = chat.all.last().unwrap();
+        let text: Vec<String> = last.iter().map(|t| format!("{}\u{1}{}\u{1}{}", t.role, t.text, t.images.iter().map(|i| trace::digest(i)).collect::<Vec<_>>().join(","))).collect();
+        let steps: Vec<String> = run.steps.iter().map(|s| format!("{}:{}", s.tool, s.summary)).collect();
+        trace::digest(format!("{}\u{2}{}\u{2}{:?}", text.join("\u{3}"), steps.join("\u{3}"), run.spec).as_bytes())
+    }
+
+    #[test]
+    fn prefill_and_geo_friendly_off_keep_the_whole_transcript_byte_identical() {
+        assert_eq!(transcript_digest(&CheapContext::default()), "a94403253a19fc38b22b0a1c46c7b635d88e5689088ce4e27bb0c40bc4df715c");
+        let preload = CheapContext { preload: vec!["pie-chart", "bar-chart"], ..CheapContext::default() };
+        assert_eq!(transcript_digest(&preload), "200ea551220fb806142b572f401dbc8dae070e79e5bc56ea37a3aa05c87185ed");
+        let docs = CheapContext { preload: vec!["pie-chart"], ..CheapContext::default() }.with_tool_flags(true, true);
+        assert_eq!(transcript_digest(&docs), "0a706801fc55177e88264c143d1a4276b08f1af1d992dc50685029f159f188b1");
+    }
+
     #[test]
     fn flags_off_keep_schemas_and_tool_replies_as_today() {
         for d in registry() {
@@ -2398,5 +2512,77 @@ mod strict_and_docs_tests {
             let r = render_context(id, &params, true).unwrap_or_else(|e| panic!("{id}: {e}"));
             assert!(r.notes.is_empty(), "{id}: {:?}", r.notes);
         }
+    }
+
+    fn prefill(block: Json) -> CheapContext {
+        CheapContext::default().with_input_flags(Some(&json!({"prefill": block})), true, false)
+    }
+
+    #[test]
+    fn the_input_flags_read_the_block_only_when_prefill_is_on() {
+        let facts = json!({"structure":"A pie chart.","prefill":{"values":[{"key":"Red","value":"3"}]}});
+        assert_eq!(CheapContext::default().with_input_flags(Some(&facts), false, false), CheapContext::default());
+        assert_eq!(CheapContext::default().with_input_flags(None, true, false), CheapContext::default());
+        assert!(CheapContext::default().with_input_flags(Some(&facts), true, false).prefill.is_some());
+        assert!(CheapContext::default().with_input_flags(Some(&json!({"prefill":"garbage"})), true, false).prefill.is_none());
+        assert!(CheapContext::default().with_input_flags(None, false, true).geo_friendly);
+    }
+
+    #[test]
+    fn prefill_hands_starting_values_in_the_first_turn_and_every_schema_and_never_overrides_the_agent() {
+        let block = json!({"family":"venn_diagram","values":[{"key":"A only","value":"14"},{"key":"B only","value":"6"},{"key":"A and B","value":"9"},{"key":"neither","value":"21"}]});
+        let mut cheap = prefill(block);
+        cheap.preload = vec!["venn-diagram"];
+        // The agent sends its own counts: they are drawn as sent, never replaced by the reading.
+        let (run, users) = attempt(&[draw("venn-diagram", json!({"counts":"1, 2, 3, 4"})), get("pie-chart"), draw("bar-chart", json!({"data":"Walk, 1"}))], &cheap);
+        assert!(users[0].contains(r#"Starting values for venn-diagram, mapped in code from the separate source reading's structured fields"#), "{}", users[0]);
+        assert!(users[0].contains(r#"{"counts":"14, 6, 9, 21","sets":"2"}"#), "{}", users[0]);
+        assert!(!users[0].contains("classed this figure as"), "the family's only generator is already offered");
+        assert!(users[1].starts_with("Rendered venn-diagram.") && users[1].contains(r#""counts":"1, 2, 3, 4""#), "{}", users[1]);
+        // get_figure of another generator carries its own starting values after the schema.
+        assert!(users[2].starts_with(&tool_get_context(&json!({"id":"pie-chart"}), true).unwrap()), "{}", users[2]);
+        assert!(users[2].contains(r#"Starting values for pie-chart"#) && users[2].contains(r#"A only, 14\nB only, 6"#), "{}", users[2]);
+        // So does the schema a first render without get_figure is answered with.
+        assert!(users[3].starts_with("Before this generator's first render") && users[3].contains("Starting values for bar-chart"), "{}", users[3]);
+        assert_eq!((run.steps[0].tool.as_str(), run.steps[1].tool.as_str()), ("preload_figures", "prefill_offer"));
+        // Without a preload, the reading's family is offered with its starting values.
+        let (run, users) = attempt(&[], &prefill(json!({"family":"pie_chart","values":[{"key":"Red","value":"3"}]})));
+        assert!(users[0].contains("classed this figure as pie_chart; generators made for that kind: pie-chart. Inspect one with get_figure") && users[0].contains(r#"{"data":"Red, 3"}"#), "{}", users[0]);
+        assert_eq!(run.steps[0].summary, "starting values; family pie-chart");
+        // A block that maps onto nothing adds nothing.
+        let (run, users) = attempt(&[], &prefill(json!({"readings":[{"value":2.5}]})));
+        assert!(users[0].ends_with("Request: Copy the figure.") || !users[0].contains("Starting values"), "{}", users[0]);
+        assert!(run.steps.iter().all(|s| s.tool != "prefill_offer"));
+    }
+
+    #[test]
+    fn geo_friendly_rewrites_inline_forms_reports_every_problem_and_keeps_valid_diagrams_as_sent() {
+        let geo = |d: Json| draw("geometry-diagram", json!({"diagram": d}));
+        let inline = json!({"segments":[{"from":[10,10],"to":"200,10","width":0}],"points":[{"at":[200,10]}]});
+        let bad = json!({"nodes":{"A":[0,0]},"segments":[{"from":"A","to":"Z"},{"from":"A","to":[50,0],"color":"red-ish"}]});
+        let friendly = CheapContext { geo_friendly: true, ..CheapContext::default() };
+        let (run, users) = attempt(&[get("geometry-diagram"), geo(inline.clone()), geo(bad.clone()),
+            json!({"final":{"id":"geometry-diagram","params":{"diagram":inline.clone()},"note":"a line"}})], &friendly);
+        assert!(users[1].ends_with(&format!("{}\n(7 turns left)", figures::geometry_diagram::friendly::DOC)), "{}", users[1]);
+        assert!(users[2].starts_with("Rendered geometry-diagram.") && users[2].contains("Every value was applied as asked."), "{}", users[2]);
+        assert!(users[3].starts_with("Not rendered: the geometry-diagram has 2 problems; nothing was drawn."), "{}", users[3]);
+        assert!(users[3].contains("- diagram.segments[0]: Unknown node \"Z\"; known nodes: (50,0), A; or give the point inline as [x, y]") && users[3].contains("- diagram.segments[1]: Color \"red-ish\" must be #rrggbb"), "{}", users[3]);
+        // The final is the same canonical spec that was rendered, so it is accepted without another preview.
+        let spec = run.spec.expect("the final is accepted");
+        let saved: Json = serde_json::from_str(spec.params["diagram"].as_str().unwrap()).unwrap();
+        assert_eq!(saved, figures::geometry_diagram::friendly::normalize(&inline).0);
+        assert_eq!(saved["segments"][0], json!({"from":"(10,10)","to":"(200,10)"}));
+        assert!(run.steps.iter().any(|s| s.tool == "geo_check") && run.steps.iter().all(|s| !s.summary.contains("automatic final preview")));
+        // A diagram the strict parser already accepts is drawn exactly as sent, spacing and all.
+        let valid = r#"{ "nodes": {"A": [10, 10], "B": [200, 10]},   "segments": [{"from": "A", "to": "B"}] }"#;
+        let (run, _) = attempt(&[get("geometry-diagram"), geo(json!(valid)), json!({"final":{"id":"geometry-diagram","params":{"diagram":valid},"note":"a line"}})], &friendly);
+        assert_eq!(run.spec.unwrap().params["diagram"], json!(valid));
+        // Off: today's first-error reply for the same inline diagram.
+        let (_, users) = attempt(&[get("geometry-diagram"), geo(inline)], &CheapContext::default());
+        assert!(users[2].starts_with("Error: Invalid diagram JSON: unknown field `at`") && !users[2].contains("Not rendered"), "{}", users[2]);
+        // A final that still cannot be drawn counts as a bad reply, as without the flag.
+        let fin = json!({"final":{"id":"geometry-diagram","params":{"diagram":bad},"note":"x"}});
+        let (run, _) = attempt(&[get("geometry-diagram"), fin.clone(), fin.clone(), fin], &friendly);
+        assert!(run.error.as_deref().unwrap_or("").starts_with("the final figure was invalid (Not rendered: the geometry-diagram has 2 problems"), "{:?}", run.error);
     }
 }
