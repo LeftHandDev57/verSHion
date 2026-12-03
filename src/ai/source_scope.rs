@@ -103,10 +103,22 @@ fn grid_box(f: &Value) -> Option<[f64; 4]> {
 }
 
 fn decisions(text: &str, ts: &[Target], proposal: bool) -> Result<Value, String> {
+    decisions_with(text, ts, proposal, super::cheap::cheap_flag(super::cheap::TOLERANT_JSON))
+}
+
+/// [`decisions`] with the `CHEAPIMPORT_TOLERANT_JSON` flag passed in. Off, only one extra closer
+/// is repaired, as always; on, a fenced or prose-wrapped object is also read, and a reply that
+/// still fails is printed as a one-line marker.
+fn decisions_with(text: &str, ts: &[Target], proposal: bool, tolerant: bool) -> Result<Value, String> {
     // A reply that only closes one bracket too many is read with that closer dropped; its shape is still validated.
     let v: Value = serde_json::from_str(text)
         .or_else(|e| crate::ditto::drop_unmatched_closers(text).and_then(|t| serde_json::from_str(&t).ok()).ok_or(e))
-        .map_err(|_| "The scope reply was not a valid JSON object.")?;
+        .or_else(|e| if tolerant { super::cheap::tolerant_object(text).ok_or(e) } else { Err(e) })
+        .map_err(|_| {
+            let error = "The scope reply was not a valid JSON object.";
+            if tolerant { super::cheap::report_parse_failure("scope", error, text); }
+            error
+        })?;
     vershion_ai_core::source_scope(proposal).validate(&v)?;
     let wanted: BTreeSet<_> = ts.iter().map(|t| t.key.as_str()).collect();
     let entries = v["figures"].as_array().expect("schema checked");
@@ -1675,9 +1687,10 @@ mod tests {
     fn each_application_key_is_required_once_and_no_other_body_fields_are_allowed() {
         let ts = targets(&original());
         assert!(
-            decisions(
+            decisions_with(
                 &format!("extra text {}", json!({"figures":[verify("figure0",true)]})),
                 &ts,
+                false,
                 false
             )
             .is_err()
@@ -1705,6 +1718,28 @@ mod tests {
             )
             .is_err()
         );
+    }
+    #[test]
+    fn tolerant_json_flag_reads_wrapped_scope_replies_and_off_keeps_todays_strictness() {
+        let ts = targets(&original());
+        let mut reply = json!({"figures":[verify("figure0",false)]});
+        reply["figures"][0]["problems"] = json!(["Label \"{x}\" is clipped } at the right"]);
+        for wrapped in [
+            format!("```json\n{reply}\n```"),
+            format!("```\n{reply}\n```"),
+            format!("Here are my decisions {{per key}}:\n{reply}\nDone."),
+        ] {
+            assert!(decisions_with(&wrapped, &ts, false, false).is_err(), "{wrapped}");
+            assert_eq!(decisions_with(&wrapped, &ts, false, true).unwrap(), reply, "{wrapped}");
+        }
+        // Today's one-extra-closer repair is kept with the flag off, and the shape is still checked on.
+        let extra = format!("{reply}}}");
+        for tolerant in [false, true] {
+            assert_eq!(decisions_with(&extra, &ts, false, tolerant).unwrap(), reply);
+            let unknown = format!("```json\n{}\n```", json!({"figures":[verify("figure13",true)]}));
+            assert!(decisions_with(&unknown, &ts, false, tolerant).is_err());
+            assert!(decisions_with("no decisions at all", &ts, false, tolerant).is_err());
+        }
     }
     #[test]
     fn partial_confirmation_keeps_other_source_crops_and_child_ownership() {

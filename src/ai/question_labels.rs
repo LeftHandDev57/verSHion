@@ -73,7 +73,7 @@ pub(super) async fn recover(
          requested key. Do not change any question text.\nItems: {}",
         json!(items)
     );
-    let cfg = cfg.with_output(schema.clone());
+    let cfg = cfg.with_output(schema.clone()).with_step("labels");
     let reply = transcribe_at_async(bytes, mime, &cfg, &instruction, 0.0).await?;
     let value: Value =
         serde_json::from_str(&reply).map_err(|_| "The label response was not valid JSON.")?;
@@ -110,7 +110,7 @@ pub(super) async fn recover(
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
-    use crate::ai::{block_on, tests::stub_relay};
+    use crate::ai::{block_on, tests::{sent_step, stub_relay, stub_relay_heads}};
 
     #[test]
     fn recovers_printed_labels_without_using_ids_or_changing_questions() {
@@ -123,7 +123,7 @@ mod tests {
         let reply = json!({"labels":[{"key":"item3","label":"14"},{"key":"item0","label":"5B-2"}]});
         let envelope =
             json!({"choices":[{"finish_reason":"stop","message":{"content":reply.to_string()}}]});
-        let (base, request) = stub_relay(vec![(200, envelope.to_string())]);
+        let (base, request) = stub_relay_heads(vec![(200, envelope.to_string())]);
         let cfg = AiCfg {
             provider: "custom".into(),
             base,
@@ -139,6 +139,8 @@ mod tests {
         assert_eq!(result, expected);
         let sent = request.join().unwrap();
         assert_eq!(sent.len(), 1);
+        assert_eq!(sent_step(&sent[0].0).as_deref(), Some("labels"), "the label recovery is its own step");
+        assert_eq!(cfg.step, None, "the caller's configuration stays unlabelled");
         assert!(sent[0].1.contains("A coordinate grid"));
         assert!(!sent[0].1.contains("Already labeled."));
         assert!(

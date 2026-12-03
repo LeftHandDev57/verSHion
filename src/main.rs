@@ -271,7 +271,7 @@ fn main() -> Result<(), eframe::Error> {
             reference.as_deref(),
             &mut figure_agent::ModelChat::new(&cfg),
             Some(&mut judge),
-            figure_agent::MAX_TRIES,
+            figure_agent::AgentBudget::current().tries,
         );
         if run.tries > 1 {
             eprintln!("took {} attempts", run.tries);

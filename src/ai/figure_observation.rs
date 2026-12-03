@@ -202,12 +202,24 @@ fn read_description(
     text: &str,
     schema: &OutputSchema,
 ) -> Result<Value, (String, ObservationErrorStage)> {
-    let facts = serde_json::from_str::<Value>(text).map_err(|_| {
-        (
-            "Source observations were not valid JSON.".into(),
-            ObservationErrorStage::DescriptionFormat,
-        )
-    })?;
+    read_description_with(text, schema, super::cheap::cheap_flag(super::cheap::TOLERANT_JSON))
+}
+
+/// [`read_description`] with the `CHEAPIMPORT_TOLERANT_JSON` flag passed in. Off, the reply must
+/// be exactly one JSON value, as always; on, a fenced or prose-wrapped object is also read, and a
+/// reply that still fails is printed as a one-line marker.
+fn read_description_with(
+    text: &str,
+    schema: &OutputSchema,
+    tolerant: bool,
+) -> Result<Value, (String, ObservationErrorStage)> {
+    let facts = serde_json::from_str::<Value>(text)
+        .or_else(|e| if tolerant { super::cheap::tolerant_object(text).ok_or(e) } else { Err(e) })
+        .map_err(|_| {
+            let error = "Source observations were not valid JSON.";
+            if tolerant { super::cheap::report_parse_failure("observe", error, text); }
+            (error.into(), ObservationErrorStage::DescriptionFormat)
+        })?;
     schema
         .validate(&facts)
         .map_err(|e| (e, ObservationErrorStage::DescriptionSchema))?;
@@ -458,6 +470,28 @@ mod tests {
             facts["topology"]["crossings"][0]["first"] = json!("host_left");
         }
         facts
+    }
+    #[test]
+    fn tolerant_json_flag_reads_wrapped_observations_and_off_keeps_todays_strictness() {
+        let schema = vershion_ai_core::figure_observation();
+        let mut facts = t_junction_facts(true);
+        facts["structure"] = json!("A stroke labelled \"{AB}\" with a stray } in its caption.");
+        read_description_with(&facts.to_string(), &schema, false).unwrap();
+        for wrapped in [
+            format!("```json\n{facts}\n```"),
+            format!("Here is the reading {{source only}}:\n{facts}\nThat is all."),
+        ] {
+            let (_, stage) = read_description_with(&wrapped, &schema, false).unwrap_err();
+            assert_eq!(stage, ObservationErrorStage::DescriptionFormat);
+            assert_eq!(read_description_with(&wrapped, &schema, true).unwrap(), facts);
+        }
+        // A wrapped reply is still held to the schema and the structural contract.
+        let mut stale = facts.clone();
+        stale["topology"]["crossings"][0]["first"] = json!("host");
+        let (_, stage) = read_description_with(&format!("```json\n{stale}\n```"), &schema, true).unwrap_err();
+        assert_eq!(stage, ObservationErrorStage::StructuralContract);
+        let (_, stage) = read_description_with("not a reading", &schema, true).unwrap_err();
+        assert_eq!(stage, ObservationErrorStage::DescriptionFormat);
     }
     #[test]
     fn observed_t_junction_needs_split_host_and_updated_ids_without_guessing_joins() {

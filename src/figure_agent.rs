@@ -38,6 +38,35 @@ const GENERIC_RECOVERY_STEPS: usize = 2;
 /// Replies that were not a valid command in a row before the run is abandoned.
 const MAX_BAD_REPLIES: usize = 2;
 
+/// `CHEAPIMPORT_FEW_TRIES=1`: attempts at an image-to-figure request. One render+review attempt
+/// plus at most one targeted repair attempt told what the reviewer saw (default [`MAX_TRIES`] = 3).
+pub const FEW_TRIES_MAX_TRIES: usize = 2;
+/// `CHEAPIMPORT_FEW_TRIES=1`: model calls plus tool calls per attempt (default [`MAX_STEPS`] = 8).
+/// Five still fits get_figure, render_figure and final with room for one correction render; the
+/// shared recovery reserve ([`GENERIC_RECOVERY_STEPS`] = 2) is unchanged, so an attempt makes at
+/// most 7 model calls instead of 10.
+pub const FEW_TRIES_MAX_STEPS: usize = 5;
+
+/// How many attempts the figure agent makes at a figure, and how many turns each may spend. A run
+/// that spends its budget without a figure fails as before, so the original crop is kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AgentBudget {
+    pub tries: usize,
+    pub steps: usize,
+    pub recovery: usize,
+}
+impl AgentBudget {
+    /// Today's budget, used whenever `CHEAPIMPORT_FEW_TRIES` is not "1".
+    pub const DEFAULT: Self = Self { tries: MAX_TRIES, steps: MAX_STEPS, recovery: GENERIC_RECOVERY_STEPS };
+    /// The `CHEAPIMPORT_FEW_TRIES=1` budget.
+    pub const FEW: Self = Self { tries: FEW_TRIES_MAX_TRIES, steps: FEW_TRIES_MAX_STEPS, recovery: GENERIC_RECOVERY_STEPS };
+    pub fn for_flag(few_tries: bool) -> Self { if few_tries { Self::FEW } else { Self::DEFAULT } }
+    /// The budget the `CHEAPIMPORT_FEW_TRIES` flag selects for this process.
+    pub fn current() -> Self { Self::for_flag(crate::ai::cheap::cheap_flag(crate::ai::cheap::FEW_TRIES)) }
+    /// The hard cap on turns in one attempt, recovery turns included.
+    fn cap(&self) -> usize { self.steps + self.recovery }
+}
+
 /// One model round trip. A trait so tests (and a future remote host) can stand in for Ollama.
 pub trait Chat {
     fn chat(&mut self, turns: &[Turn]) -> Result<String, String>;
@@ -111,7 +140,7 @@ pub async fn run_model_async(request: &str, reference: Option<&[u8]>, cfg: &AiCf
     }else{(None,None)};
     let evidence=observation.as_ref().and_then(|o|o.0.facts.as_ref()).map(|facts|format!("Separate source-only observation, made before a candidate existed (unverified model evidence, not a gold reference): {facts}. Recheck it against the actual source pixels; correct any contradictory observation rather than obeying it. Never infer missing marks or answers."));
     let source_plot=observation.as_ref().and_then(|o|o.0.facts.as_ref()).and_then(|facts|facts.get("plot")).filter(|p|!p.is_null());
-    let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){MAX_TRIES}else{1},evidence.as_deref(),source_plot).await;
+    let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot).await;
     if let Some((observation,first))=observation {run.observation=Some(observation);run.first_observation=first;}
     run
 }
@@ -410,7 +439,13 @@ const PROVIDED_FIELD_BORDERS: &str = "For a supplied short-segment field, preser
 
 const GEOMETRY_STROKE_CHECK: &str = "Inspect the actual stroke pattern of EVERY internal and outer geometry edge, including faint gray edges. Gray or thin is a color/weight, not a dash pattern: a source stroke with visible gaps must stay dashed/dotted, and a continuous gray line is not an equivalent hidden edge. Trace each interior branch all the way to its source junction. A small visible gap between a branch endpoint and its host side changes connectivity. Candidate proximity and stroke inventories describe only the candidate; independently check the source before deciding whether a close endpoint should join or stay separate. Never snap a source nonjoining crossing or fill an unseen edge. Edge by edge: for every source edge drawn dashed or dotted, find the same edge in image 1 and confirm it is dashed or dotted there too; a source-hidden edge drawn solid, even in gray, or a solid source edge drawn dashed, is a mismatch. For every arrowhead and every parallel-mark chevron, compare the direction it points with the source: a reversed arrow or chevron is a mismatch even when the count is right.";
 
+#[cfg(test)]
 fn system_prompt(has_reference: bool, native_tools: bool) -> String {
+    system_prompt_steps(has_reference, native_tools, MAX_STEPS)
+}
+
+/// [`system_prompt`] stating a turn budget of `steps`; with [`MAX_STEPS`] it is that prompt exactly.
+fn system_prompt_steps(has_reference: bool, native_tools: bool, steps: usize) -> String {
     let mut catalog = String::new();
     for d in registry() {
         catalog.push_str(&format!("{} | {}\n", d.id, d.title));
@@ -453,7 +488,7 @@ Look at the picture: are the right quantities, labels, forces and orientation th
 the request needs is missing or wrong, fix it and render again. Do not finish on a figure you have \
 not checked.\n\
 - {range_rule}\n\
-- The note says in one sentence what you made and any compromise. The normal budget is {MAX_STEPS} turns; a tool may once reserve two final recovery turns for capability discovery. Follow the remaining-turn count.\n"
+- The note says in one sentence what you made and any compromise. The normal budget is {steps} turns; a tool may once reserve two final recovery turns for capability discovery. Follow the remaining-turn count.\n"
     );
     if has_reference {
         p.push_str(
@@ -542,6 +577,11 @@ pub async fn run_with_reference_async<C: AsyncChat + ?Sized>(request: &str, refe
 }
 
 async fn run_with_reference_contract_async<C:AsyncChat+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,source_plot:Option<&Json>)->AgentRun {
+    run_with_reference_budget_async(request,reference,chat,source_plot,AgentBudget::current()).await
+}
+
+/// One attempt within `budget.steps` turns (plus `budget.recovery` reserved recovery turns).
+async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,reference:Option<&[u8]>,chat:&mut C,source_plot:Option<&Json>,budget:AgentBudget)->AgentRun {
     let mut out = AgentRun {tries:1,selected_attempt:1,..AgentRun::default()};
     let mut first = Turn::new("user", format!("Request: {request}"));
     if let Some(img) = reference {
@@ -549,19 +589,19 @@ async fn run_with_reference_contract_async<C:AsyncChat+?Sized>(request:&str,refe
     }
     let native_tools = chat.native_tools();
     let has_reference = reference.is_some();
-    let mut turns = vec![Turn::new("system", system_prompt(has_reference, native_tools)), first];
+    let mut turns = vec![Turn::new("system", system_prompt_steps(has_reference, native_tools, budget.steps)), first];
     let mut bad = 0;
     let mut asked_note = false;
     let mut last: Option<Rendered> = None;
     let mut shown = Vec::new();
     let mut inspected = BTreeSet::new();
     let mut offered_geometry = false;
-    let mut limit = MAX_STEPS;
+    let mut limit = budget.steps;
     let mut retried_empty_answer = false;
     let mut protocol_repairs = 0;
     let mut traced_messages=0;
 
-    for step in 0..MAX_STEPS + GENERIC_RECOVERY_STEPS {
+    for step in 0..budget.cap() {
         if step >= limit { break; }
         let response=match chat.chat(&turns).await {
             Ok(raw) if raw.trim().is_empty()=>Err("The AI returned no answer.".to_string()),
@@ -621,7 +661,7 @@ async fn run_with_reference_contract_async<C:AsyncChat+?Sized>(request:&str,refe
             if reference.is_some() && !inspected.contains("geometry-diagram") && !offered_geometry {
                 offered_geometry = true;
                 inspected.insert("geometry-diagram".to_string());
-                limit = limit.max(step + 1 + GENERIC_RECOVERY_STEPS).min(MAX_STEPS + GENERIC_RECOVERY_STEPS);
+                limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                 out.steps.push(StepLog {tool:"discover_fallback".into(),summary:"inspected geometry-diagram before declining source recreation".into()});
                 let schema = tool_get_context(&json!({"id":"geometry-diagram"}), has_reference).unwrap_or_default();
                 turns.push(Turn::new("user",format!("Before declining, inspect this available explicit source renderer. The limitation of one specialized generator is not the capability of the catalog. It can copy the visible 2D projection with editable primitives; preserve only readable givens and do not invent content missing from a crop. If these primitives cover the source, render it and inspect the result, then finish. If they truly cannot represent it, explain why and decline. This recovery is offered only once.\n{schema}\n({} turns left)",limit-step-1)));
@@ -643,7 +683,7 @@ async fn run_with_reference_contract_async<C:AsyncChat+?Sized>(request:&str,refe
             if !inspected.contains(id) {
                 if let Ok(schema) = tool_get_context(&json!({"id":id}), has_reference) {
                     inspected.insert(id.to_string());
-                    limit = limit.max(step + 1 + GENERIC_RECOVERY_STEPS).min(MAX_STEPS + GENERIC_RECOVERY_STEPS);
+                    limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                     out.steps.push(StepLog { tool:"get_figure".into(), summary:format!("{id} (required schema before drawing; submitted figure not rendered)") });
                     turns.push(Turn::new("user",format!("Before this generator's first render, inspect its own get_figure schema below. The submitted drawing has NOT been rendered. Use this schema to render and inspect the PNG, then finish. Fetching another generator does not describe this one.\n{schema}\n({} turns left)",limit-step-1)));
                     continue;
@@ -673,7 +713,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                         // A final delta is a new drawing. Show the actual canonical render and
                         // metadata before allowing confirmation, within the shared global cap.
                         shown.push(r.spec.clone());
-                        limit = limit.max(step + 1 + GENERIC_RECOVERY_STEPS).min(MAX_STEPS + GENERIC_RECOVERY_STEPS);
+                        limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                         out.steps.push(StepLog {tool:"render_figure".into(),summary:format!("{id} (automatic final preview); spec={}",serde_json::to_string(&r.spec).unwrap_or_default())});
                         let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}\n({} turns left)",render_feedback_with_contract(id,&r,source_plot),limit-step-1));
                         t.images.push(r.png.clone());
@@ -891,8 +931,26 @@ Image 1 is the figure that was made."#
     }
 
     fn parse_verdict(raw: String) -> Result<Verdict,String> {
+        Self::parse_verdict_with(raw,crate::ai::cheap::cheap_flag(crate::ai::cheap::TOLERANT_JSON))
+    }
+
+    /// [`Self::parse_verdict`] with the `CHEAPIMPORT_TOLERANT_JSON` flag passed in. Off, the
+    /// verdict is the object starting at the first `{`, as always. On, a reply that fails that
+    /// way is read again with [`crate::ai::cheap::tolerant_object`] (code fence stripped, then
+    /// the first balanced object that parses), and a reply that still fails is printed as a
+    /// one-line marker.
+    fn parse_verdict_with(raw: String, tolerant: bool) -> Result<Verdict,String> {
+        let strict=Self::verdict_object(&raw).and_then(|v|Self::verdict(&v));
+        if !tolerant {return strict;}
+        strict.or_else(|error|{
+            crate::ai::cheap::tolerant_object(&raw).ok_or(error).and_then(|v|Self::verdict(&v))
+        }).inspect_err(|error|crate::ai::cheap::report_parse_failure("judge",error,&raw))
+    }
+    fn verdict_object(raw: &str) -> Result<Json,String> {
         let start = raw.find('{').ok_or("the judge sent no JSON")?;
-        let v: Json = serde_json::Deserializer::from_str(&raw[start..]).into_iter::<Json>().next().ok_or("the judge sent no JSON")?.map_err(|e| e.to_string())?;
+        serde_json::Deserializer::from_str(&raw[start..]).into_iter::<Json>().next().ok_or("the judge sent no JSON")?.map_err(|e| e.to_string())
+    }
+    fn verdict(v: &Json) -> Result<Verdict,String> {
         Ok(Verdict {
             matches: v.get("matches").and_then(Json::as_bool).ok_or("the judge's reply has no matches field")?,
             problems: v.get("problems").and_then(Json::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default(),
@@ -1756,6 +1814,64 @@ mod tests {
         assert_eq!((r.tries, rev.asked), (3, 3));
         assert_eq!(r.spec.as_ref().map(|s| s.id.as_str()), Some(c.as_str()));
         assert!(r.review.as_ref().is_some_and(|v| !v.matches));
+    }
+
+    #[test]
+    fn few_tries_flag_lowers_the_attempt_and_turn_caps() {
+        // Off is today's budget exactly; on is two attempts of five turns each.
+        assert_eq!(AgentBudget::for_flag(false),AgentBudget{tries:MAX_TRIES,steps:MAX_STEPS,recovery:GENERIC_RECOVERY_STEPS});
+        assert_eq!(AgentBudget::for_flag(true),AgentBudget{tries:2,steps:5,recovery:GENERIC_RECOVERY_STEPS});
+        let(few,default)=(AgentBudget::FEW,AgentBudget::DEFAULT);
+        assert!(few.tries<default.tries&&few.steps<default.steps&&few.cap()<default.cap());
+        // The default budget sends exactly today's system prompt; the smaller one states its own count.
+        for reference in [false,true] {for native in [false,true] {
+            assert_eq!(system_prompt_steps(reference,native,default.steps),system_prompt(reference,native));
+        }}
+        assert!(system_prompt_steps(true,false,few.steps).contains("The normal budget is 5 turns;"));
+        // Each attempt stops at its own turn cap and keeps the last render as the turn-limit fallback.
+        let get=r#"{"tool":"get_figure","args":{"id":"coordinate-grid"}}"#;
+        let draw=r#"{"tool":"render_figure","args":{"id":"coordinate-grid","params":{}}}"#;
+        for budget in [few,default] {
+            let mut commands=vec![get,draw];commands.extend(std::iter::repeat_n(get,budget.steps));
+            let mut chat=Script::new(&commands);
+            let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,budget));
+            assert_eq!(chat.seen.len(),budget.steps);
+            assert!(run.note.contains("turn limit")&&run.spec.is_some()&&run.error.is_none());
+            assert!(run.turns.iter().all(|t|t.limit<=budget.cap()));
+        }
+        // With nothing rendered the capped attempt fails as before (the import keeps the crop).
+        let mut chat=Script::new(&vec![get;MAX_STEPS+GENERIC_RECOVERY_STEPS]);
+        let run=crate::ai::block_on(run_with_reference_budget_async("Draw.",Some(PIC),&mut BlockingChat(&mut chat),None,few));
+        assert_eq!(chat.seen.len(),FEW_TRIES_MAX_STEPS);
+        assert!(run.spec.is_none()&&run.error.as_deref().unwrap().contains("used all its turns"));
+        // Two attempts: the first render plus one repair told what the reviewer saw, then it stops.
+        let (a, b) = two_figures();
+        let c = registry().iter().nth(2).unwrap().id.to_string();
+        let mut chat = Script::checked_finals(&[&final_for(&a, "{}"), &final_for(&b, "{}"), &final_for(&c, "{}")]);
+        let mut rev = Reviewer { verdicts: vec![Some((false, "x")), Some((false, "y")), Some((false, "z"))], asked: 0 };
+        let r = run_with_retries("r", Some(PIC), &mut chat, Some(&mut rev), few.tries);
+        assert_eq!((r.tries, rev.asked), (2, 2));
+        assert_eq!(r.spec.as_ref().map(|s| s.id.as_str()), Some(b.as_str()));
+        assert!(chat.seen.last().unwrap()[1].text.contains("a reviewer comparing it with the reference said: x"));
+    }
+
+    #[test]
+    fn tolerant_json_flag_reads_wrapped_judge_verdicts_and_off_keeps_todays_parse() {
+        let verdict=r#"{"matches":false,"problems":["label {A} is missing }","extra \"{\" glyph"]}"#;
+        // Prose with a brace before the verdict defeats today's first-brace read; tolerant reads it.
+        for raw in [format!("I compared {{the two images}} closely.\n```json\n{verdict}\n```"),format!("Checked {{A}} first. {verdict}")] {
+            assert!(ModelJudge::parse_verdict_with(raw.clone(),false).is_err(),"{raw}");
+            let v=ModelJudge::parse_verdict_with(raw,true).unwrap();
+            assert!(!v.matches);assert_eq!(v.problems,vec!["label {A} is missing }".to_string(),"extra \"{\" glyph".to_string()]);
+        }
+        // What today already reads (a fence, prose after) reads the same either way.
+        for raw in [format!("```json\n{verdict}\n```"),format!("{verdict} That is all.")] {
+            for tolerant in [false,true] {assert_eq!(ModelJudge::parse_verdict_with(raw.clone(),tolerant).unwrap().problems.len(),2);}
+        }
+        for tolerant in [false,true] {
+            assert!(ModelJudge::parse_verdict_with("a malformed reviewer reply".into(),tolerant).is_err());
+            assert!(ModelJudge::parse_verdict_with(r#"{"problems":[]}"#.into(),tolerant).unwrap_err().contains("no matches field"));
+        }
     }
 
     #[test]

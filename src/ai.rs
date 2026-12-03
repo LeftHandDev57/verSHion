@@ -23,6 +23,7 @@ mod directions;
 mod figure_failure;
 pub(crate) mod figure_observation;
 pub(crate) mod figure_clock;
+pub(crate) mod cheap;
 pub use figure_failure::FigureFailure;
 pub use directions::DirectionReviewTrace;
 pub use source_scope::SourceBoxReviewTrace;
