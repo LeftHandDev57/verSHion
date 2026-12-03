@@ -128,17 +128,28 @@ pub struct AiCfg {
     pub output: Option<OutputSchema>,
     pub native_tools: bool,
     pub operation: Option<std::sync::Arc<OperationContext>>,
+    /// Which import step a request belongs to ("convert", "scope", "agent", ...). The desktop
+    /// sends it as the [`STEP_HEADER`] header so a proxy can route each step to its own model;
+    /// with none, the request is exactly what it was before steps existed. Never persisted.
+    pub step: Option<&'static str>,
 }
+
+/// The HTTP header that names a request's import step (see [`AiCfg::step`]).
+pub const STEP_HEADER: &str = "X-Vershion-Step";
 
 impl Default for AiCfg {
     fn default() -> Self {
-        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None }
+        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None, step: None }
     }
 }
 
 impl AiCfg {
     pub fn with_output(&self, output: OutputSchema) -> Self {
         Self { output: Some(output), ..self.clone() }
+    }
+    /// The same configuration with its requests labelled as `step`.
+    pub fn with_step(&self, step: &'static str) -> Self {
+        Self { step: Some(step), ..self.clone() }
     }
     pub fn from(s: &Settings) -> AiCfg {
         let provider = match s.ai_provider.trim().to_ascii_lowercase().as_str() {
@@ -177,7 +188,7 @@ impl AiCfg {
         AiCfg {
             output_mode: match s.ai_output_mode.as_str() { "schema" => OutputMode::Schema, "tool" => OutputMode::Tool, _ => OutputMode::Json },
             native_tools: s.ai_native_tools,
-            provider: provider.to_string(), base, model, output: None, operation: None,
+            provider: provider.to_string(), base, model, output: None, operation: None, step: None,
         }
     }
 
@@ -1374,7 +1385,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             continue;
         }
         // Up to 3 attempts: a picture the first generator misses gets another generator.
-        match crate::figfit::fit_async_with_retries(&crop, &q.stem, cfg, 3).await {
+        match crate::figfit::fit_async_with_retries(&crop, &q.stem, &cfg.with_step("other_figfit"), 3).await {
             Ok(Some(f)) => match crate::store::put_image(&f.png) {
                 Ok(img) => {
                     q.image = Some(img);
@@ -1567,10 +1578,20 @@ const REFUSED_RETRY_MS: u64 = 2000;
 /// One JSON POST, with the same error shapes for both providers; answers with the body.
 #[cfg(not(target_arch = "wasm32"))]
 fn post_json(url: &str, body: Value, key: Option<&str>) -> Result<Value, String> {
+    post_json_step(url, body, key, None)
+}
+
+/// [`post_json`] labelled with an import step: `Some` adds the [`STEP_HEADER`] header, `None`
+/// sends exactly what [`post_json`] always sent.
+#[cfg(not(target_arch = "wasm32"))]
+fn post_json_step(url: &str, body: Value, key: Option<&str>, step: Option<&str>) -> Result<Value, String> {
     let send = || {
         let mut req = agent().post(url).header("Content-Type", "application/json");
         if let Some(k) = key {
             req = req.header("Authorization", &format!("Bearer {k}"));
+        }
+        if let Some(step) = step {
+            req = req.header(STEP_HEADER, step);
         }
         req.send(body.to_string())
     };
@@ -1606,6 +1627,19 @@ fn post_json(url: &str, _body: Value, _key: Option<&str>) -> Result<Value, Strin
 #[cfg(not(target_arch = "wasm32"))]
 async fn post_json_async(url: &str, body: &Value, key: Option<&str>) -> Result<Value, String> {
     post_json(url, body.clone(), key)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn post_json_step_async(url: &str, body: &Value, key: Option<&str>, step: Option<&str>) -> Result<Value, String> {
+    post_json_step(url, body.clone(), key, step)
+}
+
+/// The browser does not send the step header: a custom header makes the browser ask the server
+/// first (a CORS preflight), and Ollama and the account server do not list it, so every labelled
+/// request would be refused. Step routing is a desktop feature.
+#[cfg(target_arch = "wasm32")]
+async fn post_json_step_async(url: &str, body: &Value, key: Option<&str>, _step: Option<&str>) -> Result<Value, String> {
+    post_json_async(url, body, key).await
 }
 
 /// Browser transport: one JSON POST with CORS and a 300 s timeout.
@@ -1689,7 +1723,7 @@ pub async fn convert_page_chat_async(bytes: &[u8], mime: &str, hint: &str, cfg: 
 /// page on its own (a single photo, or the page-only ablation).
 pub async fn convert_page_in_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>) -> Result<Converted, String> {
     let prompt = page_prompt(hint, context, page_no);
-    let raw = transcribe_checked_async(bytes, mime, cfg, &prompt).await?;
+    let raw = transcribe_checked_async(bytes, mime, &cfg.with_step("convert"), &prompt).await?;
     let (raw, label_warning) = match question_labels::recover(&raw, bytes, mime, cfg).await {
         Ok(repaired) => (repaired.unwrap_or(raw), None),
         Err(error) => (raw, Some(format!("Printed question labels need review on source page {page_no}: {error}"))),
@@ -1899,6 +1933,22 @@ pub(crate) mod tests {
         assert!(err.contains("Can't reach") && started.elapsed() < std::time::Duration::from_secs(10), "{err}");
     }
     pub(crate) fn stub_relay(replies: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+        stub_relay_seen(replies, false)
+    }
+    /// [`stub_relay`] that records each request's whole head (request line and every header line,
+    /// as sent) instead of only its request line.
+    pub(crate) fn stub_relay_heads(replies: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+        stub_relay_seen(replies, true)
+    }
+    /// The step a request head recorded by [`stub_relay_heads`] was labelled with, if any.
+    pub(crate) fn sent_step(head: &str) -> Option<String> {
+        let name = format!("{}:", STEP_HEADER.to_ascii_lowercase());
+        let mut steps = head.lines().filter(|l| l.to_ascii_lowercase().starts_with(&name)).map(|l| l[name.len()..].trim().to_string());
+        let step = steps.next();
+        assert!(steps.next().is_none(), "one step header at most: {head}");
+        step
+    }
+    fn stub_relay_seen(replies: Vec<(u16, String)>, heads: bool) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/ai", listener.local_addr().unwrap());
@@ -1921,7 +1971,7 @@ pub(crate) mod tests {
                     let n = sock.read(&mut chunk).unwrap();
                     buf.extend_from_slice(&chunk[..n]);
                 }
-                let line = String::from_utf8_lossy(&buf).lines().next().unwrap_or("").to_string();
+                let line = if heads { String::from_utf8_lossy(&buf[..head_end - 4]).to_string() } else { String::from_utf8_lossy(&buf).lines().next().unwrap_or("").to_string() };
                 seen.push((line, String::from_utf8_lossy(&buf[head_end..]).to_string()));
                 let reply = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 sock.write_all(reply.as_bytes()).unwrap();

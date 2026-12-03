@@ -455,6 +455,7 @@ pub(super) async fn review_source_figure_boxes(
     cfg: &AiCfg,
     page_no: usize,
 ) -> (String, Option<SourceBoxReviewTrace>) {
+    let cfg = &cfg.with_step("scope");
     let (raw, first) = review_pass(raw, bytes, mime, cfg, page_no, None).await;
     let Some(mut trace) = first else { return (raw, None) };
     // Retry only a review that ran and whose replies were readable but not positive: never an
@@ -929,7 +930,7 @@ mod tests {
         let mut previews = crate::ditto::source_figure_previews(&original.to_string(), &bytes, 1);
         previews[0].1 = format!("{} [key figure0]", previews[0].1);
         let expected_sheet = super::super::source_review_contact_sheet(&previews).unwrap();
-        let (base, server) = stub_relay(vec![response(
+        let (base, server) = super::super::tests::stub_relay_heads(vec![response(
             json!({"figures":[proposal("figure0",json!([100,100,400,400]),true)]}),
         )]);
         let (_, trace) = block_on(review_source_figure_boxes(
@@ -941,6 +942,7 @@ mod tests {
         ));
         let requests = server.join().unwrap();
         assert_eq!(requests.len(), 1, "the guide adds no AI request");
+        assert_eq!(super::super::tests::sent_step(&requests[0].0).as_deref(), Some("scope"));
         let urls = image_urls(&requests[0].1);
         assert_eq!(urls.len(), 3);
         assert_eq!(

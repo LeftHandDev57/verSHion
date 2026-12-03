@@ -120,7 +120,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
     if cfg.provider == "account" && key.is_none() {
         return Err("Your sign-in has expired. Sign in again before continuing.".into());
     }
-    let result = post_json_async(&url, &body, key.as_deref()).await;
+    let result = post_json_step_async(&url, &body, key.as_deref(), cfg.step).await;
     let result = match result {
         Err(e)
             if cfg.provider == "openrouter"
@@ -135,7 +135,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
             // Some vision models require reasoning. Let that model use its default,
             // retaining the selected output schema, tools and provider privacy policy.
             body.as_object_mut().unwrap().remove("reasoning");
-            post_json_async(&url, &body, key.as_deref()).await
+            post_json_step_async(&url, &body, key.as_deref(), cfg.step).await
         }
         other => other,
     };
@@ -148,7 +148,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
         {
             note_json_mode_refused(&target);
             body.as_object_mut().unwrap().remove("response_format");
-            post_json_async(&url, &body, key.as_deref()).await
+            post_json_step_async(&url, &body, key.as_deref(), cfg.step).await
         }
         other => other,
     }
@@ -376,7 +376,29 @@ fn figure_tools() -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::tests::stub_relay;
+    use crate::ai::tests::{sent_step, stub_relay, stub_relay_heads};
+    #[test]
+    fn an_unlabelled_request_is_unchanged_and_a_step_adds_only_its_header() {
+        let reply = (200, json!({"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"message":{"content":"{}"}}).to_string());
+        for provider in ["custom", "ollama", "workers"] {
+            let (base, server) = stub_relay_heads(vec![reply.clone(), reply.clone()]);
+            let cfg = AiCfg { provider: provider.into(), base, ..AiCfg::default() };
+            assert_eq!(cfg.step, None, "no step unless a stage sets one");
+            let turns = [Turn::new("user", "the same request")];
+            block_on(chat_message_traced(&cfg, &turns, 0.0, &mut None)).unwrap();
+            block_on(chat_message_traced(&cfg.with_step("convert"), &turns, 0.0, &mut None)).unwrap();
+            let seen = server.join().unwrap();
+            let ((plain_head, plain_body), (step_head, step_body)) = (&seen[0], &seen[1]);
+            // No step: no step header, and exactly the body `body` has always built.
+            assert_eq!(sent_step(plain_head), None, "{plain_head}");
+            assert_eq!(*plain_body, body(&cfg, messages(&turns, provider == "ollama"), 0.0).to_string());
+            // A step: the same body and the same headers in the same order, plus the one step header.
+            assert_eq!(sent_step(step_head).as_deref(), Some("convert"), "{step_head}");
+            assert_eq!(step_body, plain_body);
+            let step_line = |l: &&str| l.to_ascii_lowercase().starts_with("x-vershion-step:");
+            assert_eq!(step_head.lines().filter(|l| !step_line(l)).collect::<Vec<_>>(), plain_head.lines().collect::<Vec<_>>());
+        }
+    }
     fn answer(text: &str) -> (u16, String) {
         (
             200,
@@ -557,7 +579,7 @@ mod tests {
         // Task metadata is already mapped here; missing-task recovery has its own
         // source-only tests. This test isolates parallel JSON repair/body preservation.
         let package=json!({"format":"queshion/ditto","formatVersion":"0.1.0","bank":{"name":"Chemistry","questions":[{"id":"q1","type":"short-answer","stem":"Name H₂O.","suggestedAnswer":"water"}]},"exams":[{"name":"Chemistry","sections":[{"title":"","instructions":"Use the source formula."}],"positions":[{"question":"q1","section":0}]}],"report":{"unconverted":[],"notes":[]}}).to_string();
-        let (base, h) = stub_relay(vec![answer("not JSON"), answer(&package), answer(&package)]);
+        let (base, h) = stub_relay_heads(vec![answer("not JSON"), answer(&package), answer(&package)]);
         let cfg = AiCfg {
             provider: "custom".into(),
             base,
@@ -581,6 +603,8 @@ mod tests {
             sent.iter()
                 .any(|(_, body)| body.contains("previous reply could not be used"))
         );
+        // Page reads and their format retry are all the convert step.
+        assert!(sent.iter().all(|(head, _)| sent_step(head).as_deref() == Some("convert")));
     }
 
     #[test]

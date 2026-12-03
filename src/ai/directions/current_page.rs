@@ -347,7 +347,7 @@ mod tests {
         let c = context();
         let current = json!({"directions":[],"mappings":[decision("item0","uncertain",None),decision("item1","not_printed",None)]});
         let prior = json!({"mappings":[{"key":"item1","direction":0,"reason":"Earlier literal direction continues for this prose item."}]});
-        let (base, server) = crate::ai::tests::stub_relay(vec![answer(current), answer(prior)]);
+        let (base, server) = crate::ai::tests::stub_relay_heads(vec![answer(current), answer(prior)]);
         let (out, trace) = block_on(super::super::review(
             raw.to_string(),
             &bytes,
@@ -356,7 +356,10 @@ mod tests {
             2,
             Some(&c),
         ));
-        assert_eq!(server.join().unwrap().len(), 2);
+        let sent = server.join().unwrap();
+        assert_eq!(sent.len(), 2);
+        // The current-page and the continuation request are both the directions step.
+        assert!(sent.iter().all(|(head, _)| crate::ai::tests::sent_step(head).as_deref() == Some("directions")));
         let trace = trace.unwrap();
         assert_eq!(trace.targets, vec![1]);
         assert_eq!(trace.page_task_recovery.unwrap().blocked_indices, vec![0]);

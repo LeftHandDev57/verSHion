@@ -383,7 +383,7 @@ fn main() -> Result<(), eframe::Error> {
         let started=ai::begin_service(&ai::AiCfg::from(&settings),"import",1).unwrap_or_else(|e|panic!("cannot start conversion: {e}"));
         let cfg=started.cfg;
         let hint = vershion::env_var("VERSHION_HINT").unwrap_or_default();
-        let text = ai::transcribe_checked(&bytes, mime, &cfg, &ai::prompt_for(&hint))
+        let text = ai::transcribe_checked(&bytes, mime, &cfg.with_step("convert"), &ai::prompt_for(&hint))
             .map(|raw| ai::extract_import_text(&raw));
         match text {
             Ok(t) => println!("{t}"),

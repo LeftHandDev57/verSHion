@@ -65,8 +65,8 @@ impl<'a> ModelChat<'a> {
         if self.operation.is_none() && self.cfg.operation.is_none() {
             self.operation=Some(crate::ai::begin_service_async(self.cfg,"figure",0).await?);
         }
-        let cfg=self.operation.as_ref().map(|s|&s.cfg).unwrap_or(self.cfg);
-        crate::ai::figure_turn_traced_async(cfg,turns,&mut self.saved,&mut self.provider_reply).await
+        let cfg=self.operation.as_ref().map(|s|&s.cfg).unwrap_or(self.cfg).with_step("agent");
+        crate::ai::figure_turn_traced_async(&cfg,turns,&mut self.saved,&mut self.provider_reply).await
     }
 }
 impl AsyncChat for ModelChat<'_> {
@@ -879,7 +879,7 @@ Image 1 is the figure that was made."#
         let mut turn=Turn::new("user",prompt);
         turn.images=images.iter().map(|image|image.to_vec()).collect();
         let mut provider_reply=None;
-        let response=crate::ai::chat_turns_traced_async(&self.cfg.with_output(vershion_ai_core::judge()),std::slice::from_ref(&turn),0.0,&mut provider_reply).await;
+        let response=crate::ai::chat_turns_traced_async(&self.cfg.with_output(vershion_ai_core::judge()).with_step("judge"),std::slice::from_ref(&turn),0.0,&mut provider_reply).await;
         let mut trace=TurnTrace::capture(1,1,std::slice::from_ref(&turn),&response);
         trace.image_derivations=details.iter().map(|p|p.derivation.clone()).collect();
         trace.image_detail_error=detail_error;
@@ -1718,13 +1718,14 @@ mod tests {
         let facts=json!({"plot":null,"focus_box_xyxy_1000":null,"structure":"Faint structural strokes.","labels":[],"marks":[],"connections":[],"uncertain":["The endpoint is too faint to distinguish a crossing from a join."],"topology":{"status":"uncertain","reason":"The endpoint is too faint to distinguish a crossing from a join.","nodes":[],"edges":[],"crossings":[]}});
         let reply=(200,json!({"choices":[{"message":{"content":facts.to_string()}}]}).to_string());
         // Two readings of two calls each: the first ends uncertain, one fresh reading follows.
-        let(base,server)=crate::ai::tests::stub_relay(vec![reply.clone(),reply.clone(),reply.clone(),reply]);
+        let(base,server)=crate::ai::tests::stub_relay_heads(vec![reply.clone(),reply.clone(),reply.clone(),reply]);
         let cfg=AiCfg{provider:"custom".into(),base,native_tools:true,..AiCfg::default()};
         let mut source=Vec::new();image::DynamicImage::ImageRgb8(image::RgbImage::new(16,16)).write_to(&mut std::io::Cursor::new(&mut source),image::ImageFormat::Png).unwrap();
         let run=crate::ai::block_on(run_model_async("Copy these source strokes.",Some(&source),&cfg));
         assert!(run.error.as_deref().unwrap().contains("crossing from a join"),"{:?}",run.error);
         let seen=server.join().unwrap();
         assert_eq!(seen.len(),4,"Two bounded readings (reading plus reinspection each), then the figure is held; no maker or judge.");
+        assert!(seen.iter().all(|(head,_)|crate::ai::tests::sent_step(head).as_deref()==Some("observe")),"source readings are the observe step");
         let first=run.first_observation.as_ref().expect("the first uncertain reading is kept");
         assert_eq!(first.error_stage,Some(crate::ai::figure_observation::ObservationErrorStage::UncertainSource));
         assert!(run.spec.is_none()&&run.png.is_none()&&run.attempts.is_empty()&&run.steps.is_empty());
@@ -1827,6 +1828,20 @@ mod tests {
         assert!(judge_request("copy",&spec("coordinate-grid")).contains("even when its back edge is swept back, notched or barbed"),"a notched filled head is a Triangle arrow");
         assert!(!selectable_arrowheads("geometry-diagram"),"geometry arrows have one style");
         assert!(!judge_request("copy",&spec("geometry-diagram")).contains("ARROWHEAD STYLE IS SELECTABLE"));
+    }
+    #[test]
+    fn maker_turns_and_the_judge_label_their_own_steps() {
+        let call=json!({"id":"one","type":"function","function":{"name":"get_figure","arguments":"{\"id\":\"coordinate-grid\"}"}});
+        let turn=(200,json!({"choices":[{"finish_reason":"tool_calls","message":{"content":null,"tool_calls":[call]}}]}).to_string());
+        let verdict=(200,json!({"choices":[{"finish_reason":"stop","message":{"content":"{\"matches\":true,\"problems\":[]}"}}]}).to_string());
+        let(base,server)=crate::ai::tests::stub_relay_heads(vec![turn,verdict]);
+        // The caller's own configuration is not labelled; each stage labels its requests.
+        let cfg=AiCfg{provider:"custom".into(),base,native_tools:true,..AiCfg::default()};
+        crate::ai::block_on(ModelChat::new(&cfg).chat_async(&[Turn::new("user","copy")])).unwrap();
+        crate::ai::block_on(ModelJudge::new(&cfg).judge_async("copy",PIC,None)).unwrap();
+        assert_eq!(cfg.step,None);
+        let steps:Vec<_>=server.join().unwrap().iter().map(|(head,_)|crate::ai::tests::sent_step(head)).collect();
+        assert_eq!(steps,vec![Some("agent".to_string()),Some("judge".to_string())]);
     }
     #[test]
     fn trace_records_judge_input_order_raw_reply_and_parse_failure() {
