@@ -38,6 +38,9 @@ pub(crate) struct CheapContext {
     /// `CHEAPIMPORT_GEO_FRIENDLY`: forgiving geometry-diagram input and all-at-once errors (see
     /// `crate::figures::geometry_diagram::friendly`).
     pub geo_friendly: bool,
+    /// `CHEAPIMPORT_CLIP_CHECK`: check every render for ink cut off at the canvas edge, refit or
+    /// repair it, and never accept a cut final (see `super::clip_check`).
+    pub clip_check: bool,
 }
 
 impl CheapContext {
@@ -62,6 +65,11 @@ impl CheapContext {
     pub fn with_input_flags(self, facts: Option<&Json>, prefill: bool, geo_friendly: bool) -> Self {
         let prefill = if prefill { facts.and_then(|f| f.get("prefill")).and_then(super::prefill::SourcePrefill::read) } else { None };
         Self { prefill, geo_friendly, ..self }
+    }
+
+    /// The same context with `CHEAPIMPORT_CLIP_CHECK` set.
+    pub fn with_clip_check(self, clip_check: bool) -> Self {
+        Self { clip_check, ..self }
     }
 }
 

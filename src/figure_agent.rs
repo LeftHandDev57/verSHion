@@ -31,6 +31,7 @@ mod plot_contract;
 mod cheap_figure;
 mod field_docs;
 mod strict_tools;
+mod clip_check;
 pub(crate) mod prefill;
 pub(crate) use cheap_figure::{CheapContext, CAPTION_RULE};
 pub use judge_detail::{ImageDerivation,TileDerivation};
@@ -155,7 +156,8 @@ pub async fn run_model_for_question_async(request: &str, reference: Option<&[u8]
     let cheap=CheapContext::new(observation.as_ref().and_then(|o|o.0.facts.as_ref()),&crate::ai::question_lines(question),
         crate::ai::cheap::cheap_flag(crate::ai::cheap::TYPE_IN_CODE),crate::ai::cheap::cheap_flag(crate::ai::cheap::LABEL_CHECK))
         .with_tool_flags(crate::ai::cheap::cheap_flag(crate::ai::cheap::STRICT_TOOLS),crate::ai::cheap::cheap_flag(crate::ai::cheap::FIELD_DOCS))
-        .with_input_flags(observation.as_ref().and_then(|o|o.0.facts.as_ref()),crate::ai::cheap::cheap_flag(crate::ai::cheap::PREFILL),crate::ai::cheap::cheap_flag(crate::ai::cheap::GEO_FRIENDLY));
+        .with_input_flags(observation.as_ref().and_then(|o|o.0.facts.as_ref()),crate::ai::cheap::cheap_flag(crate::ai::cheap::PREFILL),crate::ai::cheap::cheap_flag(crate::ai::cheap::GEO_FRIENDLY))
+        .with_clip_check(crate::ai::cheap::cheap_flag(crate::ai::cheap::CLIP_CHECK));
     let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot,&cheap).await;
     if let Some((observation,first))=observation {run.observation=Some(observation);run.first_observation=first;}
     run
@@ -423,6 +425,10 @@ struct Rendered {
     drawing:Option<Json>,
     /// The SVG the PNG was made from (read by `CHEAPIMPORT_STRICT_TOOLS`' render echo).
     svg:String,
+    /// `CHEAPIMPORT_CLIP_CHECK`: the ink this render cuts off at the canvas edge, when it does.
+    clip:Option<figures::clip::Report>,
+    /// `CHEAPIMPORT_CLIP_CHECK`: what the automatic canvas refit changed, when this is one.
+    refit:Option<String>,
 }
 
 fn render(id: &str, over: &Json) -> Result<Rendered, String> {
@@ -443,7 +449,7 @@ fn render_context(id: &str, over: &Json, has_reference: bool) -> Result<Rendered
     let svg=if drawing.is_some(){figures::svg::annotate(&svg,d.title,d.blurb)}else{svg};
     let png = figures::to_png(&svg, 1.0).map_err(|e| format!("render failed: {e}"))?;
     let png = flatten_white(&png).unwrap_or(png);
-    Ok(Rendered { spec: spec_for(d.id, &p), png, notes,geometry,drawing,svg })
+    Ok(Rendered { spec: spec_for(d.id, &p), png, notes,geometry,drawing,svg,clip:None,refit:None })
 }
 
 /// The SVG a render draws, with the native diagnostics of the generators that report them.
@@ -883,19 +889,35 @@ If anything the request asked for is not in the figure (a value beyond the gener
             }
             match render_context(id, fin.get("params").unwrap_or(&Json::Null), has_reference) {
                 Ok(r) => {
+                    // CHEAPIMPORT_CLIP_CHECK: a canvas refit happens before anything else sees
+                    // the render, so the preview, the checks and the saved spec all describe it.
+                    let r = if cheap.clip_check { clip_check::check(id, fin.get("params").unwrap_or(&Json::Null), has_reference, r) } else { r };
                     if !shown.contains(&r.spec) {
                         // A final delta is a new drawing. Show the actual canonical render and
                         // metadata before allowing confirmation, within the shared global cap.
                         shown.push(r.spec.clone());
                         limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                         out.steps.push(StepLog {tool:"render_figure".into(),summary:format!("{id} (automatic final preview); spec={}",serde_json::to_string(&r.spec).unwrap_or_default())});
-                        let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}{}\n({} turns left)",render_feedback_with_contract(id,&r,source_plot),render_echo_text(&r,cheap),limit-step-1));
+                        let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}{}{}\n({} turns left)",render_feedback_with_contract(id,&r,source_plot),render_echo_text(&r,cheap),clip_check::reply_text(&r),limit-step-1));
                         t.images.push(r.png.clone());
                         turns.push(t);
                         // An automatic preview is not a confirmed final. In particular, a
                         // preview queued on the last turn has not reached another model call.
                         // Keep the prior explicit render as the turn-limit fallback instead.
                         continue;
+                    }
+                    // CHEAPIMPORT_CLIP_CHECK: a final that still cuts ink off at the canvas edge
+                    // is never accepted. It gets a repair turn while one remains (the recovery
+                    // reserve may supply it); with none left the attempt fails and the crop is kept.
+                    if let Some(report)=&r.clip {
+                        limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
+                        out.steps.push(StepLog{tool:"clip_check".into(),summary:format!("{id}: {}",brief(&figures::clip::describe(report),120))});
+                        if step+1<limit {
+                            turns.push(Turn::new("user",clip_check::repair_text(report,limit-step-1)));
+                            continue;
+                        }
+                        out.error=Some(clip_check::failure_text(report));
+                        return out;
                     }
                     if let Some(check)=source_plot_check(id,&r,source_plot) {
                         out.source_plot_check=Some(check.clone());
@@ -926,6 +948,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                         format!("{note} Adjusted: {}.", r.notes.join("; "))
                     };
                     let note=format!("{note}{}",geometry_warnings(&r));
+                    let note=if r.refit.is_some() {format!("{note} The canvas was enlarged in code so no ink is cut off.")} else {note};
                     out.steps.push(StepLog { tool: "final".into(), summary: format!("{id}: {}", brief(&note, 120)) });
                     out.note = note;
                     out.spec = Some(r.spec);
@@ -965,8 +988,10 @@ If anything the request asked for is not in the figure (a value beyond the gener
             "render_figure" => match render_args_context(&args, has_reference) {
                 Ok(r) => {
                     let id = args.get("id").and_then(Json::as_str).unwrap_or("");
-                    let t = format!("{}{}", render_feedback_with_contract(id, &r,source_plot), render_echo_text(&r, cheap));
+                    let r = if cheap.clip_check { clip_check::check(id, args.get("params").unwrap_or(&Json::Null), has_reference, r) } else { r };
+                    let t = format!("{}{}{}", render_feedback_with_contract(id, &r,source_plot), render_echo_text(&r, cheap), clip_check::reply_text(&r));
                     let summary = if r.notes.is_empty() { id.to_string() } else { format!("{id} ({} adjusted)", r.notes.len()) };
+                    let summary = if r.clip.is_some() { format!("{summary} (ink cut at the canvas edge)") } else if r.refit.is_some() { format!("{summary} (canvas refit)") } else { summary };
                     let png = r.png.clone();
                     shown.push(r.spec.clone());
                     last = Some(r);
@@ -998,6 +1023,11 @@ If anything the request asked for is not in the figure (a value beyond the gener
 
     // Out of turns: keep the last figure the model rendered, so the work is not thrown away.
     match last {
+        // CHEAPIMPORT_CLIP_CHECK: a last render that cuts ink off is not kept for the judge.
+        Some(r) if r.clip.is_some() => {
+            out.steps.push(StepLog{tool:"clip_check".into(),summary:"turn limit: the last render cuts ink at the canvas edge".into()});
+            out.error=Some(format!("Stopped at the turn limit, and {}",clip_check::failure_text(r.clip.as_ref().unwrap())));
+        }
         Some(r) => {
             if let Some(check)=source_plot_check(&r.spec.id,&r,source_plot) {
                 out.error=source_plot_conflict(&check);
@@ -2270,6 +2300,130 @@ mod tests {
         assert!(input.text.contains(PROVIDED_FIELD_BORDERS));
         write_trace_fixture("judge-parse-failure",&mut run);
     }
+
+    // ---------- CHEAPIMPORT_CLIP_CHECK ----------
+
+    /// A free-body diagram whose "30 N" label runs past the right edge (without the generator's
+    /// own clip fix, which reads the process flag that tests leave unset).
+    fn clipped_fbd() -> Json { json!({"n":2,"f1_ang":0,"f2_ang":180,"f1_lab":"30 N","f2_lab":"12 N"}) }
+
+    fn clip_run(replies:&[String],cheap:&CheapContext)->(AgentRun,Script,Vec<String>){
+        let mut chat=Script::new(&replies.iter().map(String::as_str).collect::<Vec<_>>());let mut judge=CapturingJudge{requests:vec![]};
+        let run=crate::ai::block_on(run_with_retries_context_async("copy",Some(PIC),&mut BlockingChat(&mut chat),Some(&mut BlockingJudge(&mut judge)),1,None,None,cheap));
+        (run,chat,judge.requests)
+    }
+    fn clip_on()->CheapContext{CheapContext::default().with_clip_check(true)}
+    fn cmd_render(id:&str,params:&Json)->String{json!({"tool":"render_figure","args":{"id":id,"params":params}}).to_string()}
+    fn cmd_final(id:&str,params:&Json)->String{json!({"final":{"id":id,"params":params,"note":"Copied it."}}).to_string()}
+    fn cmd_get(id:&str)->String{json!({"tool":"get_figure","args":{"id":id}}).to_string()}
+
+    #[test]
+    fn clip_check_off_leaves_a_cut_figure_and_every_request_unchanged(){
+        let fbd=clipped_fbd();
+        assert!(figures::clip::find(&render("free-body-diagram",&fbd).unwrap().svg).unwrap().is_clipped(),"the fixture must cut ink");
+        let replies=[cmd_get("free-body-diagram"),cmd_render("free-body-diagram",&fbd),cmd_final("free-body-diagram",&fbd)];
+        let (run,chat,asked)=clip_run(&replies,&CheapContext::default());
+        assert!(run.spec.is_some()&&run.error.is_none());
+        assert_eq!(asked.len(),1,"the judge sees it, as today");
+        assert!(run.steps.iter().all(|s|s.tool!="clip_check"));
+        assert!(chat.seen.iter().flatten().all(|t|!t.text.contains("Canvas check")&&!t.text.contains("canvas edge")));
+        // The render reply is today's text exactly.
+        let r=render_context("free-body-diagram",&fbd,true).unwrap();
+        assert_eq!(chat.seen[2].last().unwrap().text,format!("{}\n(6 turns left)",render_feedback_with_contract("free-body-diagram",&r,None)));
+        assert_eq!(CheapContext::default().clip_check,false);
+    }
+
+    #[test]
+    fn clip_check_names_cut_items_gives_a_repair_turn_and_never_judges_a_cut_final(){
+        let fbd=clipped_fbd();
+        let fixed=json!({"n":2,"f1_ang":90,"f2_ang":270,"f1_lab":"30 N","f2_lab":"12 N"});
+        assert!(!figures::clip::find(&render("free-body-diagram",&fixed).unwrap().svg).unwrap().is_clipped());
+        let replies=[cmd_get("free-body-diagram"),cmd_render("free-body-diagram",&fbd),cmd_final("free-body-diagram",&fbd),cmd_render("free-body-diagram",&fixed),cmd_final("free-body-diagram",&fixed)];
+        let (run,chat,asked)=clip_run(&replies,&clip_on());
+        assert!(run.error.is_none(),"{:?}",run.error);
+        assert_eq!(run.spec.as_ref().unwrap().params["f1_ang"],json!(90.0));
+        assert_eq!(asked.len(),1,"only the whole figure is judged");
+        let render_reply=&chat.seen[2].last().unwrap().text;
+        assert!(render_reply.contains("Canvas check: this render cuts drawn ink off at the canvas edge")&&render_reply.contains("- text '30 N' extends ")&&render_reply.contains(" px past the right edge"),"{render_reply}");
+        let repair=&chat.seen[3].last().unwrap().text;
+        assert!(repair.starts_with("Not finished: the final figure cuts drawn ink off at the canvas edge")&&repair.contains("text '30 N' extends ")&&repair.contains("Never drop, shorten or change a printed value or label"),"{repair}");
+        assert_eq!(run.steps.iter().map(|s|s.tool.as_str()).collect::<Vec<_>>(),["get_figure","render_figure","clip_check","render_figure","final"]);
+        // A cut final with no turn left fails: the crop is kept and the judge is never asked.
+        // The final on the last normal turn takes the two reserved turns for repairs, then fails.
+        let mut replies=vec![cmd_get("free-body-diagram");MAX_STEPS-2];
+        replies.extend([cmd_render("free-body-diagram",&fbd),cmd_final("free-body-diagram",&fbd),cmd_final("free-body-diagram",&fbd),cmd_final("free-body-diagram",&fbd)]);
+        let (run,_,asked)=clip_run(&replies,&clip_on());
+        assert!(run.spec.is_none()&&asked.is_empty(),"{:?}",run.spec);
+        assert!(run.error.as_deref().unwrap_or("").contains("cut drawn ink off at the canvas edge and no turn was left"),"{:?}",run.error);
+        // A cut last render kept at the turn limit is not kept either.
+        let mut replies=vec![cmd_get("free-body-diagram")];replies.extend(vec![cmd_render("free-body-diagram",&fbd);MAX_STEPS-1]);
+        let (run,_,asked)=clip_run(&replies,&clip_on());
+        assert!(run.spec.is_none()&&asked.is_empty());
+        assert!(run.error.as_deref().unwrap_or("").starts_with("Stopped at the turn limit, and the figure cut drawn ink"),"{:?}",run.error);
+        // Off, the same turn-limit run keeps the cut render, as today.
+        let (run,_,asked)=clip_run(&replies,&CheapContext::default());
+        assert!(run.spec.is_some()&&asked.len()==1);
+    }
+
+    #[test]
+    fn clip_check_refits_a_geometry_canvas_without_changing_the_drawing(){
+        // Nodes past the left and top edges of the default 390 x 285 canvas.
+        let params=json!({"diagram":{"nodes":{"A":[-8,40],"B":[200,-6],"C":[300,200]},"segments":[{"from":"A","to":"B"},{"from":"B","to":"C"}],"labels":[{"at":[120,120],"text":"Nozzle"},{"node":"C","offset":[0,18],"text":"C"}]}});
+        let before=render("geometry-diagram",&params).unwrap();
+        let report=figures::clip::find(&before.svg).unwrap();
+        assert!(report.is_clipped(),"{report:?}");
+        let fit=clip_check::check("geometry-diagram",&params,true,render_context("geometry-diagram",&params,true).unwrap());
+        assert!(fit.clip.is_none()&&fit.refit.is_some(),"{:?}",fit.clip);
+        assert!(!figures::clip::find(&fit.svg).unwrap().is_clipped());
+        let [ml,mr,mt,mb]=report.overflow().map(|d|if d>0.0{(d as f64).ceil()+4.0}else{0.0});
+        assert!(ml>0.0&&mt>0.0&&mr==0.0&&mb==0.0,"{}",figures::clip::describe(&report));
+        assert_eq!(fit.spec.params["width"],json!(390.0+ml));
+        assert_eq!(fit.spec.params["height"],json!(285.0+mt));
+        let diagram:Json=serde_json::from_str(fit.spec.params["diagram"].as_str().unwrap()).unwrap();
+        assert_eq!(diagram["nodes"]["A"],json!([-8.0+ml,40.0+mt]));
+        assert_eq!(diagram["labels"][0]["at"],json!([120.0+ml,120.0+mt]));
+        assert_eq!(diagram["labels"][1]["offset"],json!([0,18]),"node-relative offsets are left alone");
+        assert!(figures::clip::translated_only(&before.svg,&fit.svg,ml as f32,mt as f32));
+        assert_eq!(cheap_figure::svg_texts(&before.svg),cheap_figure::svg_texts(&fit.svg));
+        // Through the loop: the render reply reports the refit, the agent's original final is the
+        // same refit spec, so it is accepted and judged as the whole figure.
+        let replies=[cmd_get("geometry-diagram"),cmd_render("geometry-diagram",&params),cmd_final("geometry-diagram",&params)];
+        let (run,chat,asked)=clip_run(&replies,&clip_on());
+        assert!(run.error.is_none(),"{:?}",run.error);
+        assert_eq!(run.spec.as_ref().unwrap(),&fit.spec);
+        assert_eq!(asked.len(),1);
+        assert!(chat.seen[2].last().unwrap().text.contains("Canvas refit in code: ink ran past the canvas edge"));
+        assert!(run.note.ends_with("The canvas was enlarged in code so no ink is cut off."),"{}",run.note);
+        // A free label the generator holds inside the old canvas would sit elsewhere on the new
+        // one: that is not a pure move, so no refit is made and the agent repairs it instead.
+        let mut held=params.clone();held["diagram"]["labels"][0]["at"]=json!([2,120]);
+        let r=clip_check::check("geometry-diagram",&held,true,render_context("geometry-diagram",&held,true).unwrap());
+        assert!(r.refit.is_none()&&r.clip.is_some());
+        // A refit beyond the generator's largest canvas is not made: the agent repairs it instead.
+        let mut huge=params.clone();huge["width"]=json!(1600);
+        let r=clip_check::check("geometry-diagram",&huge,true,render_context("geometry-diagram",&huge,true).unwrap());
+        assert!(r.refit.is_none()&&r.clip.is_some());
+        // A generator without a canvas parameter is never refit.
+        let fbd=clipped_fbd();
+        let r=clip_check::check("free-body-diagram",&fbd,true,render_context("free-body-diagram",&fbd,true).unwrap());
+        assert!(r.refit.is_none()&&r.clip.is_some());
+    }
+
+    /// Every registered generator, drawn the way the agent draws it from its opening state (with
+    /// and without a reference image), cuts no ink at the canvas edge.
+    #[test]
+    fn no_registered_generator_cuts_ink_at_its_defaults(){
+        let mut cut=Vec::new();
+        for d in registry() {
+            for has_reference in [false,true] {
+                let Ok(r)=render_context(d.id,&json!({}),has_reference) else { continue };
+                let report=figures::clip::find(&r.svg).unwrap_or_else(||panic!("{} is unreadable",d.id));
+                if report.is_clipped() { cut.push(format!("{} ({has_reference}): {}",d.id,figures::clip::describe(&report))); }
+            }
+        }
+        assert!(registry().len()>150);
+        assert!(cut.is_empty(),"{}",cut.join("\n"));
+    }
 }
 
 #[cfg(test)]
@@ -2585,4 +2739,5 @@ mod strict_and_docs_tests {
         let (run, _) = attempt(&[get("geometry-diagram"), fin.clone(), fin.clone(), fin], &friendly);
         assert!(run.error.as_deref().unwrap_or("").starts_with("the final figure was invalid (Not rendered: the geometry-diagram has 2 problems"), "{:?}", run.error);
     }
+
 }

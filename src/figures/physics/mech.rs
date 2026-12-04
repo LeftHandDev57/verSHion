@@ -97,6 +97,34 @@ pub(super) struct FGeo {
 }
 
 pub(super) fn fbd_geo(p: &Params) -> FGeo {
+    fbd_geo_flag(p, crate::ai::cheap::cheap_flag(crate::ai::cheap::CLIP_CHECK))
+}
+
+/// [`fbd_geo`] with `CHEAPIMPORT_CLIP_CHECK` passed in. Off, or when nothing is cut, it is the
+/// geometry as always. On, a figure whose force or motion labels run past the canvas (the
+/// layout allows a fixed 40 px past each tip, less than a long or wide label needs) gets that
+/// much more canvas on the sides they cross, measured from the drawing itself, so every label
+/// is whole; no force, angle, length or label changes, only the margin.
+pub(super) fn fbd_geo_flag(p: &Params, clip_check: bool) -> FGeo {
+    let geo = fbd_geo_pad(p, [0.0; 4]);
+    if !clip_check { return geo; }
+    let pad = fbd_label_pad(p, &geo);
+    if pad == [0.0; 4] { geo } else { fbd_geo_pad(p, pad) }
+}
+
+/// Extra canvas (left, right, top, bottom, in drawing coordinates before any mirroring) that
+/// keeps every drawn element of the `geo` render inside the canvas, plus a 4 px gap; zero on a
+/// side nothing crosses.
+fn fbd_label_pad(p: &Params, geo: &FGeo) -> [f64; 4] {
+    let Some(report) = crate::figures::clip::find(&fbd_draw(p, geo)) else { return [0.0; 4] };
+    if !report.is_clipped() { return [0.0; 4]; }
+    let [l, r, t, b] = report.overflow().map(|d| if d > 0.0 { (d as f64).ceil() + 4.0 } else { 0.0 });
+    // A mirrored drawing is flipped left to right after layout: its canvas left is the layout's right.
+    if p.b("mirror") { [r, l, t, b] } else { [l, r, t, b] }
+}
+
+/// The geometry with `pad` (left, right, top, bottom) added to the canvas around it.
+fn fbd_geo_pad(p: &Params, pad: [f64; 4]) -> FGeo {
     let body = p.s("body");
     let sc = (p.f("body_size") / 100.0).clamp(0.5, 2.0);
     let n = p.i("n").clamp(1, 8) as usize;
@@ -135,6 +163,7 @@ pub(super) fn fbd_geo(p: &Params) -> FGeo {
     let hw = (-x0 + 16.0).max(x1 + 16.0);
     let hh = (-y0 + 16.0).max(y1 + 16.0);
     let (w, h, cx, cy) = if motion.is_empty() { (2.0 * hw, 2.0 * hh, hw, hh) } else { (x1 - x0 + 32.0, y1 - y0 + 32.0, -x0 + 16.0, -y0 + 16.0) };
+    let (w, h, cx, cy) = if pad == [0.0; 4] { (w, h, cx, cy) } else { (w + pad[0] + pad[1], h + pad[2] + pad[3], cx + pad[0], cy + pad[2]) };
     let sh = |q: Pt| (q.0 + cx, q.1 + cy);
     FGeo {
         w, h, cx, cy, sc,
@@ -154,7 +183,10 @@ fn comp_label(lab: &str, axis: &str) -> String {
 }
 
 fn fbd_render(p: &Params) -> String {
-    let geo = fbd_geo(p);
+    fbd_draw(p, &fbd_geo(p))
+}
+
+fn fbd_draw(p: &Params, geo: &FGeo) -> String {
     let (cx, cy, sc) = (geo.cx, geo.cy, geo.sc);
     let mut g = G::new(geo.w, geo.h, p.b("mirror"));
     let col = p.b("color");
@@ -1204,4 +1236,70 @@ pub fn defs() -> Vec<FigureDef> {
             blurb: "A ball launched from the ground or a cliff, with its path.",
             params: proj_params, render: proj_render },
     ]
+}
+
+#[cfg(test)]
+mod clip_fit_tests {
+    //! `CHEAPIMPORT_CLIP_CHECK`: the free-body diagram widens its canvas for labels that run past
+    //! it, and draws every other figure exactly as before.
+    use super::*;
+    use crate::figures::{clip, registry, start_params};
+
+    fn params(over: serde_json::Value) -> Params {
+        let d = registry().into_iter().find(|d| d.id == "free-body-diagram").unwrap();
+        let mut p = start_params(&d);
+        for (k, v) in over.as_object().unwrap() {
+            let v = match v {
+                serde_json::Value::Number(n) if n.is_i64() && k == "n" => crate::figures::Value::I(n.as_i64().unwrap()),
+                serde_json::Value::Number(n) => crate::figures::Value::F(n.as_f64().unwrap()),
+                serde_json::Value::Bool(b) => crate::figures::Value::B(*b),
+                serde_json::Value::String(s) => crate::figures::Value::S(s.clone()),
+                _ => unreachable!(),
+            };
+            p.0.insert(k.clone(), v);
+        }
+        p
+    }
+    fn draw(p: &Params, on: bool) -> String { fbd_draw(p, &fbd_geo_flag(p, on)) }
+
+    #[test]
+    fn cut_labels_get_canvas_and_nothing_else_moves() {
+        for over in [
+            serde_json::json!({"n":2,"f1_ang":0.0,"f2_ang":180.0,"f1_lab":"30 N","f2_lab":"12 N"}),
+            serde_json::json!({"n":2,"f1_ang":0.0,"f2_ang":180.0,"f1_lab":"30 N","f2_lab":"12 N","mirror":true}),
+            serde_json::json!({"n":4,"body":"Block","f1_lab":"Weight 20 N","f2_lab":"Normal 20 N","f3_lab":"Friction 12 N","f4_lab":"Pull 30 N"}),
+        ] {
+            let p = params(over.clone());
+            let (off, on) = (draw(&p, false), draw(&p, true));
+            let cut = clip::find(&off).unwrap();
+            assert!(cut.is_clipped(), "{over}");
+            assert!(!clip::find(&on).unwrap().is_clipped(), "{over}: {:?}", clip::find(&on));
+            // Every mark and label is the same, moved by the margin added on the canvas left/top.
+            let (a, b) = (fbd_geo_flag(&p, false), fbd_geo_flag(&p, true));
+            let (dx, dy) = if p.b("mirror") { ((b.w - b.cx) - (a.w - a.cx), b.cy - a.cy) } else { (b.cx - a.cx, b.cy - a.cy) };
+            assert!(clip::translated_only(&off, &on, dx as f32, dy as f32), "{over}");
+            assert!(b.w > a.w);
+            // Handles read the same geometry as the drawing.
+            assert_eq!(b.forces.len(), a.forces.len());
+        }
+    }
+
+    #[test]
+    fn whole_figures_are_drawn_exactly_as_before() {
+        let samples = [
+            serde_json::json!({}),
+            serde_json::json!({"n":4}),
+            serde_json::json!({"n":8,"body":"Cart","motion":"Both"}),
+            serde_json::json!({"n":3,"body":"Ball","f1_mark":true,"f1_comps":true,"f1_ang":30.0}),
+            serde_json::json!({"n":2,"f1_ang":90.0,"f2_ang":270.0,"f1_lab":"30 N","f2_lab":"12 N"}),
+            serde_json::json!({"n":2,"body":"Block","body_size":200,"mirror":true,"color":true}),
+        ];
+        for over in samples {
+            let p = params(over.clone());
+            let off = draw(&p, false);
+            assert!(!clip::find(&off).unwrap().is_clipped(), "{over} is a whole figure");
+            assert_eq!(off, draw(&p, true), "{over}");
+            assert_eq!(fbd_render(&p), off, "the flag is unset in tests");
+        }
+    }
 }

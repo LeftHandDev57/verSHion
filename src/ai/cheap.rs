@@ -31,6 +31,13 @@ pub const PREFILL: &str = "CHEAPIMPORT_PREFILL";
 /// and every problem reported at once (see `figures::geometry_diagram::friendly`).
 pub const GEO_FRIENDLY: &str = "CHEAPIMPORT_GEO_FRIENDLY";
 
+/// Check every figure-agent candidate in code for ink cut off at the canvas edge (see
+/// `crate::figures::clip`): refit it automatically where only the canvas changes, else give the
+/// agent a repair turn naming each cut item and edge, and never pass a cut candidate to the
+/// judge. Also lets the free-body diagram widen its canvas for labels that run past it (see
+/// `figure_agent::clip_check`).
+pub const CLIP_CHECK: &str = "CHEAPIMPORT_CLIP_CHECK";
+
 /// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;
 
