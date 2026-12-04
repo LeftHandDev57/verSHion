@@ -1129,6 +1129,17 @@ impl AccountModel {
         self.spawn(Box::new(move |c, _| Box::pin(async move { Outcome::Confirmed(c.confirm(&token, &pw, &profile).await) })));
     }
 
+    /// From the delete page: an account made through LeftHandDev has no password, and deleting asks for one. Opens the
+    /// reset-by-email page with this account's address filled in; the mailed link then sets a password (and ends every
+    /// session, as a reset always does).
+    pub fn set_password_by_email(&mut self) {
+        let email = self.me.as_ref().map(|me| me.email.clone());
+        self.go(Page::Forgot);
+        if let Some(email) = email {
+            self.forms.email = email;
+        }
+    }
+
     pub fn submit_forgot(&mut self) {
         if !self.ready() || !self.need(self.email_problem()) {
             return;

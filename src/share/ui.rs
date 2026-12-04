@@ -1084,6 +1084,14 @@ fn delete_page(ui: &mut Ui, m: &mut AccountModel) {
     );
     ui.checkbox(&mut m.forms.delete_ack, "Yes, delete my account");
     field(ui, "Password", &mut m.forms.password, "share_pw", true, "");
+    // An account made by signing in with LeftHandDev has no password to type. The reset-by-email page sets one (it is
+    // the same proof of the mailbox a reset always takes), and then this page works as it does for everyone.
+    ui.horizontal_wrapped(|ui| {
+        ui.label(theme::muted("Signed in with LeftHandDev and never set a password?").size(12.5));
+        if link(ui, "Set one by email first") {
+            m.set_password_by_email();
+        }
+    });
     let (mut go, mut back) = (false, false);
     actions(ui, m.busy(), |ui| {
         go = ui
@@ -1148,6 +1156,21 @@ mod alpha_note_tests {
         assert!(shows_note(Page::SignUp, false), "sign up");
         assert!(!shows_note(Page::Forgot, false), "forgot");
         assert!(!shows_note(Page::SignIn, true), "already signed in");
+    }
+
+    /// The delete page tells an account with no password (made by signing in with LeftHandDev) how to get one, and the
+    /// link opens the reset-by-email page with the signed-in address filled in.
+    #[test]
+    fn delete_page_offers_a_password_by_email_for_an_account_with_none() {
+        let mut h = harness(Page::Delete, true);
+        // Pages that take a password stay switched off until the server is confirmed; this one is.
+        h.state_mut().model.trusted = true;
+        h.run();
+        assert!(h.query_by_label_contains("never set a password").is_some(), "the hint is on the delete page");
+        h.get_by_label("Set one by email first").click();
+        h.run();
+        assert_eq!(h.state().model.page, Page::Forgot);
+        assert_eq!(h.state().model.forms.email, "t@school.org");
     }
 
     /// Connect is unavailable while the address box is empty, with the reason under the field, and
