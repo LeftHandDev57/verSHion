@@ -210,7 +210,10 @@ def figure_execution_evidence(page):
             result['legacy_runs']+=1;result['trace_complete']=False
             result['legacy_selected_render_steps']+=sum(s.get('tool')=='render_figure' for s in run.get('steps',[]))
             continue
-        for group,execution in enumerate(executions):
+        # CHEAPIMPORT_RETRY_FAILED: the redraw whose result was not used (the failed first one,
+        # or a failed retry) still cost model calls; count them after the selected run's.
+        unused=((run.get('retry') or {}).get('unused') or {}).get('executions') or []
+        for group,execution in enumerate(executions+unused):
             if execution.get('protocol')!='figure_execution_v1':result['trace_complete']=False;continue
             result['recorded_executions']+=1
             observation=execution.get('observation') or {};replies=observation.get('replies',[])

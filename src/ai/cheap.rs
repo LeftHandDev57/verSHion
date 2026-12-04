@@ -38,6 +38,12 @@ pub const GEO_FRIENDLY: &str = "CHEAPIMPORT_GEO_FRIENDLY";
 /// `figure_agent::clip_check`).
 pub const CLIP_CHECK: &str = "CHEAPIMPORT_CLIP_CHECK";
 
+/// After a page's first redraw pass, redraw each figure that failed (reviewer mismatch, decline,
+/// error, cut ink with no turn left; not one stopped by the page time limit) once more from
+/// scratch, with a fresh source reading and a fresh agent conversation, inside the same figure
+/// and page deadlines (see `crate::ai::redraw_figures`).
+pub const RETRY_FAILED: &str = "CHEAPIMPORT_RETRY_FAILED";
+
 /// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;
 

@@ -1094,6 +1094,36 @@ pub struct FigureImportTrace {
     pub note: String,
     pub error: Option<String>,
     pub failure: Option<FigureFailure>,
+    /// `CHEAPIMPORT_RETRY_FAILED`: the fresh second redraw of a figure whose first one failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry: Option<FigureRetryTrace>,
+}
+
+/// `CHEAPIMPORT_RETRY_FAILED`: what became of a figure whose first redraw failed.
+#[derive(Debug, serde::Serialize)]
+pub struct FigureRetryTrace {
+    /// "passed": the fresh redraw passed and is the one used; "failed": it failed too and the
+    /// crop is kept; "time_limit": it ran out of time and the crop is kept; "no_time": the page
+    /// time limit left no time, so it did not run and the crop is kept.
+    pub outcome: &'static str,
+    /// Why the first redraw failed.
+    pub first_error: String,
+    /// The redraw whose result is not used, when the retry ran: the first one when the retry
+    /// passed, else the retry.
+    pub unused: Option<RetryRunTrace>,
+}
+
+/// The parts of a redraw kept in [`FigureRetryTrace`], including its full execution traces so
+/// every model call the figure cost stays counted.
+#[derive(Debug, serde::Serialize)]
+pub struct RetryRunTrace {
+    pub executions: Vec<crate::figure_agent::ExecutionTrace>,
+    pub steps: Vec<crate::figure_agent::StepLog>,
+    pub spec: Option<crate::model::FigureSpec>,
+    pub review: Option<crate::figure_agent::Verdict>,
+    pub note: String,
+    pub error: Option<String>,
+    pub timed_out: bool,
 }
 
 fn figure_import_verified(run: &crate::figure_agent::AgentRun) -> bool {
@@ -1283,6 +1313,34 @@ struct FigureDone {
     executions: Vec<crate::figure_agent::ExecutionTrace>,
     leak: Option<String>,
     timed_out: bool,
+    /// The page time limit, not the figure's own, was the deadline that stopped it.
+    page_limited: bool,
+    /// `CHEAPIMPORT_RETRY_FAILED`: its retry, when its first redraw failed.
+    retry: Option<FigureRetryTrace>,
+}
+
+impl FigureDone {
+    fn failed(error: &str) -> Self {
+        FigureDone { run: crate::figure_agent::AgentRun { error: Some(error.into()), ..Default::default() }, executions: Vec::new(), leak: None, timed_out: false, page_limited: false, retry: None }
+    }
+    /// Whether this redraw replaces its crop (the same test the page applies).
+    fn passed(&self) -> bool { self.leak.is_none() && figure_import_verified(&self.run) }
+    /// Why it did not pass, in one line.
+    fn why_failed(&self) -> String {
+        let run = &self.run;
+        if let Some(l) = &self.leak { return l.clone(); }
+        if let Some(e) = &run.error { return e.clone(); }
+        if let Some(d) = &run.declined { return format!("declined: {d}"); }
+        match &run.review {
+            Some(v) if !v.matches => format!("the reviewer rejected it: {}", v.problems.join("; ")),
+            None if run.spec.is_some() => "no review verdict".into(),
+            _ if run.spec.is_none() => "no figure".into(),
+            _ => "not verified".into(),
+        }
+    }
+    fn unused(self) -> RetryRunTrace {
+        RetryRunTrace { executions: self.executions, steps: self.run.steps, spec: self.run.spec, review: self.run.review, note: self.run.note, error: self.run.error.or(self.leak), timed_out: self.timed_out }
+    }
 }
 
 /// One redraw: the figure agent, and one more try when its title copied the question text.
@@ -1301,7 +1359,7 @@ async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
     }
     earlier_steps.append(&mut run.steps);
     run.steps = earlier_steps;
-    FigureDone { run, executions, leak, timed_out: false }
+    FigureDone { run, executions, leak, timed_out: false, page_limited: false, retry: None }
 }
 
 /// Text of a caught panic payload (`panic!` with a literal or a formatted message).
@@ -1316,9 +1374,7 @@ fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
 /// any failed redraw, instead of taking down every other figure and the page with it.
 #[cfg(not(target_arch = "wasm32"))]
 fn redraw_guarded(f: impl FnOnce() -> FigureDone) -> FigureDone {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| FigureDone {
-        run: crate::figure_agent::AgentRun { error: Some(format!("The figure redraw crashed ({}).", panic_text(&*p))), ..Default::default() },
-        executions: Vec::new(), leak: None, timed_out: false })
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| FigureDone::failed(&format!("The figure redraw crashed ({}).", panic_text(&*p))))
 }
 
 /// Every redraw of one page. On the desktop they run a few at a time, each under its own time limit
@@ -1327,30 +1383,10 @@ fn redraw_guarded(f: impl FnOnce() -> FigureDone) -> FigureDone {
 async fn redraw_figures(jobs: Vec<FigureJob>, cfg: &AiCfg) -> Vec<(FigureJob, FigureDone)> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        use std::time::Instant;
         if jobs.is_empty() { return Vec::new(); }
-        let page_deadline = Instant::now() + figure_clock::per_page();
-        let next = AtomicUsize::new(0);
-        let slots: Vec<std::sync::Mutex<Option<FigureDone>>> = jobs.iter().map(|_| std::sync::Mutex::new(None)).collect();
-        std::thread::scope(|sc| {
-            for _ in 0..figure_clock::parallel().min(jobs.len()) {
-                sc.spawn(|| loop {
-                    let i = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(job) = jobs.get(i) else { break };
-                    let deadline = (Instant::now() + figure_clock::per_figure()).min(page_deadline);
-                    let (mut done, hit) = figure_clock::with_deadline(deadline, || redraw_guarded(|| block_on(redraw_figure(job, cfg))));
-                    done.timed_out = hit;
-                    *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
-                });
-            }
-        });
-        jobs.into_iter().zip(slots).map(|(job, slot)| {
-            let done = slot.into_inner().unwrap_or_else(|e| e.into_inner()).unwrap_or_else(|| FigureDone {
-                run: crate::figure_agent::AgentRun { error: Some("The figure redraw did not run.".into()), ..Default::default() },
-                executions: Vec::new(), leak: None, timed_out: false });
-            (job, done)
-        }).collect()
+        let page_deadline = std::time::Instant::now() + figure_clock::per_page();
+        let redraw = |job: &FigureJob| block_on(redraw_figure(job, cfg));
+        redraw_all(jobs, page_deadline, figure_clock::per_figure(), figure_clock::parallel(), cheap::cheap_flag(cheap::RETRY_FAILED), &redraw)
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -1360,6 +1396,67 @@ async fn redraw_figures(jobs: Vec<FigureJob>, cfg: &AiCfg) -> Vec<(FigureJob, Fi
             out.push((job, done));
         }
         out
+    }
+}
+
+/// Every redraw of one page under one page deadline, then, with `retry_failed`
+/// (`CHEAPIMPORT_RETRY_FAILED`), one fresh redraw of each figure that failed for a reason other
+/// than the page time limit, inside the same deadlines. A retry that passes replaces the first
+/// result; otherwise the first result (and so the crop) is kept. Results come back in job order.
+#[cfg(not(target_arch = "wasm32"))]
+fn redraw_all<F: Fn(&FigureJob) -> FigureDone + Sync>(jobs: Vec<FigureJob>, page_deadline: std::time::Instant, per_figure: Duration, parallel: usize, retry_failed: bool, redraw: &F) -> Vec<(FigureJob, FigureDone)> {
+    let all: Vec<&FigureJob> = jobs.iter().collect();
+    let mut done: Vec<FigureDone> = redraw_pass(&all, page_deadline, per_figure, parallel, false, redraw)
+        .into_iter().map(|d| d.unwrap_or_else(|| FigureDone::failed("The figure redraw did not run."))).collect();
+    if retry_failed { retry_failed_pass(&jobs, &mut done, page_deadline, per_figure, parallel, redraw); }
+    jobs.into_iter().zip(done).collect()
+}
+
+/// One pass of redraws, a few at a time, each under its own deadline capped by the page's. With
+/// `skip_late`, a redraw whose turn comes after the page deadline is not started (`None`).
+#[cfg(not(target_arch = "wasm32"))]
+fn redraw_pass<F: Fn(&FigureJob) -> FigureDone + Sync>(jobs: &[&FigureJob], page_deadline: std::time::Instant, per_figure: Duration, parallel: usize, skip_late: bool, redraw: &F) -> Vec<Option<FigureDone>> {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Instant;
+    let next = AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<FigureDone>>> = jobs.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    std::thread::scope(|sc| {
+        for _ in 0..parallel.min(jobs.len()) {
+            sc.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::SeqCst);
+                let Some(job) = jobs.get(i) else { break };
+                let own = Instant::now() + per_figure;
+                if skip_late && Instant::now() >= page_deadline { continue; }
+                let deadline = own.min(page_deadline);
+                let (mut done, hit) = figure_clock::with_deadline(deadline, || redraw_guarded(|| redraw(job)));
+                done.timed_out = hit;
+                done.page_limited = hit && page_deadline <= own;
+                *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(done);
+            });
+        }
+    });
+    slots.into_iter().map(|slot| slot.into_inner().unwrap_or_else(|e| e.into_inner())).collect()
+}
+
+/// `CHEAPIMPORT_RETRY_FAILED`: redraws every failed figure of `done` (not one the page time limit
+/// stopped) once more from scratch and records the outcome on it (see [`FigureRetryTrace`]).
+#[cfg(not(target_arch = "wasm32"))]
+fn retry_failed_pass<F: Fn(&FigureJob) -> FigureDone + Sync>(jobs: &[FigureJob], done: &mut [FigureDone], page_deadline: std::time::Instant, per_figure: Duration, parallel: usize, redraw: &F) {
+    let failed: Vec<usize> = (0..done.len()).filter(|&i| !done[i].passed() && !done[i].page_limited).collect();
+    if failed.is_empty() { return; }
+    let retry: Vec<&FigureJob> = failed.iter().map(|&i| &jobs[i]).collect();
+    let again = if std::time::Instant::now() >= page_deadline { failed.iter().map(|_| None).collect() } else { redraw_pass(&retry, page_deadline, per_figure, parallel, true, redraw) };
+    for (&i, second) in failed.iter().zip(again) {
+        let first_error = done[i].why_failed();
+        let trace = match second {
+            None => FigureRetryTrace { outcome: "no_time", first_error, unused: None },
+            Some(second) if second.passed() => {
+                let first = std::mem::replace(&mut done[i], second);
+                FigureRetryTrace { outcome: "passed", first_error, unused: Some(first.unused()) }
+            }
+            Some(second) => FigureRetryTrace { outcome: if second.timed_out { "time_limit" } else { "failed" }, first_error, unused: Some(second.unused()) },
+        };
+        done[i].retry = Some(trace);
     }
 }
 
@@ -1390,7 +1487,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             // a picture whose scope may include the next problem. A plausible redraw cannot certify it.
             figure_runs.push(FigureImportTrace { executions:Vec::new(), question_index: i, sees: None, steps: Vec::new(), spec: None, review: None, accepted: false,
                 note: "Source figure box remains unresolved; figure recreation was not attempted.".into(), error: item.reason.clone(),
-                failure: Some(FigureFailure::new("source_scope_unconfirmed", item.reason.as_deref().unwrap_or("The source crop has not been confirmed complete; drawing was not attempted."), None)) });
+                failure: Some(FigureFailure::new("source_scope_unconfirmed", item.reason.as_deref().unwrap_or("The source crop has not been confirmed complete; drawing was not attempted."), None)), retry: None });
             continue;
         }
         let crop = crate::store::read_media(&q.image.as_ref().expect("checked").file).unwrap_or_default();
@@ -1414,7 +1511,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
         }
     }
     for (job, done) in redraw_figures(jobs, cfg).await {
-        let FigureDone { mut run, executions, leak, timed_out } = done;
+        let FigureDone { mut run, executions, leak, timed_out, retry, .. } = done;
         let q = &mut r.doc.questions[job.index];
         // A known mismatch must never replace the source crop. An unavailable review
         // also stays unresolved rather than becoming an apparently verified redraw.
@@ -1434,7 +1531,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             r.warnings.push(reason.warning(&job.label));
         }
         let steps = std::mem::take(&mut run.steps);
-        figure_runs.push(FigureImportTrace { executions, question_index: job.index, sees: run.sees, steps, spec: run.spec, review: run.review, accepted, note: run.note, error: run.error.or(leak), failure });
+        figure_runs.push(FigureImportTrace { executions, question_index: job.index, sees: run.sees, steps, spec: run.spec, review: run.review, accepted, note: run.note, error: run.error.or(leak), failure, retry });
     }
     figure_runs.sort_by_key(|f| f.question_index);
     Ok(Converted { doc: r.doc, warnings: r.warnings, cropped: r.figures, redrawn, raw_reply: raw.into(), figure_runs, items: r.items, context: context.cloned(), source_box_review, direction_review:None })
@@ -2531,13 +2628,105 @@ pub(crate) mod tests {
         assert!(probe_png().starts_with(b"\x89PNG"));
     }
 
+    // ---------- CHEAPIMPORT_RETRY_FAILED ----------
+
+    fn retry_job(index: usize) -> FigureJob {
+        FigureJob { index, label: (index + 1).to_string(), printed_label: None, stem: String::new(), crop: Vec::new() }
+    }
+    /// A redraw that passes the page's acceptance test, or one the reviewer rejected.
+    fn retry_done(pass: bool) -> FigureDone {
+        let d = crate::figures::registry().into_iter().find(|d| d.id == "number-line").unwrap();
+        let run = crate::figure_agent::AgentRun {
+            spec: Some(crate::figures::spec::spec_for(d.id, &crate::figures::start_params(&d))), png: Some(vec![1]),
+            review: Some(crate::figure_agent::Verdict { matches: pass, problems: if pass { vec![] } else { vec!["wrong label".into()] } }),
+            steps: vec![crate::figure_agent::StepLog { tool: "render_figure".into(), summary: String::new() }],
+            ..Default::default()
+        };
+        FigureDone { run, executions: Vec::new(), leak: None, timed_out: false, page_limited: false, retry: None }
+    }
+    /// Counts redraws per job; `plan[i]` lists, per call, whether job i's redraw passes.
+    struct Plan { calls: std::sync::Mutex<Vec<usize>>, plan: Vec<Vec<bool>> }
+    impl Plan {
+        fn new(plan: Vec<Vec<bool>>) -> Self { Self { calls: std::sync::Mutex::new(vec![0; plan.len()]), plan } }
+        fn redraw(&self, job: &FigureJob) -> FigureDone {
+            let n = { let mut c = self.calls.lock().unwrap(); c[job.index] += 1; c[job.index] - 1 };
+            retry_done(self.plan[job.index][n])
+        }
+        fn calls(&self) -> Vec<usize> { self.calls.lock().unwrap().clone() }
+    }
+    fn far() -> std::time::Instant { std::time::Instant::now() + Duration::from_secs(600) }
+
+    #[test]
+    fn retry_failed_off_redraws_each_figure_once_as_today() {
+        let plan = Plan::new(vec![vec![true], vec![false], vec![false]]);
+        let out = redraw_all((0..3).map(retry_job).collect(), far(), Duration::from_secs(60), 2, false, &|j: &FigureJob| plan.redraw(j));
+        assert_eq!(plan.calls(), vec![1, 1, 1]);
+        assert_eq!(out.iter().map(|(j, d)| (j.index, d.passed(), d.retry.is_none())).collect::<Vec<_>>(), vec![(0, true, true), (1, false, true), (2, false, true)]);
+        // The page trace serializes as before: no retry key.
+        let trace = FigureImportTrace { executions: Vec::new(), question_index: 0, sees: None, steps: Vec::new(), spec: None, review: None, accepted: false, note: String::new(), error: None, failure: None, retry: None };
+        assert!(!serde_json::to_string(&trace).unwrap().contains("retry"));
+    }
+
+    #[test]
+    fn retry_failed_redraws_only_failed_figures_from_scratch_and_keeps_a_pass() {
+        // 0 passes first; 1 fails then passes; 2 fails twice.
+        let plan = Plan::new(vec![vec![true], vec![false, true], vec![false, false]]);
+        let out = redraw_all((0..3).map(retry_job).collect(), far(), Duration::from_secs(60), 3, true, &|j: &FigureJob| plan.redraw(j));
+        assert_eq!(plan.calls(), vec![1, 2, 2], "only failed figures are redrawn again, once");
+        assert!(out[0].1.passed() && out[0].1.retry.is_none());
+        let r1 = out[1].1.retry.as_ref().unwrap();
+        assert!(out[1].1.passed() && r1.outcome == "passed" && r1.first_error.contains("wrong label"));
+        assert!(r1.unused.as_ref().unwrap().review.as_ref().is_some_and(|v| !v.matches), "the trace keeps the failed first redraw");
+        let json = serde_json::to_value(r1).unwrap();
+        assert!(json["unused"]["executions"].is_array(), "its model calls stay in the trace");
+        let r2 = out[2].1.retry.as_ref().unwrap();
+        assert!(!out[2].1.passed() && r2.outcome == "failed" && r2.unused.is_some());
+        assert!(serde_json::to_value(r2).unwrap()["outcome"] == "failed");
+        // A figure the page time limit stopped is not retried.
+        let mut done = vec![retry_done(false), retry_done(false)];
+        done[0].timed_out = true; done[0].page_limited = true;
+        done[1].timed_out = true; // its own figure limit, not the page's
+        let plan = Plan::new(vec![vec![true], vec![true]]);
+        let jobs: Vec<FigureJob> = (0..2).map(retry_job).collect();
+        retry_failed_pass(&jobs, &mut done, far(), Duration::from_secs(60), 2, &|j: &FigureJob| plan.redraw(j));
+        assert_eq!(plan.calls(), vec![0, 1]);
+        assert!(done[0].retry.is_none() && done[1].retry.as_ref().unwrap().outcome == "passed");
+    }
+
+    #[test]
+    fn retry_failed_respects_the_page_and_figure_deadlines() {
+        let jobs: Vec<FigureJob> = (0..2).map(retry_job).collect();
+        // The page deadline has passed: nothing is retried and each failure says why.
+        let plan = Plan::new(vec![vec![true], vec![true]]);
+        let mut done = vec![retry_done(false), retry_done(false)];
+        retry_failed_pass(&jobs, &mut done, std::time::Instant::now(), Duration::from_secs(60), 2, &|j: &FigureJob| plan.redraw(j));
+        assert_eq!(plan.calls(), vec![0, 0]);
+        assert!(done.iter().all(|d| !d.passed() && d.retry.as_ref().unwrap().outcome == "no_time"));
+        // A retry runs under the deadlines: one whose model calls hit its figure limit fails.
+        let slow = |_: &FigureJob| {
+            std::thread::sleep(Duration::from_millis(80));
+            let mut d = retry_done(true);
+            if let Err(e) = figure_clock::check() { d.run.error = Some(e); }
+            d
+        };
+        let mut done = vec![retry_done(false)];
+        retry_failed_pass(&jobs[..1], &mut done, far(), Duration::from_millis(20), 1, &slow);
+        let r = done[0].retry.as_ref().unwrap();
+        assert_eq!(r.outcome, "time_limit");
+        assert!(!done[0].passed(), "the first result (and the crop) is kept");
+        // The page deadline also bounds a retry that starts in time.
+        let mut done = vec![retry_done(false)];
+        retry_failed_pass(&jobs[..1], &mut done, std::time::Instant::now() + Duration::from_millis(30), Duration::from_secs(60), 1, &slow);
+        assert_eq!(done[0].retry.as_ref().unwrap().outcome, "time_limit");
+    }
+
     #[test]
     fn a_panicking_redraw_fails_only_its_figure() {
         let done = super::redraw_guarded(|| panic!("index out of bounds: the len is 3 but the index is 3"));
         let err = done.run.error.expect("a crash is a failed redraw");
         assert!(err.contains("crashed") && err.contains("index out of bounds"), "{err}");
         assert!(done.run.spec.is_none() && done.run.png.is_none() && !done.timed_out);
-        let ok = super::redraw_guarded(|| super::FigureDone { run: Default::default(), executions: Vec::new(), leak: None, timed_out: false });
+        let ok = super::redraw_guarded(|| super::FigureDone { run: Default::default(), executions: Vec::new(), leak: None, timed_out: false, page_limited: false, retry: None });
         assert!(ok.run.error.is_none());
     }
 }
