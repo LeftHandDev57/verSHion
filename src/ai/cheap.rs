@@ -44,6 +44,11 @@ pub const CLIP_CHECK: &str = "CHEAPIMPORT_CLIP_CHECK";
 /// and page deadlines (see `crate::ai::redraw_figures`).
 pub const RETRY_FAILED: &str = "CHEAPIMPORT_RETRY_FAILED";
 
+/// On-demand redraw measurement: no model judge. The figure agent's first finished figure is the
+/// result (an attempt that makes no figure still gets the usual further tries); the person who asked
+/// for the redraw judges it. Off: the judge and its retries run as before.
+pub const NO_JUDGE: &str = "CHEAPIMPORT_NO_JUDGE";
+
 /// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;
 

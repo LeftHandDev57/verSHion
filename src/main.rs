@@ -292,6 +292,23 @@ fn main() -> Result<(), eframe::Error> {
         }
         return Ok(());
     }
+    // Headless one-shot: VERSHION_REDRAW_ONE=<crop image> [VERSHION_REDRAW_STEM, VERSHION_REDRAW_LABEL,
+    // VERSHION_OUT=<file.png>] redraws one figure crop the way the import does and prints one JSON line.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(path) = vershion::env_var("VERSHION_REDRAW_ONE") {
+        let crop = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let stem = vershion::env_var("VERSHION_REDRAW_STEM").unwrap_or_default();
+        let label = vershion::env_var("VERSHION_REDRAW_LABEL").ok();
+        let settings: Settings = store::load_json("settings.json").unwrap_or_default();
+        let (run, leak, passed) = ai::redraw_one(crop, &stem, label.as_deref(), &ai::AiCfg::from(&settings));
+        if let (Some(png), Ok(out)) = (&run.png, vershion::env_var("VERSHION_OUT")) {
+            std::fs::write(out, png).expect("write");
+        }
+        println!("{}", serde_json::json!({"figure": run.spec, "png": run.png.is_some(), "declined": run.declined, "error": run.error,
+            "leak": leak, "tries": run.tries, "review": run.review.as_ref().map(|v| serde_json::json!({"matches": v.matches, "problems": v.problems})),
+            "import_accepts": passed, "steps": run.steps.len()}));
+        return Ok(());
+    }
     // Headless one-shot: VERSHION_EXPORT=<exam index> VERSHION_OUT=<dir> writes exam.pdf, exam.docx
     // and key.pdf for that exam of the store (the stem-rendering checks read these).
     if let Ok(i) = vershion::env_var("VERSHION_EXPORT") {

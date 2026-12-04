@@ -158,7 +158,12 @@ pub async fn run_model_for_question_async(request: &str, reference: Option<&[u8]
         .with_tool_flags(crate::ai::cheap::cheap_flag(crate::ai::cheap::STRICT_TOOLS),crate::ai::cheap::cheap_flag(crate::ai::cheap::FIELD_DOCS))
         .with_input_flags(observation.as_ref().and_then(|o|o.0.facts.as_ref()),crate::ai::cheap::cheap_flag(crate::ai::cheap::PREFILL),crate::ai::cheap::cheap_flag(crate::ai::cheap::GEO_FRIENDLY))
         .with_clip_check(crate::ai::cheap::cheap_flag(crate::ai::cheap::CLIP_CHECK));
-    let mut run=run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),if reference.is_some(){AgentBudget::current().tries}else{1},evidence.as_deref(),source_plot,&cheap).await;
+    let tries=if reference.is_some(){AgentBudget::current().tries}else{1};
+    let mut run=if crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_JUDGE) {
+        run_with_retries_context_async::<_,ModelJudge>(request,vision.as_deref(),&mut chat,None,tries,evidence.as_deref(),source_plot,&cheap).await
+    } else {
+        run_with_retries_context_async(request,vision.as_deref(),&mut chat,Some(&mut judge),tries,evidence.as_deref(),source_plot,&cheap).await
+    };
     if let Some((observation,first))=observation {run.observation=Some(observation);run.first_observation=first;}
     run
 }

@@ -1362,6 +1362,17 @@ async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
     FigureDone { run, executions, leak, timed_out: false, page_limited: false, retry: None }
 }
 
+/// One on-demand redraw of one figure crop, exactly as the import redraws it (source reading, figure
+/// agent, judge unless `CHEAPIMPORT_NO_JUDGE`, and the title-leak retry). Returns the run, the leak
+/// problem if one remained, and whether the import would have accepted it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn redraw_one(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg) -> (crate::figure_agent::AgentRun, Option<String>, bool) {
+    let job = FigureJob { index: 0, label: String::new(), printed_label: printed_label.map(str::to_string), stem: stem.to_string(), crop };
+    let done = block_on(redraw_figure(&job, cfg));
+    let passed = done.passed();
+    (done.run, done.leak, passed)
+}
+
 /// Text of a caught panic payload (`panic!` with a literal or a formatted message).
 #[cfg(not(target_arch = "wasm32"))]
 fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
