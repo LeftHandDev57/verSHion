@@ -26,6 +26,8 @@ pub enum Flow {
     Delete,
     Status,
     Reapply,
+    /// The school details of an account that signed in without them (a first sign-in with LeftHandDev).
+    Apply,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -410,6 +412,12 @@ impl Me {
     /// This account may review applications (`trust: "admin"`).
     pub fn is_admin(&self) -> bool {
         self.trust == "admin"
+    }
+
+    /// Pending, with no school on record: it signed in without the details signup asks for (a first sign-in with LeftHandDev
+    /// makes the account from a verified address alone), so a reviewer has nothing to check until they are sent.
+    pub fn needs_school_details(&self) -> bool {
+        matches!(self.status, Status::Pending) && self.school.is_empty()
     }
 
     pub fn parse(v: &Value) -> Option<Me> {

@@ -229,7 +229,8 @@ impl Fake {
                 }
             }
             "/account/reapply" if self.bearer_ok(req) => ok(202, json!({"ok": true})),
-            "/me" | "/account" | "/account/reapply" => err(401, "unauthorized"),
+            "/auth/apply" if self.bearer_ok(req) => ok(202, json!({"ok": true})),
+            "/me" | "/account" | "/account/reapply" | "/auth/apply" => err(401, "unauthorized"),
             _ => err(404, "not_found"),
         })
     }
@@ -1038,6 +1039,35 @@ fn reapply_posts_a_fresh_profile() {
     assert_eq!(e.message(Flow::Reapply), "You can apply again in about 48 hours.");
 }
 
+#[test]
+fn apply_posts_the_school_details_of_a_pending_account() {
+    let (c, s, _) = signed_in();
+    block_on(c.apply(&profile())).unwrap();
+    let sent = s.last("/auth/apply");
+    assert!(sent.header("Authorization").is_some_and(|h| h.starts_with("Bearer ")), "it needs the session");
+    let body = sent.body.unwrap();
+    assert_eq!((body["display_name"].as_str(), body["school"].as_str(), body["adult_school_employee"].clone()), (Some("Ms Frizzle"), Some("Walkerville Elementary"), json!(true)));
+    assert!(body["staff_page"].as_str().is_some_and(|l| l.starts_with("https://")), "the staff page goes too");
+    // Not an application to make (it already has details, or was decided): said plainly.
+    s.with(|f| f.script.push_back(("/auth/apply".into(), Ok(ok(409, json!({"error": "not_eligible"}))))));
+    let e = block_on(c.apply(&profile())).unwrap_err();
+    assert_eq!(e.message(Flow::Apply), "There is nothing to apply for right now.");
+}
+
+/// Only a pending account with no school on record is asked for the details; a normal sign-up has them, an approved account
+/// does not need them.
+#[test]
+fn only_a_pending_account_without_a_school_needs_to_send_its_details() {
+    let pending = |profile: serde_json::Value| api::Me::parse(&json!({"status": {"state": "pending"}, "email": EMAIL, "display_name": null, "profile": profile, "trust": "pending"})).unwrap();
+    assert!(pending(json!(null)).needs_school_details(), "a first LeftHandDev sign-in: no profile at all");
+    assert!(pending(json!({})).needs_school_details());
+    assert!(!pending(json!({"school": "Walkerville Elementary"})).needs_school_details(), "a normal sign-up");
+    let approved = api::Me::parse(&json!({"status": {"state": "approved"}, "email": EMAIL, "profile": null, "trust": "teacher"})).unwrap();
+    assert!(!approved.needs_school_details());
+    let rejected = api::Me::parse(&json!({"status": {"state": "rejected", "reason": "x", "can_reapply": true}, "email": EMAIL, "profile": null, "trust": "pending"})).unwrap();
+    assert!(!rejected.needs_school_details(), "a rejected account re-applies instead");
+}
+
 // ---- error text -----------------------------------------------------------------------
 
 const EVERY_CODE: [(u16, &str); 27] = [
@@ -1621,6 +1651,42 @@ fn model_reset_link_asks_for_the_profile_when_the_server_needs_it() {
     let sent = h.server.last("/auth/reset").body.unwrap();
     assert_eq!(sent["school"], "Walkerville");
     assert_eq!(sent["staff_page"], "https://walkerville.example.org/staff/frizzle");
+}
+
+/// The new teacher's path on the waiting screen: signed in with no school on record, the details are asked for, checked here
+/// before anything is sent, sent once, and the account is looked up again.
+#[test]
+fn model_a_pending_account_without_a_school_sends_its_details_and_is_looked_up_again() {
+    let mut h = harness(Mode::Native);
+    h.configure();
+    // The first look at the account answers pending with no profile (as a first LeftHandDev sign-in leaves it).
+    h.server.with(|f| {
+        f.script.push_back((
+            "/me".into(),
+            Ok(ok(200, json!({"status": {"state": "pending"}, "id": UID, "email": EMAIL, "email_verified": true, "display_name": null, "profile": null, "trust": "pending", "created_at": 1}))),
+        ))
+    });
+    h.sign_in();
+    assert!(h.model.me.as_ref().is_some_and(api::Me::needs_school_details), "the waiting screen asks for the details");
+    // Checked here first: nothing is sent while something is missing.
+    let before = h.server.count();
+    h.model.submit_apply();
+    h.frame();
+    assert_eq!(h.notice(), "Enter a display name.");
+    assert_eq!(h.server.count(), before, "nothing sent");
+    h.model.forms.display_name = "Ms Frizzle".into();
+    h.model.forms.school = "Walkerville".into();
+    h.model.forms.staff_page = "https://walkerville.example.org/staff/frizzle".into();
+    h.model.forms.adult = true;
+    h.model.submit_apply();
+    h.frame();
+    let sent = h.server.last("/auth/apply").body.unwrap();
+    assert_eq!((sent["school"].as_str(), sent["staff_page"].as_str(), sent["adult_school_employee"].clone()), (Some("Walkerville"), Some("https://walkerville.example.org/staff/frizzle"), json!(true)));
+    assert!(h.notice().contains("administrator will look at your details"), "{}", h.notice());
+    // And the account is asked about again (the next frame takes the answer): it carries a school now, so the box goes away.
+    assert!(h.model.me.as_ref().unwrap().needs_school_details(), "still the old answer until the new one is taken");
+    h.frame();
+    assert!(!h.model.me.as_ref().unwrap().needs_school_details());
 }
 
 #[test]

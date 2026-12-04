@@ -23,6 +23,7 @@ impl Action {
             Action::Reauth => "reauth",
             Action::Admin => "admin",
             Action::Reapply => "reapply",
+            Action::Apply => "apply",
         }
     }
 }

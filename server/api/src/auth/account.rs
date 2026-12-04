@@ -8,7 +8,7 @@ use super::crypto::{hmac, uuid_v4};
 use super::device::sudo_valid;
 use super::guard::{self, acct_prefix};
 use super::http::{ClientInfo, ClientMode, HttpError, clear_cookie, empty, json};
-use super::mail::{MailMessage, Outbox};
+use super::mail::{MailKind, MailMessage, Outbox};
 use super::password::verify_password;
 use super::session::{Ctx, Principal, read_password, require_principal, valid_device};
 use axum::http::HeaderMap;
@@ -285,6 +285,52 @@ pub fn reapply(c: &Ctx, h: &HeaderMap, body: &Map<String, Value>) -> Result<Resp
     let e = AuditFields { action: "reapply", target_id: Some(&p.user_id), detail: Some(json!({ "request_id": req_id })), ..Default::default() };
     audit(&tx, Some(&p.user_id), "user", &e, c.now, None, false, &uuid_v4()).map_err(dberr)?;
     tx.commit().map_err(dberr)?;
+    Ok(json(202, &json!({ "ok": true, "request_id": req_id }), &[]))
+}
+
+/// A pending applicant who arrived without school details sends them. A first sign-in with LeftHandDev creates the account from
+/// a verified address alone, so its open application has nothing a reviewer can check. This writes the same details signup
+/// asks for (same checks) into the applicant's own row and into the OPEN application's snapshot, which is what the queue
+/// shows. It works once: an account that already has details applies again only through `reapply`. The admins are told now,
+/// not at sign-in, because only now is there something for them to review.
+pub fn apply(c: &Ctx, h: &HeaderMap, body: &Map<String, Value>, out: &mut Outbox) -> Result<Response, HttpError> {
+    let p = require_principal(c, h)?;
+    let prof = read_profile(body, c.now)?;
+    let ip = guard::client_ip(h)?;
+    let mut conn = lock(c);
+    guard::limit(&conn, c.keys, Action::Apply, &ip, Some(&format!("user:{}", p.user_id)), c.now)?;
+    let not_eligible = || HttpError::new(409, "not_eligible");
+    let tx = conn.transaction().map_err(dberr)?;
+    let u: Option<(String, Option<i64>, Option<String>)> = tx
+        .query_row("SELECT trust, suspended_at, profile FROM users WHERE id = ?1 AND deleted_at IS NULL", [&p.user_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()
+        .map_err(dberr)?;
+    match u {
+        Some((trust, None, None)) if trust == AFTER_VERIFY => {}
+        _ => return Err(not_eligible()),
+    }
+    let open: Option<String> = tx
+        .query_row("SELECT id FROM approval_requests WHERE user_id = ?1 AND decided_at IS NULL", [&p.user_id], |r| r.get(0))
+        .optional()
+        .map_err(dberr)?;
+    let Some(req_id) = open else { return Err(not_eligible()) };
+    let profile_json = prof.profile.as_ref().map(Value::to_string);
+    // The guards repeat in the statement: two sends at once make one change.
+    let n = tx
+        .execute(
+            "UPDATE users SET display_name = ?1, profile = ?2 WHERE id = ?3 AND profile IS NULL AND trust = ?4 AND suspended_at IS NULL AND deleted_at IS NULL",
+            params![prof.display_name, profile_json, p.user_id, AFTER_VERIFY],
+        )
+        .map_err(dberr)?;
+    if n != 1 {
+        return Err(not_eligible());
+    }
+    tx.execute("UPDATE approval_requests SET display_name_snapshot = ?1, profile_snapshot = ?2 WHERE id = ?3 AND decided_at IS NULL", params![prof.display_name, profile_json, req_id]).map_err(dberr)?;
+    let e = AuditFields { action: "apply", target_id: Some(&p.user_id), detail: Some(json!({ "request_id": req_id })), ..Default::default() };
+    audit(&tx, Some(&p.user_id), "user", &e, c.now, None, false, &uuid_v4()).map_err(dberr)?;
+    tx.commit().map_err(dberr)?;
+    tracing::info!(user = p.user_id.as_str(), "auth: application details sent");
+    out.push(MailMessage::new(MailKind::NewApplication, &p.user_id));
     Ok(json(202, &json!({ "ok": true, "request_id": req_id }), &[]))
 }
 

@@ -157,6 +157,7 @@ pub enum Outcome {
     SignedOut { everywhere: bool, result: Result<(), ApiError> },
     Deleted(Result<(), ApiError>),
     Reapplied(Result<(), ApiError>),
+    Applied(Result<(), ApiError>),
 }
 
 /// How jobs run. `Background`: a thread natively, `spawn_local` in the browser. `Inline`: to
@@ -1017,6 +1018,11 @@ impl AccountModel {
                 self.spawn(Box::new(|c, _| Box::pin(async move { Outcome::Me(c.me().await) })));
             }
             Outcome::Reapplied(Err(e)) => self.fail(&e, Flow::Reapply),
+            Outcome::Applied(Ok(())) => {
+                self.notice = Some(Notice::Info("Sent. An administrator will look at your details and approve your account.".into()));
+                self.spawn(Box::new(|c, _| Box::pin(async move { Outcome::Me(c.me().await) })));
+            }
+            Outcome::Applied(Err(e)) => self.fail(&e, Flow::Apply),
         }
     }
 
@@ -1251,6 +1257,15 @@ impl AccountModel {
         }
         let profile = self.forms.profile();
         self.spawn(Box::new(move |c, _| Box::pin(async move { Outcome::Reapplied(c.reapply(&profile).await) })));
+    }
+
+    /// A pending account that signed in without school details sends them (the box on its waiting screen).
+    pub fn submit_apply(&mut self) {
+        if !self.ready() || !self.need(self.forms.profile().problem()) {
+            return;
+        }
+        let profile = self.forms.profile();
+        self.spawn(Box::new(move |c, _| Box::pin(async move { Outcome::Applied(c.apply(&profile).await) })));
     }
 
     pub fn submit_delete(&mut self) {

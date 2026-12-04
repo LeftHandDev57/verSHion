@@ -1237,6 +1237,14 @@ impl Client {
         self.authed(Method::Post, "/account/reapply", Some(json_body(Value::Object(body)))).await.map(|_| ())
     }
 
+    /// `POST /auth/apply`: a pending account that signed in without school details (a first sign-in with LeftHandDev creates it
+    /// from a verified address alone) sends them, so the reviewer has something to check.
+    pub async fn apply(&self, profile: &Profile) -> Result<(), ApiError> {
+        let mut body = Map::new();
+        profile.add_to(&mut body);
+        self.authed(Method::Post, "/auth/apply", Some(json_body(Value::Object(body)))).await.map(|_| ())
+    }
+
     /// `DELETE /account` with the password. Everything local goes too, the device token included.
     ///
     /// (critic 75 minor 2) Only the account signed in when it was asked is deleted, and only its session and device

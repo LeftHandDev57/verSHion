@@ -33,6 +33,7 @@ pub struct Paths {
     pub enrolment_code: &'static str,
     pub reauth: &'static str,
     pub reapply: &'static str,
+    pub apply: &'static str,
     pub admin: &'static str,
     pub admin_revoke: &'static str,
 }
@@ -53,6 +54,8 @@ pub const PATHS: Paths = Paths {
     enrolment_code: "/auth/device/enrolment-code",
     reauth: "/auth/reauth",
     reapply: "/account/reapply",
+    // Under /auth/ on purpose: the front proxy forwards /auth/* already, and /account/* is a fixed list there.
+    apply: "/auth/apply",
     admin: "/admin",
     // The pool Worker overrides this one (`paths: { adminRevoke: "/revoke-teacher" }`).
     admin_revoke: "/revoke-teacher",
@@ -72,6 +75,7 @@ pub enum Action {
     Reauth,
     Admin,
     Reapply,
+    Apply,
 }
 
 pub struct FailureLimits {
@@ -135,6 +139,8 @@ pub fn limits(a: Action) -> ActionLimits {
         Action::Reauth | Action::Delete => ActionLimits { ip: &[r!(20, HOUR)], account: &[r!(5, HOUR), r!(10, DAY)], ..Default::default() },
         Action::Admin => ActionLimits { ip: &[r!(600, 5 * MIN)], account: &[r!(600, 5 * MIN)], ..Default::default() },
         Action::Reapply => ActionLimits { ip: &[r!(20, HOUR)], account: &[r!(5, DAY)], ..Default::default() },
+        // The first send of the school details by an applicant who signed in without them: a person fixing a typo needs a few tries.
+        Action::Apply => ActionLimits { ip: &[r!(20, HOUR)], account: &[r!(10, DAY)], ..Default::default() },
         Action::Reset => ActionLimits { ip: &[r!(20, HOUR)], ..Default::default() },
     }
 }

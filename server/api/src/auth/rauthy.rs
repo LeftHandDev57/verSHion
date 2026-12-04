@@ -436,6 +436,38 @@ mod tests {
         assert_eq!(f.count("SELECT COUNT(*) FROM sessions"), 2);
     }
 
+    /// The whole path a new teacher takes: a first LeftHandDev sign-in makes the pending account (no school details), then the
+    /// app sends the details with the session that sign-in returned, and the open application a reviewer reads carries them.
+    #[test]
+    fn a_first_sign_in_account_sends_its_school_details_and_the_queue_shows_them() {
+        use axum::http::{HeaderName, HeaderValue};
+        let f = Fixture::new("");
+        let ctx = Ctx { db: &f.db, cfg: &f.cfg, keys: &f.keys, now: 5000 };
+        let client = ClientInfo { mode: super::super::http::ClientMode::Native, origin: None };
+        let identity = Identity { sub: "new-sub".into(), email: "new.teacher@example.test".into(), email_verified: true, nonce: "fixture".into() };
+        let response = issue(&ctx, &HeaderMap::new(), &client, identity).unwrap();
+        let body = tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(async { axum::body::to_bytes(response.into_body(), 1_000_000).await.unwrap() });
+        let access = serde_json::from_slice::<serde_json::Value>(&body).unwrap()["access_token"].as_str().unwrap().to_string();
+        // As the first sign-in leaves it: pending, nothing for a reviewer to check yet.
+        assert_eq!(f.count("SELECT COUNT(*) FROM users WHERE trust = 'pending' AND display_name IS NULL AND profile IS NULL"), 1);
+        assert_eq!(f.count("SELECT COUNT(*) FROM approval_requests WHERE decided_at IS NULL AND display_name_snapshot IS NULL AND profile_snapshot IS NULL"), 1);
+
+        let mut headers = HeaderMap::new();
+        headers.append(HeaderName::from_static("x-forwarded-for"), HeaderValue::from_static("10.0.0.1"));
+        headers.append(HeaderName::from_static("authorization"), HeaderValue::from_str(&format!("Bearer {access}")).unwrap());
+        let details = serde_json::json!({ "display_name": "Ms Rivera", "school": "Pleasant Valley HS", "staff_page": "https://pvhs.example.org/staff/rivera", "adult_school_employee": true });
+        let mut out = super::super::mail::Outbox::new();
+        let sent = super::super::account::apply(&ctx, &headers, details.as_object().unwrap(), &mut out).unwrap();
+        assert_eq!(sent.status(), 202);
+        assert_eq!(out.len(), 1, "the admins are told now");
+        assert_eq!(f.count("SELECT COUNT(*) FROM approval_requests WHERE decided_at IS NULL AND display_name_snapshot = 'Ms Rivera' AND json_extract(profile_snapshot, '$.school') = 'Pleasant Valley HS' AND json_extract(profile_snapshot, '$.staff_page') = 'https://pvhs.example.org/staff/rivera'"), 1);
+        assert_eq!(f.count("SELECT COUNT(*) FROM approval_requests"), 1, "still one application");
+        // Signing in again finds the same account, which keeps its details.
+        let again = Identity { sub: "new-sub".into(), email: "new.teacher@example.test".into(), email_verified: true, nonce: "fixture".into() };
+        issue(&ctx, &HeaderMap::new(), &client, again).unwrap();
+        assert_eq!(f.count("SELECT COUNT(*) FROM users WHERE display_name = 'Ms Rivera'"), 1);
+    }
+
     #[test]
     fn a_linked_admin_signs_in_but_an_email_match_never_links_an_admin() {
         let f = Fixture::new(

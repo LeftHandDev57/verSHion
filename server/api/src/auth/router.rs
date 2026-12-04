@@ -97,7 +97,7 @@ fn methods_for(path: &str) -> Option<&'static [&'static str]> {
     if let Some((_, m)) = exact.iter().find(|(x, _)| *x == path) {
         return Some(m);
     }
-    if path == p.reapply {
+    if path == p.reapply || path == p.apply {
         return Some(&[POST]);
     }
     let rest = path.strip_prefix(a)?.strip_prefix('/')?;
@@ -145,6 +145,7 @@ fn run(s: &AuthState, method: &str, path: &str, h: &HeaderMap, query: &HashMap<S
         (POST, x) if x == p.enrolment_code => device::enrolment_code(&c, h, client, out),
         (POST, x) if x == p.reauth => device::reauth(&c, h, client, &required(h, bytes)?),
         (POST, x) if x == p.reapply => account::reapply(&c, h, &required(h, bytes)?),
+        (POST, x) if x == p.apply => account::apply(&c, h, &required(h, bytes)?, out),
         _ => {
             let rest = path.strip_prefix(a).and_then(|r| r.strip_prefix('/')).unwrap_or("");
             let labels: DomainLabels = &*s.domain_labels;
@@ -263,7 +264,7 @@ fn query_of(uri: &Uri) -> HashMap<String, String> {
 pub fn router(state: Arc<AuthState>) -> Router {
     let a = PATHS.admin;
     let mut r = Router::new();
-    let mut paths: Vec<String> = ["/auth/rauthy/complete", PATHS.signup, PATHS.login, PATHS.refresh, PATHS.logout, PATHS.verify, PATHS.resend, PATHS.forgot, PATHS.reset, PATHS.me, PATHS.account, PATHS.export, PATHS.enrol, PATHS.enrolment_code, PATHS.reauth, PATHS.reapply]
+    let mut paths: Vec<String> = ["/auth/rauthy/complete", PATHS.signup, PATHS.login, PATHS.refresh, PATHS.logout, PATHS.verify, PATHS.resend, PATHS.forgot, PATHS.reset, PATHS.me, PATHS.account, PATHS.export, PATHS.enrol, PATHS.enrolment_code, PATHS.reauth, PATHS.reapply, PATHS.apply]
         .iter()
         .map(|s| s.to_string())
         .collect();

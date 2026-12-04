@@ -880,6 +880,12 @@ fn status_page(ui: &mut Ui, m: &mut AccountModel, in_page: bool, delete_link: bo
         });
     });
     ui.add_space(12.0);
+    // A pending account that signed in without school details (a first sign-in with LeftHandDev) has nothing for the reviewer
+    // to check yet, so the waiting screen asks for it first.
+    if me.needs_school_details() {
+        details_box(ui, m);
+        ui.add_space(10.0);
+    }
     // On the page a pending account is under the "Waiting for approval" step, which says it all.
     if matches!(me.status, Status::Approved) {
         approved_row(ui, m, &me);
@@ -919,6 +925,34 @@ fn status_page(ui: &mut Ui, m: &mut AccountModel, in_page: bool, delete_link: bo
     if delete_link && kit::danger_text_button(ui, "Delete account…").clicked() {
         m.go(Page::Delete);
     }
+}
+
+/// What an administrator needs to approve a teacher, asked once of a pending account that arrived without it: the same three
+/// things the sign-up form asks (school, a staff page, the adult-employee statement), plus the name they go by.
+fn details_box(ui: &mut Ui, m: &mut AccountModel) {
+    kit::card().inner_margin(Margin::same(14)).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.label(theme::serif("Tell us where you teach").size(17.0));
+        ui.add(
+            egui::Label::new(
+                theme::muted(
+                    "An administrator approves every account by hand, so that answer keys stay away from students. \
+                     To decide, they need to know you work at a school. Send these details and they will take a look.",
+                )
+                .size(12.5),
+            )
+            .wrap(),
+        );
+        ui.add_space(6.0);
+        profile_fields(ui, m);
+        let mut go = false;
+        actions(ui, m.busy(), |ui| {
+            go = pageshell::primary(ui, "Send for approval").clicked();
+        });
+        if go {
+            m.submit_apply();
+        }
+    });
 }
 
 /// The approval state with its explanation, the reviewer's reason and, when allowed, re-applying.
@@ -1156,6 +1190,28 @@ mod alpha_note_tests {
         assert!(shows_note(Page::SignUp, false), "sign up");
         assert!(!shows_note(Page::Forgot, false), "forgot");
         assert!(!shows_note(Page::SignIn, true), "already signed in");
+    }
+
+    /// A pending account that signed in without school details is asked for them on the waiting screen; a normal pending
+    /// account (it signed up with them) and an approved one are not.
+    #[test]
+    fn the_waiting_screen_asks_for_school_details_only_when_there_are_none() {
+        let me = |status: super::api::Status, school: &str| super::api::Me {
+            email: "t@school.org".into(),
+            display_name: String::new(),
+            school: school.into(),
+            status,
+            trust: "pending".into(),
+        };
+        let shows = |m: super::api::Me| {
+            let mut h = harness(Page::Status, true);
+            h.state_mut().model.me = Some(m);
+            h.run();
+            (h.query_by_label_contains("Tell us where you teach").is_some(), h.query_by_label("Send for approval").is_some())
+        };
+        assert_eq!(shows(me(super::api::Status::Pending, "")), (true, true), "no school on record");
+        assert_eq!(shows(me(super::api::Status::Pending, "Pleasant Valley HS")), (false, false), "signed up with the details");
+        assert_eq!(shows(me(super::api::Status::Approved, "")), (false, false), "approved");
     }
 
     /// The delete page tells an account with no password (made by signing in with LeftHandDev) how to get one, and the

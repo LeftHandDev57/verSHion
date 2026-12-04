@@ -218,3 +218,103 @@ fn a_rejected_applicant_reapplies_after_the_cooldown_with_a_new_row() {
     assert_eq!(code(reapply(&w.ctx(), &h, &profile)), (409, "not_eligible".into()), "one open application at a time");
     assert_eq!(code(reapply(&w.ctx(), &h, &obj(json!({ "display_name": "x" })))).0, 400);
 }
+
+/// An applicant who signed in without school details (a first LeftHandDev sign-in) sends them once: same checks as signup,
+/// written to their row and to the OPEN application, with the admins told then.
+#[test]
+fn a_pending_applicant_without_details_sends_them_once_and_the_open_application_carries_them() {
+    let w = world();
+    let (id, at, _) = w.user("a@x.org", "pending");
+    // The shape a first LeftHandDev sign-in leaves: no name, no profile, one open application with an empty snapshot.
+    w.db.lock().unwrap().execute("UPDATE users SET display_name = NULL, profile = NULL", []).unwrap();
+    w.db.lock().unwrap().execute_batch(&format!("INSERT INTO approval_requests (id, user_id, requested_at, email_domain) VALUES ('r1', '{id}', 1, 'x.org')")).unwrap();
+    let h = hdrs(&[("authorization", &bearer(&at))]);
+    let details = obj(json!({ "display_name": "Ms Rivera", "school": "Pleasant Valley HS", "staff_page": "https://pvhs.example.org/staff/rivera", "adult_school_employee": true }));
+    let mut out = Outbox::new();
+    let r = apply(&w.ctx(), &h, &details, &mut out).unwrap();
+    assert_eq!(r.status(), 202);
+    assert_eq!(bytes(r)["request_id"], json!("r1"));
+    // The account and the OPEN application both carry the details; nothing else changed.
+    assert_eq!(w.count("SELECT COUNT(*) FROM users WHERE display_name = 'Ms Rivera' AND json_extract(profile, '$.school') = 'Pleasant Valley HS' AND json_extract(profile, '$.staff_page') = 'https://pvhs.example.org/staff/rivera' AND json_extract(profile, '$.adult_school_employee_at') IS NOT NULL AND trust = 'pending'"), 1);
+    assert_eq!(w.count("SELECT COUNT(*) FROM approval_requests WHERE id = 'r1' AND decided_at IS NULL AND display_name_snapshot = 'Ms Rivera' AND json_extract(profile_snapshot, '$.school') = 'Pleasant Valley HS'"), 1);
+    assert_eq!(w.count("SELECT COUNT(*) FROM approval_requests"), 1, "no new application row");
+    assert_eq!(w.count("SELECT COUNT(*) FROM auth_audit WHERE action = 'apply' AND actor_kind = 'user'"), 1);
+    let queued: Vec<_> = out.into_iter().collect();
+    assert_eq!(queued.len(), 1, "the admins are told once");
+    assert!(matches!(queued[0].kind, MailKind::NewApplication) && queued[0].to == id);
+    // /me now shows them.
+    let b = bytes(me(&w.ctx(), &h).unwrap());
+    assert_eq!((b["display_name"].as_str(), b["profile"]["school"].as_str(), b["status"]["state"].as_str()), (Some("Ms Rivera"), Some("Pleasant Valley HS"), Some("pending")));
+    // Once: the details are there now, so a second send is not an application (and tells nobody again).
+    let mut again = Outbox::new();
+    assert_eq!(code(apply(&w.ctx(), &h, &details, &mut again)), (409, "not_eligible".into()));
+    assert_eq!(again.into_iter().count(), 0);
+}
+
+#[test]
+fn applying_is_refused_unless_the_account_is_pending_without_details_and_has_an_open_application() {
+    let details = obj(json!({ "display_name": "Ms Rivera", "school": "PV", "staff_page": "https://pvhs.example.org/staff/rivera", "adult_school_employee": true }));
+    let no_details = |w: &World| w.db.lock().unwrap().execute("UPDATE users SET display_name = NULL, profile = NULL", []).unwrap();
+    let open = |w: &World, id: &str| w.db.lock().unwrap().execute_batch(&format!("INSERT INTO approval_requests (id, user_id, requested_at) VALUES ('r1', '{id}', 1)")).unwrap();
+    let refused = |w: &World, at: &str| code(apply(&w.ctx(), &hdrs(&[("authorization", &bearer(at))]), &details, &mut Outbox::new()));
+    // Already has details (a normal signup): only `reapply` after a rejection.
+    let w = world();
+    let (id, at, _) = w.user("a@x.org", "pending");
+    open(&w, &id);
+    assert_eq!(refused(&w, &at), (409, "not_eligible".into()));
+    // No open application (the last one was decided).
+    let w = world();
+    let (id, at, _) = w.user("a@x.org", "pending");
+    no_details(&w);
+    w.db.lock().unwrap().execute_batch(&format!("INSERT INTO approval_requests (id, user_id, requested_at, decided_at, decision) VALUES ('r1', '{id}', 1, 2, 'rejected')")).unwrap();
+    assert_eq!(refused(&w, &at), (409, "not_eligible".into()));
+    // Not pending: a teacher (approved) or an admin has nothing to apply for.
+    for trust in ["teacher", "admin"] {
+        let w = world();
+        let (id, at, _) = w.user("a@x.org", trust);
+        no_details(&w);
+        open(&w, &id);
+        assert_eq!(refused(&w, &at), (409, "not_eligible".into()), "{trust}");
+    }
+    // Suspended.
+    let w = world();
+    let (id, at, _) = w.user("a@x.org", "pending");
+    no_details(&w);
+    open(&w, &id);
+    w.db.lock().unwrap().execute("UPDATE users SET suspended_at = 5", []).unwrap();
+    assert!(matches!(refused(&w, &at).0, 401 | 403 | 409), "a suspended account never applies");
+    assert_eq!(w.count("SELECT COUNT(*) FROM users WHERE profile IS NOT NULL"), 0);
+}
+
+#[test]
+fn applying_needs_a_session_and_the_same_details_signup_asks_for() {
+    let w = world();
+    let (id, at, _) = w.user("a@x.org", "pending");
+    w.db.lock().unwrap().execute("UPDATE users SET display_name = NULL, profile = NULL", []).unwrap();
+    w.db.lock().unwrap().execute_batch(&format!("INSERT INTO approval_requests (id, user_id, requested_at) VALUES ('r1', '{id}', 1)")).unwrap();
+    let h = hdrs(&[("authorization", &bearer(&at))]);
+    let good = json!({ "display_name": "Ms Rivera", "school": "PV", "staff_page": "https://pvhs.example.org/staff/rivera", "adult_school_employee": true });
+    assert_eq!(code(apply(&w.ctx(), &hdrs(&[]), &obj(good.clone()), &mut Outbox::new())).0, 401, "no session");
+    for (field, bad) in [("display_name", json!("")), ("school", json!("")), ("staff_page", json!("not a link")), ("staff_page", json!("https://user:pw@pvhs.example.org/")), ("adult_school_employee", json!(false))] {
+        let mut body = good.clone();
+        body[field] = bad;
+        assert_eq!(code(apply(&w.ctx(), &h, &obj(body), &mut Outbox::new())).0, 400, "{field}");
+    }
+    let mut missing = good.clone();
+    missing.as_object_mut().unwrap().remove("staff_page");
+    assert_eq!(code(apply(&w.ctx(), &h, &obj(missing), &mut Outbox::new())).0, 400, "the staff page is required");
+    assert_eq!(w.count("SELECT COUNT(*) FROM users WHERE profile IS NOT NULL OR display_name IS NOT NULL"), 0, "nothing was written");
+    assert_eq!(w.count("SELECT COUNT(*) FROM approval_requests WHERE profile_snapshot IS NOT NULL"), 0);
+}
+
+#[test]
+fn sending_details_is_limited_per_account() {
+    let w = world();
+    let (id, at, _) = w.user("a@x.org", "pending");
+    w.db.lock().unwrap().execute("UPDATE users SET display_name = NULL, profile = '{\"school\":\"PV\"}'", []).unwrap();
+    w.db.lock().unwrap().execute_batch(&format!("INSERT INTO approval_requests (id, user_id, requested_at) VALUES ('r1', '{id}', 1)")).unwrap();
+    let h = hdrs(&[("authorization", &bearer(&at))]);
+    let details = obj(json!({ "display_name": "Ms Rivera", "school": "PV", "staff_page": "https://pvhs.example.org/staff/rivera", "adult_school_employee": true }));
+    let stopped = (0..12).any(|_| apply(&w.ctx(), &h, &details, &mut Outbox::new()).err().is_some_and(|e| e.status == 429));
+    assert!(stopped, "ten a day");
+}
