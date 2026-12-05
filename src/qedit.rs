@@ -391,6 +391,9 @@ pub struct Draft {
     pub explanation: Option<String>,
     /// Figure-engine origin of `image` (None for attached/imported pictures).
     pub figure: Option<crate::model::FigureSpec>,
+    /// The picture "Make editable" replaced with a generated figure, kept so "Back to original"
+    /// can restore it. Saved in the store's originals side table, not in the question.
+    pub original_image: Option<ImageRef>,
     /// The question was imported without its answer key (and has not been keyed yet): its
     /// True/False values are placeholders, shown unset until the teacher picks one.
     pub keyless: bool,
@@ -467,6 +470,7 @@ impl Draft {
             image: None,
             explanation: None,
             figure: None,
+            original_image: None,
             keyless: false,
             tf_keyed: Vec::new(),
             baseline: None,
@@ -488,6 +492,7 @@ impl Draft {
             image: q.image.clone(),
             explanation: q.explanation.clone(),
             figure: q.figure.clone(),
+            original_image: crate::store::original_image(&q.id),
             keyless: crate::model::is_keyless(q),
             tf_keyed: Vec::new(),
             baseline: None,
@@ -498,6 +503,35 @@ impl Draft {
 
     pub fn is_edit(&self) -> bool {
         self.qid.is_some()
+    }
+
+    /// A plain picture (a crop or an attached image) that "Make editable" can turn into a figure.
+    pub fn can_make_editable(&self) -> bool {
+        self.image.is_some() && self.figure.is_none()
+    }
+
+    /// Takes a figure made in "Make editable" mode: the plain picture it replaces becomes the
+    /// remembered original, then image and figure are set as Insert does.
+    pub fn replace_with_figure(&mut self, image: ImageRef, figure: Option<crate::model::FigureSpec>) {
+        if figure.is_some() && self.figure.is_none() && self.image.is_some() {
+            self.original_image = self.image.clone();
+        }
+        self.image = Some(image);
+        self.figure = figure;
+    }
+
+    /// "Back to original" is offered while a generated figure stands in for a remembered picture.
+    pub fn can_restore_original(&self) -> bool {
+        self.figure.is_some() && self.original_image.is_some()
+    }
+
+    /// Puts the remembered picture back in place of the figure (the original stays recorded, so
+    /// the teacher can make it editable again).
+    pub fn back_to_original(&mut self) {
+        if let Some(o) = self.original_image.clone() {
+            self.image = Some(o);
+            self.figure = None;
+        }
     }
 
     /// The kind as one of the six combobox values.
@@ -519,7 +553,7 @@ impl Draft {
             "{:?}",
             (
                 &self.stem, &self.kind, self.points, self.difficulty, &self.topics, &self.image,
-                &self.explanation, &self.figure, self.keyless, &self.tf_keyed,
+                &self.explanation, &self.figure, self.keyless, &self.tf_keyed, &self.original_image,
             )
         )
     }
@@ -1234,6 +1268,10 @@ impl App {
             .and_then(|qid| self.store.question(&draft.bank_id, qid))
             .cloned();
         let q = draft.build_question(existing.as_ref());
+        // the picture "Make editable" replaced, in the store's side table (written only on a change)
+        if let Err(e) = crate::store::set_original_image(&q.id, draft.original_image.as_ref()) {
+            self.toast_err(format!("Couldn't save the original picture: {e}"));
+        }
         let t = q.modified;
         let fixes = crate::qcheck::blockers(&q).len();
         if let Some(bank) = self.store.bank_mut(&draft.bank_id) {
@@ -2236,7 +2274,7 @@ fn multipart_editor(ui: &mut Ui, eq: &EqCtx, parts: &mut Vec<Part>, w: f32, keyl
 // ---------- images ----------
 
 /// Loads (and caches in the shared media map) the texture for a stored image.
-fn media_texture(
+pub(crate) fn media_texture(
     textures: &mut HashMap<String, egui::TextureHandle>,
     ctx: &egui::Context,
     file: &str,
@@ -2277,6 +2315,7 @@ fn draw_image_row(
                         media_texture(textures, ui.ctx(), &img.file);
                         draft.image = Some(img);
                         draft.figure = None;
+                        draft.original_image = None;
                         ui.ctx().data_mut(|d| d.insert_temp(key, None::<(String, bool)>));
                     }
                     Err(e) => {
@@ -2291,6 +2330,15 @@ fn draw_image_row(
         if draft.image.is_some() && ghost_button(ui, "Remove").clicked() {
             draft.image = None;
             draft.figure = None;
+            draft.original_image = None;
+        }
+        // The import review's editor has no figure picker to open (it never draws one).
+        let pickers = draft.bank_id != IMPORT_BANK;
+        if pickers && draft.can_make_editable() && kit::primary_button(ui, "Make editable").on_hover_text("Rebuild this picture as an editable figure").clicked() {
+            crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
+        }
+        if draft.can_restore_original() && ghost_button(ui, "Back to original").on_hover_text("Put the original picture back in place of the figure").clicked() {
+            draft.back_to_original();
         }
         if ghost_button(ui, "Insert figure...").clicked() {
             crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_INSERT);
@@ -2321,10 +2369,25 @@ fn draw_image_row(
             .corner_radius(CornerRadius::same(kit::R_FIELD))
             .inner_margin(Margin::same(6))
             .show(ui, |ui| {
-                ui.add(egui::Image::new(&tex).max_height(110.0));
+                let clickable = draft.bank_id != IMPORT_BANK && draft.can_make_editable();
+                let image = egui::Image::new(&tex).max_height(110.0);
+                if clickable {
+                    let r = ui
+                        .add(image.sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text("Make editable");
+                    if r.clicked() {
+                        crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
+                    }
+                } else {
+                    ui.add(image);
+                }
             });
     }
 }
+
+/// `bank_id` of the drafts the import review edits (see `importui::edit_dialog`).
+const IMPORT_BANK: &str = "import";
 
 // ---------- tests ----------
 
@@ -2340,6 +2403,54 @@ mod tests {
 
     use super::*;
     use egui::Event;
+
+    fn pic(file: &str) -> ImageRef {
+        ImageRef { file: file.into(), width: 4, height: 3 }
+    }
+
+    fn spec() -> crate::model::FigureSpec {
+        crate::model::FigureSpec { id: "triangle".into(), params: Default::default() }
+    }
+
+    #[test]
+    fn make_editable_remembers_the_picture_and_back_to_original_restores_it() {
+        let mut d = Draft::new("b".into());
+        assert!(!d.can_make_editable(), "nothing to rebuild without a picture");
+        d.image = Some(pic("media/crop.webp"));
+        assert!(d.can_make_editable());
+        assert!(!d.can_restore_original());
+        d.replace_with_figure(pic("media/fig.webp"), Some(spec()));
+        assert_eq!(d.image.as_ref().unwrap().file, "media/fig.webp");
+        assert_eq!(d.figure, Some(spec()));
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp");
+        assert!(!d.can_make_editable(), "a figure is edited, not rebuilt");
+        assert!(d.can_restore_original());
+        d.back_to_original();
+        assert_eq!(d.image.as_ref().unwrap().file, "media/crop.webp");
+        assert_eq!(d.figure, None);
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp", "the original stays recorded");
+        assert!(d.can_make_editable() && !d.can_restore_original());
+        // making it editable again keeps the same original
+        d.replace_with_figure(pic("media/fig2.webp"), Some(spec()));
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp");
+    }
+
+    #[test]
+    fn a_picture_without_a_figure_records_no_original_and_the_original_counts_as_a_change() {
+        let mut d = Draft::new("b".into());
+        d.image = Some(pic("media/crop.webp"));
+        d.baseline = Some(d.fingerprint());
+        // a generator that gave only a picture: nothing to go back from
+        d.replace_with_figure(pic("media/plain.webp"), None);
+        assert!(d.original_image.is_none() && d.figure.is_none());
+        assert_eq!(d.image.as_ref().unwrap().file, "media/plain.webp");
+        let mut e = Draft::new("b".into());
+        e.image = Some(pic("media/crop.webp"));
+        e.figure = Some(spec());
+        e.baseline = Some(e.fingerprint());
+        e.original_image = Some(pic("media/crop0.webp"));
+        assert!(e.is_dirty());
+    }
 
     #[test]
     fn the_keyless_marker_cannot_be_edited_away() {

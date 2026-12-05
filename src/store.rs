@@ -388,6 +388,47 @@ pub fn list_dir(sub: &str) -> Vec<String> {
     with_backend(|b| b.list(sub))
 }
 
+/// Side table of the pictures a question had before "Make editable" replaced them with a
+/// generated figure, keyed by question id, so "Back to original" can restore them. Kept apart from
+/// `Question` (no schema change). Nothing ever deletes media files, so the originals stay on disk.
+pub const ORIGINALS_DOC: &str = "originals.json";
+
+pub type Originals = std::collections::BTreeMap<Id, crate::model::ImageRef>;
+
+/// The originals table; empty when the file is missing or unreadable.
+pub fn load_originals_in(backend: &dyn Backend) -> Originals {
+    backend.read_doc(ORIGINALS_DOC).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_originals_in(backend: &dyn Backend, table: &Originals) -> Result<(), String> {
+    let bytes = serde_json::to_vec(table).map_err(|e| e.to_string())?;
+    backend.write_doc(ORIGINALS_DOC, &bytes)
+}
+
+/// The original picture recorded for one question.
+pub fn original_image(qid: &Id) -> Option<crate::model::ImageRef> {
+    with_backend(|b| load_originals_in(b).remove(qid))
+}
+
+/// Records (`Some`) or forgets (`None`) a question's original picture. Writes only when the entry
+/// changes, so saving an ordinary question never touches the file.
+pub fn set_original_image_in(backend: &dyn Backend, qid: &Id, image: Option<&crate::model::ImageRef>) -> Result<(), String> {
+    let mut table = load_originals_in(backend);
+    let same = table.get(qid).map(|i| i.file.as_str()) == image.map(|i| i.file.as_str());
+    if same {
+        return Ok(());
+    }
+    match image {
+        Some(i) => table.insert(qid.clone(), i.clone()),
+        None => table.remove(qid),
+    };
+    save_originals_in(backend, &table)
+}
+
+pub fn set_original_image(qid: &Id, image: Option<&crate::model::ImageRef>) -> Result<(), String> {
+    with_backend(|b| set_original_image_in(b, qid, image))
+}
+
 /// Human-readable location of the active backend, for Settings/Storage.
 pub fn backend_label() -> String {
     with_backend(|b| b.label())
@@ -724,6 +765,51 @@ mod image_tests {
         let r = put_image_in(&b, &pic(9, 9, image::ImageFormat::Png)).unwrap();
         let names = b.list("media");
         assert_eq!(names, vec![r.file.trim_start_matches("media/").to_string()], "{names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn img(file: &str) -> crate::model::ImageRef {
+        crate::model::ImageRef { file: file.into(), width: 3, height: 2 }
+    }
+
+    #[test]
+    fn originals_round_trip_and_forget() {
+        let m = Mem::default();
+        assert!(load_originals_in(&m).is_empty(), "a missing file reads as empty");
+        set_original_image_in(&m, &"q1".to_string(), Some(&img("media/a.webp"))).unwrap();
+        set_original_image_in(&m, &"q2".to_string(), Some(&img("media/b.webp"))).unwrap();
+        let t = load_originals_in(&m);
+        assert_eq!(t.len(), 2);
+        assert_eq!(t["q1"].file, "media/a.webp");
+        assert_eq!((t["q1"].width, t["q1"].height), (3, 2));
+        set_original_image_in(&m, &"q1".to_string(), None).unwrap();
+        let t = load_originals_in(&m);
+        assert!(!t.contains_key("q1"));
+        assert_eq!(t["q2"].file, "media/b.webp");
+    }
+
+    #[test]
+    fn originals_tolerate_a_malformed_file_and_skip_needless_writes() {
+        let m = Mem::default();
+        // forgetting what was never recorded writes nothing
+        set_original_image_in(&m, &"q".to_string(), None).unwrap();
+        assert!(m.read_doc(ORIGINALS_DOC).is_none());
+        m.write_doc(ORIGINALS_DOC, b"{not json").unwrap();
+        assert!(load_originals_in(&m).is_empty());
+        // a malformed file is replaced by a good one on the next record
+        set_original_image_in(&m, &"q".to_string(), Some(&img("media/c.webp"))).unwrap();
+        assert_eq!(load_originals_in(&m)["q"].file, "media/c.webp");
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn originals_persist_on_the_filesystem() {
+        let dir = std::env::temp_dir().join(format!("vershion-orig-{}-{}", std::process::id(), now()));
+        let b = FsBackend::new(&dir);
+        assert!(load_originals_in(&b).is_empty());
+        set_original_image_in(&b, &"q".to_string(), Some(&img("media/d.webp"))).unwrap();
+        let b2 = FsBackend::new(&dir);
+        assert_eq!(load_originals_in(&b2)["q"].file, "media/d.webp");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -4777,6 +4777,8 @@ pub struct FigUi {
     save: Option<SaveDlg>,
     /// Insert-figure modal of the question editor.
     picker: Option<Workspace>,
+    /// "Make editable" mode of the picker: the picture being rebuilt, shown beside the workspace.
+    picker_ref: Option<crate::model::ImageRef>,
 }
 
 struct SaveDlg {
@@ -4791,6 +4793,9 @@ pub const REQ_KEY: &str = "testparrot_fig_request";
 pub const REQ_INSERT: u8 = 1;
 pub const REQ_EDIT: u8 = 2;
 pub const REQ_IMPORT: u8 = 3;
+/// Insert, but rebuilding the draft's plain picture: the picture shows beside the workspace and
+/// is remembered as the original when the figure replaces it.
+pub const REQ_MAKE_EDITABLE: u8 = 4;
 
 pub fn request(ctx: &egui::Context, what: u8) {
     ctx.data_mut(|d| d.insert_temp(UiId::new(REQ_KEY), what));
@@ -5001,11 +5006,16 @@ impl crate::App {
     pub fn draw_figure_picker(&mut self, ctx: &egui::Context) {
         if self.qedit.is_none() {
             self.figs.picker = None;
+            self.figs.picker_ref = None;
             return;
         }
         let req = ctx.data_mut(|d| d.get_temp::<u8>(UiId::new(REQ_KEY))).unwrap_or(0);
         if req != 0 {
             ctx.data_mut(|d| d.remove::<u8>(UiId::new(REQ_KEY)));
+            self.figs.picker_ref = match req {
+                REQ_MAKE_EDITABLE => self.qedit.as_ref().filter(|d| d.can_make_editable()).and_then(|d| d.image.clone()),
+                _ => None,
+            };
             self.figs.picker = Some(match req {
                 REQ_EDIT => self
                     .qedit
@@ -5017,28 +5027,44 @@ impl crate::App {
                 _ => Workspace::new(true),
             });
         }
-        let Some(mut ws) = self.figs.picker.take() else { return };
+        let Some(mut ws) = self.figs.picker.take() else {
+            self.figs.picker_ref = None;
+            return;
+        };
+        let reference = self.figs.picker_ref.clone();
+        let ref_tex = reference
+            .as_ref()
+            .and_then(|r| crate::qedit::media_texture(&mut self.textures, ctx, &r.file));
         let m = Modal::new(UiId::new("testparrot_fig_picker")).show(ctx, |ui| {
             ui.set_min_width(860.0);
             ui.set_max_width((crate::theme::area_or(ctx.viewport_rect()).width() - 80.0).max(560.0));
-            ui.label(theme::serif_strong("Insert figure").size(21.0));
+            let title = if reference.is_some() { "Make editable" } else { "Insert figure" };
+            ui.label(theme::serif_strong(title).size(21.0));
             ui.add_space(8.0);
-            ws.show(ui)
+            match &ref_tex {
+                Some(tex) => show_with_reference(ui, &mut ws, tex),
+                None => ws.show(ui),
+            }
         });
         match m.inner {
             Act::Insert(out) => match crate::store::put_image(&out.png) {
                 Ok(img) => {
                     if let Some(d) = self.qedit.as_mut() {
-                        d.image = Some(img);
-                        d.figure = out.spec;
+                        if reference.is_some() {
+                            d.replace_with_figure(img, out.spec);
+                        } else {
+                            d.image = Some(img);
+                            d.figure = out.spec;
+                        }
                     }
+                    self.figs.picker_ref = None;
                 }
                 Err(e) => {
                     self.toast_err(format!("Couldn't store the image: {e}"));
                     self.figs.picker = Some(ws);
                 }
             },
-            Act::Close => {}
+            Act::Close => self.figs.picker_ref = None,
             Act::Toast(t, err) => {
                 crate::screens::toast(self, t, err);
                 self.figs.picker = Some(ws);
@@ -5046,9 +5072,53 @@ impl crate::App {
             _ => {
                 if !m.should_close() {
                     self.figs.picker = Some(ws);
+                } else {
+                    self.figs.picker_ref = None;
                 }
             }
         }
+    }
+}
+
+/// Widest the "Original" reference column gets beside the workspace.
+const REF_COL_W: f32 = 240.0;
+/// The workspace keeps its wide layout from 640 px (see `workspace_view`): the reference goes
+/// beside it only when both fit, above it otherwise.
+const REF_BESIDE_MIN_W: f32 = 640.0 + REF_COL_W + 16.0;
+
+/// "Make editable": the picture being rebuilt, captioned "Original" and scaled to fit, beside the
+/// workspace on a wide modal and above it on a narrow one.
+fn show_with_reference(ui: &mut Ui, ws: &mut Workspace, tex: &egui::TextureHandle) -> Act {
+    let reference = |ui: &mut Ui, max: Vec2| {
+        ui.label(theme::muted("Original").size(11.0));
+        ui.add_space(2.0);
+        Frame::new()
+            .fill(theme::field())
+            .corner_radius(CornerRadius::same(crate::kit::R_FIELD))
+            .inner_margin(Margin::same(6))
+            .show(ui, |ui| {
+                ui.add(egui::Image::new(tex).max_size(max - Vec2::splat(12.0)).maintain_aspect_ratio(true));
+            });
+    };
+    if ui.available_width() >= REF_BESIDE_MIN_W {
+        ui.horizontal_top(|ui| {
+            // Vertical inside the horizontal row: a Frame inherits the direction, and the caption
+            // and picture would otherwise sit side by side.
+            ui.vertical(|ui| {
+                ui.set_width(REF_COL_W);
+                reference(ui, Vec2::new(REF_COL_W, 420.0));
+            });
+            ui.add_space(8.0);
+            ui.vertical(|ui| ws.show(ui)).inner
+        })
+        .inner
+    } else {
+        let w = ui.available_width();
+        ui.vertical(|ui| {
+            reference(ui, Vec2::new(w, 160.0));
+        });
+        ui.add_space(8.0);
+        ws.show(ui)
     }
 }
 
