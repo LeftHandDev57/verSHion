@@ -1829,6 +1829,29 @@ pub async fn transcribe_checked_async(bytes: &[u8], mime: &str, cfg: &AiCfg, pro
     last
 }
 
+/// One repair turn for questions the parser would otherwise drop for their structure: the model re-reads the page
+/// with its previous reply and the reasons, and returns the whole page again. The repair is kept only when it is
+/// valid, keeps every question, and leaves fewer such problems; otherwise the first reply stands (and the parser
+/// reports the drops as before). No question is ever removed by this step.
+async fn repair_structure(raw: String, bytes: &[u8], mime: &str, cfg: &AiCfg, prompt: &str) -> String {
+    let problems = crate::ditto::structure_problems(&raw);
+    if problems.is_empty() { return raw; }
+    let list = problems.iter().map(|(_, label, why)| format!("- Question {label}: {why}")).collect::<Vec<_>>().join("\n");
+    let instruction = format!("{prompt}\n\nYour previous reply is below. These questions could not be saved:\n{list}\n\
+Look at each of them again on the page and return the COMPLETE JSON for the whole page, with those questions fixed by \
+the rules above (a matching question gives every left-column item as a pair, with right \"\" when no key is printed, \
+and every right-column item in `distractors`; a multipart gives its parts; a fill-in-the-blank has a ___ for each \
+blank). Keep every other question exactly as it was. No commentary.\n\nPrevious reply:\n{raw}");
+    let Ok(fixed) = transcribe_at_async(bytes, mime, &cfg.with_step("repair"), &instruction, 0.0).await else { return raw };
+    if crate::ditto::json_error(&fixed).is_some()
+        || crate::ditto::question_count(&fixed) < crate::ditto::question_count(&raw)
+        || crate::ditto::structure_problems(&fixed).len() >= problems.len()
+    {
+        return raw;
+    }
+    fixed
+}
+
 /// Shared conversion workflow; desktop calls this on a worker, browser awaits it.
 pub async fn convert_page_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize) -> Result<Converted, String> {
     let started;
@@ -1848,6 +1871,7 @@ pub async fn convert_page_chat_async(bytes: &[u8], mime: &str, hint: &str, cfg: 
 pub async fn convert_page_in_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>) -> Result<Converted, String> {
     let prompt = page_prompt(hint, context, page_no);
     let raw = transcribe_checked_async(bytes, mime, &cfg.with_step("convert"), &prompt).await?;
+    let raw = repair_structure(raw, bytes, mime, cfg, &prompt).await;
     let (raw, label_warning) = match question_labels::recover(&raw, bytes, mime, cfg).await {
         Ok(repaired) => (repaired.unwrap_or(raw), None),
         Err(error) => (raw, Some(format!("Printed question labels need review on source page {page_no}: {error}"))),

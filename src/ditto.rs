@@ -904,6 +904,23 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("").trim()
 }
 
+/// Raw items the parser would drop for their own structure (a matching item with no left column, a multipart
+/// with no parts, a fill-in with no blank), as (index, printed label, reason). Items whose only content is a figure
+/// are left to the figure path, which decides them with the page image.
+pub fn structure_problems(reply: &str) -> Vec<(usize, String, String)> {
+    let Some(v) = json_object(reply) else { return Vec::new() };
+    v.pointer("/bank/questions").and_then(Value::as_array).into_iter().flatten().enumerate().filter_map(|(i, item)| {
+        if text(item, "stem").is_empty() && item.get("figure").is_some_and(|f| !f.is_null()) { return None; }
+        let (label, _) = raw_label(item, i);
+        question(item).err().map(|e| (i, label, e))
+    }).collect()
+}
+
+/// Number of question items in a reply (0 when it is not a bank).
+pub fn question_count(reply: &str) -> usize {
+    json_object(reply).and_then(|v| v.pointer("/bank/questions").and_then(Value::as_array).map(Vec::len)).unwrap_or(0)
+}
+
 fn question(item: &Value) -> Result<Question, String> {
     let stem = text(item, "stem").to_string();
     let ty = text(item, "type");
@@ -1646,6 +1663,19 @@ mod tests {
         assert_eq!(q.explanation.as_deref(), Some(crate::model::KEYLESS_SENTINEL));
         let none = serde_json::json!({"type":"matching","stem":"x","pairs":[{"left":"x","right":""}]});
         assert!(question(&none).is_err(), "a lone row with no options has nothing to match");
+    }
+
+    #[test]
+    fn structure_problems_names_a_matching_item_without_its_left_column() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"W","questions":[
+            {"id":"q1","label":"1","type":"short-answer","stem":"Why?","suggestedAnswer":""},
+            {"id":"q2","label":"2","type":"matching","stem":"Match each term.","pairs":[],"distractors":["A. one","B. two"]},
+            {"id":"q3","label":"3","type":"matching","stem":"Match.","pairs":[{"left":"x","right":""},{"left":"y","right":""}],"distractors":["A","B"]}
+        ]}}).to_string();
+        let problems = structure_problems(&reply);
+        assert_eq!(problems.len(), 1);
+        assert_eq!((problems[0].0, problems[0].1.as_str()), (1, "2"));
+        assert_eq!(question_count(&reply), 3);
     }
 
     #[test]
