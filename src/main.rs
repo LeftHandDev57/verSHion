@@ -309,6 +309,21 @@ fn main() -> Result<(), eframe::Error> {
             "import_accepts": passed, "steps": run.steps.len()}));
         return Ok(());
     }
+    // Headless one-shot: VERSHION_CROP_REPLAY=<raw reply file> VERSHION_CROP_PAGE=<page png> [VERSHION_CROP_PAGE_NO]
+    // VERSHION_OUT=<dir> writes the import's figure crops for that reply (<index>.png) with no model call.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(path) = vershion::env_var("VERSHION_CROP_REPLAY") {
+        let reply = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let page = std::fs::read(vershion::env_var("VERSHION_CROP_PAGE").expect("VERSHION_CROP_PAGE")).expect("page");
+        let page_no = vershion::env_var("VERSHION_CROP_PAGE_NO").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        let dir = std::path::PathBuf::from(vershion::env_var("VERSHION_OUT").expect("VERSHION_OUT"));
+        std::fs::create_dir_all(&dir).expect("out dir");
+        for (i, label, png) in ditto::source_figure_previews(&reply, &page, page_no) {
+            std::fs::write(dir.join(format!("{i}.png")), &png).expect("write");
+            println!("{}", serde_json::json!({"index": i, "label": label}));
+        }
+        return Ok(());
+    }
     // Headless one-shot: VERSHION_EXPORT=<exam index> VERSHION_OUT=<dir> writes exam.pdf, exam.docx
     // and key.pdf for that exam of the store (the stem-rendering checks read these).
     if let Ok(i) = vershion::env_var("VERSHION_EXPORT") {
