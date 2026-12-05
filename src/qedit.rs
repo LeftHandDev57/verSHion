@@ -1298,6 +1298,16 @@ impl App {
     }
 }
 
+/// Id of the editor's modal area (its layer is `Order::Foreground` with this id).
+const MODAL_ID: &str = "qedit_modal";
+
+/// True while another modal is the top one over the editor (the figure picker opened from the
+/// image row): egui's top modal of the last frame is not the editor's layer.
+fn covered(ctx: &egui::Context) -> bool {
+    let editor = egui::LayerId::new(egui::Order::Foreground, UiId::new(MODAL_ID));
+    ctx.memory(|m| m.top_modal_layer()).is_some_and(|top| top != editor)
+}
+
 /// Widest the modal gets; it shrinks on narrow windows.
 const MODAL_W: f32 = 720.0;
 /// Space the modal's header, footer and frame take from the window height.
@@ -1341,10 +1351,14 @@ pub fn draw_modal(
     });
     refresh_issues(ctx, key, draft);
     let mut action = QAction::None;
+    // A modal open over the editor (the figure picker) owns the keyboard: its Esc, Enter and
+    // Ctrl+Enter must not close or save the editor underneath.
+    let covered = covered(ctx);
     // The discard prompt answers an Enter that follows the Esc in the same burst: the bar's button
     // only takes the focus a frame or two after it shows, and until then the stem would have the
     // Enter (a new line in the text about to be discarded).
-    if draft.confirm == Some(Confirm::Discard)
+    if !covered
+        && draft.confirm == Some(Confirm::Discard)
         && ctx.data_mut(|d| d.get_temp_mut_or_default::<Temp>(key).confirm_focused) <= 2
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
     {
@@ -1360,6 +1374,7 @@ pub fn draw_modal(
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Temp>(key).save_after = true);
     }
     if !eq_open
+        && !covered
         && draft.confirm.is_none()
         && (ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter))) || save_after)
         && draft.can_save()
@@ -1377,7 +1392,7 @@ pub fn draw_modal(
         spread: 0,
         color: Color32::from_black_alpha(60),
     });
-    let modal = egui::Modal::new(UiId::new("qedit_modal")).frame(frame).show(ctx, |ui| {
+    let modal = egui::Modal::new(UiId::new(MODAL_ID)).frame(frame).show(ctx, |ui| {
         ui.set_width(w);
         // Header.
         // The type pill under this line already names the kind: the header is just the title.
@@ -1428,13 +1443,16 @@ pub fn draw_modal(
         footer(ui, draft, &mut action, &mut want_close);
     });
 
-    focus_ring(ctx, key);
+    if !covered {
+        // (a Tooltip-order painter: drawn while covered, it would show through the picker)
+        focus_ring(ctx, key);
+    }
     if first_frame {
         // Taken after the first frame, so the fields' own normalising does not count as an edit.
         draft.baseline = Some(draft.fingerprint());
     }
     // Esc and a click outside behave like Cancel (the equation panel keeps its own Esc).
-    if !eq_open && (modal.backdrop_response.clicked() || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
+    if !eq_open && !covered && (modal.backdrop_response.clicked() || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
         want_close = true;
     }
     if want_close && action == QAction::None {

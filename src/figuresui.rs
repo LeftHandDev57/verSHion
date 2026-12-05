@@ -5046,6 +5046,11 @@ impl crate::App {
                 None => ws.show(ui),
             }
         });
+        // The editor under the picker is a modal of the same order, and egui raises an area on the
+        // first frame it is visible: an editor that first draws after the picker opened (the picker
+        // asked for as the editor opens, whose first frame draws nothing) would then be painted
+        // over the picker and be the modal taking input. Raised every frame, the picker stays on top.
+        ctx.move_to_top(m.response.layer_id);
         match m.inner {
             Act::Insert(out) => match crate::store::put_image(&out.png) {
                 Ok(img) => {
@@ -5133,6 +5138,8 @@ mod tests {
     mod grid_b7_ui_tests;
     // (batch 9: student versions and axis ends in the workspace, src/figuresui/tests/versions_b9_ui_tests.rs)
     mod versions_b9_ui_tests;
+    // (the question editor's figure picker stacked over the editor, src/figuresui/tests/make_editable_ui_tests.rs)
+    mod make_editable_ui_tests;
 
     /// The "?" card's way to reach us is the contact form, not an address to email.
     #[test]

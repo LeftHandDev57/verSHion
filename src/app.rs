@@ -366,6 +366,24 @@ impl App {
                     .first()
                     .map(|e| Screen::ExamEdit(e.id.clone()))
                     .unwrap_or(app.screen),
+                // "qedit:B:Q" opens bank B's question Q in the question editor; a last ":make" also asks for
+                // the Make editable picker (screenshot/QA hook).
+                s if s.starts_with("qedit:") => {
+                    let parts: Vec<&str> = s["qedit:".len()..].split(':').collect();
+                    let num = |k: usize| parts.get(k).and_then(|n| n.parse::<usize>().ok());
+                    match num(0).and_then(|b| app.store.banks.get(b)).map(|b| (b.id.clone(), num(1).and_then(|q| b.questions.get(q)).cloned())) {
+                        Some((bank_id, q)) => {
+                            if let Some(q) = q {
+                                app.qedit = Some(crate::qedit::Draft::from_question(bank_id.clone(), &q));
+                                if parts.get(2) == Some(&"make") {
+                                    crate::figuresui::request(ctx, crate::figuresui::REQ_MAKE_EDITABLE);
+                                }
+                            }
+                            Screen::BankEdit(bank_id)
+                        }
+                        None => app.screen,
+                    }
+                }
                 // "exam:N" opens the exam at index N of the store.
                 s if s.starts_with("exam:") => s[5..]
                     .parse::<usize>()
