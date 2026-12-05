@@ -178,3 +178,58 @@ fn a_picker_requested_as_the_editor_opens_still_ends_up_on_top() {
         assert_picker_on_top(&h, title);
     }
 }
+
+/// The browser header at `w` points wide: the tab chips' rects and the tools' (search, Open link,
+/// Import) rects.
+fn header_rects(w: f32, modal: bool) -> (Vec<egui::Rect>, Vec<egui::Rect>) {
+    let mut first = true;
+    let mut h = Harness::builder().with_size(egui::vec2(w, 800.0)).build_ui_state(
+        move |ui, ws: &mut Workspace| {
+            if std::mem::take(&mut first) {
+                theme::setup(ui.ctx());
+                ui.ctx().request_repaint();
+                return;
+            }
+            ws.show(ui);
+        },
+        Workspace::new(modal),
+    );
+    for _ in 0..4 {
+        h.step();
+    }
+    let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
+    let names: Vec<&str> = std::iter::once("All")
+        .chain(figures::Group::ALL.into_iter().filter(|g| g.subjects().iter().any(|s| has(*s))).map(|g| g.name()))
+        .collect();
+    let chips = names.iter().map(|n| h.get_by_role_and_label(Role::Button, n).rect()).collect();
+    let mut tools: Vec<egui::Rect> = ["Open link\u{2026}", "Import SVG/PNG\u{2026}"]
+        .iter()
+        .map(|n| h.get_by_role_and_label(Role::Button, n).rect())
+        .collect();
+    tools.extend(h.get_all_by_role(Role::TextInput).map(|n| n.rect()));
+    (chips, tools)
+}
+
+/// The tab chips never run under the search field or the Open link / Import buttons, at any width
+/// (the picker modal, the picker beside the Make editable reference, the full Figures screen);
+/// with room to spare the tools stay on the tabs' row, as before.
+#[test]
+fn the_browser_header_chips_never_run_under_its_tools() {
+    for modal in [true, false] {
+        for w in (560..=1600).step_by(40) {
+            let (chips, tools) = header_rects(w as f32, modal);
+            assert_eq!(tools.len(), 3, "w {w}: search, Open link and Import are all there");
+            for t in &tools {
+                assert!(t.right() <= w as f32 + 0.5 && t.left() >= -0.5, "w {w}: a tool {t:?} is off the window");
+                for c in &chips {
+                    assert!(!c.intersects(*t), "w {w} modal {modal}: chip {c:?} runs under tool {t:?}");
+                }
+            }
+        }
+        // wide: one row, as it always was
+        let (chips, tools) = header_rects(1600.0, modal);
+        for t in &tools {
+            assert!((t.center().y - chips[0].center().y).abs() < 6.0, "modal {modal}: the tools share the tabs' row when it has room");
+        }
+    }
+}

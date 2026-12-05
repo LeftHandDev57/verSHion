@@ -985,6 +985,17 @@ impl Workspace {
 
     // ----- browser -----
 
+    /// The browser's search, Open link and Import, laid right to left (Import outermost).
+    fn browser_tools(&mut self, ui: &mut Ui) {
+        if ghost(ui, "Import SVG/PNG…").clicked() {
+            self.import_open = !self.import_open;
+        }
+        if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
+            self.link_open = !self.link_open;
+        }
+        ui.add(TextEdit::singleline(&mut self.search).hint_text("Search figures…").desired_width(BROWSER_SEARCH_W));
+    }
+
     fn browser_view(&mut self, ui: &mut Ui) -> Act {
         if theme::chem_skin() && self.chem_list() {
             let a = self.chem_browser(ui);
@@ -993,14 +1004,23 @@ impl Workspace {
         }
         let ctx = ui.ctx().clone();
         let narrow = ui.available_width() < 640.0;
+        // a topic with no figures yet shows no tab
+        let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
+        let groups: Vec<figures::Group> = figures::Group::ALL.into_iter().filter(|g| g.subjects().iter().any(|s| has(*s))).collect();
+        // Search, Open link and Import share the tabs' row only when both fit: laid right to left
+        // from the row's edge, they would otherwise ride over the chips that reach them (a modal
+        // picker, or a picker narrowed by the Make editable reference). Short of room they take
+        // their own row under the tabs, still on the right.
+        let tools_inline = !narrow && {
+            let names: Vec<&str> = std::iter::once("All").chain(groups.iter().map(|g| g.name())).collect();
+            tabs_row_w(ui, &names) + BROWSER_TOOLS_GAP + browser_tools_w(ui) <= ui.available_width()
+        };
         ui.horizontal_wrapped(|ui| {
             if tab(ui, "All", self.subject.is_none() && self.group.is_none()) {
                 self.subject = None;
                 self.group = None;
             }
-            // a topic with no figures yet shows no tab
-            let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
-            for g in figures::Group::ALL.into_iter().filter(|g| g.subjects().iter().any(|s| has(*s))) {
+            for g in groups.iter().copied() {
                 if tab(ui, g.name(), self.group == Some(g)) {
                     self.group = Some(g);
                     // a topic with a single subject goes straight to it
@@ -1009,25 +1029,17 @@ impl Workspace {
                 }
             }
             // a phone: the tabs keep their row and search, Open link and Import wrap onto the next one
-            // (right-to-left inside the wrapped tabs row let them ride over the tab chips)
-            if !narrow {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ghost(ui, "Import SVG/PNG…").clicked() {
-                    self.import_open = !self.import_open;
-                }
-                if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
-                    self.link_open = !self.link_open;
-                }
-                ui.add(
-                    TextEdit::singleline(&mut self.search)
-                        .hint_text("Search figures…")
-                        .desired_width(180.0),
-                );
-            });
+            if tools_inline {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.browser_tools(ui));
             }
         });
+        if !narrow && !tools_inline {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.browser_tools(ui));
+            });
+        }
         if let Some(g) = self.group {
-            let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
             let own: Vec<Subject> = g.subjects().iter().copied().filter(|s| has(*s)).collect();
             if own.len() > 1 {
                 ui.add_space(4.0);
@@ -3637,6 +3649,40 @@ fn ghost(ui: &mut Ui, label: &str) -> egui::Response {
     crate::kit::ghost_button(ui, label)
 }
 
+/// Width of the browser's search field.
+const BROWSER_SEARCH_W: f32 = 180.0;
+/// Least room kept between the last tab chip and the browser tools when they share a row (also
+/// absorbs small differences between the measured and the drawn widths).
+const BROWSER_TOOLS_GAP: f32 = 24.0;
+
+/// Width of a label drawn in the bold button face at `size` (None: the Button text style's size).
+fn bold_text_w(ui: &Ui, label: &str, size: Option<f32>) -> f32 {
+    let mut t = RichText::new(label).family(theme::bold_family());
+    if let Some(s) = size {
+        t = t.size(s);
+    }
+    egui::WidgetText::from(t)
+        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button)
+        .size()
+        .x
+}
+
+/// Width the tab chips take in one row (`kit::chip_toggle`: 12 pt bold, the ui's button padding).
+fn tabs_row_w(ui: &Ui, names: &[&str]) -> f32 {
+    let pad = 2.0 * ui.spacing().button_padding.x;
+    let gap = ui.spacing().item_spacing.x;
+    names.iter().map(|n| bold_text_w(ui, n, Some(12.0)) + pad).sum::<f32>() + gap * names.len().saturating_sub(1) as f32
+}
+
+/// Width of the browser tools (`browser_tools`): two ghost buttons (18 pt side padding) and the
+/// search field with its margins.
+fn browser_tools_w(ui: &Ui) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    let ghost_w = |l: &str| bold_text_w(ui, l, None) + 36.0;
+    let search = BROWSER_SEARCH_W + 2.0 * 8.0;
+    ghost_w("Import SVG/PNG…") + ghost_w("Open link…") + search + 2.0 * gap
+}
+
 fn accent_btn(ui: &mut Ui, label: &str) -> egui::Response {
     crate::kit::primary_button(ui, label)
 }
@@ -5087,9 +5133,10 @@ impl crate::App {
 
 /// Widest the "Original" reference column gets beside the workspace.
 const REF_COL_W: f32 = 240.0;
-/// The workspace keeps its wide layout from 640 px (see `workspace_view`): the reference goes
-/// beside it only when both fit, above it otherwise.
-const REF_BESIDE_MIN_W: f32 = 640.0 + REF_COL_W + 16.0;
+/// Narrowest it gets: a smaller column goes above the workspace instead.
+const REF_COL_MIN_W: f32 = 150.0;
+/// The workspace keeps its wide layout from 640 px (see `workspace_view`).
+const REF_WS_MIN_W: f32 = 640.0;
 
 /// "Make editable": the picture being rebuilt, captioned "Original" and scaled to fit, beside the
 /// workspace on a wide modal and above it on a narrow one.
@@ -5105,26 +5152,37 @@ fn show_with_reference(ui: &mut Ui, ws: &mut Workspace, tex: &egui::TextureHandl
                 ui.add(egui::Image::new(tex).max_size(max - Vec2::splat(12.0)).maintain_aspect_ratio(true));
             });
     };
-    if ui.available_width() >= REF_BESIDE_MIN_W {
+    let screen_h = crate::theme::area_or(ui.ctx().viewport_rect()).height();
+    let col = ref_col_w(ui.available_width());
+    if let Some(col) = col {
         ui.horizontal_top(|ui| {
             // Vertical inside the horizontal row: a Frame inherits the direction, and the caption
             // and picture would otherwise sit side by side.
             ui.vertical(|ui| {
-                ui.set_width(REF_COL_W);
-                reference(ui, Vec2::new(REF_COL_W, 420.0));
+                ui.set_width(col);
+                reference(ui, Vec2::new(col, (screen_h * 0.5).clamp(160.0, 420.0)));
             });
             ui.add_space(8.0);
             ui.vertical(|ui| ws.show(ui)).inner
         })
         .inner
     } else {
+        // above the workspace it adds to the modal's height: a short strip, so the modal (centred
+        // on the window) does not outgrow a short window and lose its title off the top
         let w = ui.available_width();
         ui.vertical(|ui| {
-            reference(ui, Vec2::new(w, 160.0));
+            reference(ui, Vec2::new(w, (screen_h * 0.15).clamp(56.0, 140.0)));
         });
         ui.add_space(8.0);
         ws.show(ui)
     }
+}
+
+/// Width of the reference column beside a workspace in `avail` points: as wide as it can be while
+/// the workspace keeps its wide layout, between the column's least and most; None puts it above.
+fn ref_col_w(avail: f32) -> Option<f32> {
+    let col = (avail - REF_WS_MIN_W - 8.0).min(REF_COL_W);
+    (col >= REF_COL_MIN_W).then_some(col)
 }
 
 // ---------- tests ----------
@@ -5140,6 +5198,18 @@ mod tests {
     mod versions_b9_ui_tests;
     // (the question editor's figure picker stacked over the editor, src/figuresui/tests/make_editable_ui_tests.rs)
     mod make_editable_ui_tests;
+
+    /// The Make editable reference sits beside the workspace while the workspace keeps its wide
+    /// layout, shrinking to its least width first, and goes above it only after that.
+    #[test]
+    fn the_reference_column_shrinks_before_it_moves_above() {
+        assert_eq!(ref_col_w(1200.0), Some(REF_COL_W));
+        assert_eq!(ref_col_w(REF_WS_MIN_W + 8.0 + REF_COL_W), Some(REF_COL_W));
+        assert_eq!(ref_col_w(820.0), Some(820.0 - REF_WS_MIN_W - 8.0));
+        assert_eq!(ref_col_w(REF_WS_MIN_W + 8.0 + REF_COL_MIN_W), Some(REF_COL_MIN_W));
+        assert_eq!(ref_col_w(REF_WS_MIN_W + 8.0 + REF_COL_MIN_W - 1.0), None);
+        assert_eq!(ref_col_w(500.0), None);
+    }
 
     /// The "?" card's way to reach us is the contact form, not an address to email.
     #[test]
