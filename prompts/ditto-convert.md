@@ -110,7 +110,10 @@ own above a group, the DOCUMENT CONTEXT directions still apply to that group.
   headings) are one choice per row, never one per cell: put the header row in the stem as a pipe
   table header, and write each choice as its row's cells joined with ` | ` in column order
   (`"text": "10 m/s | 20 m/s"`).
-- `true-false`: `answer` true/false, only if marked; otherwise omit `answer`.
+- `true-false`: `answer` true/false, only if marked; otherwise omit `answer`. A statement printed with
+  only an answer line before or after it ("___ The Sun is a star."), under directions or a heading that
+  asks to mark statements true or false (T/F), is a `true-false` question: its stem is the statement
+  without that line, never a `fill-in-the-blank`.
 - `matching`: `pairs` [{left,right}] and `distractors`. Pair a left item with a right item ONLY
   where the source marks the match (a key, a written letter). With no printed key, never match them
   yourself and never pair them row by row: give every left-column item in printed order as
