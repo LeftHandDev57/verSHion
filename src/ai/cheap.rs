@@ -50,6 +50,9 @@ pub const RETRY_FAILED: &str = "CHEAPIMPORT_RETRY_FAILED";
 pub const NO_JUDGE: &str = "CHEAPIMPORT_NO_JUDGE";
 
 /// Characters of a failed reply kept in the diagnostic marker.
+/// Import converts text and crops figures only: no figure is redrawn or fitted (the teacher makes figures editable
+/// later, by hand in the Figures tab or with the AI). Crops stay as the question pictures.
+pub const NO_REDRAW: &str = "CHEAPIMPORT_NO_REDRAW";
 pub const RAW_EXCERPT_CHARS: usize = 2000;
 
 /// True only when the variable is set to exactly "1".

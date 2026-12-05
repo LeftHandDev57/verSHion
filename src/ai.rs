@@ -1486,8 +1486,9 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
     let mut redrawn = 0;
     let mut figure_runs = Vec::new();
     let mut jobs = Vec::new();
+    let no_redraw = crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_REDRAW);
     for (i, q) in r.doc.questions.iter_mut().enumerate() {
-        if q.image.is_none() || q.figure.is_some() {
+        if no_redraw || q.image.is_none() || q.figure.is_some() {
             continue;
         }
         let printed_label = r.items.iter().find(|item| item.question_index == Some(i))
