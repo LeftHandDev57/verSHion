@@ -322,7 +322,8 @@ pub struct Draft {
 
 impl Default for Draft {
     fn default() -> Self {
-        Draft { kind: 0, title: String::new(), message: String::new(), notify: true, shot: None, stage: Stage::Form, error: None, checked_for: None }
+        // opt-in, as the owner asked (a figure request's reporter is always told, by the server)
+        Draft { kind: 0, title: String::new(), message: String::new(), notify: false, shot: None, stage: Stage::Form, error: None, checked_for: None }
     }
 }
 

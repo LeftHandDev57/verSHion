@@ -682,6 +682,9 @@ impl App {
         }
         self.mine.show(&ctx, &mut self.account, &self.store.banks);
         self.account.show(&ctx);
+        if crate::share::issues_ui::take_triage_request(&ctx) {
+            self.open_reports(&ctx);
+        }
         // The issues panel follows whoever is signed in: the badge's first read, queued figure requests sent.
         {
             let who = self.account.model.me.as_ref().map(|m| m.email.clone());

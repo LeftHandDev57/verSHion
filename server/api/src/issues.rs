@@ -526,6 +526,7 @@ impl IssuesState {
             Ok(id) if id == user => Ok(()),
             Ok(_) => Err(refused()),
             Err(e) if e.code == "known_device_required" => Err(err(e.status, &e.code, "Sign in on this computer with your password first.")),
+            Err(e) if e.status == 429 => Err(err(429, &e.code, "Too many admin requests at once. Wait a minute, then try again.")),
             Err(e) => Err(err(e.status, &e.code, "Admins only.")),
         }
     }

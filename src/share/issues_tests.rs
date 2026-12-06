@@ -161,6 +161,8 @@ fn send_report_checks_first_then_files_with_the_context() {
     w.m.draft.title = "Grid snaps oddly".into();
     w.m.draft.message = "It snaps to halves only.".into();
     w.m.draft.shot = Some(Shot { bytes: b"\x89PNGxx".to_vec(), width: 1, height: 1 });
+    assert!(!w.m.draft.notify, "email is opt-in");
+    w.m.draft.notify = true;
     w.m.submit(json!({ "screen": "Bank", "bank": "Unit 3" }));
     w.frames(3);
     let check = w.fake.calls_to("POST", "/issues/check");

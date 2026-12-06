@@ -191,7 +191,13 @@ fn form(ui: &mut Ui, m: &mut IssuesModel, out: &mut DialogOut) {
     // the screenshot: taken from here, or a picture file
     ui.horizontal_wrapped(|ui| {
         if let Some(shot) = m.draft.shot.clone() {
-            if let Some(t) = texture(ui.ctx(), &format!("draft_{}", shot.bytes.len()), &shot.bytes) {
+            let key = {
+                use std::hash::{Hash, Hasher};
+                let mut h = std::collections::hash_map::DefaultHasher::new();
+                shot.bytes.hash(&mut h);
+                format!("draft_{:x}", h.finish())
+            };
+            if let Some(t) = texture(ui.ctx(), &key, &shot.bytes) {
                 ui.add(egui::Image::new(&t).max_size(Vec2::new(72.0, 48.0)).maintain_aspect_ratio(true));
             }
             ui.label(theme::muted("Screenshot attached").size(12.5));
@@ -723,6 +729,19 @@ pub fn paint_badge(ui: &Ui, rect: egui::Rect, n: usize) {
     let r = egui::Rect::from_center_size(center, Vec2::new(w, 16.0));
     ui.painter().rect_filled(r, CornerRadius::same(8), theme::accent_col());
     ui.painter().galley(r.center() - galley.size() / 2.0, galley, theme::on_accent_col());
+}
+
+/// Asks the app for the Reports page's triage (the Shared page's admin tab offers it beside its own screens).
+pub fn request_triage(ctx: &egui::Context) {
+    ctx.data_mut(|d| {
+        d.insert_temp(egui::Id::new("issues_view"), View::Triage);
+        d.insert_temp(egui::Id::new("issues_triage_asked"), true);
+    });
+}
+
+/// The triage was asked for this frame (taken once).
+pub fn take_triage_request(ctx: &egui::Context) -> bool {
+    ctx.data_mut(|d| d.remove_temp::<bool>(egui::Id::new("issues_triage_asked"))).unwrap_or(false)
 }
 
 /// The Reports page's link text on the Account page: "Reports", with the news count when there is some.

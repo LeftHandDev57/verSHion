@@ -312,6 +312,7 @@ mod tests {
         let mut conn = db::open(&cfg.db).unwrap();
         assert!(db::migrate(&mut conn, &cfg.migrations).unwrap().len() >= 26);
         let billing = Arc::new(billing_state(&cfg, db::open(&cfg.db).unwrap()));
+        let issues = issues_state(&cfg, db::open(&cfg.db).unwrap());
         let state = Arc::new(AiState {
             conn: Mutex::new(conn),
             limits: cfg.limits,
@@ -345,6 +346,16 @@ mod tests {
         assert_eq!(off.headers()["access-control-allow-origin"], "https://app.example");
         let pre = Request::options("/circles").header("origin", "https://app.example").body(Body::empty()).unwrap();
         assert_eq!(app(state.clone(), billing.clone(), None, None, None).oneshot(pre).await.unwrap().status(), 204);
+        // The issue reports as main mounts them (their CORS too): a stranger gets 401, a browser reads it and its preflight.
+        let cross = Request::get("/issues").header("origin", "https://app.example").body(Body::empty()).unwrap();
+        let res = app(state.clone(), billing.clone(), None, None, Some(issues.clone())).oneshot(cross).await.unwrap();
+        assert_eq!(res.status(), 401);
+        assert_eq!(res.headers()["access-control-allow-origin"], "https://app.example");
+        let pre = Request::options("/issues/3/vote").header("origin", "https://app.example").header("access-control-request-method", "POST").body(Body::empty()).unwrap();
+        let res = app(state.clone(), billing.clone(), None, None, Some(issues.clone())).oneshot(pre).await.unwrap();
+        assert!(res.status().is_success(), "{}", res.status());
+        assert_eq!(res.headers()["access-control-allow-origin"], "https://app.example");
+        assert_eq!(app(state.clone(), billing.clone(), None, None, Some(issues)).oneshot(get("/health")).await.unwrap().status(), 200, "no route overlaps");
         let off = app(state, billing, None, None, None).oneshot(get("/items")).await.unwrap();
         assert_eq!(off.status(), 503);
         let body: Value = serde_json::from_slice(&off.into_body().collect().await.unwrap().to_bytes()).unwrap();

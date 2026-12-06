@@ -63,6 +63,10 @@ pub fn body(ui: &mut Ui, m: &mut AdminModel, session: Option<SharedSession>) {
             if kit::chip_toggle(ui, "Growth", m.view == View::Growth).on_hover_text("Sign-ups and purchases by the link they came from").clicked() {
                 pick = Some(View::Growth);
             }
+            // the issue reports' triage lives on Account, Reports; this opens it there
+            if kit::chip_toggle(ui, "Reports triage", false).on_hover_text("Teachers' issue reports and figure requests: set a status, write the reply").clicked() {
+                super::issues_ui::request_triage(ui.ctx());
+            }
         });
         ui.add_space(10.0);
         match pick {
