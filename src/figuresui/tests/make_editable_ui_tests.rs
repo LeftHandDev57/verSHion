@@ -393,6 +393,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
         Some(Flow::NoFit { discarded: true, .. }) => "discarded",
         Some(Flow::Request { .. }) => "request",
         Some(Flow::Requested) => "requested",
+        Some(Flow::Failed { .. }) => "failed",
     };
     // the button of that name inside the AI modal: the editor under it has its own Cancel, and its
     // widgets can lie inside the modal's rectangle too; the modal draws after it, so its are last
@@ -429,6 +430,21 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
     assert!(h.query_by_label("No figure in the catalog fits.").is_some());
     press_button(&mut h, "Close");
     assert_eq!(flow(&h), "none");
+
+    // 1b. an error is not a no fit: "couldn't finish", Try again, and no Request this figure
+    open_and_continue(&mut h);
+    tx.send(Outcome::Failed { reason: "The AI answered 502: bad gateway".into() }).unwrap();
+    wait_for(&mut h, "failed");
+    settle(&mut h);
+    assert!(h.query_by_label("The AI couldn't finish.").is_some());
+    assert!(h.query_by_label("No figure in the catalog fits.").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Request this figure").is_none());
+    press_button(&mut h, "Try again");
+    assert_eq!(flow(&h), "running", "Try again runs it again");
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait_for(&mut h, "nofit");
+    settle(&mut h);
+    press_button(&mut h, "Close");
 
     // 2. a fit, discarded: the crop stays; Request this figure keeps a request with the note
     open_and_continue(&mut h);

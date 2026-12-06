@@ -90,8 +90,11 @@ pub fn ready(ctx: &egui::Context) -> Result<(), String> {
 pub enum Outcome {
     /// A catalog figure the checks accept.
     Fit { spec: FigureSpec, png: Vec<u8>, note: String },
-    /// Nothing in the catalog fits (or the run failed): the crop stays. `reason` is for the teacher.
+    /// Nothing in the catalog fits: the crop stays. `reason` is for the teacher.
     NoFit { reason: String },
+    /// The AI could not finish (a connection or provider error, the time limit, a crash): the crop
+    /// stays, and trying again may work.
+    Failed { reason: String },
 }
 
 /// Words that mark a source as something other than geometry, in its reading's text: a figure that
@@ -129,6 +132,12 @@ pub fn is_geometry(facts: Option<&Value>) -> bool {
     !NOT_GEOMETRY.iter().any(|t| if t.contains(' ') { text.contains(t) } else { words.iter().any(|w| w == t || w.strip_suffix('s') == Some(t)) })
 }
 
+/// Whether a run's error is a verdict on its figure (the source check, the turn limit) rather than
+/// a failure to finish.
+pub fn figure_verdict(error: &str) -> bool {
+    error.starts_with("Source plot contract conflict") || error.contains("turn limit") || error.contains("used all its turns")
+}
+
 /// Turns a redraw run into a fit or no fit (see the module notes).
 pub fn decide(run: &crate::figure_agent::AgentRun, leak: Option<&str>, passed: bool) -> Outcome {
     let no = |reason: &str| Outcome::NoFit { reason: reason.to_string() };
@@ -136,7 +145,11 @@ pub fn decide(run: &crate::figure_agent::AgentRun, leak: Option<&str>, passed: b
         if e.contains("cancelled") {
             return no("Cancelled.");
         }
-        return Outcome::NoFit { reason: format!("The AI could not finish ({}).", e.trim_end_matches('.')) };
+        // the figure's own checks stopping it is a no fit; anything else kept the AI from finishing
+        if figure_verdict(e) {
+            return no("The AI's figure did not match the original closely enough.");
+        }
+        return Outcome::Failed { reason: e.trim().to_string() };
     }
     if run.declined.is_some() {
         return no("No figure in the catalog fits this picture.");
@@ -209,7 +222,7 @@ impl Job {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| runner(req, flag)))
-                .unwrap_or_else(|_| Outcome::NoFit { reason: "The AI redraw crashed.".into() });
+                .unwrap_or_else(|_| Outcome::Failed { reason: "The AI redraw crashed.".into() });
             let _ = tx.send(out);
             ctx.request_repaint();
         });
@@ -225,10 +238,10 @@ impl Job {
     pub fn poll(&self, limit: std::time::Duration) -> Option<Outcome> {
         match self.rx.try_recv() {
             Ok(o) => Some(o),
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Outcome::NoFit { reason: "The AI redraw stopped without a result.".into() }),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Outcome::Failed { reason: "The AI redraw stopped without a result.".into() }),
             Err(std::sync::mpsc::TryRecvError::Empty) if self.started.elapsed() > limit => {
                 self.cancel();
-                Some(Outcome::NoFit { reason: "The AI took too long; the original picture was kept.".into() })
+                Some(Outcome::Failed { reason: format!("It took longer than {} minutes, so it was stopped.", (limit.as_secs() + 59) / 60) })
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => None,
         }
@@ -252,6 +265,8 @@ pub enum Flow {
     Fit { spec: FigureSpec, png: Vec<u8>, note: String, tex: Option<egui::TextureHandle> },
     /// Nothing fits (or the teacher discarded the figure): the crop stays.
     NoFit { reason: String, discarded: bool },
+    /// The AI could not finish: the crop stays; Try again.
+    Failed { reason: String },
     /// The request form.
     Request { note: String, error: Option<String> },
     /// The request was kept.
@@ -266,8 +281,8 @@ pub struct AiRedrawUi {
     pub runner: Option<Runner>,
 }
 
-/// A stand-in runner from `VERSHION_AI_REDRAW_CANNED=fit|nofit[:ms]` (screenshots): after `ms`
-/// (default 1500) it returns a scatterplot drawn by the catalog, or no fit.
+/// A stand-in runner from `VERSHION_AI_REDRAW_CANNED=fit|nofit|fail[:ms]` (screenshots): after
+/// `ms` (default 1500) it returns a scatterplot drawn by the catalog, no fit, or a provider error.
 pub fn canned_runner_from_env() -> Option<Runner> {
     let v = crate::env_var("VERSHION_AI_REDRAW_CANNED").ok()?;
     let (kind, ms) = v.split_once(':').map(|(k, m)| (k.to_string(), m.parse().unwrap_or(1500))).unwrap_or((v.clone(), 1500));
@@ -284,6 +299,7 @@ pub fn canned_runner_from_env() -> Option<Runner> {
                 Ok((spec, png)) => Outcome::Fit { spec, png, note: "A scatter plot of distance against time.".into() },
                 Err(e) => Outcome::NoFit { reason: e },
             },
+            "fail" => Outcome::Failed { reason: "The AI provider did not answer (connection refused).".into() },
             _ => Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() },
         }
     }))
@@ -372,6 +388,7 @@ impl crate::App {
                 }
                 (true, Outcome::Fit { spec, png, note }) => Flow::Fit { spec, png, note, tex: None },
                 (true, Outcome::NoFit { reason }) => Flow::NoFit { reason, discarded: false },
+                (true, Outcome::Failed { reason }) => Flow::Failed { reason },
             };
         }
         if let Flow::Fit { png, tex, .. } = &mut flow
@@ -465,6 +482,25 @@ impl crate::App {
                         if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
                     }));
                 }
+                Flow::Failed { reason } => {
+                    ui.horizontal_top(|ui| {
+                        if let Some(t) = &orig_tex { picture(ui, "Original (kept)", t, Vec2::new(220.0, 180.0)); }
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(20.0);
+                            ui.label(theme::strong("The AI couldn't finish.").size(15.0));
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(theme::muted(reason.as_str()).size(12.0)).wrap());
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(theme::muted("The picture is unchanged. Trying again often works; check Settings → AI if it keeps failing.").size(12.0)).wrap());
+                        });
+                    });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| right_buttons(ui, |ui| {
+                        if crate::kit::primary_button(ui, "Try again").clicked() { step = Step::Continue; }
+                        if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
+                    }));
+                }
                 Flow::Request { note, error } => {
                     ui.horizontal_top(|ui| {
                         if let Some(t) = &orig_tex { picture(ui, "The picture", t, Vec2::new(200.0, 160.0)); }
@@ -500,7 +536,7 @@ impl crate::App {
         ctx.move_to_top(m.response.layer_id);
         let closing = m.should_close();
         match m.inner {
-            Step::Continue => flow = self.start_ai_redraw(ctx).unwrap_or_else(|reason| Flow::NoFit { reason, discarded: false }),
+            Step::Continue => flow = self.start_ai_redraw(ctx).unwrap_or_else(|reason| Flow::Failed { reason }),
             Step::Use => {
                 if let Flow::Fit { spec, png, .. } = &flow {
                     match crate::store::put_image(png) {
@@ -629,6 +665,15 @@ mod tests {
         let declined = AgentRun { declined: Some("nothing fits".into()), ..Default::default() };
         let Outcome::NoFit { reason } = decide(&declined, None, false) else { panic!() };
         assert!(reason.contains("No figure in the catalog"));
+        // a provider or connection error is a failure to finish, not a no fit; the figure's own
+        // checks stopping it are a no fit
+        let broke = AgentRun { error: Some("The AI answered 502: bad gateway".into()), ..Default::default() };
+        let Outcome::Failed { reason } = decide(&broke, None, false) else { panic!("an error is Failed") };
+        assert!(reason.contains("502"));
+        let refused = AgentRun { error: Some("Source plot contract conflict: the source has points".into()), ..Default::default() };
+        assert!(matches!(decide(&refused, None, false), Outcome::NoFit { .. }));
+        let out_of_turns = AgentRun { error: Some("the model used all its turns without confirming a final".into()), ..Default::default() };
+        assert!(matches!(decide(&out_of_turns, None, false), Outcome::NoFit { .. }));
         let cancelled = AgentRun { error: Some("The AI operation was cancelled.".into()), ..Default::default() };
         let Outcome::NoFit { reason } = decide(&cancelled, None, false) else { panic!() };
         assert_eq!(reason, "Cancelled.");
@@ -661,8 +706,8 @@ mod tests {
         });
         let job = Job::start(req, slow, None, "f".into(), &ctx);
         std::thread::sleep(std::time::Duration::from_millis(10));
-        let Some(Outcome::NoFit { reason }) = job.poll(std::time::Duration::ZERO) else { panic!("over the limit") };
-        assert!(reason.contains("too long"));
+        let Some(Outcome::Failed { reason }) = job.poll(std::time::Duration::ZERO) else { panic!("over the limit is a failure to finish") };
+        assert!(reason.contains("took longer"));
         for _ in 0..400 {
             if seen.load(Ordering::Relaxed) {
                 break;

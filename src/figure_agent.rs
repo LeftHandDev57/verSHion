@@ -488,9 +488,16 @@ fn geometry_warnings(r:&Rendered)->String{r.geometry.as_ref().filter(|g|!g.warni
 
 const SOURCE_PLOT_CONFLICT: &str = "Source plot contract conflict:";
 
-fn source_plot_check(id:&str,r:&Rendered,source:Option<&Json>)->Option<Json>{
+/// The judge's last word in "Make editable with AI" (catalog only): the teacher reviews style, so
+/// only a change of meaning is a mismatch. It overrides the style rules above for this mode.
+const JUDGE_STYLE_WAIVED: &str = " THIS FIGURE IS FOR A TEACHER WHO REVIEWS IT BEFORE USE, AND STYLE IS ALLOWED TO DIFFER. This overrides every style rule above: axis arrowheads (present, absent or a different kind), an axis tail past the last gridline, line weight, colours, marker shape and size, grid line weight, colour or spill, font, and small shifts of layout or position are NOT mismatches. Reject only a change of meaning: a missing, extra or moved data point, curve or shape; a missing or wrong axis label, title, label or value; a wrong scale, tick value, range or unit; or any added content (a title, caption, answer, solution mark or extra point).";
+
+/// `relax` ("Make editable with AI", catalog only): style differences are waived, meaning still
+/// blocks (see [`plot_contract::weight`]).
+fn source_plot_check(id:&str,r:&Rendered,source:Option<&Json>,relax:bool)->Option<Json>{
     let source=source.filter(|v|!v.is_null())?;
     let mut check=serde_json::to_value(plot_contract::check(source,id,r.drawing.as_ref())).unwrap_or_else(|e|json!({"status":"error","issues":[{"feature":"application_check","detail":format!("The source/drawing check could not be recorded: {e}")}]}));
+    if relax { plot_contract::waive_style(&mut check); }
     check["generator"]=json!(id);
     check["preview_png_sha256"]=json!(trace::digest(&r.png));
     check["preview_spec_sha256"]=json!(trace::digest(&serde_json::to_vec(&r.spec).unwrap_or_default()));
@@ -506,6 +513,11 @@ fn source_plot_conflict(check:&Json)->Option<String>{
 }
 
 fn render_feedback_with_contract(id:&str,r:&Rendered,source:Option<&Json>)->String {
+    render_feedback_relaxed(id,r,source,false)
+}
+
+/// [`render_feedback_with_contract`], with style differences waived when `relax`.
+fn render_feedback_relaxed(id:&str,r:&Rendered,source:Option<&Json>,relax:bool)->String {
     let mut t = format!("Rendered {id}. Values used: {}.", serde_json::to_string(&r.spec.params).unwrap_or_default());
     if r.notes.is_empty() {
         t.push_str(" Every value was applied as asked.");
@@ -523,8 +535,11 @@ fn render_feedback_with_contract(id:&str,r:&Rendered,source:Option<&Json>)->Stri
             t.push_str(" Field diagnostics describe clipping of this candidate's actual authored marks. The field_clip_padding report gives the total SVG-pixel margin and additional room needed to retain those same centerlines or conservative round-cap envelopes; it is not a source measurement. If the source shows whole supplied marks, use enough explicit field_clip_padding to retain their endpoints and caps, then inspect the new preview at all four borders. A positive padding value alone does not prove the marks are whole. Do not widen the axes to repair clipping: Column directions samples rows from ymin/ymax, so that can add source-absent rows. If the required margin exceeds the supported limit or canvas, report the actual limitation rather than silently shortening marks. The source may intentionally clip marks, so these numbers are advisory: never an instruction to expand automatically, and not a source verdict.");
         }
     }
-    if let Some(check)=source_plot_check(id,r,source){
+    if let Some(check)=source_plot_check(id,r,source,relax){
         t.push_str(&format!("\nApplication check of unverified source-only plot assertions against this candidate: {check}. Known contradictions prevent finishing; unsupported checks are not a source match. Recheck the original pixels. Correct a real difference, or decline with the source-reading problem rather than inventing a compliant picture."));
+        if relax {
+            t.push_str(" In this mode style differences (axis arrowheads or plain ends, axis tails past the grid, grid spill, line weight, colours, marker style, font, small shifts) are allowed and listed as waived_style; the teacher reviews style. Keep every point, curve, label, title, scale, tick value and unit, and add nothing.");
+        }
     }
     t
 }
@@ -919,7 +934,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                         shown.push(r.spec.clone());
                         limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                         out.steps.push(StepLog {tool:"render_figure".into(),summary:format!("{id} (automatic final preview); spec={}",serde_json::to_string(&r.spec).unwrap_or_default())});
-                        let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}{}{}\n({} turns left)",render_feedback_with_contract(id,&r,source_plot),render_echo_text(&r,cheap),clip_check::reply_text(&r),limit-step-1));
+                        let mut t = Turn::new("user", format!("Your final parameters had not been rendered and shown in this attempt. Inspect this actual PNG and its metadata. Confirm the same parameters with final, or correct and render them; changing final parameters requires another preview.\n{}{}{}\n({} turns left)",render_feedback_relaxed(id,&r,source_plot,cheap.catalog_only),render_echo_text(&r,cheap),clip_check::reply_text(&r),limit-step-1));
                         t.images.push(r.png.clone());
                         turns.push(t);
                         // An automatic preview is not a confirmed final. In particular, a
@@ -940,7 +955,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                         out.error=Some(clip_check::failure_text(report));
                         return out;
                     }
-                    if let Some(check)=source_plot_check(id,&r,source_plot) {
+                    if let Some(check)=source_plot_check(id,&r,source_plot,cheap.catalog_only) {
                         out.source_plot_check=Some(check.clone());
                         if let Some(reason)=source_plot_conflict(&check) {
                             out.steps.push(StepLog{tool:"final".into(),summary:format!("rejected: {reason}")});
@@ -1010,7 +1025,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
                 Ok(r) => {
                     let id = args.get("id").and_then(Json::as_str).unwrap_or("");
                     let r = if cheap.clip_check { clip_check::check(id, args.get("params").unwrap_or(&Json::Null), has_reference, r) } else { r };
-                    let t = format!("{}{}{}", render_feedback_with_contract(id, &r,source_plot), render_echo_text(&r, cheap), clip_check::reply_text(&r));
+                    let t = format!("{}{}{}", render_feedback_relaxed(id, &r,source_plot,cheap.catalog_only), render_echo_text(&r, cheap), clip_check::reply_text(&r));
                     let summary = if r.notes.is_empty() { id.to_string() } else { format!("{id} ({} adjusted)", r.notes.len()) };
                     let summary = if r.clip.is_some() { format!("{summary} (ink cut at the canvas edge)") } else if r.refit.is_some() { format!("{summary} (canvas refit)") } else { summary };
                     let png = r.png.clone();
@@ -1050,7 +1065,7 @@ If anything the request asked for is not in the figure (a value beyond the gener
             out.error=Some(format!("Stopped at the turn limit, and {}",clip_check::failure_text(r.clip.as_ref().unwrap())));
         }
         Some(r) => {
-            if let Some(check)=source_plot_check(&r.spec.id,&r,source_plot) {
+            if let Some(check)=source_plot_check(&r.spec.id,&r,source_plot,cheap.catalog_only) {
                 out.error=source_plot_conflict(&check);
                 out.source_plot_check=Some(check);
             }
@@ -1152,6 +1167,9 @@ Image 1 is the figure that was made."#
         if reference.is_some() {
             prompt.push_str(" Unless the request states that arrowhead style is selectable for this figure, arrowhead STYLE is not a changed given: open (chevron or barbed) versus filled (solid triangle) heads, and their size, are cosmetic, while a missing, extra or reversed arrowhead remains a mismatch. For line-and-angle diagrams, endpoints, slopes and label offsets need not be pixel-exact: the redraw keeps the source when every line and ray, every vertex, join and crossing, each label inside the same angle sector it names in the source, and every supplied measure are present and uncontradicted. Small shifts that change none of these (a few percent of the figure size) are cosmetic and alone do not justify matches=false. A label moved into a different sector, a changed crossing or join, an added kink or curvature, or an angle that visibly contradicts its printed measure remain mismatches.");
             prompt.push_str(" Apply the established source-fidelity criterion, not pixel-identical typography: minor font, stroke-weight or arrowhead styling, and small changes to the unlabelled tail of an arrowed axis, alone are not changed givens. Do not claim a changed numeric range merely from an unlabelled axis tail when every source gridline and tick value is retained. Missing arrows, extra/missing gridlines, changed ranges, labels, units, supplied-curve endpoints, given marks, connectivity or meaningful contacts remain mismatches. Read signs literally from the images, including small minus strokes; nearby grid stubs and white text backing can be misleading. Do not infer a sign from axis position or conventional expectations. If essential evidence remains unreadable, report that uncertainty and reject; never invent a confident difference. COSMETIC, never a reason for matches=false on its own: rendering style (a clean flat line drawing of a pictorial, shaded or 3D source is the expected editable form), colours and background, shading, the fill pattern, hatching, texture or tonal density of a solid area, the drawn detail of a pictured object or organism whose identity is carried by its printed name or by the question (a simple outline in the same place, with the same name, arrows and connections, keeps it), the body style of block or gradient arrows (their direction, ends and connections still count), decorative hardware, and extra surrounding context that the crop does not show but that changes neither what the figure means nor any value that can be read from it (for example a stand, post, base, frame, housing or pointer assembly around an instrument, or the rest of an apparatus beyond the crop). This exception applies only to such surrounding context; an added title, caption, text, value, answer, solution mark, curve or point is never cosmetic. MUST STILL MATCH: every scale with its graduations, subdivisions and units, the position of each pointer, rider, needle, meniscus or liquid level, every value and label (including numbers or words printed beside the drawing's rows or parts, a line of text printed inside it, numbered answer lines at the ends of its leaders, and every blank answer line printed inside the drawing), every operator sign as printed (÷ is not +), and anything a question depends on. A rider or level in a different place, or missing subdivision ticks, remains a mismatch. A flat or vertical stretch of a plotted line that runs along a gridline is still part of the line and must be drawn as the line, not left to the gridline; a missing stretch is a mismatch. List concrete material differences, not cosmetic differences alone, in problems. Settle each possible difference against Image 2 before you write it: leave out anything Image 2 shows to be the same (text printed in Image 2 is part of the source, never an addition), never list a retraction or correction as a problem, and when no material difference remains answer matches=true.");
+        }
+        if reference.is_some() && self.cfg.catalog_only {
+            prompt.push_str(JUDGE_STYLE_WAIVED);
         }
         let mut turn=Turn::new("user",prompt);
         turn.images=images.iter().map(|image|image.to_vec()).collect();
@@ -1364,7 +1382,7 @@ mod tests {
         let mut source=source_requiring_right_shaft_overhang();source["axis_overhang"]["x_positive"]=json!("not_applicable");source["points_present"]=json!("yes");source["point_axis_contact"]["y"]=json!("yes");
         let params=json!({"axes_mode":"Manual","xmin":0,"xmax":8,"xstep":1,"ymin":0,"ymax":8,"ystep":1,"pts":"1,5","point_radius":4,"point_outline":false,"point_color":"#0000ff","fit":false,"eq":false,"rval":false});
         let rendered=render("scatterplot",&params).unwrap();let before=rendered.spec.clone();
-        let check=source_plot_check("scatterplot",&rendered,Some(&source)).unwrap();
+        let check=source_plot_check("scatterplot",&rendered,Some(&source),false).unwrap();
         assert!(check["issues"].as_array().unwrap().iter().any(|i|i["feature"]=="point_axis_contact.y"),"{check}");
         assert_eq!(rendered.spec,before);assert_eq!(check["preview_png_sha256"],json!(trace::digest(&rendered.png)));
     }
@@ -1373,7 +1391,7 @@ mod tests {
     fn unsupported_plot_checks_do_not_turn_a_registered_geometry_template_into_a_failure(){
         let params=json!({"diagram":{"nodes":{"A":[20,20],"B":[100,100]},"segments":[{"from":"A","to":"B"}]}});
         let rendered=render("geometry-diagram",&params).unwrap();let source=source_requiring_right_shaft_overhang();
-        let check=source_plot_check("geometry-diagram",&rendered,Some(&source)).unwrap();
+        let check=source_plot_check("geometry-diagram",&rendered,Some(&source),false).unwrap();
         assert_eq!(check["status"],"unsupported");assert_eq!(check["checked"],0);
         assert!(!check["unsupported"].as_array().unwrap().is_empty());assert!(source_plot_conflict(&check).is_none());
     }
