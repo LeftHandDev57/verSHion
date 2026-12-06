@@ -424,6 +424,7 @@ impl App {
                         school: "Chico High".into(),
                         status: crate::share::api::Status::Approved,
                         trust: "teacher".into(),
+                        linked: false,
                     });
                     app.account.model.page = crate::share::model::Page::Status;
                     Screen::Account

@@ -13,7 +13,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use super::{NOT_SET_UP, PurgeEntry, ShareSettings};
-use super::api::{self, ApiError, Flow, Link, LinkKind, Me, Profile, Status};
+use super::api::{self, ApiError, Flow, Link, LinkKind, Me, Methods, Profile, Status};
 use super::client::{Client, Confirmed};
 use super::secret::Secret;
 use super::transport::{LocalFuture, Mode};
@@ -147,6 +147,8 @@ pub enum Outcome {
     Credits(Result<super::api::Credits, ApiError>),
     SignedIn(Result<Me, ApiError>),
     SignedUp(Result<(), ApiError>),
+    /// How people may sign in (`GET /auth/methods`); an error leaves the pages as they are.
+    Methods(Result<Methods, ApiError>),
     Resent(Result<(), ApiError>),
     Confirmed(Result<Confirmed, ApiError>),
     Forgot(Result<(), ApiError>),
@@ -158,6 +160,8 @@ pub enum Outcome {
     Deleted(Result<(), ApiError>),
     Reapplied(Result<(), ApiError>),
     Applied(Result<(), ApiError>),
+    /// A password account joined to a LeftHandDev identity.
+    Linked(Result<(), ApiError>),
 }
 
 /// How jobs run. `Background`: a thread natively, `spawn_local` in the browser. `Inline`: to
@@ -237,11 +241,19 @@ pub const LINK_CONFIRMED: &str = "The address from this link is confirmed and it
 pub const LINK_RESET: &str = "The password of the account in this link is changed, and its devices were signed out. If you \
      did not request this on this device, ignore it. Otherwise sign in with the new password.";
 
+/// Said when a password form is sent (or a password page asked for) after the server switched passwords off.
+pub const PASSWORDS_OFF: &str = "Passwords are switched off. Sign in with LeftHandDev.";
+
 const OTHER_ACCOUNT: &str = "That link was for a different account than the one signed in here. It was used for that \
      account only; your session here was not changed.";
 
 /// Retry a failed keychain delete this often while the screen is open.
 const PURGE_RETRY: Duration = Duration::from_secs(2);
+
+/// Pages that only exist for passwords: sign-up, the emailed links, reset and the device code.
+fn is_password_page(page: Page) -> bool {
+    matches!(page, Page::SignUp | Page::CheckEmail(_) | Page::Confirm | Page::Forgot | Page::Reset | Page::Enrol)
+}
 
 /// What a job may send before it finishes (sign-out reports the local wipe at once).
 type Early = Box<dyn Fn(Outcome) + Send>;
@@ -286,6 +298,11 @@ pub struct AccountModel {
     link_page: Option<(Page, Option<String>)>,
     pub poller: Poller,
     repaint: Option<Arc<dyn Fn() + Send + Sync>>,
+    /// How people may sign in, as the server last said (`GET /auth/methods`); unknown until it answers.
+    pub methods: Option<Methods>,
+    methods_asked: bool,
+    /// Opens the LeftHandDev sign-in (a browser); tests put a canned one here.
+    pub lhd_begin: fn(super::rauthy::Prompt) -> Result<super::rauthy::Login, ApiError>,
 }
 
 impl Default for AccountModel {
@@ -344,7 +361,41 @@ impl AccountModel {
             link_page: None,
             poller: Poller::default(),
             repaint: None,
+            methods: None,
+            methods_asked: false,
+            lhd_begin: super::rauthy::begin,
         }
+    }
+
+    /// Password sign-in, sign-up and reset are offered (the server has not switched them off). True while unknown: if
+    /// the answer never comes, the app behaves as it always did.
+    pub fn password_login(&self) -> bool {
+        self.methods.is_none_or(|m| m.password)
+    }
+
+    /// The LeftHandDev button is offered: what the server said, else what this build was made for.
+    pub fn lefthanddev_offered(&self) -> bool {
+        self.methods.map_or_else(super::rauthy::enabled, |m| m.lefthanddev)
+    }
+
+    /// Asks the server how people may sign in, once per opening of the screen (the pages call this every frame). A
+    /// failed or unreadable answer is not asked again and changes nothing: the pages stay as they always were.
+    pub fn want_methods(&mut self) {
+        if self.methods_asked || self.side.is_some() {
+            return;
+        }
+        let Some(c) = self.client.clone() else { return };
+        self.methods_asked = true;
+        self.spawn_side(c, Box::new(|c, _| Box::pin(async move { Outcome::Methods(c.methods().await) })));
+    }
+
+    /// A password page was asked for, or a password form sent, while the server has passwords off.
+    fn refuse_password_page(&mut self) -> bool {
+        if self.password_login() {
+            return false;
+        }
+        self.notice = Some(Notice::Error(PASSWORDS_OFF.into()));
+        true
     }
 
     pub fn with_server_mode(mut self, mode: ServerMode) -> AccountModel {
@@ -498,6 +549,8 @@ impl AccountModel {
         self.client_gen += 1;
         self.me = None;
         self.trusted = false;
+        self.methods = None;
+        self.methods_asked = false;
         self.page = Page::Opening;
         let pending: Vec<String> = self
             .settings
@@ -553,11 +606,15 @@ impl AccountModel {
 
     pub fn close(&mut self) {
         self.open = false;
+        // The switch may be flipped while the screen is closed: it is asked again when it opens.
+        self.methods_asked = false;
         self.poller.stop();
         self.forms.wipe_secrets();
     }
 
     pub fn go(&mut self, page: Page) {
+        // With passwords off there is one way in: the pages that take, set or reset a password lead back to sign-in.
+        let page = if !self.password_login() && is_password_page(page) { Page::SignIn } else { page };
         if page != self.page {
             self.forms.wipe_secrets();
             self.notice = None;
@@ -837,6 +894,18 @@ impl AccountModel {
                 }
             }
             Outcome::Upkept => {}
+            Outcome::Methods(Ok(m)) => {
+                self.methods = Some(m);
+                if let Some(c) = &self.client {
+                    c.set_methods(m);
+                }
+                // A password page that was open when the answer came is not one any more.
+                if !m.password && is_password_page(self.page) {
+                    self.page = Page::SignIn;
+                    self.forms.wipe_secrets();
+                }
+            }
+            Outcome::Methods(Err(_)) => {}
             // A balance that could not be read is left out: the page shows no balance rather than a wrong one.
             Outcome::Credits(r) => self.credits = r.ok(),
             Outcome::Purged(left) => {
@@ -1023,6 +1092,15 @@ impl AccountModel {
                 self.spawn(Box::new(|c, _| Box::pin(async move { Outcome::Me(c.me().await) })));
             }
             Outcome::Applied(Err(e)) => self.fail(&e, Flow::Apply),
+            Outcome::Linked(Ok(())) => {
+                self.forms.wipe_secrets();
+                self.notice = Some(Notice::Info("LeftHandDev is linked. From now on you can sign in with it, too.".into()));
+                self.spawn(Box::new(|c, _| Box::pin(async move { Outcome::Me(c.me().await) })));
+            }
+            Outcome::Linked(Err(e)) => {
+                self.forms.wipe_secrets();
+                self.fail(&e, Flow::Link);
+            }
         }
     }
 
@@ -1061,7 +1139,7 @@ impl AccountModel {
 
     pub fn submit_rauthy_sign_in(&mut self) {
         if !self.ready() || !self.credentials_allowed() { return; }
-        let login = match super::rauthy::begin() {
+        let login = match (self.lhd_begin)(super::rauthy::Prompt::Normal) {
             Ok(login) => login,
             Err(error) => {
                 self.notice = Some(Notice::Error(error.message(Flow::SignIn)));
@@ -1079,6 +1157,9 @@ impl AccountModel {
     }
 
     pub fn submit_sign_in(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.credentials_allowed() || !self.need(self.email_problem()) {
             return;
         }
@@ -1100,6 +1181,9 @@ impl AccountModel {
     }
 
     pub fn submit_sign_up(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.credentials_allowed() || !self.need(self.email_problem()) {
             return;
         }
@@ -1113,6 +1197,9 @@ impl AccountModel {
     }
 
     pub fn submit_resend(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.need(self.email_problem()) {
             return;
         }
@@ -1121,6 +1208,9 @@ impl AccountModel {
     }
 
     pub fn submit_confirm(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.credentials_allowed() {
             return;
         }
@@ -1147,6 +1237,9 @@ impl AccountModel {
     }
 
     pub fn submit_forgot(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.need(self.email_problem()) {
             return;
         }
@@ -1155,6 +1248,9 @@ impl AccountModel {
     }
 
     pub fn submit_reset(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.credentials_allowed() {
             return;
         }
@@ -1179,6 +1275,9 @@ impl AccountModel {
 
     /// Redeems the code, then signs in with it (the email is the sign-in form's).
     pub fn submit_enrol(&mut self) {
+        if self.refuse_password_page() {
+            return;
+        }
         if !self.ready() || !self.credentials_allowed() {
             return;
         }
@@ -1276,6 +1375,28 @@ impl AccountModel {
             self.notice = Some(Notice::Error("Tick the box to confirm that the account should be deleted.".into()));
             return;
         }
+        // Passwords are switched off: no password is asked for. A fresh LeftHandDev sign-in becomes the five-minute sudo
+        // token, and that is what the server wants for the deletion.
+        if !self.password_login() {
+            let login = match (self.lhd_begin)(super::rauthy::Prompt::Fresh) {
+                Ok(login) => login,
+                Err(error) => {
+                    self.notice = Some(Notice::Error(error.message(Flow::Delete)));
+                    return;
+                }
+            };
+            self.forms.delete_ack = false;
+            self.spawn(Box::new(move |c, _| Box::pin(async move {
+                let result = async {
+                    let (code, verifier, nonce) = login.finish().await?;
+                    let sudo = c.reauth_rauthy(&code, &verifier, &nonce).await?;
+                    c.delete_account_confirmed(&sudo).await
+                }
+                .await;
+                Outcome::Deleted(result)
+            })));
+            return;
+        }
         if self.forms.password.is_empty() {
             self.notice = Some(Notice::Error("Enter your password to delete the account.".into()));
             return;
@@ -1283,5 +1404,38 @@ impl AccountModel {
         let pw = Secret::new(self.forms.password.clone());
         self.forms.delete_ack = false;
         self.spawn(Box::new(move |c, _| Box::pin(async move { Outcome::Deleted(c.delete_account(&pw).await) })));
+    }
+
+    /// A password account joins the LeftHandDev identity it signs in with there (when the two addresses differ, signing
+    /// in with LeftHandDev would otherwise start a second account). The password is asked again, and LeftHandDev is asked
+    /// to sign the person in afresh, so the server can tell they are here now.
+    pub fn submit_link_lhd(&mut self) {
+        if !self.ready() || !self.credentials_allowed() {
+            return;
+        }
+        if !self.password_login() {
+            self.notice = Some(Notice::Error(PASSWORDS_OFF.into()));
+            return;
+        }
+        if self.forms.password.is_empty() {
+            self.notice = Some(Notice::Error("Enter your password to link LeftHandDev.".into()));
+            return;
+        }
+        let password = Secret::new(self.forms.password.clone());
+        let login = match (self.lhd_begin)(super::rauthy::Prompt::Fresh) {
+            Ok(login) => login,
+            Err(error) => {
+                self.notice = Some(Notice::Error(error.message(Flow::Link)));
+                return;
+            }
+        };
+        self.spawn(Box::new(move |c, _| Box::pin(async move {
+            let result = async {
+                let (code, verifier, nonce) = login.finish().await?;
+                c.link_rauthy(&code, &verifier, &nonce, &password).await
+            }
+            .await;
+            Outcome::Linked(result)
+        })));
     }
 }
