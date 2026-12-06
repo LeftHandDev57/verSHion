@@ -304,7 +304,7 @@ mod tests {
                 .is_some_and(|d| d.origin == "printed_on_page" && d.from_page == Some(1))
         }));
         assert!(imported.doc.questions.iter().all(|q| q.stem.contains(TASK)));
-        let context = empty.after_page(1, &imported.items);
+        let context = empty.after_page(1, &imported.items, "");
         assert_eq!(context.directions[0].text, TASK);
         let no_task = json!({"directions":[],"mappings":[decision("item0","not_printed",None),decision("item1","not_printed",None)]});
         let inherited = json!({"mappings":[{"key":"item0","direction":0,"reason":"Continues this exact source group."},{"key":"item1","direction":0,"reason":"Continues this exact source group."}]});
@@ -340,7 +340,7 @@ mod tests {
                     && d.from_page == Some(1)))
         );
         assert_eq!(
-            context.after_page(2, &imported.items).directions[0],
+            context.after_page(2, &imported.items, "").directions[0],
             context.directions[0]
         );
     }

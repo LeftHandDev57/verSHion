@@ -580,6 +580,14 @@ def summarize(cases,results,threshold):
             'expected_figures':figures_total,'recreated_figures':figures_ok,'metrics':metrics,'gates':gates,
             'accepted':all(gates.values()),'accuracy_claim':'No mathematical accuracy certification from counts, serialization, or a model judging its own figures.'}
 
+def provider_denied(detail):
+    return any(f'answered {status}:' in (detail or '') for status in (401,402,403,429))
+
+
+def page_provider_denied(page):
+    return provider_denied(page.get('error')) or any(provider_denied(w) for w in page.get('warnings') or [])
+
+
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--manifest',type=Path,required=True);ap.add_argument('--gold',type=Path,default=ROOT/'tests/worksheet_banks/cases.json')
@@ -659,7 +667,7 @@ def main():
                     detail=(directory/'stderr.log').read_text()[-1600:]
                     result['error']='Import process exited '+str(p.returncode)+': '+detail
                 details=result.get('error','')+' '.join(result.get('warnings',[]))
-                if any(marker in details for marker in ['answered 401:','answered 402:','answered 403:','answered 429:']):provider_blocked.set()
+                if provider_denied(details):provider_blocked.set()
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid,signal.SIGKILL);p.wait();result={'status':'timeout','error':'Page import exceeded time budget'}
             except Exception as e:result={'status':'failed','error':str(e)}
@@ -686,7 +694,10 @@ def main():
             if previous.get('cache_id')==cache_id and previous.get('status')=='completed':
                 try:
                     assert sha(store/'banks.json')==previous['bank_sha256'] and sha(store/'trace.json')==previous['trace_sha256']
-                    return per_case(json.loads((store/'trace.json').read_text()),{'cache_hit':True,'seconds':0})
+                    trace=json.loads((store/'trace.json').read_text())
+                    # Keep interrupted evidence replayable, but let a live run retry after a reset.
+                    if a.replay or not any(page_provider_denied(page) for page in trace['pages']):
+                        return per_case(trace,{'cache_hit':True,'seconds':0})
                 except (OSError,ValueError,AssertionError):pass
         failure=lambda status,extra={}:{c['id']:dict({'status':status,'seconds':0,'import_mode':'document','document':source_id,'cache_id':cache_id},**extra) for c in doc_cases}
         if a.replay:return failure('cache_missing_or_invalid')
@@ -704,7 +715,7 @@ def main():
                 p.wait(timeout=budget)
                 if p.returncode==0:status='completed'
                 else:error='Import process exited '+str(p.returncode)+': '+(directory/'stderr.log').read_text()[-1600:]
-                if any(m in (error or '') for m in ['answered 401:','answered 402:','answered 403:','answered 429:']):provider_blocked.set()
+                if provider_denied(error):provider_blocked.set()
             except subprocess.TimeoutExpired:
                 os.killpg(p.pid,signal.SIGKILL);p.wait();status='timeout';error='Document import exceeded its time budget of %d seconds (%d pages x %d)'%(budget,len(doc_cases),a.timeout)
             except Exception as e:error=str(e)
@@ -712,6 +723,9 @@ def main():
         if status=='completed':
             try:
                 trace=json.loads((store/'trace.json').read_text())
+                # Document mode can exit successfully after recording individual page failures.
+                if any(page_provider_denied(page) for page in trace['pages']):
+                    provider_blocked.set()
                 write(state,{'status':'completed','cache_id':cache_id,'bank_sha256':sha(store/'banks.json'),'trace_sha256':sha(store/'trace.json'),'seconds':seconds,'timing':timing,'budget_seconds':budget})
                 return per_case(trace,{'cache_hit':False,'seconds':seconds,'document_seconds':seconds,'timing':timing,'budget_seconds':budget})
             except (OSError,ValueError) as e:status='failed';error=str(e)

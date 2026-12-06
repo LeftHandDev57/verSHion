@@ -1,0 +1,2 @@
+Thread mcp:0f94a27a-71c5-4121-aec0-c12c47f2e84a stopped with status failed: The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account.
+exit=1

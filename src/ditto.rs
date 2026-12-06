@@ -411,6 +411,28 @@ pub struct DocContext {
     pub directions: Vec<ContextDirection>,
 }
 
+/// Document-wide directions from a Ditto page that explicitly prints no questions.
+pub(crate) fn cover_directions(reply: &str) -> Vec<String> {
+    let Some(raw) = json_object(reply) else { return Vec::new(); };
+    let report = raw.get("report").or_else(|| raw.pointer("/bank/report"));
+    let unconverted = report.and_then(|report| report.get("unconverted"));
+    if raw["format"].as_str() != Some(FORMAT)
+        || !raw.pointer("/bank/questions").and_then(Value::as_array).is_some_and(Vec::is_empty)
+        || !unconverted.and_then(Value::as_array).is_some_and(Vec::is_empty)
+    {
+        return Vec::new();
+    }
+    raw.get("exams").or_else(|| raw.pointer("/bank/exams"))
+        .and_then(Value::as_array).into_iter().flatten()
+        .filter(|exam| exam.get("positions").and_then(Value::as_array).is_some_and(Vec::is_empty))
+        .flat_map(|exam| exam.get("sections").and_then(Value::as_array).into_iter().flatten())
+        .filter(|section| section.get("inheritedFromPage").is_none_or(Value::is_null))
+        .map(|section| text(section, "instructions"))
+        .filter(|instruction| !instruction.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 impl DocContext {
     pub fn is_empty(&self) -> bool {
         self.directions.is_empty()
@@ -436,8 +458,8 @@ impl DocContext {
         s
     }
 
-    /// The context for the next page: what this one learned, most recent last, at most four distinct directions.
-    pub fn after_page(&self, page_no: usize, items: &[SourceItem]) -> DocContext {
+    /// Carry up to four distinct directions from saved items or an explicit directions-only page.
+    pub fn after_page(&self, page_no: usize, items: &[SourceItem], reply: &str) -> DocContext {
         let mut next = self.clone();
         let mut order: Vec<(String, usize, Vec<String>, Vec<String>, Option<usize>)> = Vec::new();
         for item in items.iter().filter(|i| i.question_index.is_some()) {
@@ -472,6 +494,13 @@ impl DocContext {
             let text = last.headings.join("\n");
             if !order.iter().any(|(t, ..)| t.trim() == text.trim()) {
                 order.push((text, page_no, labels, last.headings.clone(), Some(page_no)));
+            }
+        }
+        // A cover page can introduce document-wide directions before the first question. Use
+        // only a reply that explicitly contains zero questions, not a page with dropped items.
+        if items.is_empty() {
+            for instruction in cover_directions(reply) {
+                order.push((instruction, page_no, Vec::new(), Vec::new(), None));
             }
         }
         for (text, page, labels, headings, heading_page) in order {
@@ -2513,7 +2542,39 @@ mod tests {
 
     fn page_one_context() -> DocContext {
         let first = import_text(&continuation_reply("Evaluate each expression.", None), None, 1, "w").unwrap();
-        DocContext { document: "arithmetic-fractions".into(), directions: Vec::new() }.after_page(1, &first.items)
+        DocContext { document: "arithmetic-fractions".into(), directions: Vec::new() }.after_page(1, &first.items, "")
+    }
+
+    #[test]
+    fn a_directions_only_cover_carries_its_instructions_without_creating_a_question() {
+        let instruction = "You may use a calculator.\nLeave any unknown answer blank.";
+        let cover = serde_json::json!({
+            "format": FORMAT,
+            "bank": {"name": "Placement Practice", "questions": []},
+            "exams": [{"name": "Placement Practice", "sections": [
+                {"title": "", "instructions": instruction}
+            ], "positions": []}],
+            "report": {"unconverted": [], "notes": []}
+        });
+        let reply = cover.to_string();
+        let first = import_text(&reply, None, 1, "w").unwrap();
+        assert!(first.doc.questions.is_empty() && first.items.is_empty());
+        let empty = DocContext { document: "placement-practice".into(), ..Default::default() };
+        let context = empty.after_page(1, &first.items, &reply);
+        assert_eq!(context.directions.len(), 1);
+        assert_eq!(context.directions[0].text, instruction);
+        assert!(context.directions[0].labels.is_empty());
+        assert!(context.prompt_block(2).contains("printed on page 1:"));
+        let next = import_text_in(&continuation_reply(instruction, Some(1)), None, 2, "w", Some(&context)).unwrap();
+        assert_eq!(next.doc.questions[0].stem, format!("{instruction}\n\n$(9)/(5) - (5)/(8)$"));
+        assert_eq!(next.items[0].directions.as_ref().unwrap().from_page, Some(1));
+
+        let mut dropped = cover;
+        dropped["report"]["unconverted"] = serde_json::json!([{"label": "1", "reason": "unreadable"}]);
+        assert!(empty.after_page(1, &[], &dropped.to_string()).is_empty());
+        dropped["report"] = serde_json::json!({});
+        dropped["bank"]["report"] = serde_json::json!({"unconverted": []});
+        assert!(empty.after_page(1, &[], &dropped.to_string()).is_empty());
     }
 
     #[test]
@@ -2563,7 +2624,7 @@ mod tests {
                 "positions":[{"question":"q1","section":0},{"question":"q2","section":1},{"question":"q3","section":1}]}]}).to_string();
         let first = import_text(&page1, None, 1, "w").unwrap();
         assert!(first.items[1].directions.is_none() && first.items[1].headings == ["True or False"], "{:?}", first.items[1]);
-        let context = DocContext { document: "review".into(), directions: Vec::new() }.after_page(1, &first.items);
+        let context = DocContext { document: "review".into(), directions: Vec::new() }.after_page(1, &first.items, "");
         let last = context.directions.last().expect("carried");
         assert_eq!((last.text.as_str(), last.page, last.labels.clone()), ("True or False", 1, vec!["12".to_string(), "13".to_string()]));
         // Page 2's leading items continue it.
@@ -2574,7 +2635,7 @@ mod tests {
         let got = import_text_in(&page2, None, 2, "w", Some(&context)).unwrap();
         assert!(got.doc.questions[0].stem.starts_with("True or False"), "{}", got.doc.questions[0].stem);
         // A page whose last section has its own directions carries only those, as before.
-        let plain = DocContext { document: "f".into(), directions: Vec::new() }.after_page(1, &import_text(&continuation_reply("Evaluate each expression.", None), None, 1, "w").unwrap().items);
+        let plain = DocContext { document: "f".into(), directions: Vec::new() }.after_page(1, &import_text(&continuation_reply("Evaluate each expression.", None), None, 1, "w").unwrap().items, "");
         assert_eq!(plain.directions.iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["Evaluate each expression."]);
     }
 
@@ -2587,7 +2648,7 @@ mod tests {
         let made_up = import_text_in(&continuation_reply("Round to two decimals.", Some(1)), None, 2, "w", Some(&context)).unwrap();
         assert_eq!(made_up.doc.questions[0].stem, "$(9)/(5) - (5)/(8)$");
         // The next page carries the newest task last and keeps the older one only as history.
-        let next = context.after_page(2, &fresh.items);
+        let next = context.after_page(2, &fresh.items, "");
         assert_eq!(next.directions.iter().map(|d| d.text.as_str()).collect::<Vec<_>>(), ["Evaluate each expression.", "Simplify each fraction."]);
     }
 
@@ -2670,7 +2731,7 @@ mod tests {
         reply["bank"]["questions"][0]["label"] = serde_json::json!(17);
         reply["bank"]["questions"][1]["label"] = serde_json::json!(18);
         let imported = import_text_in(&reply.to_string(), None, 2, "w", Some(&context)).unwrap();
-        let next = context.after_page(2, &imported.items);
+        let next = context.after_page(2, &imported.items, "");
         assert_eq!(next.directions[0], context.directions[0]);
         assert!(next.prompt_block(3).contains("printed on page 1, questions 15-16"));
         assert!(!next.prompt_block(3).contains("questions 17-18"));

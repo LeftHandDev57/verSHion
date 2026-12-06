@@ -1,0 +1,8 @@
+[21:10:47.503] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:cfddeffb-e29a-47a5-b41c-9e838236cbd5","runId":"run:thread:mcp%3Acfddeffb-e29a-47a5-b41c-9e838236cbd5:ordinal:1","status":"completed","reply":"11 lines written to `ui-r9/blind-r1/out/luna.jsonl`.","error":null}

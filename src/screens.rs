@@ -40,6 +40,9 @@ pub struct ImportFile {
     pub name: String,
     pub mime: String,
     pub bytes: Vec<u8>,
+    /// Unique staged PDF key and 1-based page number.
+    pub document_page: Option<(String, usize)>,
+    pub in_modal: bool,
 }
 
 // ---------- time ----------

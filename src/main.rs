@@ -333,7 +333,7 @@ fn main() -> Result<(), eframe::Error> {
         let listing = std::fs::read_to_string(&list).unwrap_or_else(|e| panic!("cannot read {list}: {e}"));
         let pages: Vec<Vec<u8>> = listing.lines().map(str::trim).filter(|l| !l.is_empty()).map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("cannot read {p}: {e}"))).collect();
         let document = vershion::env_var("VERSHION_DOCUMENT_ID").unwrap_or_else(|_| "document".into());
-        import_document_headless(&document, &pages);
+        import_document_headless(&document, &pages, true);
         return Ok(());
     }
     // The same bank creation path for an already rasterized worksheet page.
@@ -419,7 +419,8 @@ fn main() -> Result<(), eframe::Error> {
 fn import_pdf_headless(pdf: &str) {
     let bytes = std::fs::read(pdf).unwrap_or_else(|e| panic!("cannot read {pdf}: {e}"));
     let pages = platform::render_pdf_pages(&bytes).unwrap_or_else(|e| panic!("{e}"));
-    import_pages_headless(&pages);
+    let document = std::path::Path::new(pdf).file_name().and_then(|name| name.to_str()).unwrap_or("PDF");
+    import_document_headless(document, &pages, false);
 }
 
 fn import_pages_headless(pages: &[Vec<u8>]) {
@@ -430,12 +431,12 @@ fn import_pages_headless(pages: &[Vec<u8>]) {
     save_converted(converted, None);
 }
 
-fn import_document_headless(document: &str, pages: &[Vec<u8>]) {
+fn import_document_headless(document: &str, pages: &[Vec<u8>], retain_partial: bool) {
     let settings: Settings = store::load_json("settings.json").unwrap_or_default();
     let cfg = ai::AiCfg::from(&settings);
     let hint = vershion::env_var("VERSHION_IMPORT_HINT").unwrap_or_default();
     let mut read = ai::convert_documents(&[(document.to_string(), pages.to_vec())], &hint, &cfg, &|done, total| eprintln!("job: {done}/{total} pages read"));
-    save_converted(read.pop().unwrap_or_default(), Some(document));
+    save_converted(read.pop().unwrap_or_default(), retain_partial.then_some(document));
 }
 
 fn save_converted(converted: Vec<Result<ai::Converted, String>>, document: Option<&str>) {

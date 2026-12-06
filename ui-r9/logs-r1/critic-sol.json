@@ -1,0 +1,8 @@
+[21:07:35.847] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:0f94a27a-71c5-4121-aec0-c12c47f2e84a","runId":"run:thread:mcp%3A0f94a27a-71c5-4121-aec0-c12c47f2e84a:ordinal:1","status":"failed","reply":null,"error":"The 'gpt-6.1-sol' model is not supported when using Codex with a ChatGPT account."}

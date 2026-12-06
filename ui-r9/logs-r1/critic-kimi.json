@@ -1,0 +1,8 @@
+[21:05:11.199] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:75306620-eb03-43cf-935a-29864ec61183","runId":"run:thread:mcp%3A75306620-eb03-43cf-935a-29864ec61183:ordinal:1","status":"completed","reply":"11 lines written to ui-r9/blind-r1/out/kimi.jsonl\n\nNote: my first batch of appends silently vanished (only the probe and rewrite persisted, verified twice), so the file was rewritten in one pass with all 11 verdicts. Also, in both pairs (P01, P02) the A and B images rendered as visually identical screenshots, so both were scored as \"tie\" with identical numbers.","error":null}

@@ -1,0 +1,249 @@
+[
+{
+"id": "P01",
+"model": "luna",
+"kind": "pair",
+"partner": null,
+"screen": "welcome",
+"view": "narrow",
+"what": "Landing page",
+"better": "ours",
+"ours": {
+"hierarchy": 7,
+"spacing": 6,
+"type": 7,
+"state": 5
+},
+"ref": {
+"hierarchy": 6,
+"spacing": 4,
+"type": 7,
+"state": 5
+},
+"gap": "The viewport cuts off the fourth step mid-copy at the bottom, leaving the page visibly unfinished."
+},
+{
+"id": "P02",
+"model": "luna",
+"kind": "pair",
+"partner": null,
+"screen": "settings",
+"view": "narrow",
+"what": "Account settings",
+"better": "ref",
+"ours": {
+"hierarchy": 6,
+"spacing": 6,
+"type": 7,
+"state": 4
+},
+"ref": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 8
+},
+"gap": "The server-address setting has no visible input or control, so the explanatory sentence offers no way to configure sharing."
+},
+{
+"id": "P03",
+"model": "luna",
+"kind": "pair",
+"partner": null,
+"screen": "account",
+"view": "desktop",
+"what": "Account settings",
+"better": "ours",
+"ours": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 8
+},
+"ref": {
+"hierarchy": 6,
+"spacing": 7,
+"type": 7,
+"state": 5
+},
+"gap": "The feature cards are uneven in height, with the Hosted AI card extending below its neighbors."
+},
+{
+"id": "P04",
+"model": "luna",
+"kind": "pair",
+"partner": null,
+"screen": "settings",
+"view": "desktop",
+"what": "Account settings",
+"better": "ours",
+"ours": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 8
+},
+"ref": {
+"hierarchy": 6,
+"spacing": 5,
+"type": 7,
+"state": 7
+},
+"gap": "The settings panel leaves a broad empty area to the right of the server-address field and Save control."
+},
+{
+"id": "P05",
+"model": "luna",
+"kind": "pair",
+"partner": null,
+"screen": "welcome",
+"view": "desktop",
+"what": "Landing page",
+"better": "ours",
+"ours": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 5
+},
+"ref": {
+"hierarchy": 6,
+"spacing": 5,
+"type": 7,
+"state": 5
+},
+"gap": "The lower page content falls below the viewport, hiding the footer links visible in the same screen on A."
+},
+{
+"id": "P06",
+"model": "luna",
+"kind": "pair",
+"partner": null,
+"screen": "account",
+"view": "narrow",
+"what": "Account settings",
+"better": "ours",
+"ours": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 8
+},
+"ref": {
+"hierarchy": 6,
+"spacing": 7,
+"type": 7,
+"state": 6
+},
+"gap": "The save button is disabled before an address is entered, but its pale styling is only slightly distinct from the surrounding card."
+},
+{
+"id": "P07",
+"model": "luna",
+"kind": "control",
+"screen": "exams",
+"view": "desktop",
+"better": "tie",
+"A": {
+"hierarchy": 7,
+"spacing": 6,
+"type": 7,
+"state": 7
+},
+"B": {
+"hierarchy": 7,
+"spacing": 6,
+"type": 7,
+"state": 7
+}
+},
+{
+"id": "P08",
+"model": "luna",
+"kind": "control",
+"screen": "bank",
+"view": "desktop",
+"better": "tie",
+"A": {
+"hierarchy": 8,
+"spacing": 8,
+"type": 8,
+"state": 8
+},
+"B": {
+"hierarchy": 8,
+"spacing": 8,
+"type": 8,
+"state": 8
+}
+},
+{
+"id": "P09",
+"model": "luna",
+"kind": "mirror",
+"partner": "P05",
+"screen": "welcome",
+"view": "desktop",
+"what": "Landing page",
+"better": "ref",
+"ours": {
+"hierarchy": 6,
+"spacing": 5,
+"type": 7,
+"state": 5
+},
+"ref": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 5
+},
+"gap": "The four workflow cards sit in oversized columns with substantial unused space beneath their short copy."
+},
+{
+"id": "P10",
+"model": "luna",
+"kind": "mirror",
+"partner": "P04",
+"screen": "settings",
+"view": "desktop",
+"what": "Account settings",
+"better": "tie",
+"ours": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 8
+},
+"ref": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 8
+},
+"gap": "The server-address field and disabled Save button sit high in a wide panel, leaving most of its right side empty."
+},
+{
+"id": "P11",
+"model": "luna",
+"kind": "mirror",
+"partner": "P01",
+"screen": "welcome",
+"view": "narrow",
+"what": "Landing page",
+"better": "ref",
+"ours": {
+"hierarchy": 6,
+"spacing": 5,
+"type": 7,
+"state": 5
+},
+"ref": {
+"hierarchy": 7,
+"spacing": 7,
+"type": 7,
+"state": 5
+},
+"gap": "The broad blank space between the hero note and HOW IT WORKS pushes the workflow cards down the viewport."
+}
+]

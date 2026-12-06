@@ -1,0 +1,28 @@
+PARSED
+  luna      11 of 11  missing -
+
+CONTROLS  (the same image twice: the score gap is the judge measuring itself)
+  luna      exams A=6.75 B=6.75 error=0.00 verdict=tie
+  luna      bank  A=8.00 B=8.00 error=0.00 verdict=tie
+  error by judge: {'luna': 0.0}   (0.00-0.50 trustworthy, over 1.0 unusable)
+
+MIRRORS  (the same pair, sides swapped: a judge that keeps picking the left image is caught here)
+  luna      welcome              desktop ours  then ref    <- FLIPPED
+  luna      settings             desktop ours  then tie    <- FLIPPED
+  luna      welcome              narrow  ours  then ref    <- FLIPPED
+  agrees with itself under swap: {'luna': '0/3'}
+
+PAIRS
+  account              desktop lu:ours
+  account              narrow  lu:ours
+  settings             desktop lu:ours
+  settings             narrow  lu:ref
+  welcome              desktop lu:ours
+  welcome              narrow  lu:ours
+  votes {'ours': 5, 'ref': 1}  pairs won 5/6
+
+BY JUDGE
+  luna      ours= 5 ref= 1 tie= 0
+
+OUR MEAN, desktop light (pairs and singles; controls and mirrors excluded)
+  screen                 n  mean  trimmed  H    S    T    St

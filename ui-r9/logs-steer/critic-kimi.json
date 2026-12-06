@@ -1,0 +1,8 @@
+[21:18:15.367] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:55c9ad25-32cf-4d77-b93b-574fd04eaf53","runId":"run:thread:mcp%3A55c9ad25-32cf-4d77-b93b-574fd04eaf53:ordinal:1","status":"completed","reply":"11 ui-r9/blind-r1/out/kimi.jsonl","error":null}

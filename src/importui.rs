@@ -156,10 +156,6 @@ thread_local! {
     static MST: RefCell<State> = RefCell::new(State::default());
 }
 
-fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
-    ST.with(|s| f(&mut s.borrow_mut()))
-}
-
 fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
@@ -319,7 +315,7 @@ impl State {
         });
     }
 
-    fn push_photo(&mut self, name: &str, kind: &str, mime: &str, bytes: Vec<u8>) {
+    fn push_photo(&mut self, name: &str, kind: &str, mime: &str, bytes: Vec<u8>, document_page: Option<(String, usize)>) {
         self.sources.push(Source {
             name: name.to_string(),
             kind: kind.to_string(),
@@ -328,7 +324,7 @@ impl State {
             status: Status::NeedsAi(None),
             doc: None,
             sel: Vec::new(),
-            image: Some(ImportFile { name: name.to_string(), mime: mime.to_string(), bytes }),
+            image: Some(ImportFile { name: name.to_string(), mime: mime.to_string(), bytes, document_page, in_modal: self.in_modal }),
             fresh: false,
             version: None,
             exam_versions: Vec::new(),
@@ -353,7 +349,7 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" => {
-            st.push_photo(name, "Photo", mime_of(&ext), bytes);
+            st.push_photo(name, "Photo", mime_of(&ext), bytes, None);
             return;
         }
         "pdf" => {
@@ -374,9 +370,10 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
             match crate::platform::render_pdf_pages(&bytes) {
                 Ok(pages) => {
                     let n = pages.len();
+                    let document = (n > 1).then(crate::model::new_id);
                     for (i, png) in pages.into_iter().enumerate() {
                         let label = if n == 1 { name.to_string() } else { format!("{name} · page {}", i + 1) };
-                        st.push_photo(&label, "PDF page", "image/png", png);
+                        st.push_photo(&label, "PDF page", "image/png", png, document.clone().map(|id| (id, i + 1)));
                     }
                 }
                 Err(e) => app.toast_err(e),
@@ -402,7 +399,7 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
             }
         }
     } else if ext.is_empty() && image::guess_format(&bytes).is_ok() {
-        st.push_photo(name, "Photo", "image/png", bytes);
+        st.push_photo(name, "Photo", "image/png", bytes, None);
         return;
     } else {
         let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4000)]).to_string();
@@ -504,9 +501,9 @@ impl crate::App {
         };
         let cfg = crate::ai::AiCfg::from(&self.settings.clone());
         self.ai_busy = true;
-        let page_no = f.name.rsplit_once("page ").and_then(|(_, n)| n.trim().parse().ok()).unwrap_or(1);
+        let (document, page_no) = f.document_page.map_or((None, 1), |(id, page)| (Some(id), page));
         // Pages of one PDF are one document: later pages are read with the directions the earlier ones printed.
-        self.ai.set_document(f.name.rsplit_once(" · page ").map(|(doc, _)| doc.to_string()));
+        self.ai.set_document(document);
         self.ai.send_image(f.bytes, &f.mime, self.ai_hint.clone(), page_no, &cfg, ctx);
     }
 
@@ -517,33 +514,41 @@ impl crate::App {
         }
         let Some(res) = self.ai.poll() else { return };
         self.ai_busy = false;
-        let name = self.import_file.take().map(|f| f.name).unwrap_or_default();
+        let Some(file) = self.import_file.take() else { return; };
         let mut notes: Vec<String> = Vec::new();
-        let outcome: Result<ImportDoc, String> = match res {
+        let outcome: Result<(ImportDoc, bool), String> = match res {
             Ok(c) => {
                 notes = c.warnings;
                 if c.cropped > 0 {
                     notes.insert(0, format!("{} figure{} cropped from the page, {} redrawn as editable Figures-tab figures.", c.cropped, if c.cropped == 1 { "" } else { "s" }, c.redrawn));
                 }
-                if c.doc.questions.is_empty() { Err("The AI found no questions in it.".to_string()) } else { Ok(c.doc) }
+                let directions_only = c.doc.questions.is_empty() && c.context.is_some()
+                    && c.items.is_empty() && !crate::ditto::cover_directions(&c.raw_reply).is_empty();
+                if c.doc.questions.is_empty() && !directions_only {
+                    Err("The AI found no questions in it.".to_string())
+                } else {
+                    Ok((c.doc, directions_only))
+                }
             }
             Err(e) => Err(format!("The AI couldn't read that: {e}")),
         };
         let mut err = None;
-        with_state(|st| {
-            let Some(s) = st.sources.iter_mut().find(|s| s.status == Status::Converting && s.name == name)
+        let state = if file.in_modal { &MST } else { &ST };
+        state.with(|state| {
+            let mut st = state.borrow_mut();
+            let Some(s) = st.sources.iter_mut().find(|s| s.status == Status::Converting && s.name == file.name)
             else {
                 return;
             };
             match outcome {
-                Ok(doc) => {
+                Ok((doc, directions_only)) => {
                     s.notes = notes.clone();
                     s.sel = vec![true; doc.questions.len()];
                     s.exam_sel = vec![true; doc.exams.len()];
                     s.doc = Some(doc);
                     s.status = Status::Ready;
                     s.fresh = true;
-                    s.kind = "Photo, read by AI".to_string();
+                    s.kind = if directions_only { "Document directions" } else { "Photo, read by AI" }.to_string();
                     s.page = s.image.take().map(|f| f.bytes);
                     s.tex = None;
                 }

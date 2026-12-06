@@ -665,7 +665,7 @@ impl Ai {
                 match (&result,self.reading.take()) {
                     (Ok(c),Some((key,page)))=> {
                         let before=match &self.context { Some((k,last,c0)) if *k==key && last+1==page => c0.clone(), _=>crate::ditto::DocContext{document:key.clone(),directions:Vec::new()} };
-                        self.context=Some((key,page,before.after_page(page,&c.items)));
+                        self.context=Some((key,page,before.after_page(page,&c.items,&c.raw_reply)));
                     },
                     // A page that failed leaves the document's earlier context where it was.
                     _=> {},
@@ -1180,6 +1180,7 @@ fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&st
     request.push_str("\nFor supplied scatter plots preserve marker size relative to grid spacing and visible mark-to-mark and mark-to-axis touching/overlap, as well as plotted positions. Do not move data points to compensate for marker sizes or frame proportions.");
     request.push_str("\nA padded crop can include, at its edges, ink that belongs to the page around this picture: a neighbouring option's axis letter or option label, a caption or prompt printed beside the figure (\"sec θ\", \"Find x\"), or question words. That is not part of this figure: draw only the ink of this picture's own figure. This picture's own labels stay, wherever they sit: its axis letters (an x or y at the end of its own axis), axis titles, tick labels, vertex and point names, and measures, even when they lie near the crop edge (holdout v18: answer graphs lost their own x labels).");
     request.push_str("\nCount the tick marks on each axis of the crop, including unlabelled minor ticks between numbered ones, and make the recreated axis show the same number of ticks at the same spacing; numbered labels alone do not fix the tick count.");
+    request.push_str(" In coordinate-grid, x_tick_marks and y_tick_marks draw physical tick strokes at their axis step. Use them on axes that show separate tick strokes at each step, even when a grid or numbers are also present.");
     // Holdout v23: trig answer-option graphs lost the unnumbered ticks at y = 1 and -1 that tell the
     // options apart; a scatter grid drew 10 small squares per unit where the page prints 5.
     // Holdout v24, UW Math 124: a smooth printed graph redrawn as a coarse broken line gained corners
@@ -1961,7 +1962,7 @@ pub async fn convert_document_async(pages: &[Vec<u8>], hint: &str, cfg: &AiCfg, 
     for (i, png) in pages.iter().enumerate() {
         let r = convert_page_in_async(png, "image/png", hint, cfg, i + 1, Some(&context)).await;
         if let Ok(c) = &r {
-            context = context.after_page(i + 1, &c.items);
+            context = context.after_page(i + 1, &c.items, &c.raw_reply);
         }
         out.push(r);
         progress(i + 1, pages.len());

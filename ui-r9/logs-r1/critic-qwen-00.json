@@ -1,0 +1,8 @@
+[21:05:11.343] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:a875e343-3403-4d65-a7d3-ab131f4d121d","runId":"run:thread:mcp%3Aa875e343-3403-4d65-a7d3-ab131f4d121d:ordinal:1","status":"completed","reply":"4\nui-r9/blind-r1/out/qwen.jsonl","error":null}

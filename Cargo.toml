@@ -48,6 +48,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
 sha2 = "0.10"
+base64 = "0.22"
 zip = { version = "3", default-features = false, features = ["deflate"] }
 roxmltree = "0.20"  # already in the tree via resvg/usvg; DOM reader for Moodle XML, QTI and .xlsx
 equashion-math = { git = "https://github.com/shuff57/equaSHion", rev = "1df2f69" }

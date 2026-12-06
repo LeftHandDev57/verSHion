@@ -1,0 +1,8 @@
+[21:06:44.824] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:b3425568-8b6f-4516-9093-da97ad5cf02b","runId":"run:thread:mcp%3Ab3425568-8b6f-4516-9093-da97ad5cf02b:ordinal:1","status":"completed","reply":"3 lines — `ui-r9/blind-r1/out/gpt.jsonl`","error":null}

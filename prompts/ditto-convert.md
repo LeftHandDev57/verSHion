@@ -185,6 +185,11 @@ as `bank.name`.
 A printed condition for the whole page or section, such as "No Calculator Allowed" or
 "Calculators may be used", is a direction for every question under it: put it in that section's
 `instructions` (after any other printed directions), exactly as printed. Never drop it.
+A cover or instructions page can give directions for the rest of the document without printing
+any questions. Use an empty `bank.questions` and one exam section with the exact applicable
+directions in `instructions` and an empty `positions` array. Keep calculator permissions,
+answer and blank-response rules there, without adding a question or moving those directions
+to `report.notes`. Leave out general descriptions of what the exam measures and encouragement.
 A general Instructions box printed at the top of a worksheet ("Answer all questions. Show complete
 working.") governs every question below it, including later sections that print a heading but no
 directions of their own (a "Multiple Choice" section): put it in each such section's

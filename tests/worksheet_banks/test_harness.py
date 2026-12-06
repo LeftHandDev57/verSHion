@@ -1,10 +1,53 @@
-import copy,importlib.util,json,sys,tempfile,unittest
+import copy,importlib.util,json,subprocess,sys,tempfile,unittest
 from pathlib import Path
 from PIL import Image
 
 ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('worksheet_banks',ROOT/'tools/worksheet_banks.py')
 h=importlib.util.module_from_spec(spec);spec.loader.exec_module(h)
+
+class DocumentProviderTests(unittest.TestCase):
+    def test_rate_limited_page_in_successful_process_blocks_queued_documents(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fake = root / 'fake-importer'
+            fake.write_text("""#!/usr/bin/env python3
+import json, os
+from pathlib import Path
+store = Path(os.environ['VERSHION_STORE_DIR'])
+with Path(__file__).with_name('starts').open('a') as log:
+    log.write('started\\n')
+(store / 'banks.json').write_text('[]')
+(store / 'trace.json').write_text(json.dumps({'pages': [
+    {'error': 'Provider answered 429: quota exhausted'}
+]}))
+""")
+            fake.chmod(0o700)
+            pages, cases = [], []
+            for name in ('a', 'b'):
+                png = root / f'{name}.png'
+                Image.new('RGB', (1, 1)).save(png)
+                page = {'file': png.name, 'sha256': h.sha(png)}
+                pages.append(page)
+                cases.append(dict(page, id=name, source_id=name, source_pdf_page=1,
+                                  question_numbers=[1], required_figure_numbers=[]))
+            (root / 'manifest.json').write_text(json.dumps({'pages': pages}))
+            (root / 'cases.json').write_text(json.dumps({'cases': cases}))
+            output = root / 'run'
+            command = [
+                sys.executable, '-B', str(ROOT / 'tools/worksheet_banks.py'),
+                '--manifest', str(root / 'manifest.json'), '--gold', str(root / 'cases.json'),
+                '--binary', str(fake), '--out', str(output), '--mode', 'document',
+                '--provider', 'custom', '--base-url', 'http://127.0.0.1:1/v1',
+                '--model', 'fixture', '--allow-remote', '--workers', '1',
+            ]
+            for _ in range(2):
+                result = subprocess.run(command, capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                records = json.loads((output / 'report.json').read_text())['cases']
+                self.assertEqual([row['status'] for row in records], ['failed', 'provider_blocked_not_run'])
+                self.assertFalse((output / 'documents/b/pages.txt').exists())
+            self.assertEqual((root / 'starts').read_text().splitlines(), ['started', 'started'])
 
 class RunTimingTests(unittest.TestCase):
     def test_suspend_is_measured_separately_without_hiding_active_budget(self):

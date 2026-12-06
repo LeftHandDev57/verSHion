@@ -4845,6 +4845,7 @@ dependencies = [
 name = "vershion"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "eframe",
  "egui 0.37.0",
  "egui-phosphor",

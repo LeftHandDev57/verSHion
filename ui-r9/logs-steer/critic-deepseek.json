@@ -1,0 +1,8 @@
+[21:18:15.363] WARN (#20): Database migration history diverges from this build; recorded migration ids are skipped, not reconciled by name. {
+  divergent: [
+    '77:RepairBooleanSettledOverride (unknown to this build)',
+    '78:DropOrchestrationEventCorrelationIndex (unknown to this build)',
+    '79:DelegatedRecoveryIndexes (unknown to this build)'
+  ]
+}
+{"threadId":"mcp:25a76dac-2f70-408f-93c4-7a3be5342dc3","runId":"run:thread:mcp%3A25a76dac-2f70-408f-93c4-7a3be5342dc3:ordinal:1","status":"completed","reply":"11\nui-r9/blind-r1/out/deepseek.jsonl","error":null}

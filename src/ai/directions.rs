@@ -391,7 +391,7 @@ mod tests {
             document: "one".into(),
             ..Default::default()
         }
-        .after_page(1, &first.items);
+        .after_page(1, &first.items, "");
         assert_eq!(context.directions.len(), 1);
         assert_eq!(
             context.directions[0].headings,
@@ -416,7 +416,7 @@ mod tests {
                 .all(|q| q.stem.contains("Critical thinking questions")
                     && q.stem.contains("Find the volume."))
         );
-        let next = context.after_page(2, &got.items);
+        let next = context.after_page(2, &got.items, "");
         assert_eq!(next.directions[0], context.directions[0]);
         let mut mapped = crate::ditto::json_object(&later).unwrap();
         mapped["exams"][0]["sections"][0]["title"] = json!("");
@@ -446,7 +446,7 @@ mod tests {
             document: "one".into(),
             ..Default::default()
         }
-        .after_page(1, &first.items);
+        .after_page(1, &first.items, "");
         assert_eq!(next.directions[0].headings, vec!["Earlier ordinary group"]);
         assert!(
             next.prompt_block(2).contains("questions 7, 12"),
@@ -469,7 +469,7 @@ mod tests {
         assert_eq!(got.doc.exams.len(), 1);
         assert_eq!(got.doc.exams[0].name, "Original source test");
         assert!(got.doc.questions[0].stem.contains("Current group"));
-        let next = c.after_page(2, &got.items);
+        let next = c.after_page(2, &got.items, "");
         assert_eq!(next.directions[0].headings, vec!["Current group"]);
         assert_eq!(next.directions[0].heading_page, Some(2));
 
@@ -502,7 +502,7 @@ mod tests {
                     .stem
                     .contains("Earlier Critical thinking")
             );
-            let next = c.after_page(2, &got.items);
+            let next = c.after_page(2, &got.items, "");
             assert_eq!(next.directions[0].headings, vec!["Current group"]);
             assert_eq!(next.directions[0].heading_page, Some(2));
         }
@@ -516,7 +516,7 @@ mod tests {
             crate::ditto::inherit_direction_mappings(&raw().to_string(), &c, 2, &[(0, 0), (1, 0)])
                 .unwrap();
         let got = crate::ditto::import_text_in(&out, Some(&page()), 2, "source", Some(&c)).unwrap();
-        let next = c.after_page(2, &got.items);
+        let next = c.after_page(2, &got.items, "");
         assert_eq!(next.directions[0], c.directions[0]);
     }
     #[test]
