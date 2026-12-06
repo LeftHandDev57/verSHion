@@ -1525,6 +1525,13 @@ fn retry_failed_pass<F: Fn(&FigureJob) -> FigureDone + Sync>(jobs: &[FigureJob],
     }
 }
 
+/// Whether an import redraws its figure crops as editable figures. Never on the verSHion account
+/// server (owner, 2026-12-04: import is text plus crops; the redraw is "Make editable with AI",
+/// priced on its own), nor with `CHEAPIMPORT_NO_REDRAW`. Enforced here in the app only.
+pub fn redraws_on_import(cfg: &AiCfg) -> bool {
+    cfg.provider != "account" && !crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_REDRAW)
+}
+
 /// Parses one page's model reply into questions, crops its pictures and fits them to generators.
 async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>, source_box_review: Option<SourceBoxReviewTrace>) -> Result<Converted, String> {
     let text = extract_import_text(raw);
@@ -1540,7 +1547,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
     let mut redrawn = 0;
     let mut figure_runs = Vec::new();
     let mut jobs = Vec::new();
-    let no_redraw = crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_REDRAW);
+    let no_redraw = !redraws_on_import(cfg);
     for (i, q) in r.doc.questions.iter_mut().enumerate() {
         if no_redraw || q.image.is_none() || q.figure.is_some() {
             continue;
@@ -2191,6 +2198,41 @@ pub(crate) mod tests {
 
     fn relay_cfg(base: &str) -> AiCfg {
         AiCfg { provider: "workers".into(), base: base.into(), model: String::new(), ..AiCfg::default() }
+    }
+
+    #[test]
+    fn an_account_import_keeps_its_crops_and_an_own_key_import_redraws_them() {
+        let account = AiCfg::from(&Settings { ai_provider: "account".into(), ..Default::default() });
+        assert!(!redraws_on_import(&account), "the account server's import is text plus crops");
+        if !crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_REDRAW) {
+            assert!(redraws_on_import(&AiCfg::default()), "the own key still redraws");
+        }
+    }
+
+    #[test]
+    fn a_stronger_redraw_opens_figure_strong_and_reports_its_outcome_on_that_session() {
+        let session = "0123456789abcdef0123456789abcdef";
+        let (base, server) = stub_relay(vec![
+            (200, json!({ "session": session, "credits": 4, "paid": 4, "calls": 40 }).to_string()),
+            (200, json!({ "recorded": true, "refunded": true, "credits": 4 }).to_string()),
+        ]);
+        let cfg = relay_cfg(&base);
+        let started = block_on(operation::start_controlled(&cfg, "figure_strong", 0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap();
+        let session_seen = started.cfg.operation.as_ref().and_then(|o| o.session.clone());
+        assert_eq!(session_seen.as_deref(), Some(session), "the session id comes back on the operation");
+        let done = CatalogRedraw { run: Default::default(), leak: None, passed: false, session: session_seen, cfg: started.cfg };
+        let reply = report_redraw_outcome(&done, "no_fit").unwrap().expect("reported on the relay");
+        assert_eq!(reply["refunded"], true);
+        let seen = server.join().unwrap();
+        assert!(seen[0].0.starts_with("POST /ai/service"), "{:?}", seen[0].0);
+        let opened: Value = serde_json::from_str(&seen[0].1).unwrap();
+        assert_eq!((opened["service"].as_str(), opened["pages"].as_i64()), (Some("figure_strong"), Some(0)));
+        assert!(seen[1].0.starts_with("POST /ai/outcome"), "{:?}", seen[1].0);
+        let told: Value = serde_json::from_str(&seen[1].1).unwrap();
+        assert_eq!(told, json!({ "session": session, "outcome": "no_fit" }));
+        // the own key has no session and reports nothing
+        let own = CatalogRedraw { run: Default::default(), leak: None, passed: false, session: None, cfg: AiCfg::default() };
+        assert_eq!(report_redraw_outcome(&own, "no_fit").unwrap(), None);
     }
 
     #[test]
