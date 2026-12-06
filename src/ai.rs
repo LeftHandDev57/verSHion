@@ -133,6 +133,9 @@ pub struct AiCfg {
     /// sends it as the [`STEP_HEADER`] header so a proxy can route each step to its own model;
     /// with none, the request is exactly what it was before steps existed. Never persisted.
     pub step: Option<&'static str>,
+    /// A figure redraw may use only a catalog generator; the freeform geometry-diagram only for a
+    /// real geometry figure ("Make editable with AI"). Never persisted.
+    pub catalog_only: bool,
 }
 
 /// The HTTP header that names a request's import step (see [`AiCfg::step`]).
@@ -140,7 +143,7 @@ pub const STEP_HEADER: &str = "X-Vershion-Step";
 
 impl Default for AiCfg {
     fn default() -> Self {
-        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None, step: None }
+        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None, step: None, catalog_only: false }
     }
 }
 
@@ -189,7 +192,7 @@ impl AiCfg {
         AiCfg {
             output_mode: match s.ai_output_mode.as_str() { "schema" => OutputMode::Schema, "tool" => OutputMode::Tool, _ => OutputMode::Json },
             native_tools: s.ai_native_tools,
-            provider: provider.to_string(), base, model, output: None, operation: None, step: None,
+            provider: provider.to_string(), base, model, output: None, operation: None, step: None, catalog_only: false,
         }
     }
 
@@ -1373,6 +1376,32 @@ pub fn redraw_one(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &
     (done.run, done.leak, passed)
 }
 
+/// "Make editable with AI" on the teacher's own AI settings: one redraw of one crop, as the import
+/// redraws it, but limited to the catalog (`catalog_only`) and under a cancel flag that stops any
+/// further model request. Returns the run, the leak problem if one remained, and whether the import
+/// would have accepted it; `crate::airedraw::decide` turns that into a fit or no fit.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> (crate::figure_agent::AgentRun, Option<String>, bool) {
+    let mut cfg = cfg.clone();
+    cfg.catalog_only = true;
+    let job = FigureJob { index: 0, label: String::new(), printed_label: printed_label.map(str::to_string), stem: stem.to_string(), crop };
+    block_on(async move {
+        let started = match operation::start_controlled(&cfg, "figure", 0, cancel).await {
+            Ok(s) => s,
+            Err(e) => return (crate::figure_agent::AgentRun { error: Some(e), ..Default::default() }, None, false),
+        };
+        let done = redraw_figure(&job, &started.cfg).await;
+        let passed = done.passed();
+        // The import's trace keeping moved the source reading into the executions; the catalog-only
+        // check reads it (is this geometry?), so the final execution's reading goes back on the run.
+        let FigureDone { mut run, mut executions, leak, .. } = done;
+        if run.observation.is_none() {
+            run.observation = executions.pop().and_then(|e| e.observation);
+        }
+        (run, leak, passed)
+    })
+}
+
 /// Text of a caught panic payload (`panic!` with a literal or a formatted message).
 #[cfg(not(target_arch = "wasm32"))]
 fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
@@ -1512,6 +1541,8 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
         match crate::figfit::fit_async_with_retries(&crop, &q.stem, &cfg.with_step("other_figfit"), 3).await {
             Ok(Some(f)) => match crate::store::put_image(&f.png) {
                 Ok(img) => {
+                    // the crop it replaces stays the original (Back to original, Adjust crop)
+                    if let Some(crop) = q.image.take() { crate::store::note_pending_original(&q.id, crop); }
                     q.image = Some(img);
                     q.figure = Some(f.spec);
                     redrawn += 1;
@@ -1531,7 +1562,11 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
         let mut failure = None;
         if leak.is_none() && figure_import_verified(&run) && let (Some(spec), Some(png)) = (&run.spec, &run.png) {
             match crate::store::put_image(png) {
-                Ok(img) => { q.image = Some(img); q.figure = Some(spec.clone()); redrawn += 1; accepted = true; }
+                Ok(img) => {
+                    // the crop it replaces stays the original (Back to original, Adjust crop)
+                    if let Some(crop) = q.image.take() { crate::store::note_pending_original(&q.id, crop); }
+                    q.image = Some(img); q.figure = Some(spec.clone()); redrawn += 1; accepted = true;
+                }
                 Err(e) => failure = Some(FigureFailure::new("storage_error", format!("The rendered figure could not be saved: {e}"), Some(&spec.id))),
             }
         }

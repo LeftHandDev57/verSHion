@@ -605,6 +605,10 @@ impl App {
                 }
             }
         }
+        // whether the editor's image row can offer "Make editable with AI" (cached, see airedraw)
+        if self.qedit.is_some() {
+            crate::airedraw::publish_ready(&ctx, &self.settings);
+        }
         screens::desk_panel(ui, 20, |ui| {
             // Whether the page scrolled last frame: then its content keeps clear of the bar.
             let scrolls_key = key.with("bank_page_scrolls");
@@ -632,8 +636,9 @@ impl App {
 
         // Insert-figure modal stacks on top of the open editor.
         self.draw_figure_picker(&ctx);
-        // and the Adjust crop modal
+        // and the Adjust crop and Make editable with AI modals
         self.draw_crop_adjust(&ctx);
+        self.draw_ai_redraw(&ctx);
         draw_topic_dialog(self, &ctx, key, &bank_id);
         draw_details_dialog(self, &ctx, key, &bank_id);
         // Headless/QA hook: VERSHION_TIDY=1 opens the bank's "Tidy stems" dialog once.

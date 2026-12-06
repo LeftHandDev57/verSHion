@@ -368,3 +368,127 @@ fn measure_stored_page_sizes() {
         println!("page {}: source {} bytes, stored {}x{} {} bytes", p.display(), bytes.len(), stored.width, stored.height, stored.bytes.len());
     }
 }
+
+/// "Make editable with AI" with a stand-in for the model: the warning comes first; Continue runs in
+/// the background (progress shown, Cancel stops the runner); a no fit offers "Request this figure",
+/// which keeps a request; a fit shows beside the original, Discard keeps the crop, and "Use this
+/// figure" replaces it while keeping the crop as the original.
+#[test]
+fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
+    use crate::airedraw::{Flow, Outcome, Runner};
+    use std::sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}, mpsc};
+    let mut h = bank_with_crop_open(0);
+    let (tx, rx) = mpsc::channel::<Outcome>();
+    let rx = Arc::new(Mutex::new(rx));
+    let answered: Runner = Arc::new(move |_req, _cancel| rx.lock().unwrap().recv().unwrap_or(Outcome::NoFit { reason: "closed".into() }));
+    h.state_mut().ai_redraw.runner = Some(answered.clone());
+    let crop = h.state().qedit.as_ref().unwrap().image.clone().unwrap();
+    let modal = egui::LayerId::new(egui::Order::Foreground, UiId::new(crate::airedraw::MODAL_ID));
+    let flow = |h: &Harness<'_, crate::App>| match &h.state().ai_redraw.flow {
+        None => "none",
+        Some(Flow::Confirm) => "confirm",
+        Some(Flow::Running(_)) => "running",
+        Some(Flow::Fit { .. }) => "fit",
+        Some(Flow::NoFit { discarded: false, .. }) => "nofit",
+        Some(Flow::NoFit { discarded: true, .. }) => "discarded",
+        Some(Flow::Request { .. }) => "request",
+        Some(Flow::Requested) => "requested",
+    };
+    // the button of that name inside the AI modal: the editor under it has its own Cancel, and its
+    // widgets can lie inside the modal's rectangle too; the modal draws after it, so its are last
+    let press_button = |h: &mut Harness<'_, crate::App>, label: &str| {
+        let area = h.ctx.memory(|m| m.area_rect(modal.id)).expect("the modal is open");
+        let at = h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).filter(|r| area.contains_rect(*r)).last()
+            .unwrap_or_else(|| panic!("no {label} button in the modal")).center();
+        click_at(h, at);
+    };
+    let open_and_continue = |h: &mut Harness<'_, crate::App>| {
+        let at = h.get_by_role_and_label(Role::Button, "Make editable with AI").rect().center();
+        click_at(h, at);
+        assert_eq!(flow(h), "confirm", "the warning comes first");
+        assert!(h.query_by_label(crate::airedraw::WARNING).is_some(), "with the warning text");
+        assert_eq!(h.ctx.memory(|m| m.top_modal_layer()), Some(modal), "over the editor");
+        press_button(h, "Continue");
+        assert_eq!(flow(h), "running");
+        assert!(h.query_by_label_contains("Drawing the figure").is_some(), "progress is shown");
+    };
+    let wait_for = |h: &mut Harness<'_, crate::App>, want: &str| {
+        for _ in 0..300 {
+            h.step();
+            if flow(h) == want { return; }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("never reached {want}, at {}", flow(h));
+    };
+
+    // 1. no fit: the crop stays; a request can be asked for
+    open_and_continue(&mut h);
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait_for(&mut h, "nofit");
+    settle(&mut h);
+    assert!(h.query_by_label("No figure in the catalog fits.").is_some());
+    press_button(&mut h, "Close");
+    assert_eq!(flow(&h), "none");
+
+    // 2. a fit, discarded: the crop stays; Request this figure keeps a request with the note
+    open_and_continue(&mut h);
+    let (spec, png) = crate::figure_agent::render_png("scatterplot", &serde_json::json!({})).unwrap();
+    tx.send(Outcome::Fit { spec: spec.clone(), png: png.clone(), note: "A scatter plot.".into() }).unwrap();
+    wait_for(&mut h, "fit");
+    settle(&mut h);
+    assert!(h.query_by_label("AI figure: scatterplot").is_some(), "the figure beside the original");
+    assert!(h.query_by_label("Original").is_some());
+    assert!(h.query_by_label(crate::airedraw::WARNING).is_some(), "the warning again, small");
+    press_button(&mut h, "Discard");
+    assert_eq!(flow(&h), "discarded");
+    assert_eq!(h.state().qedit.as_ref().unwrap().image.as_ref().unwrap().file, crop.file, "Discard keeps the crop");
+    press_button(&mut h, "Request this figure");
+    assert_eq!(flow(&h), "request");
+    let area = h.ctx.memory(|m| m.area_rect(modal.id)).unwrap();
+    let field = h.query_all_by_role(Role::MultilineTextInput).map(|n| n.rect()).filter(|r| area.contains_rect(*r)).last().expect("the note field").center();
+    click_at(&mut h, field);
+    h.event(egui::Event::Text("plot with a trend line".into()));
+    settle(&mut h);
+    press_button(&mut h, "Save request");
+    assert_eq!(flow(&h), "requested");
+    let qid = h.state().qedit.as_ref().unwrap().qid.clone();
+    let kept = crate::store::with_backend(|b| crate::store::load_figure_requests_in(b));
+    assert!(kept.values().any(|r| r.question == qid && r.note == "plot with a trend line" && r.crop.file == crop.file), "the request is kept: {kept:?}");
+    press_button(&mut h, "Close");
+
+    // 3. Cancel while it runs stops the runner and keeps the crop
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let seen = cancelled.clone();
+    h.state_mut().ai_redraw.runner = Some(Arc::new(move |_req, cancel: Arc<AtomicBool>| {
+        for _ in 0..2000 {
+            if cancel.load(Ordering::Relaxed) { seen.store(true, Ordering::Relaxed); break; }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        Outcome::NoFit { reason: "Cancelled.".into() }
+    }));
+    open_and_continue(&mut h);
+    press_button(&mut h, "Cancel");
+    assert_eq!(flow(&h), "none");
+    for _ in 0..500 {
+        if cancelled.load(Ordering::Relaxed) { break; }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert!(cancelled.load(Ordering::Relaxed), "the runner was told to stop");
+
+    // 4. Use this figure: the figure replaces the crop, the crop is the original, Edit figure follows
+    h.state_mut().ai_redraw.runner = Some(answered);
+    open_and_continue(&mut h);
+    tx.send(Outcome::Fit { spec: spec.clone(), png, note: String::new() }).unwrap();
+    wait_for(&mut h, "fit");
+    settle(&mut h);
+    press_button(&mut h, "Use this figure");
+    assert_eq!(flow(&h), "none");
+    let d = h.state().qedit.as_ref().unwrap();
+    assert_eq!(d.figure.as_ref().map(|f| f.id.as_str()), Some("scatterplot"));
+    assert_ne!(d.image.as_ref().unwrap().file, crop.file);
+    assert_eq!(d.original_image.as_ref().map(|i| i.file.as_str()), Some(crop.file.as_str()), "the crop is kept as the original");
+    assert!(d.can_restore_original());
+    assert!(h.query_by_role_and_label(Role::Button, "Edit figure").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Back to original").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Make editable with AI").is_none(), "a figure is edited, not redrawn");
+}

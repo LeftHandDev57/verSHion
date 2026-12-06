@@ -23,6 +23,7 @@ pub mod bankexport;
 pub mod bankops;
 pub mod bankui;
 pub mod cropadjust;
+pub mod airedraw;
 pub mod ditto;
 pub mod examui;
 pub mod equation;

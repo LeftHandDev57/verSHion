@@ -2391,6 +2391,11 @@ fn draw_image_row(
         if pickers && draft.can_make_editable() && kit::primary_button(ui, "Make editable").on_hover_text("Rebuild this picture as an editable figure").clicked() {
             crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
         }
+        if pickers && draft.can_make_editable() && crate::airedraw::ready(ui.ctx()).is_ok()
+            && ghost_button(ui, "Make editable with AI").on_hover_text("Ask your AI to redraw this picture with a catalog figure (it can make mistakes)").clicked()
+        {
+            crate::airedraw::request(ui.ctx());
+        }
         if pickers && draft.can_adjust_crop() && ghost_button(ui, "Adjust crop").on_hover_text("Move the crop's edges on the original page").clicked() {
             crate::cropadjust::request(ui.ctx());
         }
@@ -2409,6 +2414,12 @@ fn draw_image_row(
     });
     if let Some(f) = &draft.figure {
         ui.label(theme::muted(format!("Generated figure: {}", f.id)).size(11.0));
+    }
+    // where to set up AI, while "Make editable with AI" is not offered for that reason
+    if draft.bank_id != IMPORT_BANK && draft.can_make_editable()
+        && let Err(hint) = crate::airedraw::ready(ui.ctx())
+    {
+        ui.label(theme::muted(hint).size(11.0));
     }
 
     if let Some(status) = ui.ctx().data_mut(|d| d.get_temp::<(String, bool)>(key)) {

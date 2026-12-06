@@ -510,14 +510,37 @@ pub fn pending_crop_source(qid: &Id) -> Option<CropSource> {
     PENDING_CROPS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|p| p.get(qid).cloned())
 }
 
-/// Saves the pending crop sources of the questions going into a bank, in one write. Returns how
-/// many were saved.
+/// Crops an import's figure redraw replaced, by question id, held like the crop sources: they
+/// become the questions' originals (Back to original, Adjust crop) once the questions are saved.
+static PENDING_ORIGINALS: std::sync::Mutex<Option<std::collections::HashMap<Id, crate::model::ImageRef>>> = std::sync::Mutex::new(None);
+
+/// Holds the crop an import redraw replaced until `keep_crop_sources`.
+pub fn note_pending_original(qid: &Id, crop: crate::model::ImageRef) {
+    let mut p = PENDING_ORIGINALS.lock().unwrap_or_else(|e| e.into_inner());
+    p.get_or_insert_with(Default::default).insert(qid.clone(), crop);
+}
+
+/// The pending original of a question an import redrew (not yet saved).
+pub fn pending_original(qid: &Id) -> Option<crate::model::ImageRef> {
+    PENDING_ORIGINALS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|p| p.get(qid).cloned())
+}
+
+/// Saves the pending crop sources, and the originals of redrawn crops, of the questions going into
+/// a bank (one write per table). Returns how many crop sources were saved.
 pub fn keep_crop_sources_in<'a>(backend: &dyn Backend, ids: impl IntoIterator<Item = &'a Id>) -> Result<usize, String> {
-    let entries: Vec<(Id, Option<CropSource>)> = {
-        let mut p = PENDING_CROPS.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(p) = p.as_mut() else { return Ok(0) };
-        ids.into_iter().filter_map(|id| p.remove(id).map(|s| (id.clone(), Some(s)))).collect()
+    let ids: Vec<&Id> = ids.into_iter().collect();
+    let take = |m: &std::sync::Mutex<Option<std::collections::HashMap<Id, CropSource>>>| -> Vec<(Id, Option<CropSource>)> {
+        let mut p = m.lock().unwrap_or_else(|e| e.into_inner());
+        p.as_mut().map(|p| ids.iter().filter_map(|id| p.remove(*id).map(|s| ((*id).clone(), Some(s)))).collect()).unwrap_or_default()
     };
+    let entries = take(&PENDING_CROPS);
+    let originals: Vec<(Id, Option<crate::model::ImageRef>)> = {
+        let mut p = PENDING_ORIGINALS.lock().unwrap_or_else(|e| e.into_inner());
+        p.as_mut().map(|p| ids.iter().filter_map(|id| p.remove(*id).map(|s| ((*id).clone(), Some(s)))).collect()).unwrap_or_default()
+    };
+    if !originals.is_empty() {
+        set_side_in(backend, ORIGINALS_DOC, &originals)?;
+    }
     if entries.is_empty() {
         return Ok(0);
     }
@@ -527,6 +550,41 @@ pub fn keep_crop_sources_in<'a>(backend: &dyn Backend, ids: impl IntoIterator<It
 
 pub fn keep_crop_sources<'a>(ids: impl IntoIterator<Item = &'a Id>) -> Result<usize, String> {
     with_backend(|b| keep_crop_sources_in(b, ids))
+}
+
+/// Side table of figures teachers asked to have added to the catalog ("Request this figure" after
+/// an AI redraw found no fit), keyed by request id, kept here until the app can send them.
+pub const FIGURE_REQUESTS_DOC: &str = "figure_requests.json";
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct FigureRequest {
+    /// The question it was asked from (None: a question not saved yet).
+    pub question: Option<Id>,
+    /// The picture to recreate.
+    pub crop: crate::model::ImageRef,
+    pub stem: String,
+    /// What the teacher wrote about it.
+    pub note: String,
+    /// When it was asked (Unix seconds).
+    pub time: i64,
+    /// Sent to the server's issues panel (always false until that exists).
+    #[serde(default)]
+    pub sent: bool,
+}
+
+pub fn load_figure_requests_in(backend: &dyn Backend) -> std::collections::BTreeMap<Id, FigureRequest> {
+    load_side_in(backend, FIGURE_REQUESTS_DOC)
+}
+
+/// Keeps a figure request; returns its id.
+pub fn add_figure_request_in(backend: &dyn Backend, req: &FigureRequest) -> Result<Id, String> {
+    let id = crate::model::new_id();
+    set_side_in(backend, FIGURE_REQUESTS_DOC, &[(id.clone(), Some(req.clone()))])?;
+    Ok(id)
+}
+
+pub fn add_figure_request(req: &FigureRequest) -> Result<Id, String> {
+    with_backend(|b| add_figure_request_in(b, req))
 }
 
 /// Human-readable location of the active backend, for Settings/Storage.
@@ -940,6 +998,37 @@ mod image_tests {
         assert!(!t.contains_key(&dropped));
         assert!(pending_crop_source(&kept).is_none(), "a saved source leaves the pending set");
         assert_eq!(keep_crop_sources_in(&m, [&kept]).unwrap(), 0);
+    }
+
+    #[test]
+    fn figure_requests_are_kept_and_survive_a_missing_or_malformed_file() {
+        let m = Mem::default();
+        assert!(load_figure_requests_in(&m).is_empty());
+        let req = |note: &str| FigureRequest { question: Some("q1".into()), crop: img("media/crop.webp"), stem: "Read the dial.".into(), note: note.into(), time: 1_700_000_000, sent: false };
+        let a = add_figure_request_in(&m, &req("a dial with two needles")).unwrap();
+        let b = add_figure_request_in(&m, &req("")).unwrap();
+        assert_ne!(a, b);
+        let t = load_figure_requests_in(&m);
+        assert_eq!(t.len(), 2, "two requests for one question are both kept");
+        assert_eq!(t[&a].note, "a dial with two needles");
+        assert_eq!(t[&a].crop.file, "media/crop.webp");
+        assert_eq!(t[&a].question.as_deref(), Some("q1"));
+        assert!(!t[&a].sent);
+        m.write_doc(FIGURE_REQUESTS_DOC, b"{oops").unwrap();
+        assert!(load_figure_requests_in(&m).is_empty());
+        add_figure_request_in(&m, &req("again")).unwrap();
+        assert_eq!(load_figure_requests_in(&m).len(), 1);
+    }
+
+    #[test]
+    fn a_redrawn_crop_becomes_the_original_when_its_question_is_saved() {
+        let m = Mem::default();
+        let qid = "pending-original-q".to_string();
+        note_pending_original(&qid, img("media/crop.webp"));
+        assert_eq!(pending_original(&qid).unwrap().file, "media/crop.webp");
+        keep_crop_sources_in(&m, [&qid]).unwrap();
+        assert_eq!(load_originals_in(&m)[&qid].file, "media/crop.webp");
+        assert!(pending_original(&qid).is_none());
     }
 
     #[cfg(not(target_arch = "wasm32"))]

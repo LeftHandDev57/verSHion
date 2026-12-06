@@ -41,6 +41,9 @@ pub(crate) struct CheapContext {
     /// `CHEAPIMPORT_CLIP_CHECK`: check every render for ink cut off at the canvas edge, refit or
     /// repair it, and never accept a cut final (see `super::clip_check`).
     pub clip_check: bool,
+    /// "Make editable with AI" (`AiCfg::catalog_only`): a catalog generator or nothing; the
+    /// freeform geometry-diagram is offered as a fallback only for a real geometry figure.
+    pub catalog_only: bool,
 }
 
 impl CheapContext {

@@ -309,6 +309,32 @@ fn main() -> Result<(), eframe::Error> {
             "import_accepts": passed, "steps": run.steps.len()}));
         return Ok(());
     }
+    // Headless one-shot: VERSHION_REDRAW_AI=<crop image> [VERSHION_REDRAW_STEM, VERSHION_REDRAW_LABEL, VERSHION_OUT=<file.png>]
+    // runs "Make editable with AI" exactly as the question editor does (catalog only, own AI settings) and
+    // prints its outcome as one JSON line.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(path) = vershion::env_var("VERSHION_REDRAW_AI") {
+        let crop = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let settings: Settings = store::load_json("settings.json").unwrap_or_default();
+        let route = vershion::airedraw::route_for(&settings).unwrap_or_else(|hint| panic!("{hint}"));
+        let req = vershion::airedraw::Request { crop, stem: vershion::env_var("VERSHION_REDRAW_STEM").unwrap_or_default(), label: vershion::env_var("VERSHION_REDRAW_LABEL").ok(), route };
+        let started = std::time::Instant::now();
+        let (out, run) = vershion::airedraw::redraw(req, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let secs = started.elapsed().as_secs_f64();
+        // what the agent did, to see how it got there
+        let facts = run.observation.as_ref().and_then(|o| o.facts.as_ref());
+        let detail = serde_json::json!({"spec": run.spec.as_ref().map(|s| s.id.clone()), "declined": run.declined, "error": run.error, "tries": run.tries,
+            "steps": run.steps.iter().map(|s| format!("{}: {}", s.tool, s.summary)).collect::<Vec<_>>(),
+            "review": run.review.as_ref().map(|v| serde_json::json!({"matches": v.matches, "problems": v.problems})),
+            "topology": facts.map(|f| f["topology"]["status"].clone()), "structure": facts.map(|f| f["structure"].clone()),
+            "is_geometry": vershion::airedraw::is_geometry(facts)});
+        if let (Some(png), Ok(o)) = (&run.png, vershion::env_var("VERSHION_OUT")) { std::fs::write(o, png).expect("write"); }
+        match out {
+            vershion::airedraw::Outcome::Fit { spec, note, .. } => println!("{}", serde_json::json!({"outcome": "fit", "figure": spec, "note": note, "seconds": secs, "run": detail})),
+            vershion::airedraw::Outcome::NoFit { reason } => println!("{}", serde_json::json!({"outcome": "no_fit", "reason": reason, "seconds": secs, "run": detail})),
+        }
+        return Ok(());
+    }
     // Headless one-shot: VERSHION_CROP_REPLAY=<raw reply file> VERSHION_CROP_PAGE=<page png> [VERSHION_CROP_PAGE_NO]
     // VERSHION_OUT=<dir> writes the import's figure crops for that reply (<index>.png) with no model call.
     #[cfg(not(target_arch = "wasm32"))]

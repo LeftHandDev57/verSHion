@@ -158,6 +158,7 @@ pub async fn run_model_for_question_async(request: &str, reference: Option<&[u8]
         .with_tool_flags(crate::ai::cheap::cheap_flag(crate::ai::cheap::STRICT_TOOLS),crate::ai::cheap::cheap_flag(crate::ai::cheap::FIELD_DOCS))
         .with_input_flags(observation.as_ref().and_then(|o|o.0.facts.as_ref()),crate::ai::cheap::cheap_flag(crate::ai::cheap::PREFILL),crate::ai::cheap::cheap_flag(crate::ai::cheap::GEO_FRIENDLY))
         .with_clip_check(crate::ai::cheap::cheap_flag(crate::ai::cheap::CLIP_CHECK));
+    let cheap=CheapContext{catalog_only:started.cfg.catalog_only,..cheap};
     let tries=if reference.is_some(){AgentBudget::current().tries}else{1};
     let mut run=if crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_JUDGE) {
         run_with_retries_context_async::<_,ModelJudge>(request,vision.as_deref(),&mut chat,None,tries,evidence.as_deref(),source_plot,&cheap).await
@@ -316,6 +317,17 @@ fn tool_get_docs(args: &Json, has_reference: bool, field_docs: bool) -> Result<S
 fn tool_get_cheap(args: &Json, has_reference: bool, cheap: &CheapContext) -> Result<String, String> {
     let mut out = tool_get_docs(args, has_reference, cheap.field_docs)?;
     let id = args.get("id").and_then(Json::as_str).unwrap_or("");
+    if cheap.catalog_only {
+        // "Make editable with AI": no pointer from a catalog generator to the freeform renderer,
+        // and the catalog generator is preferred over matching small styling
+        if let Some(i) = out.find("\nSource-copy alternative:") {
+            let end = out[i + 1..].find('\n').map(|e| i + 1 + e).unwrap_or(out.len());
+            out.replace_range(i..end, "");
+        }
+        if id != "geometry-diagram" {
+            out.push_str("\nCatalog only: draw the source with a catalog generator such as this one even when small styling cannot match exactly (colors, arrowheads, marker size, grid weight); keep every printed value, label and scale. geometry-diagram is only for real geometry figures (shapes, angles, triangles, constructions, number lines), never for a graph, chart, table or apparatus.\n");
+        }
+    }
     if cheap.geo_friendly && id == "geometry-diagram" {
         out.push_str(figures::geometry_diagram::friendly::DOC);
     }
@@ -817,6 +829,10 @@ async fn run_with_reference_budget_async<C:AsyncChat+?Sized>(request:&str,refere
                 limit = limit.max(step + 1 + budget.recovery).min(budget.cap());
                 out.steps.push(StepLog {tool:"discover_fallback".into(),summary:"inspected geometry-diagram before declining source recreation".into()});
                 let schema = tool_get_cheap(&json!({"id":"geometry-diagram"}), has_reference, cheap).unwrap_or_default();
+                if cheap.catalog_only {
+                    turns.push(Turn::new("user",format!("Before declining: this explicit geometry renderer may be used ONLY if the source is a real geometry figure (plane shapes, angles, triangles, polygons, circles, constructions, solids or a number line). If the source is anything else (a graph, chart, table, apparatus, instrument, circuit, force or ray diagram, biology or chemistry drawing), do not use it: decline, and the teacher keeps the original picture. For a geometry figure, render it with these primitives, inspect the result, then finish; this recovery is offered only once.\n{schema}\n({} turns left)",limit-step-1)));
+                    continue;
+                }
                 turns.push(Turn::new("user",format!("Before declining, inspect this available explicit source renderer. The limitation of one specialized generator is not the capability of the catalog. It can copy the visible 2D projection with editable primitives; preserve only readable givens and do not invent content missing from a crop. If these primitives cover the source, render it and inspect the result, then finish. If they truly cannot represent it, explain why and decline. This recovery is offered only once.\n{schema}\n({} turns left)",limit-step-1)));
                 continue;
             }
