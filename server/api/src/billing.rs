@@ -450,7 +450,7 @@ impl<S: StripeTransport> BillingState<S> {
                 tracing::error!("billing: invoice {id} is for a deleted account, refund it in Stripe");
                 return Ok(());
             }
-            s.grant_plan(&user, id, &plan.id, plan.credits, start, end)?;
+            s.grant_plan(&user, id, &plan.id, plan.credits, start, end, now)?;
             let sub = Subscription {
                 customer: customer.map(str::to_string),
                 subscription: sub_id.map(str::to_string),
@@ -1027,7 +1027,7 @@ mod tests {
         let mut inv = invoice("in_up", Some("u1"), "price_b", P0 + 86_400, P0 + MONTH_S);
         inv["lines"]["data"].as_array_mut().unwrap().insert(0, json!({ "amount": -400, "period": { "start": P0 + 86_400, "end": P0 + MONTH_S }, "pricing": { "price_details": { "price": "price_a" } } }));
         w.hook("invoice.paid", inv).await;
-        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 350)), "plan B's credits replace plan A's");
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 350)), "plan B's credits replace plan A's (none of A spent)");
     }
 
     #[tokio::test]

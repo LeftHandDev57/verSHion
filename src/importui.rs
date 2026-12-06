@@ -555,6 +555,10 @@ impl crate::App {
                 }
             }
         });
+        // the account balance moved (pages spent, or a refusal for lack of credits): read it again
+        if crate::ai::AiCfg::from(&self.settings).provider == "account" {
+            self.account.model.refresh_credits();
+        }
         if let Some(e) = err {
             self.toast_err(e);
         } else if let Some(n) = notes.iter().find(|n| !n.contains("cropped from the page")) {

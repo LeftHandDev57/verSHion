@@ -743,6 +743,11 @@ impl AccountModel {
         self.spawn_side(c, Box::new(|c, _| Box::pin(async move { Outcome::Credits(c.credits().await) })));
     }
 
+    /// Reads the balance again on the next `want_credits` (after AI work spent or was refused credits).
+    pub fn refresh_credits(&mut self) {
+        self.credits_asked = false;
+    }
+
     /// Opens Stripe Checkout for a monthly plan (`Some(id)`) or the customer portal (`None`) in the browser.
     pub fn open_billing(&mut self, plan: Option<String>) {
         if self.me.is_none() {

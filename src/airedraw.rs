@@ -484,6 +484,10 @@ impl crate::App {
         if let Flow::Running(job) = &flow
             && let Some(out) = job.poll(Self::ai_redraw_limit())
         {
+            // a redraw on the account route moved the balance: read it again
+            if ready(ctx) == Ok(RouteKind::Account) {
+                self.account.model.refresh_credits();
+            }
             let same = self.qedit.as_ref().is_some_and(|d| d.qid == job.qid && d.figure.is_none() && d.image.as_ref().is_some_and(|i| i.file == job.crop_file));
             flow = match (same, out) {
                 (false, _) => {

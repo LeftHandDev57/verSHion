@@ -2201,6 +2201,17 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_servers_refusal_for_lack_of_credits_reaches_the_app_by_its_prefix() {
+        let refusal = json!({ "error": { "code": "insufficient_credits", "message": format!("{} This needs 2 credits; you have 0 first-month, 0 plan and 0 pack credits left.", vershion_ai_core::OUT_OF_CREDITS) }, "needed": 2, "missing": 2 });
+        let (base, server) = stub_relay(vec![(402, refusal.to_string())]);
+        let err = block_on(operation::start_controlled(&relay_cfg(&base), "figure", 0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap_err();
+        server.join().unwrap();
+        assert!(err.starts_with(vershion_ai_core::OUT_OF_CREDITS), "{err}");
+        let run = crate::figure_agent::AgentRun { error: Some(err), ..Default::default() };
+        assert!(matches!(crate::airedraw::decide(&run, None, false), crate::airedraw::Outcome::OutOfCredits { .. }));
+    }
+
+    #[test]
     fn an_account_import_keeps_its_crops_and_an_own_key_import_redraws_them() {
         let account = AiCfg::from(&Settings { ai_provider: "account".into(), ..Default::default() });
         assert!(!redraws_on_import(&account), "the account server's import is text plus crops");

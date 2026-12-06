@@ -116,7 +116,9 @@ impl Config {
                 p.stripe_price = Some(price);
             }
         }
-        limits.plans = plans.clone();
+        // the balance offers only plans that can be bought: billing on, and a Stripe Price set
+        let billing_on = get("BILLING_ENABLED").as_deref().map(str::trim) == Some("1");
+        limits.plans = if billing_on { plans.iter().filter(|p| p.stripe_price.is_some()).cloned().collect() } else { Vec::new() };
         // CheaperInference is the default upstream (its own key, URL and model names). AI_UPSTREAM=openrouter picks OpenRouter instead.
         let cheaper = get("AI_UPSTREAM").as_deref().map(|s| s.trim().to_ascii_lowercase()).as_deref() != Some("openrouter");
         let upstream = if cheaper {
@@ -230,7 +232,9 @@ mod tests {
     fn the_plans_default_to_the_owners_and_take_their_stripe_prices_from_the_environment() {
         let d = cfg(&[]);
         assert_eq!(d.plans.iter().map(|p| (p.id.as_str(), p.usd, p.credits, p.stripe_price.clone())).collect::<Vec<_>>(), [("a", 5, 125, None), ("b", 12, 350, None)]);
-        assert_eq!(d.limits.plans, d.plans);
+        assert!(d.limits.plans.is_empty(), "billing off: no plan is offered");
+        let on = cfg(&[("BILLING_ENABLED", "1"), ("STRIPE_PRICE_PLAN_B", "price_b")]);
+        assert_eq!(on.limits.plans.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["b"], "only a plan with a Stripe Price");
         let c = cfg(&[("STRIPE_PRICE_PLAN_A", "price_a"), ("STRIPE_PRICE_PLAN_B", " price_b ")]);
         assert_eq!(c.plans.iter().map(|p| p.stripe_price.clone()).collect::<Vec<_>>(), [Some("price_a".to_string()), Some("price_b".to_string())]);
         let own = cfg(&[("BILLING_PLANS", r#"[{"id":"x","usd":9,"credits":200,"price":"price_x"},{"id":"","usd":1,"credits":1},{"id":"bad","usd":0,"credits":1}]"#)]);

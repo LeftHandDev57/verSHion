@@ -591,7 +591,7 @@ mod tests {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = teacher(&mut s, "t1", T);
-        assert!(s.grant_plan("t1", "in_1", "a", 125, T, T + 30 * DAY_MS).unwrap());
+        assert!(s.grant_plan("t1", "in_1", "a", 125, T, T + 30 * DAY_MS, T).unwrap());
         buy(&mut s, "t1", 50);
         // 25 import pages: 20 free, the other 5 from the first month
         let o = svc(&mut s, &w, json!({ "service": "import", "pages": 20 }), T);
@@ -663,7 +663,7 @@ mod tests {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = teacher(&mut s, "t1", T);
-        assert!(s.grant_plan("t1", "in_1", "b", 350, T, T + 30 * DAY_MS).unwrap());
+        assert!(s.grant_plan("t1", "in_1", "b", 350, T, T + 30 * DAY_MS, T).unwrap());
         s.save_subscription("t1", &super::super::store::Subscription { customer: Some("cus_1".into()), plan: Some("b".into()), status: Some("active".into()), period_end: Some(T + 30 * DAY_MS), cancel_at_period_end: true, ..Default::default() }, T).unwrap();
         buy(&mut s, "t1", 125);
         let b = balance(&mut s, &lim(), &w, T + 1).body;

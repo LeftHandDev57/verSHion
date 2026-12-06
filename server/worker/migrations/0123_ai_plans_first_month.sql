@@ -4,7 +4,9 @@
 -- credit_grants: credits that expire.
 --   trial  first-month credits: 40 for 30 days from the account's creation; ref = the account id (one ever)
 --   plan   one paid plan period: the plan's credits until the period ends; ref = the Stripe invoice id.
---          A newer period's grant ends the older one (plan credits do not roll over).
+--          A newer period's grant ends the older one (plan credits do not roll over). `period` is the
+--          billing period's end as Stripe stated it: a plan change within that period shares it, and
+--          its grant gets the new plan's credits less what the period already used.
 CREATE TABLE IF NOT EXISTS credit_grants (
   id         TEXT PRIMARY KEY,
   principal  TEXT NOT NULL,
@@ -14,6 +16,7 @@ CREATE TABLE IF NOT EXISTS credit_grants (
   expires_at INTEGER NOT NULL,
   ref        TEXT NOT NULL,
   plan       TEXT,
+  period     INTEGER,
   UNIQUE (kind, ref)
 );
 CREATE INDEX IF NOT EXISTS credit_grants_principal ON credit_grants (principal, kind, starts_at);
