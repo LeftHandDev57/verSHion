@@ -693,8 +693,14 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
                             // Where the crop came from, so the teacher can adjust it later: the page
                             // is stored once (by its first crop) and the source waits in memory until
                             // the question is saved into a bank.
-                            if let (Some(bytes), Some(p)) = (page_png, page.as_ref()) {
-                                let stored = page_ref.get_or_insert_with(|| crate::store::put_image(bytes).ok());
+                            // (the decoded page itself, not the source bytes: the store would turn a
+                            // photo by its EXIF orientation, and the rectangle is on these pixels)
+                            if let Some(p) = page.as_ref() {
+                                let stored = page_ref.get_or_insert_with(|| {
+                                    let mut png = Vec::new();
+                                    p.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+                                    crate::store::put_image(&png).ok()
+                                });
                                 if let Some(stored) = stored.as_ref()
                                     && let Some(rect) = rect_on_stored_page(rect, p.width(), p.height(), stored)
                                 {
