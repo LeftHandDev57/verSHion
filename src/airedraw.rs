@@ -252,6 +252,8 @@ pub struct Request {
     pub route: Route,
     /// "Try a stronger model" (the account route's `figure_strong` service).
     pub strong: bool,
+    /// The question it was asked from, sent with the crop's hash so a shipped figure request redraws free.
+    pub question: Option<Id>,
 }
 
 /// What does the redraw: the model ([`model_runner`]) or, in tests and screenshots, a stand-in. It
@@ -266,7 +268,7 @@ pub fn redraw(req: Request, cancel: Arc<AtomicBool>) -> (Outcome, crate::figure_
         Route::OwnKey(cfg) => (cfg, "figure"),
         Route::Account(cfg) => (cfg, if req.strong { "figure_strong" } else { "figure" }),
     };
-    let done = crate::ai::redraw_catalog_only(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, cancel);
+    let done = crate::ai::redraw_catalog_only(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, req.question.as_deref(), cancel);
     let out = decide(&done.run, done.leak.as_deref(), done.passed);
     // the account server charges only a fit: tell it how this one ended (a cancel is a failure)
     if matches!(req.route, Route::Account(_)) {
@@ -357,7 +359,7 @@ pub enum Flow {
     /// The request form.
     Request { note: String, error: Option<String> },
     /// The request was kept.
-    Requested,
+    Requested { local: Id },
 }
 
 /// The modal's state, owned by `App`.
@@ -666,19 +668,28 @@ impl crate::App {
                             ui.add_space(6.0);
                             ui.add(egui::TextEdit::multiline(note).hint_text("Note for the figure team (optional)").desired_rows(3).desired_width(f32::INFINITY));
                             ui.add_space(2.0);
-                            ui.label(theme::muted("Requests are kept on this computer until they can be sent from the app.").size(11.0));
+                            ui.add(egui::Label::new(theme::muted("It goes to the verSHion team from your account: only you and the team see the picture and the question. Signed out, it waits on this computer and goes the next time you sign in.").size(11.0)).wrap());
                             if let Some(e) = error { ui.label(RichText::new(e.as_str()).size(12.0).color(theme::bad())); }
                         });
                     });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
-                        if crate::kit::primary_button(ui, "Save request").clicked() { step = Step::SaveRequest; }
+                        if crate::kit::primary_button(ui, "Send request").clicked() { step = Step::SaveRequest; }
                         if crate::kit::ghost_button(ui, "Cancel").clicked() { step = Step::Close; }
                     }));
                 }
-                Flow::Requested => {
-                    ui.label(theme::strong("Request saved.").size(15.0));
-                    ui.add(egui::Label::new(theme::muted("It will be sent once requests can be sent from the app. The picture stays as it is.").size(12.0)).wrap());
+                Flow::Requested { local } => {
+                    let (head, line) = match self.issues.figure_sends.get(local) {
+                        Some(crate::share::issues::FigureSend::Sending) => ("Sending your request…".to_string(), "The picture stays as it is.".to_string()),
+                        Some(crate::share::issues::FigureSend::Sent(n)) => (
+                            "Request sent.".to_string(),
+                            format!("It is report #{n} on your Reports page (Account, Reports). You get an email when the figure is in the catalog, and then Make editable with AI redraws this picture for you free."),
+                        ),
+                        Some(crate::share::issues::FigureSend::Kept(why)) => ("Request saved on this computer.".to_string(), format!("It is sent the next time you are signed in. The picture stays as it is. ({why})")),
+                        None => ("Request saved on this computer.".to_string(), "It is sent the next time you are signed in. The picture stays as it is.".to_string()),
+                    };
+                    ui.label(theme::strong(head).size(15.0));
+                    ui.add(egui::Label::new(theme::muted(line).size(12.0)).wrap());
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
                         if crate::kit::primary_button(ui, "Close").clicked() { step = Step::Close; }
@@ -729,7 +740,11 @@ impl crate::App {
             Step::SaveRequest => {
                 if let Flow::Request { note, error } = &mut flow {
                     match self.save_figure_request(note) {
-                        Ok(()) => flow = Flow::Requested,
+                        Ok((local, req)) => {
+                            // kept here first, then sent; the server's answer takes it out of the queue
+                            self.issues.send_figure(local.clone(), &req);
+                            flow = Flow::Requested { local };
+                        }
                         Err(e) => *error = Some(e),
                     }
                 }
@@ -774,7 +789,7 @@ impl crate::App {
         let d = self.qedit.as_ref().ok_or("The question is closed.")?;
         let img = d.image.clone().ok_or("The question has no picture.")?;
         let crop = crate::store::read_media(&img.file).ok_or("The picture is missing from the store.")?;
-        let req = Request { crop, stem: d.stem.clone(), label: None, route, strong };
+        let req = Request { crop, stem: d.stem.clone(), label: None, route, strong, question: d.qid.clone() };
         #[cfg(not(target_arch = "wasm32"))]
         {
             let runner = self.ai_redraw.runner.clone().unwrap_or_else(model_runner);
@@ -788,12 +803,13 @@ impl crate::App {
     }
 
     /// Keeps a "Request this figure" for the open draft's picture.
-    fn save_figure_request(&mut self, note: &str) -> Result<(), String> {
+    fn save_figure_request(&mut self, note: &str) -> Result<(Id, crate::store::FigureRequest), String> {
         let d = self.qedit.as_ref().ok_or("The question is closed.")?;
         let crop: ImageRef = d.image.clone().ok_or("The question has no picture.")?;
         let time = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
         let req = crate::store::FigureRequest { question: d.qid.clone(), crop, stem: d.stem.clone(), note: note.trim().to_string(), time, sent: false };
-        crate::store::add_figure_request(&req).map(|_| ()).map_err(|e| format!("Couldn't keep the request: {e}"))
+        let id = crate::store::add_figure_request(&req).map_err(|e| format!("Couldn't keep the request: {e}"))?;
+        Ok((id, req))
     }
 }
 
@@ -894,7 +910,7 @@ mod tests {
     #[test]
     fn a_job_reports_its_outcome_and_its_time_limit_cancels_the_runner() {
         let ctx = egui::Context::default();
-        let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::OwnKey(crate::ai::AiCfg::default()), strong: false };
+        let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::OwnKey(crate::ai::AiCfg::default()), strong: false, question: None };
         let quick: Runner = Arc::new(|_, _| Outcome::NoFit { reason: "none".into() });
         let job = Job::start(req.clone(), quick, None, "f".into(), &ctx);
         let mut out = None;

@@ -131,6 +131,12 @@ pub struct App {
     pub parked_draft: Option<qedit::Draft>,
     /// Shared-pool Account window (`share`). Closed until opened; until then it does no I/O.
     pub account: crate::share::AccountUi,
+    /// The issues panel (`share::issues`): the report dialog, the Reports page, the triage, figure requests.
+    pub issues: crate::share::issues::IssuesModel,
+    /// "Take screenshot" in the report dialog: frames since the dialog hid for the capture (0: none asked).
+    pub issue_shot: u32,
+    /// QA hook (`VERSHION_ISSUES_FIXTURE`): the issues panel's stand-in server.
+    pub issues_fixture: Option<std::sync::Arc<dyn crate::share::issues::IssuesBackend>>,
     /// Shared-pool "Share to pool…" window. Closed until a bank or exam asks for it (`share::publish_ui`).
     pub publish: crate::share::PublishUi,
     /// Shared-pool browser, import and update checks. Closed until asked for (`share::browse_ui`).
@@ -220,6 +226,9 @@ impl App {
             parked_draft: None,
             ai_redraw: crate::airedraw::AiRedrawUi { runner: crate::airedraw::canned_runner_from_env(), route_override: crate::airedraw::route_override_from_env(), ..Default::default() },
             account: crate::share::AccountUi::in_page(),
+            issues: crate::share::issues::IssuesModel::new(crate::share::model::Runner::Background, std::sync::Arc::new(crate::share::issues::StoreQueue)),
+            issue_shot: 0,
+            issues_fixture: None,
             shared: Default::default(),
             publish: Default::default(),
             browse: Default::default(),
@@ -408,6 +417,50 @@ impl App {
         }
         if let Some(c) = credits_fixture() {
             app.account.model.credits = Some(c);
+        }
+        // QA hook: VERSHION_ISSUES_FIXTURE=<file> stands in for the issues server (signed in, no server):
+        // VERSHION_SCREEN=report | report:filled | report:known opens the report dialog, reports | reports:mine | reports:triage
+        // the Reports page (VERSHION_ISSUES_OPEN=<id,id> opens those triage cards).
+        if let Ok(path) = crate::env_var("VERSHION_ISSUES_FIXTURE") {
+            if let Some(f) = crate::share::issues::FixtureBackend::load(&path) {
+                app.issues_fixture = Some(std::sync::Arc::new(f));
+                app.issues = crate::share::issues::IssuesModel::new(crate::share::model::Runner::Inline, std::sync::Arc::new(crate::share::issues::StoreQueue));
+                app.account.open();
+                qa_signed_in(&mut app);
+                // stay on the screen asked for (opening the account would ask for the Account page)
+                let _ = app.account.take_wants_page();
+            }
+            let screen = crate::env_var("VERSHION_SCREEN").unwrap_or_default();
+            if screen.starts_with("report") && !screen.starts_with("reports") {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("report_open"), true));
+                if screen != "report" {
+                    app.issues.draft.kind = 0;
+                    app.issues.draft.title = "Import stops after page 2".into();
+                    app.issues.draft.message = "I imported a three page worksheet PDF. Only the first two pages came in; page 3's questions are missing.".into();
+                }
+                if screen == "report:known" {
+                    app.issues.draft.stage = crate::share::issues::Stage::Known(crate::share::issues::Known {
+                        id: 12,
+                        title: "Multi-page import drops the last page".into(),
+                        outcome: "in-progress".into(),
+                        detail: Some("Found it: the page break was read as the end of the file. A fix is on the way.".into()),
+                        mine: false,
+                    });
+                }
+            }
+            if screen.starts_with("reports") {
+                crate::pageshell::select_section(ctx, "settings", crate::screens::SETTINGS_REPORTS);
+                app.screen = Screen::Settings;
+                if screen == "reports:mine" {
+                    app.issues.only_mine = true;
+                }
+                if screen == "reports:triage" {
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("issues_view"), crate::share::issues_ui::View::Triage));
+                    for id in crate::env_var("VERSHION_ISSUES_OPEN").unwrap_or_default().split(',').filter_map(|n| n.trim().parse().ok()) {
+                        app.issues.triage.open.insert(id);
+                    }
+                }
+            }
         }
         // QA hook: VERSHION_SIGNED_IN_FIXTURE=1 draws any screen as a signed-in teacher's (no server).
         if crate::env_var("VERSHION_SIGNED_IN_FIXTURE").as_deref() == Ok("1") {
@@ -629,6 +682,17 @@ impl App {
         }
         self.mine.show(&ctx, &mut self.account, &self.store.banks);
         self.account.show(&ctx);
+        // The issues panel follows whoever is signed in: the badge's first read, queued figure requests sent.
+        {
+            let who = self.account.model.me.as_ref().map(|m| m.email.clone());
+            let backend = self.issues_fixture.clone().or_else(|| self.account.model.client().cloned().map(|c| c as std::sync::Arc<dyn crate::share::issues::IssuesBackend>));
+            if !self.issues.has_repaint() {
+                let c = ctx.clone();
+                self.issues.set_repaint(std::sync::Arc::new(move || c.request_repaint()));
+            }
+            self.issues.frame(backend.filter(|_| who.is_some()), who.as_deref());
+            crate::alphanote::set_badge(&ctx, self.issues.badge());
+        }
         // The hosted AI is charged to the signed-in account: hand it the server and a way to get a fresh token. Choosing it
         // restores a saved sign-in in the background, so an Import started before anyone opened Account still finds it.
         if self.settings.ai_provider == "account" {

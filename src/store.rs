@@ -587,6 +587,19 @@ pub fn add_figure_request(req: &FigureRequest) -> Result<Id, String> {
     with_backend(|b| add_figure_request_in(b, req))
 }
 
+pub fn load_figure_requests() -> std::collections::BTreeMap<Id, FigureRequest> {
+    with_backend(load_figure_requests_in)
+}
+
+/// Forgets a figure request once the server has it (the issues panel's queue flush).
+pub fn remove_figure_request_in(backend: &dyn Backend, id: &str) -> Result<(), String> {
+    set_side_in::<FigureRequest>(backend, FIGURE_REQUESTS_DOC, &[(id.to_string(), None)])
+}
+
+pub fn remove_figure_request(id: &str) -> Result<(), String> {
+    with_backend(|b| remove_figure_request_in(b, id))
+}
+
 /// Human-readable location of the active backend, for Settings/Storage.
 pub fn backend_label() -> String {
     with_backend(|b| b.label())

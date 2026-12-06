@@ -392,7 +392,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
         Some(Flow::NoFit { discarded: false, .. }) => "nofit",
         Some(Flow::NoFit { discarded: true, .. }) => "discarded",
         Some(Flow::Request { .. }) => "request",
-        Some(Flow::Requested) => "requested",
+        Some(Flow::Requested { .. }) => "requested",
         Some(Flow::Failed { .. }) => "failed",
         Some(Flow::OutOfCredits { .. }) => "out_of_credits",
     };
@@ -467,7 +467,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
     click_at(&mut h, field);
     h.event(egui::Event::Text("plot with a trend line".into()));
     settle(&mut h);
-    press_button(&mut h, "Save request");
+    press_button(&mut h, "Send request");
     assert_eq!(flow(&h), "requested");
     let qid = h.state().qedit.as_ref().unwrap().qid.clone();
     let kept = crate::store::with_backend(|b| crate::store::load_figure_requests_in(b));

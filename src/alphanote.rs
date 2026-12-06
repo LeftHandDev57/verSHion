@@ -77,6 +77,26 @@ pub fn corner_rect(ctx: &egui::Context) -> Option<egui::Rect> {
     ctx.memory(|m| m.area_rect(egui::Id::new(CORNER_ID)))
 }
 
+const BADGE_ID: &str = "alpha_report_badge";
+
+/// How many of the reader's reports have news (a status or a reply changed since they last looked):
+/// a count on the report button, the corner pill or the dock item.
+pub fn set_badge(ctx: &egui::Context, n: usize) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new(BADGE_ID), n));
+}
+
+pub fn badge(ctx: &egui::Context) -> usize {
+    ctx.data(|d| d.get_temp::<usize>(egui::Id::new(BADGE_ID))).unwrap_or(0)
+}
+
+fn badge_hover(n: usize) -> String {
+    match n {
+        0 => "Report an issue: something broken or confusing? Tell us.".into(),
+        1 => "Report an issue. One of your reports has news.".into(),
+        n => format!("Report an issue. {n} of your reports have news."),
+    }
+}
+
 const DOCK_PASS_ID: &str = "alpha_report_in_dock";
 const DOCK_PRESSED_ID: &str = "alpha_report_dock_pressed";
 
@@ -103,7 +123,9 @@ pub fn dock_item(ui: &mut Ui, w: f32, h: f32, paint: impl FnOnce(&Ui, egui::Rect
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(w, h), egui::Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), "Report an issue"));
     paint(ui, rect, &resp);
-    if resp.on_hover_text("Report an issue: something broken or confusing? Tell us.").clicked() {
+    let n = badge(&ctx);
+    crate::share::issues_ui::paint_badge(ui, rect.shrink2(Vec2::new(rect.width() * 0.25, 4.0)), n);
+    if resp.on_hover_text(badge_hover(n)).clicked() {
         ctx.data_mut(|d| d.insert_temp(egui::Id::new(DOCK_PRESSED_ID), true));
     }
 }
@@ -135,7 +157,8 @@ fn pill(ui: &mut Ui) -> bool {
     // A real action on every screen, in the quiet outlined tier: card fill, the 1 pt control edge,
     // ink icon and label at the compact button size, semibold (the tertiary tier's weight). Muted
     // 12 pt text on a 1.45:1 hairline read as disabled; bold ink read as a second primary action.
-    ui.add(
+    let n = badge(ui.ctx());
+    let resp = ui.add(
         egui::Button::new(
             RichText::new(format!("{}  Report an issue", egui_phosphor::regular::BUG))
                 .size(kit::ty::BUTTON_SM)
@@ -146,9 +169,10 @@ fn pill(ui: &mut Ui) -> bool {
         .stroke(Stroke::new(1.0, theme::edge()))
         .corner_radius(CornerRadius::same(255))
         .min_size(Vec2::new(0.0, 32.0)),
-    )
-    .on_hover_text("Something broken or confusing? Tell us.")
-    .clicked()
+    );
+    // the news count sits on the pill's corner (a report's status or reply changed)
+    crate::share::issues_ui::paint_badge(ui, resp.rect, n);
+    resp.on_hover_text(if n == 0 { "Something broken or confusing? Tell us.".to_string() } else { badge_hover(n) }).clicked()
 }
 
 /// Kept as its own small document, not a field of `Settings`.

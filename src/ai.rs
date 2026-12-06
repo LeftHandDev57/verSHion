@@ -1392,13 +1392,17 @@ pub struct CatalogRedraw {
 /// is `figure`, or `figure_strong` for "Try a stronger model" (the account server picks the model and
 /// the price by it); `crate::airedraw::decide` turns the result into a fit or no fit.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> CatalogRedraw {
+pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, question: Option<&str>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> CatalogRedraw {
+    use sha2::Digest;
+    // the question and the crop's hash ride on the service start: a figure request an admin marked fixed redraws free
+    let crop_sha256: String = sha2::Sha256::digest(&crop).iter().map(|b| format!("{b:02x}")).collect();
+    let extra = serde_json::json!({ "question": question, "crop_sha256": crop_sha256 });
     let mut cfg = cfg.clone();
     cfg.catalog_only = true;
     let job = FigureJob { index: 0, label: String::new(), printed_label: printed_label.map(str::to_string), stem: stem.to_string(), crop };
     let service = service.to_string();
     block_on(async move {
-        let started = match operation::start_controlled(&cfg, &service, 0, cancel).await {
+        let started = match operation::start_controlled_with(&cfg, &service, 0, cancel, extra).await {
             Ok(s) => s,
             Err(e) => return CatalogRedraw { run: crate::figure_agent::AgentRun { error: Some(e), ..Default::default() }, leak: None, passed: false, session: None, cfg },
         };
