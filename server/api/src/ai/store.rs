@@ -28,6 +28,22 @@ pub struct NewSession<'a> {
     pub expires_at: i64,
     pub week_start: i64,
     pub allowance: i64,
+    /// The part the monthly free tier pays (import pages, or 1 free redraw), within `free_cap`
+    /// for this service since `month_start`.
+    pub free_units: i64,
+    pub month_start: i64,
+    pub free_cap: i64,
+}
+
+/// What a redraw's outcome report did (`report_outcome`).
+#[derive(Debug, PartialEq)]
+pub enum Reported {
+    /// Not this principal's session, not a redraw, past its report window, or already reported.
+    Refused,
+    /// Recorded; nothing given back (a fit, or a no fit over the refund limit).
+    Kept,
+    /// Recorded and given back: the purchased part refunded, the free units returned.
+    Refunded { credits: i64 },
 }
 
 #[derive(Debug, PartialEq)]
@@ -118,10 +134,61 @@ impl<'a> AiStore<'a> {
     /// pay. An expired session with no answered call is not counted.
     pub fn credits_spent(&self, principal: &str, week_start: i64, now: i64) -> rusqlite::Result<i64> {
         self.conn.query_row(
-            "SELECT COALESCE(SUM(credits - paid_credits), 0) FROM ai_sessions WHERE principal = ?1 AND created_at >= ?2 AND NOT (calls_ok = 0 AND expires_at < ?3)",
+            "SELECT COALESCE(SUM(credits - paid_credits), 0) FROM ai_sessions WHERE principal = ?1 AND created_at >= ?2 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?3)",
             params![principal, week_start, now],
             |r| r.get(0),
         )
+    }
+
+    /// Monthly free-tier units one service has used since `month_start`. A refunded session, and an
+    /// expired one with no answered call, gives its units back.
+    pub fn free_units_used(&self, principal: &str, service: &str, month_start: i64, now: i64) -> rusqlite::Result<i64> {
+        self.conn.query_row(
+            "SELECT COALESCE(SUM(free_units), 0) FROM ai_sessions WHERE principal = ?1 AND service = ?2 AND created_at >= ?3 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?4)",
+            params![principal, service, month_start, now],
+            |r| r.get(0),
+        )
+    }
+
+    /// Redraw sessions given back since `since` (the refund limit counts these).
+    pub fn refunds_since(&self, principal: &str, since: i64) -> rusqlite::Result<i64> {
+        self.conn.query_row("SELECT COUNT(*) FROM ai_sessions WHERE principal = ?1 AND refunded_at >= ?2", params![principal, since], |r| r.get(0))
+    }
+
+    /// The service a session was opened for (the model it runs on follows it).
+    pub fn session_service(&self, id: &str) -> rusqlite::Result<Option<String>> {
+        self.conn.query_row("SELECT service FROM ai_sessions WHERE id = ?1", [id], |r| r.get(0)).optional()
+    }
+
+    /// Records a redraw session's outcome once, and closes the session (no further model call).
+    /// `give_back`: a no fit or failure under the refund limit refunds the purchased part (once:
+    /// the ledger's `refund` row for the session id is unique) and returns the free units.
+    /// Only the principal's own redraw session, before `window_ends` past its creation.
+    pub fn report_outcome(&mut self, id: &str, principal: &str, outcome: &str, give_back: bool, now: i64, window_ms: i64) -> rusqlite::Result<Reported> {
+        let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let n = tx.execute(
+            "UPDATE ai_sessions SET outcome = ?3, calls_allowed = calls_used, refunded_at = CASE WHEN ?4 THEN ?5 ELSE NULL END
+             WHERE id = ?1 AND principal = ?2 AND outcome IS NULL AND service IN ('figure', 'figure_strong') AND created_at + ?6 >= ?5",
+            params![id, principal, outcome, give_back, now, window_ms],
+        )?;
+        if n != 1 {
+            tx.commit()?;
+            return Ok(Reported::Refused);
+        }
+        let result = if give_back {
+            let paid: i64 = tx.query_row("SELECT paid_credits FROM ai_sessions WHERE id = ?1", [id], |r| r.get(0))?;
+            if paid > 0 {
+                tx.execute(
+                    "INSERT OR IGNORE INTO credit_ledger (id, principal, delta, kind, ref, at) VALUES (lower(hex(randomblob(16))), ?1, ?2, 'refund', ?3, ?4)",
+                    params![principal, paid, id, now],
+                )?;
+            }
+            Reported::Refunded { credits: paid }
+        } else {
+            Reported::Kept
+        };
+        tx.commit()?;
+        Ok(result)
     }
 
     /// Purchased credits: the sum of the ledger. Negative after a refund or dispute took back spent credits.
@@ -177,11 +244,12 @@ impl<'a> AiStore<'a> {
     pub fn start_session(&mut self, s: &NewSession) -> rusqlite::Result<bool> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let inserted = tx.execute(
-            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at)
-             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8
-             WHERE (SELECT COALESCE(SUM(credits - paid_credits), 0) FROM ai_sessions WHERE principal = ?2 AND created_at >= ?9 AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?4 - ?11 <= ?10
-               AND (?11 = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE principal = ?2) >= ?11)",
-            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.week_start, s.allowance, s.paid],
+            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units)
+             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12
+             WHERE (SELECT COALESCE(SUM(credits - paid_credits), 0) FROM ai_sessions WHERE principal = ?2 AND created_at >= ?9 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?4 - ?11 <= ?10
+               AND (?11 = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE principal = ?2) >= ?11)
+               AND (?12 = 0 OR (SELECT COALESCE(SUM(free_units), 0) FROM ai_sessions WHERE principal = ?2 AND service = ?3 AND created_at >= ?13 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?12 <= ?14)",
+            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.week_start, s.allowance, s.paid, s.free_units, s.month_start, s.free_cap],
         )?;
         tx.execute(
             "INSERT INTO credit_ledger (id, principal, delta, kind, ref, at)
@@ -196,8 +264,8 @@ impl<'a> AiStore<'a> {
     /// Only pricing/session metadata is read; prompts and model replies are never persisted.
     pub fn operation_session(&self, id: &str, principal: &str) -> rusqlite::Result<Option<serde_json::Value>> {
         self.conn.query_row(
-            "SELECT service,pages,credits,paid_credits,calls_allowed,expires_at FROM ai_sessions WHERE id=?1 AND principal=?2",
-            params![id,principal], |r| Ok(serde_json::json!({"service":r.get::<_,String>(0)?,"pages":r.get::<_,i64>(1)?,"credits":r.get::<_,i64>(2)?,"paid":r.get::<_,i64>(3)?,"calls":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?}))
+            "SELECT service,pages,credits,paid_credits,calls_allowed,expires_at,free_units FROM ai_sessions WHERE id=?1 AND principal=?2",
+            params![id,principal], |r| Ok(serde_json::json!({"service":r.get::<_,String>(0)?,"pages":r.get::<_,i64>(1)?,"credits":r.get::<_,i64>(2)?,"paid":r.get::<_,i64>(3)?,"calls":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"free_units":r.get::<_,i64>(6)?}))
         ).optional()
     }
 
@@ -286,7 +354,7 @@ mod tests {
     }
 
     fn session<'a>(id: &'a str, credits: i64, paid: i64, now: i64) -> NewSession<'a> {
-        NewSession { id, principal: "u1", service: "import", credits, paid, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, week_start: MON, allowance: 10 }
+        NewSession { id, principal: "u1", service: "import", credits, paid, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, week_start: MON, allowance: 10, free_units: 0, month_start: MON, free_cap: 0 }
     }
 
     #[test]
@@ -328,6 +396,53 @@ mod tests {
         assert_eq!(s.credits_spent("u1", MON, later).unwrap(), 0, "unanswered sessions no longer count");
         s.call_answered("free").unwrap();
         assert_eq!(s.credits_spent("u1", MON, later).unwrap(), 3, "an answered one does");
+    }
+
+    fn redraw<'a>(id: &'a str, credits: i64, paid: i64, free: i64, now: i64) -> NewSession<'a> {
+        NewSession { service: "figure", free_units: free, free_cap: 3, ..session(id, credits, paid, now) }
+    }
+
+    #[test]
+    fn the_monthly_free_cap_is_held_in_the_same_step_and_a_refund_gives_units_back() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        for id in ["a", "b", "c"] {
+            assert!(s.start_session(&redraw(id, 0, 0, 1, MON)).unwrap());
+        }
+        assert!(!s.start_session(&redraw("d", 0, 0, 1, MON)).unwrap(), "a fourth free redraw is over the cap");
+        assert_eq!(s.free_units_used("u1", "figure", MON, MON).unwrap(), 3);
+        assert_eq!(s.free_units_used("u1", "import", MON, MON).unwrap(), 0, "per service");
+        // a no fit gives the free redraw back, once; the session is closed
+        assert_eq!(s.report_outcome("a", "u1", "no_fit", true, MON + 5, 3_600_000).unwrap(), Reported::Refunded { credits: 0 });
+        assert_eq!(s.report_outcome("a", "u1", "no_fit", true, MON + 6, 3_600_000).unwrap(), Reported::Refused, "once");
+        assert!(!s.take_call("a", "u1", MON + 7).unwrap(), "a reported session makes no more calls");
+        assert_eq!(s.free_units_used("u1", "figure", MON, MON + 7).unwrap(), 2);
+        assert!(s.start_session(&redraw("d", 0, 0, 1, MON + 8)).unwrap(), "the unit came back");
+    }
+
+    #[test]
+    fn an_outcome_refunds_the_purchased_part_once_only_for_its_own_redraw_in_time() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        s.ledger("u1", 10, "purchase", "pi_1", MON, Some(100)).unwrap();
+        assert!(s.start_session(&redraw("p", 2, 2, 0, MON)).unwrap());
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
+        assert_eq!(s.report_outcome("p", "u2", "no_fit", true, MON + 1, 3_600_000).unwrap(), Reported::Refused, "not u2's");
+        assert_eq!(s.report_outcome("p", "u1", "no_fit", true, MON + 3_600_001, 3_600_000).unwrap(), Reported::Refused, "past the window");
+        assert_eq!(s.report_outcome("p", "u1", "failed", true, MON + 2, 3_600_000).unwrap(), Reported::Refunded { credits: 2 });
+        assert_eq!(s.purchased_balance("u1").unwrap(), 10);
+        // the expiry refund does not pay it back a second time
+        s.refund_expired("u1", MON + 2 * 3_600_000).unwrap();
+        assert_eq!(s.purchased_balance("u1").unwrap(), 10);
+        assert_eq!(s.refunds_since("u1", MON).unwrap(), 1);
+        // a fit is kept; an import session cannot report
+        assert!(s.start_session(&redraw("f", 2, 2, 0, MON)).unwrap());
+        assert_eq!(s.report_outcome("f", "u1", "fit", false, MON + 3, 3_600_000).unwrap(), Reported::Kept);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
+        assert!(s.start_session(&session("i", 1, 0, MON)).unwrap());
+        assert_eq!(s.report_outcome("i", "u1", "no_fit", true, MON + 4, 3_600_000).unwrap(), Reported::Refused, "imports do not report");
+        assert_eq!(s.session_service("f").unwrap().as_deref(), Some("figure"));
+        assert_eq!(s.session_service("nope").unwrap(), None);
     }
 
     #[test]

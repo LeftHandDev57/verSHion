@@ -15,6 +15,42 @@ pub const CHEAPERINFERENCE_URL: &str = "https://api.cheaperinference.com/v1/chat
 /// CheaperInference names the same model without the vendor prefix.
 pub const CHEAPERINFERENCE_DEFAULT_MODEL: &str = "deepseek-v4.1-flash-1017";
 
+/// The model each priced service runs on (owner, 2026-12-04): import on Claude Haiku 5.5, a redraw on
+/// Inkling 2 Small, "Try a stronger model" on Claude Sonnet 5.5. Names as the provider spells them;
+/// `AI_MODEL_IMPORT`, `AI_MODEL_FIGURE` and `AI_MODEL_FIGURE_STRONG` override them, and the value
+/// `default` runs that service on the upstream's own model.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ServiceModels {
+    pub import: Option<String>,
+    pub figure: Option<String>,
+    pub figure_strong: Option<String>,
+}
+
+pub const DEFAULT_IMPORT_MODEL: &str = "claude-haiku-5-5";
+pub const DEFAULT_FIGURE_MODEL: &str = "inkling-2-small";
+pub const DEFAULT_FIGURE_STRONG_MODEL: &str = "claude-sonnet-5-5";
+
+impl ServiceModels {
+    /// The owner's defaults, spelled for the upstream (OpenRouter puts the vendor first).
+    pub fn defaults(upstream: &str) -> ServiceModels {
+        let anthropic = |m: &str| if upstream == "openrouter" { format!("anthropic/{}", m.replacen("-5-5", "-5.5", 1)) } else { m.to_string() };
+        ServiceModels { import: Some(anthropic(DEFAULT_IMPORT_MODEL)), figure: Some(DEFAULT_FIGURE_MODEL.to_string()), figure_strong: Some(anthropic(DEFAULT_FIGURE_STRONG_MODEL)) }
+    }
+    /// None everywhere: every service on the upstream's own model (tests, a keyless relay).
+    pub fn none() -> ServiceModels {
+        ServiceModels { import: None, figure: None, figure_strong: None }
+    }
+    /// The model a session of `service` runs on; None: the upstream's own.
+    pub fn for_service(&self, service: &str) -> Option<&str> {
+        match service {
+            "import" => self.import.as_deref(),
+            "figure" => self.figure.as_deref(),
+            "figure_strong" => self.figure_strong.as_deref(),
+            _ => None,
+        }
+    }
+}
+
 /// One configured chat-completions provider: the key, endpoint and model the relay calls. Built by
 /// `config.rs` from `AI_UPSTREAM` (CheaperInference by default, or OpenRouter).
 pub struct Upstream {
@@ -235,6 +271,20 @@ pub async fn call_model<T: Transport>(t: &T, o: &Upstream, messages: &[Message],
 }
 
 pub async fn call_model_with_options<T: Transport>(t: &T, o: &Upstream, messages: &[Message], max_tokens: i64, temperature: f64, options: &super::request::Options) -> ModelOut {
+    call_model_routed(t, o, None, messages, max_tokens, temperature, options).await
+}
+
+/// [`call_model_with_options`] on a service's own model (`model`, see [`ServiceModels`]). A service
+/// model is tried twice and never falls back to another model: a stronger model must not quietly
+/// become a weaker one.
+pub async fn call_model_routed<T: Transport>(t: &T, o: &Upstream, model: Option<&str>, messages: &[Message], max_tokens: i64, temperature: f64, options: &super::request::Options) -> ModelOut {
+    if let Some(m) = model {
+        let first = call_once(t, o, m, messages, max_tokens, temperature, options).await;
+        if matches!(first, ModelOut::Ok(_)) {
+            return first;
+        }
+        return call_once(t, o, m, messages, max_tokens, temperature, options).await;
+    }
     let first = call_once(t, o, &o.model, messages, max_tokens, temperature, options).await;
     if matches!(first, ModelOut::Ok(_)) {
         return first;

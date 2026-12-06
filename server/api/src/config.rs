@@ -1,7 +1,7 @@
 //! Configuration: environment variables only, the same names the Worker used for its vars and secrets.
 //! Secrets are read here and nowhere else, never printed, and never put in argv.
 use crate::ai::policy::Limits;
-use crate::ai::upstream::{CHEAPERINFERENCE_DEFAULT_MODEL, CHEAPERINFERENCE_URL, DEFAULT_MODEL, Upstream};
+use crate::ai::upstream::{CHEAPERINFERENCE_DEFAULT_MODEL, CHEAPERINFERENCE_URL, DEFAULT_MODEL, ServiceModels, Upstream};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -15,6 +15,8 @@ pub struct Config {
     pub limits: Limits,
     pub job_ttl_ms: i64,
     pub upstream: Option<Upstream>,
+    /// The model each priced service runs on (AI_MODEL_IMPORT, AI_MODEL_FIGURE, AI_MODEL_FIGURE_STRONG).
+    pub models: ServiceModels,
     /// Set when no upstream is configured but the OTHER provider's key is present (a mismatched `AI_UPSTREAM`).
     pub upstream_note: Option<&'static str>,
     /// "1" turns buying credits on; the webhook works whenever its secret is set.
@@ -41,6 +43,11 @@ fn pos_int(v: Option<String>) -> Option<i64> {
 /// A positive number (dollars may be fractional), or None when unset or not one.
 fn pos_num(v: Option<String>) -> Option<f64> {
     v?.trim().parse::<f64>().ok().filter(|n| n.is_finite() && *n > 0.0)
+}
+
+/// A whole number of zero or more, or None when unset or not one (a free tier may be switched off).
+fn nonneg_int(v: Option<String>) -> Option<i64> {
+    v?.trim().parse::<i64>().ok().filter(|n| *n >= 0)
 }
 
 fn nonempty(v: Option<String>) -> Option<String> {
@@ -70,6 +77,16 @@ impl Config {
         if let Some(n) = pos_num(get("AI_DAILY_USD")) {
             limits.daily_usd = n;
         }
+        if let Some(n) = nonneg_int(get("AI_FREE_IMPORT_PAGES_MONTH")) {
+            limits.free_import_pages_month = n;
+        }
+        if let Some(n) = nonneg_int(get("AI_FREE_REDRAWS_MONTH")) {
+            limits.free_redraws_month = n;
+        }
+        if let Some(n) = nonneg_int(get("AI_REFUNDS_PER_DAY")) {
+            limits.refunds_per_day = n;
+        }
+        limits.weekly_pays_tiered = get("AI_WEEKLY_PAYS_TIERED").as_deref().map(str::trim) == Some("1");
         // CheaperInference is the default upstream (its own key, URL and model names). AI_UPSTREAM=openrouter picks OpenRouter instead.
         let cheaper = get("AI_UPSTREAM").as_deref().map(|s| s.trim().to_ascii_lowercase()).as_deref() != Some("openrouter");
         let upstream = if cheaper {
@@ -113,6 +130,14 @@ impl Config {
             }
             _ => None,
         };
+        // Each priced service's model: the owner's defaults for this upstream, AI_MODEL_* to change
+        // one, "default" for the upstream's own model.
+        let mut models = ServiceModels::defaults(upstream.as_ref().map(|u| u.name).unwrap_or("cheaperinference"));
+        for (key, slot) in [("AI_MODEL_IMPORT", &mut models.import), ("AI_MODEL_FIGURE", &mut models.figure), ("AI_MODEL_FIGURE_STRONG", &mut models.figure_strong)] {
+            if let Some(v) = nonempty(get(key)) {
+                *slot = if v.eq_ignore_ascii_case("default") { None } else { Some(v) };
+            }
+        }
         Config {
             db: or_default("VERSHION_DB", "./data/pool.db").into(),
             blobs: or_default("VERSHION_BLOBS", "./data/blobs").into(),
@@ -123,6 +148,7 @@ impl Config {
             limits,
             job_ttl_ms: pos_int(get("AI_JOB_TTL_HOURS")).unwrap_or(72) * 3_600_000,
             upstream,
+            models,
             upstream_note,
             billing_enabled: get("BILLING_ENABLED").as_deref().map(str::trim) == Some("1"),
             stripe_key: nonempty(get("STRIPE_SECRET_KEY")),
@@ -145,6 +171,27 @@ mod tests {
     fn cfg(pairs: &[(&str, &str)]) -> Config {
         let m: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         Config::from_lookup(|k| m.get(k).cloned())
+    }
+
+    #[test]
+    fn each_priced_service_runs_on_its_own_model_with_the_owners_defaults() {
+        let c = cfg(&[("CHEAPERINFERENCE_API_KEY", "ci")]);
+        assert_eq!(c.models.for_service("import"), Some("claude-haiku-5-5"));
+        assert_eq!(c.models.for_service("figure"), Some("inkling-2-small"));
+        assert_eq!(c.models.for_service("figure_strong"), Some("claude-sonnet-5-5"));
+        assert_eq!(c.models.for_service("grade"), None, "other services keep the upstream's model");
+        let o = cfg(&[("AI_UPSTREAM", "openrouter"), ("OPENROUTER_API_KEY", "or")]);
+        assert_eq!((o.models.for_service("import"), o.models.for_service("figure_strong")), (Some("anthropic/claude-haiku-5.5"), Some("anthropic/claude-sonnet-5.5")));
+        let set = cfg(&[("CHEAPERINFERENCE_API_KEY", "ci"), ("AI_MODEL_FIGURE", "  other-model "), ("AI_MODEL_IMPORT", "default")]);
+        assert_eq!((set.models.for_service("figure"), set.models.for_service("import")), (Some("other-model"), None));
+    }
+
+    #[test]
+    fn the_free_tier_and_refund_limit_come_from_the_environment() {
+        let d = cfg(&[]);
+        assert_eq!((d.limits.free_import_pages_month, d.limits.free_redraws_month, d.limits.refunds_per_day, d.limits.weekly_pays_tiered), (20, 3, 5, false));
+        let c = cfg(&[("AI_FREE_IMPORT_PAGES_MONTH", "0"), ("AI_FREE_REDRAWS_MONTH", "5"), ("AI_REFUNDS_PER_DAY", "x"), ("AI_WEEKLY_PAYS_TIERED", "1")]);
+        assert_eq!((c.limits.free_import_pages_month, c.limits.free_redraws_month, c.limits.refunds_per_day, c.limits.weekly_pays_tiered), (0, 5, 5, true));
     }
 
     #[test]

@@ -10,6 +10,8 @@ pub const WEEK_MS: i64 = 7 * DAY_MS;
 pub enum Service {
     Import,
     Figure,
+    /// "Try a stronger model": the same redraw on the server's stronger model, at a higher price.
+    FigureStrong,
     Handwriting,
     Alternatives,
     AnswerKey,
@@ -17,14 +19,15 @@ pub enum Service {
 }
 
 impl Service {
-    pub const ALL: [Service; 6] =
-        [Service::Import, Service::Figure, Service::Handwriting, Service::Alternatives, Service::AnswerKey, Service::Grade];
+    pub const ALL: [Service; 7] =
+        [Service::Import, Service::Figure, Service::FigureStrong, Service::Handwriting, Service::Alternatives, Service::AnswerKey, Service::Grade];
 
     /// The wire name; anything else is not a service (`isServiceId`).
     pub fn parse(s: &str) -> Option<Service> {
         Some(match s {
             "import" => Service::Import,
             "figure" => Service::Figure,
+            "figure_strong" => Service::FigureStrong,
             "handwriting" => Service::Handwriting,
             "alternatives" => Service::Alternatives,
             "answer_key" => Service::AnswerKey,
@@ -37,6 +40,7 @@ impl Service {
         match self {
             Service::Import => "import",
             Service::Figure => "figure",
+            Service::FigureStrong => "figure_strong",
             Service::Handwriting => "handwriting",
             Service::Alternatives => "alternatives",
             Service::AnswerKey => "answer_key",
@@ -44,14 +48,55 @@ impl Service {
         }
     }
 
-    /// Credits charged for a session of `pages` pages (0 for services that take none).
+    /// Credits charged for a session of `pages` pages (0 for services that take none), before the
+    /// monthly free tier (owner's prices, 2026-12-04: import a credit a page, a redraw 2, the stronger
+    /// model's redraw 4).
     pub fn credits(self, pages: i64) -> i64 {
         match self {
-            Service::Import | Service::Figure => 2,
-            Service::Handwriting => pages,
+            Service::Import | Service::Handwriting => pages,
+            Service::Figure => 2,
+            Service::FigureStrong => 4,
             Service::Alternatives | Service::AnswerKey => 1,
             Service::Grade => 3,
         }
+    }
+
+    /// The monthly free tier this service draws on first, if any.
+    pub fn free_kind(self) -> Option<FreeKind> {
+        match self {
+            Service::Import => Some(FreeKind::ImportPages),
+            Service::Figure => Some(FreeKind::Redraws),
+            _ => None,
+        }
+    }
+
+    /// Free-tier units a session of `pages` pages would use: a page each for import, one redraw.
+    pub fn free_units_wanted(self, pages: i64) -> i64 {
+        match self.free_kind() {
+            Some(FreeKind::ImportPages) => pages,
+            Some(FreeKind::Redraws) => 1,
+            None => 0,
+        }
+    }
+
+    /// The price once `free_units` of the session came from the monthly free tier.
+    pub fn credits_after_free(self, pages: i64, free_units: i64) -> i64 {
+        match self.free_kind() {
+            Some(FreeKind::ImportPages) => (pages - free_units).max(0),
+            Some(FreeKind::Redraws) if free_units > 0 => 0,
+            _ => self.credits(pages),
+        }
+    }
+
+    /// The services the owner priced on the monthly free tier and purchased credits (import, the
+    /// redraws): the weekly allowance does not pay for them unless `Limits::weekly_pays_tiered`.
+    pub fn tiered(self) -> bool {
+        matches!(self, Service::Import | Service::Figure | Service::FigureStrong)
+    }
+
+    /// A redraw: the client reports whether it fit, and a no fit is not charged.
+    pub fn reports_outcome(self) -> bool {
+        matches!(self, Service::Figure | Service::FigureStrong)
     }
 
     pub fn takes_pages(self) -> bool {
@@ -70,7 +115,7 @@ impl Service {
     pub fn calls(self, pages: i64) -> i64 {
         match self {
             Service::Import => pages * 40,
-            Service::Figure => 40,
+            Service::Figure | Service::FigureStrong => 40,
             Service::Handwriting => pages * 4,
             Service::Alternatives | Service::AnswerKey => 12,
             Service::Grade => pages * 6 + 12,
@@ -80,7 +125,7 @@ impl Service {
     pub fn ttl_ms(self) -> i64 {
         match self {
             Service::Import => 2 * HOUR_MS,
-            Service::Figure => 30 * 60_000,
+            Service::Figure | Service::FigureStrong => 30 * 60_000,
             Service::Handwriting | Service::Grade => HOUR_MS,
             Service::Alternatives | Service::AnswerKey => 15 * 60_000,
         }
@@ -98,6 +143,49 @@ pub fn describe_services() -> serde_json::Value {
         );
     }
     serde_json::Value::Object(m)
+}
+
+/// The monthly free tiers (owner, 2026-12-04: 20 import pages and 3 AI redraws a month).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FreeKind {
+    ImportPages,
+    Redraws,
+}
+
+/// Start of the UTC calendar month containing `now`: the free tier comes back here.
+pub fn utc_month_start(now: i64) -> i64 {
+    let (y, m) = civil_month(now.div_euclid(DAY_MS));
+    days_from_civil(y, m, 1) * DAY_MS
+}
+
+/// Start of the UTC month after the one containing `now`.
+pub fn utc_next_month_start(now: i64) -> i64 {
+    let (y, m) = civil_month(now.div_euclid(DAY_MS));
+    let (y, m) = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    days_from_civil(y, m, 1) * DAY_MS
+}
+
+/// (year, month) of a day count since 1970-01-01 (Howard Hinnant's civil_from_days).
+fn civil_month(days: i64) -> (i64, i64) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (yoe + era * 400 + i64::from(m <= 2), m)
+}
+
+/// Days since 1970-01-01 of a civil date (days_from_civil).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
 
 /// Start of the UTC day containing `now`.
@@ -134,9 +222,40 @@ mod tests {
     }
 
     #[test]
+    fn the_month_starts_on_the_first_utc_and_rolls_over_years() {
+        assert_eq!(utc_month_start(MON + 9 * HOUR_MS), 1_790_812_800_000, "Date.UTC(2026, 9, 1)");
+        assert_eq!(utc_next_month_start(MON), 1_793_491_200_000, "Date.UTC(2026, 10, 1)");
+        assert_eq!(utc_month_start(1_793_491_200_000), 1_793_491_200_000, "the first instant of a month is in it");
+        assert_eq!(utc_month_start(1_793_491_200_000 - 1), 1_790_812_800_000, "one ms before is the month before");
+        let dec = 1_796_083_200_000; // Date.UTC(2026, 11, 1)
+        assert_eq!(utc_month_start(dec + 20 * DAY_MS), dec);
+        assert_eq!(utc_next_month_start(dec + 20 * DAY_MS), 1_798_761_600_000, "Date.UTC(2027, 0, 1)");
+        assert_eq!(utc_month_start(951_782_400_000), 949_363_200_000, "29 Feb 2000 is in February");
+        assert_eq!(utc_next_month_start(951_782_400_000), 951_868_800_000, "and March comes next");
+    }
+
+    #[test]
+    fn the_owners_prices_and_the_free_tier() {
+        assert_eq!((Service::Import.credits(1), Service::Import.credits(7)), (1, 7), "a credit a page");
+        assert_eq!((Service::Figure.credits(0), Service::FigureStrong.credits(0)), (2, 4));
+        assert_eq!(Service::Import.free_units_wanted(5), 5);
+        assert_eq!(Service::Figure.free_units_wanted(0), 1);
+        assert_eq!(Service::FigureStrong.free_units_wanted(0), 0, "the stronger model is never free");
+        assert_eq!(Service::Import.credits_after_free(5, 3), 2, "free pages first, then a credit a page");
+        assert_eq!(Service::Figure.credits_after_free(0, 1), 0);
+        assert_eq!(Service::Figure.credits_after_free(0, 0), 2);
+        assert_eq!(Service::FigureStrong.credits_after_free(0, 0), 4);
+        assert!(Service::Figure.reports_outcome() && Service::FigureStrong.reports_outcome() && !Service::Import.reports_outcome());
+        assert!(Service::Import.tiered() && Service::FigureStrong.tiered() && !Service::Handwriting.tiered());
+        let d = describe_services();
+        assert_eq!((&d["import"]["credits"], &d["import"]["per_page"]), (&serde_json::json!(1), &serde_json::json!(true)));
+        assert_eq!((&d["figure"]["credits"], &d["figure_strong"]["credits"]), (&serde_json::json!(2), &serde_json::json!(4)));
+    }
+
+    #[test]
     fn prices_match_the_worker() {
-        assert_eq!(Service::Import.credits(7), 2, "a whole test is flat");
         assert_eq!(Service::Handwriting.credits(5), 5, "one credit a page");
+        assert_eq!(Service::Import.credits(7), 7, "import is a credit a page now (owner, 2026-12-04)");
         assert_eq!(Service::Grade.credits(10), 3);
         assert_eq!((Service::Import.calls(3), Service::Handwriting.calls(3), Service::Grade.calls(10)), (120, 12, 72));
         assert_eq!((Service::Figure.calls(0), Service::Figure.ttl_ms()), (40, 30 * 60_000));
@@ -145,7 +264,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_six_wire_names_parse() {
+    fn only_the_seven_wire_names_parse() {
         for s in Service::ALL {
             assert_eq!(Service::parse(s.id()), Some(s));
         }

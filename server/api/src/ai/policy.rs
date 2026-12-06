@@ -1,9 +1,9 @@
 //! Who may call the relay and what it costs them (port of `principal`, `checkQuota`, `balance`,
 //! `startService` and the session gate in worker/src/ai/index.ts). No HTTP here: every function returns an
 //! `Outcome` (status, body, headers) that the route layer turns into a response, so the rules are tested alone.
-use super::credits::{DAY_MS, HOUR_MS, Service, WEEK_MS, describe_services, utc_day_start, utc_week_start};
+use super::credits::{DAY_MS, FreeKind, HOUR_MS, Service, WEEK_MS, describe_services, utc_day_start, utc_month_start, utc_next_month_start, utc_week_start};
 use super::request::error_body;
-use super::store::{AiStore, NewSession};
+use super::store::{AiStore, NewSession, Reported};
 use serde_json::{Value, json};
 
 pub struct Limits {
@@ -17,12 +17,46 @@ pub struct Limits {
     /// US dollars the upstream may bill in a UTC day: the budget guard for the whole key.
     pub daily_usd: f64,
     pub max_pages: i64,
+    /// Import pages free each UTC calendar month (owner, 2026-12-04: 20).
+    pub free_import_pages_month: i64,
+    /// AI redraws ("Make editable with AI", the `figure` service) free each month (owner: 3).
+    pub free_redraws_month: i64,
+    /// Redraw sessions a no fit or failure may give back per account per UTC day: the bound on a
+    /// client that reports a fit as a no fit to redraw for free.
+    pub refunds_per_day: i64,
+    /// Whether the weekly allowance also pays for import and the redraws once their monthly free
+    /// tier is used. The owner priced them on the free tier and purchased credits only: false.
+    pub weekly_pays_tiered: bool,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { max_image_bytes: 4 * 1024 * 1024, max_out_tokens: 8192, chat_per_hour: 120, weekly_credits: 40, import_per_day: 20, daily_usd: 5.0, max_pages: 20 }
+        Self {
+            max_image_bytes: 4 * 1024 * 1024, max_out_tokens: 8192, chat_per_hour: 120, weekly_credits: 40, import_per_day: 20, daily_usd: 5.0, max_pages: 20,
+            free_import_pages_month: 20, free_redraws_month: 3, refunds_per_day: 5, weekly_pays_tiered: false,
+        }
     }
+}
+
+impl Limits {
+    pub fn free_month(&self, k: FreeKind) -> i64 {
+        match k {
+            FreeKind::ImportPages => self.free_import_pages_month,
+            FreeKind::Redraws => self.free_redraws_month,
+        }
+    }
+}
+
+/// How long after a redraw session opens its outcome may still be reported (its lifetime plus a
+/// little for the app to send it).
+pub const OUTCOME_WINDOW_MS: i64 = 45 * 60_000;
+
+/// TODO(figure-requests): a teacher whose "Request this figure" ships may redraw that figure free.
+/// When the issues panel records shipped requests, look the entitlement up here (by account and
+/// the request id the app sends with the `figure` service) and return true to make the session a
+/// free redraw outside the monthly count. Always false until then.
+pub fn shipped_request_entitles(_store: &mut AiStore, _user: &str, _body: &Value) -> bool {
+    false
 }
 
 #[derive(Debug, PartialEq)]
@@ -142,13 +176,59 @@ pub fn balance(store: &mut AiStore, lim: &Limits, who: &Caller, now: i64) -> Out
         store.refund_expired(&who.user_id, now)?;
         let used = store.credits_spent(&who.user_id, week_start, now)?;
         let purchased = store.purchased_balance(&who.user_id)?;
+        let free_month = free_month(store, lim, &who.user_id, now)?;
         Ok(Outcome::json(
             200,
-            json!({ "allowance": lim.weekly_credits, "used": used, "left": (lim.weekly_credits - used).max(0), "purchased": purchased, "resets_at": week_start + WEEK_MS, "services": describe_services() }),
+            json!({ "allowance": lim.weekly_credits, "used": used, "left": (lim.weekly_credits - used).max(0), "purchased": purchased, "resets_at": week_start + WEEK_MS, "free_month": free_month, "services": describe_services() }),
         ))
     })();
     read.unwrap_or_else(|_| {
         tracing::error!("ai: credits unavailable");
+        Outcome::not_ready()
+    })
+}
+
+/// The monthly free tier: each counter's allowance, use and what is left, and when it comes back.
+fn free_month(store: &mut AiStore, lim: &Limits, user: &str, now: i64) -> rusqlite::Result<Value> {
+    let month = utc_month_start(now);
+    let counter = |store: &mut AiStore, service: Service, cap: i64| -> rusqlite::Result<Value> {
+        let used = store.free_units_used(user, service.id(), month, now)?;
+        Ok(json!({ "allowance": cap, "used": used, "left": (cap - used).max(0) }))
+    };
+    Ok(json!({
+        "import_pages": counter(store, Service::Import, lim.free_import_pages_month)?,
+        "redraws": counter(store, Service::Figure, lim.free_redraws_month)?,
+        "resets_at": utc_next_month_start(now),
+    }))
+}
+
+/// `POST /ai/outcome`: the app says how a redraw session ended. `fit` keeps the charge; `no_fit` or
+/// `failed` gives it back (purchased part refunded once, free units returned), at most
+/// `refunds_per_day` sessions a day per account; past that the outcome is recorded and kept.
+/// Either way the session is closed. The report is the client's word: the bounds are one report
+/// per session, the account's own redraw sessions only, a short window, the session closing, and
+/// the daily refund limit.
+pub fn report_outcome(store: &mut AiStore, lim: &Limits, body: &Value, who: &Caller, now: i64) -> Outcome {
+    if !who.credited {
+        return Outcome::json(200, json!({ "recorded": false, "refunded": false, "unlimited": true }));
+    }
+    let id = body.get("session").and_then(Value::as_str).filter(|s| s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    let Some(id) = id else { return Outcome::err(400, "bad_request", "A session id is required.") };
+    let outcome = match body.get("outcome").and_then(Value::as_str) {
+        Some(o @ ("fit" | "no_fit" | "failed")) => o,
+        _ => return Outcome::err(400, "bad_request", "outcome must be fit, no_fit or failed."),
+    };
+    let run = (|| -> rusqlite::Result<Outcome> {
+        let under_limit = store.refunds_since(&who.user_id, utc_day_start(now))? < lim.refunds_per_day;
+        let give_back = outcome != "fit" && under_limit;
+        Ok(match store.report_outcome(id, &who.user_id, outcome, give_back, now, OUTCOME_WINDOW_MS)? {
+            Reported::Refused => Outcome::err(409, "outcome_refused", "This session's outcome was already reported, has expired, or is not a redraw."),
+            Reported::Kept => Outcome::json(200, json!({ "recorded": true, "refunded": false, "limited": outcome != "fit" })),
+            Reported::Refunded { credits } => Outcome::json(200, json!({ "recorded": true, "refunded": true, "credits": credits, "purchased": store.purchased_balance(&who.user_id)? })),
+        })
+    })();
+    run.unwrap_or_else(|_| {
+        tracing::error!("ai: could not record a redraw outcome");
         Outcome::not_ready()
     })
 }
@@ -187,7 +267,10 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
         }
     };
     let week_start = utc_week_start(now);
-    let credits = service.credits(pages);
+    let month_start = utc_month_start(now);
+    let free_cap = service.free_kind().map(|k| lim.free_month(k)).unwrap_or(0);
+    // A shipped figure request redraws free, outside the monthly count (see the TODO there).
+    let entitled = service == Service::Figure && shipped_request_entitles(store, &who.user_id, body);
     let run = (|| -> rusqlite::Result<Outcome> {
         if let Some(id)=&operation {
             if let Some(mut existing)=store.operation_session(id,&who.user_id)? {
@@ -208,19 +291,24 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             return Ok(Outcome::err(429, "quota_exhausted", "The AI allowance for today is used up.").with("Retry-After", until_midnight(now)));
         }
         store.refund_expired(&who.user_id, now)?;
-        // The weekly allowance pays first; the purchased balance covers the rest. A negative balance (a refund took
-        // back credits already spent) covers nothing. One retry: a racing request can move either count.
+        // The monthly free tier pays first (import pages, a redraw); then the weekly allowance (for the
+        // services it pays for); then the purchased balance. A negative balance (a refund took back
+        // credits already spent) covers nothing. One retry: a racing request can move any count.
         for _ in 0..2 {
             let used = store.credits_spent(&who.user_id, week_start, now)?;
             let purchased = store.purchased_balance(&who.user_id)?.max(0);
-            let free_left = (lim.weekly_credits - used).max(0);
+            let month_left = if free_cap > 0 { (free_cap - store.free_units_used(&who.user_id, service.id(), month_start, now)?).max(0) } else { 0 };
+            let free_units = if entitled { 0 } else { service.free_units_wanted(pages).min(month_left) };
+            let credits = if entitled { 0 } else { service.credits_after_free(pages, free_units) };
+            let weekly_left = (lim.weekly_credits - used).max(0);
+            let free_left = if service.tiered() && !lim.weekly_pays_tiered { 0 } else { weekly_left };
             let paid = (credits - free_left).max(0);
             if paid > purchased {
                 return Ok(Outcome::json(
                     402,
                     json!({
-                        "error": { "code": "insufficient_credits", "message": format!("This needs {credits} credits and you have {free_left} left this week and {purchased} purchased.") },
-                        "needed": credits, "left": free_left, "purchased": purchased, "resets_at": week_start + WEEK_MS,
+                        "error": { "code": "insufficient_credits", "message": format!("This needs {credits} credits and you have {free_left} free and {purchased} purchased.") },
+                        "needed": credits, "left": weekly_left, "purchased": purchased, "free_month_left": month_left, "resets_at": week_start + WEEK_MS,
                     }),
                 ));
             }
@@ -228,11 +316,13 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             let expires_at = now + service.ttl_ms();
             let s = NewSession {
                 id: &id, principal: &who.user_id, service: service.id(), credits, paid, calls_allowed: service.calls(pages), pages, now, expires_at, week_start, allowance: lim.weekly_credits,
+                free_units, month_start, free_cap,
             };
             if store.start_session(&s)? {
                 return Ok(Outcome::json(
                     200,
-                    json!({ "session": id, "credits": credits, "paid": paid, "left": free_left - (credits - paid), "purchased": purchased - paid, "calls": service.calls(pages), "expires_at": expires_at, "resets_at": week_start + WEEK_MS }),
+                    json!({ "session": id, "credits": credits, "paid": paid, "left": weekly_left - (credits - paid), "purchased": purchased - paid, "calls": service.calls(pages), "expires_at": expires_at, "resets_at": week_start + WEEK_MS,
+                            "free_units": free_units, "free_month_left": month_left - free_units, "refund_on_no_fit": service.reports_outcome() }),
                 ));
             }
         }
@@ -285,9 +375,125 @@ mod tests {
     fn svc(s: &mut AiStore, who: &Caller, body: Value, now: i64) -> Outcome {
         start_service(s, &lim(), &body, who, true, now)
     }
+    fn report(s: &mut AiStore, who: &Caller, session: &Value, outcome: &str, now: i64) -> Outcome {
+        report_outcome(s, &lim(), &json!({ "session": session, "outcome": outcome }), who, now)
+    }
+    fn buy(s: &mut AiStore, user: &str, n: i64) {
+        assert!(s.ledger(user, n, "purchase", &format!("cs_{user}_{n}"), MON, None).unwrap());
+    }
+
+    #[test]
+    fn import_is_free_for_twenty_pages_a_month_then_a_credit_a_page_from_purchased() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = u("u1");
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 15 }), T);
+        assert_eq!((o.status, &o.body["credits"], &o.body["free_units"], &o.body["free_month_left"]), (200, &json!(0), &json!(15), &json!(5)));
+        // 5 free pages left: an 8-page import uses them and 3 credits, which the week does NOT pay
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 8 }), T);
+        assert_eq!((o.status, &o.body["needed"], &o.body["free_month_left"]), (402, &json!(3), &json!(5)), "no purchased credits");
+        assert_eq!(s.free_units_used("u1", "import", MON, T).unwrap(), 15, "a refused session uses no free pages");
+        buy(&mut s, "u1", 5);
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 8 }), T);
+        assert_eq!([&o.body["credits"], &o.body["paid"], &o.body["free_units"], &o.body["purchased"]], [&json!(3), &json!(3), &json!(5), &json!(2)]);
+        let b = balance(&mut s, &lim(), &w, T);
+        assert_eq!((&b.body["used"], &b.body["left"]), (&json!(0), &json!(10)), "the weekly allowance is untouched");
+        assert_eq!(b.body["free_month"]["import_pages"], json!({ "allowance": 20, "used": 20, "left": 0 }));
+        assert_eq!(b.body["free_month"]["resets_at"], json!(1_793_491_200_000i64), "Date.UTC(2026, 10, 1)");
+    }
+
+    #[test]
+    fn the_free_tier_comes_back_on_the_first_of_the_month() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = u("u1");
+        assert_eq!(svc(&mut s, &w, json!({ "service": "import", "pages": 20 }), T).body["free_units"], 20);
+        for _ in 0..3 {
+            assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), T).body["free_units"], 1);
+        }
+        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), T).status, 402, "a fourth redraw needs 2 purchased credits");
+        let nov = 1_793_491_200_000; // 2026-11-01
+        assert_eq!(svc(&mut s, &w, json!({ "service": "import", "pages": 20 }), nov).body["free_units"], 20, "a new month");
+        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), nov).body["credits"], 0);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), nov - 1).status, 402, "still October one ms before");
+    }
+
+    #[test]
+    fn redraws_cost_two_and_the_stronger_model_four_from_purchased_never_the_week() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = u("u1");
+        assert_eq!(svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["needed"], 4, "the stronger model is never free");
+        buy(&mut s, "u1", 10);
+        let o = svc(&mut s, &w, json!({ "service": "figure_strong" }), T);
+        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["refund_on_no_fit"]), (&json!(4), &json!(4), &json!(true)));
+        for _ in 0..3 {
+            svc(&mut s, &w, json!({ "service": "figure" }), T);
+        }
+        let o = svc(&mut s, &w, json!({ "service": "figure" }), T);
+        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["purchased"]), (&json!(2), &json!(2), &json!(4)));
+        assert_eq!(balance(&mut s, &lim(), &w, T).body["left"], 10, "the week pays none of it");
+        // the deployment can let the weekly allowance pay after the free tier
+        let both = Limits { weekly_pays_tiered: true, ..lim() };
+        let o = start_service(&mut s, &both, &json!({ "service": "figure" }), &w, true, T);
+        assert_eq!((&o.body["credits"], &o.body["paid"]), (&json!(2), &json!(0)));
+    }
+
+    #[test]
+    fn a_no_fit_gives_the_redraw_back_once_for_that_session_and_a_fit_keeps_it() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = u("u1");
+        buy(&mut s, "u1", 8);
+        let strong = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
+        assert_eq!(s.purchased_balance("u1").unwrap(), 4);
+        let r = report(&mut s, &w, &strong, "no_fit", T + 1);
+        assert_eq!((&r.body["refunded"], &r.body["credits"], &r.body["purchased"]), (&json!(true), &json!(4), &json!(8)));
+        assert_eq!(report(&mut s, &w, &strong, "no_fit", T + 2).status, 409, "at most once");
+        assert_eq!(report(&mut s, &w, &strong, "fit", T + 2).status, 409, "and not changed afterwards");
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
+        // a free redraw's no fit returns the free redraw
+        let free = svc(&mut s, &w, json!({ "service": "figure" }), T).body["session"].clone();
+        assert_eq!(s.free_units_used("u1", "figure", MON, T).unwrap(), 1);
+        assert_eq!(report(&mut s, &w, &free, "failed", T + 3).body["refunded"], true);
+        assert_eq!(s.free_units_used("u1", "figure", MON, T).unwrap(), 0);
+        // a fit is kept
+        let fit = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
+        let r = report(&mut s, &w, &fit, "fit", T + 4);
+        assert_eq!((&r.body["recorded"], &r.body["refunded"]), (&json!(true), &json!(false)));
+        assert_eq!(s.purchased_balance("u1").unwrap(), 4);
+        // only that session, only its owner, only redraws, only in time, only known outcomes
+        let other = svc(&mut s, &u("u2"), json!({ "service": "figure" }), T).body["session"].clone();
+        assert_eq!(report(&mut s, &w, &other, "no_fit", T + 5).status, 409, "another account's session");
+        let imp = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T).body["session"].clone();
+        assert_eq!(report(&mut s, &w, &imp, "no_fit", T + 5).status, 409, "an import");
+        let late = svc(&mut s, &w, json!({ "service": "figure" }), T).body["session"].clone();
+        assert_eq!(report(&mut s, &w, &late, "no_fit", T + OUTCOME_WINDOW_MS + 1).status, 409, "too late");
+        assert_eq!(report(&mut s, &w, &late, "maybe", T + 5).status, 400);
+        assert_eq!(report(&mut s, &w, &json!("nothex"), "no_fit", T + 5).status, 400);
+    }
+
+    #[test]
+    fn refunds_are_limited_per_day_and_over_the_limit_the_charge_stands() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = u("u1");
+        buy(&mut s, "u1", 100);
+        let l = Limits { refunds_per_day: 2, ..lim() };
+        let mut results = Vec::new();
+        for i in 0..3 {
+            let id = start_service(&mut s, &l, &json!({ "service": "figure_strong" }), &w, true, T + i).body["session"].clone();
+            results.push(report_outcome(&mut s, &l, &json!({ "session": id, "outcome": "no_fit" }), &w, T + 10 + i).body);
+        }
+        assert_eq!(results.iter().map(|b| b["refunded"].clone()).collect::<Vec<_>>(), [json!(true), json!(true), json!(false)]);
+        assert_eq!(results[2]["limited"], true);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 100 - 4, "the third no fit was charged");
+        let id = start_service(&mut s, &l, &json!({ "service": "figure_strong" }), &w, true, T + DAY_MS).body["session"].clone();
+        assert_eq!(report_outcome(&mut s, &l, &json!({ "session": id, "outcome": "no_fit" }), &w, T + DAY_MS + 1).body["refunded"], true, "a new day");
+    }
     fn burn_week(s: &mut AiStore, who: &Caller) {
         for _ in 0..5 {
-            assert_eq!(svc(s, who, json!({ "service": "figure" }), T).status, 200);
+            assert_eq!(svc(s, who, json!({ "service": "handwriting", "pages": 2 }), T).status, 200);
         }
     }
 
@@ -299,7 +505,8 @@ mod tests {
         let again=svc(&mut s,&u("u1"),body.clone(),T+1);
         assert_eq!(first.status,200); assert_eq!(again.status,200);
         assert_eq!(first.body["session"],again.body["session"]);
-        assert_eq!(s.credits_spent("u1",MON,T+1).unwrap(),2);
+        assert_eq!(s.credits_spent("u1",MON,T+1).unwrap(),0, "import is on the monthly free tier, not the week");
+        assert_eq!(s.free_units_used("u1","import",MON,T+1).unwrap(),3, "the retried operation used its free pages once");
         let other=svc(&mut s,&u("u2"),body.clone(),T+1);
         assert_ne!(first.body["session"],other.body["session"]);
         let mut changed=body.clone(); changed["pages"]=json!(4);
@@ -311,12 +518,13 @@ mod tests {
     fn starting_a_service_charges_the_servers_price_and_the_balance_shows_it() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
-        let o = svc(&mut s, &u("u1"), json!({ "service": "import", "pages": 4, "credits": 0 }), T);
+        let o = svc(&mut s, &u("u1"), json!({ "service": "handwriting", "pages": 2, "credits": 0 }), T);
         assert_eq!((o.status, &o.body["credits"], &o.body["left"]), (200, &json!(2), &json!(8)), "the client cannot set the price");
         assert_eq!(o.body["session"].as_str().unwrap().len(), 32);
         let b = balance(&mut s, &lim(), &u("u1"), T);
         assert_eq!((&b.body["allowance"], &b.body["used"], &b.body["left"], &b.body["resets_at"]), (&json!(10), &json!(2), &json!(8), &json!(MON + WEEK_MS)));
-        assert_eq!(b.body["services"]["import"]["credits"], 2);
+        assert_eq!(b.body["services"]["import"]["credits"], 1);
+        assert_eq!(b.body["services"]["import"]["per_page"], true);
     }
 
     #[test]
@@ -336,10 +544,10 @@ mod tests {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         burn_week(&mut s, &u("u1"));
-        let r = svc(&mut s, &u("u1"), json!({ "service": "figure" }), T);
+        let r = svc(&mut s, &u("u1"), json!({ "service": "handwriting", "pages": 2 }), T);
         assert_eq!((r.status, &r.body["error"]["code"], &r.body["needed"], &r.body["left"]), (402, &json!("insufficient_credits"), &json!(2), &json!(0)));
-        assert_eq!(svc(&mut s, &u("u2"), json!({ "service": "figure" }), T).status, 200, "credits are per account");
-        assert_eq!(svc(&mut s, &u("u1"), json!({ "service": "figure" }), MON + WEEK_MS).status, 200);
+        assert_eq!(svc(&mut s, &u("u2"), json!({ "service": "handwriting", "pages": 2 }), T).status, 200, "credits are per account");
+        assert_eq!(svc(&mut s, &u("u1"), json!({ "service": "handwriting", "pages": 2 }), MON + WEEK_MS).status, 200);
     }
 
     #[test]
@@ -348,9 +556,9 @@ mod tests {
         let mut s = AiStore::new(&mut c);
         let w = u("u1");
         burn_week(&mut s, &w);
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), T).status, 402);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 402);
         assert!(s.ledger("u1", 5, "purchase", "cs_1", MON, None).unwrap());
-        let o = svc(&mut s, &w, json!({ "service": "figure" }), T);
+        let o = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T);
         assert_eq!([&o.body["credits"], &o.body["paid"], &o.body["left"], &o.body["purchased"]], [&json!(2), &json!(2), &json!(0), &json!(3)]);
         let b = balance(&mut s, &lim(), &w, T);
         assert_eq!((&b.body["left"], &b.body["purchased"]), (&json!(0), &json!(3)));
@@ -358,7 +566,7 @@ mod tests {
         let mut c2 = conn();
         let mut s2 = AiStore::new(&mut c2);
         for _ in 0..4 {
-            svc(&mut s2, &w, json!({ "service": "figure" }), T); // 8 of 10 used
+            svc(&mut s2, &w, json!({ "service": "handwriting", "pages": 2 }), T); // 8 of 10 used
         }
         s2.ledger("u1", 5, "purchase", "cs_1", MON, None).unwrap();
         let o = svc(&mut s2, &w, json!({ "service": "handwriting", "pages": 3 }), T); // 2 free + 1 paid
@@ -372,7 +580,7 @@ mod tests {
         let w = u("u1");
         burn_week(&mut s, &w);
         s.ledger("u1", 1, "purchase", "cs_1", MON, None).unwrap();
-        let r = svc(&mut s, &w, json!({ "service": "figure" }), T);
+        let r = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T);
         assert_eq!((r.status, &r.body["needed"], &r.body["left"], &r.body["purchased"]), (402, &json!(2), &json!(0), &json!(1)));
         assert_eq!(s.purchased_balance("u1").unwrap(), 1);
     }
@@ -384,12 +592,12 @@ mod tests {
         let w = u("u1");
         burn_week(&mut s, &w);
         s.ledger("u1", 4, "purchase", "cs_1", MON, None).unwrap();
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), T).status, 200); // 2 spent, 2 left
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 200); // 2 spent, 2 left
         assert!(s.ledger("u1", -4, "reversal", "re_1", MON, None).unwrap());
         assert_eq!(s.purchased_balance("u1").unwrap(), -2);
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), T).status, 402);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 402);
         assert_eq!(balance(&mut s, &lim(), &w, T).body["purchased"], -2);
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), MON + WEEK_MS).status, 200, "the new week's free credits still work");
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), MON + WEEK_MS).status, 200, "the new week's free credits still work");
     }
 
     #[test]
@@ -399,9 +607,9 @@ mod tests {
         let w = u("u1");
         burn_week(&mut s, &w);
         s.ledger("u1", 2, "purchase", "cs_1", MON, None).unwrap();
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure" }), T).status, 200);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 200);
         assert_eq!(s.purchased_balance("u1").unwrap(), 0, "spent while open");
-        let later = T + Service::Figure.ttl_ms() + 1;
+        let later = T + Service::Handwriting.ttl_ms() + 1;
         assert_eq!(balance(&mut s, &lim(), &w, later).body["purchased"], 2);
         assert_eq!(balance(&mut s, &lim(), &w, later).body["purchased"], 2, "a second look does not refund twice");
     }
@@ -411,10 +619,10 @@ mod tests {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let relay = Caller { user_id: "relay".into(), credited: false };
-        let o = start_service(&mut s, &lim(), &json!({ "service": "figure" }), &relay, true, T);
+        let o = start_service(&mut s, &lim(), &json!({ "service": "handwriting", "pages": 2 }), &relay, true, T);
         assert_eq!(o.body, json!({ "session": null, "credits": 0, "unlimited": true }));
         assert_eq!(balance(&mut s, &lim(), &relay, T).body["unlimited"], true);
-        let o = start_service(&mut s, &lim(), &json!({ "service": "figure" }), &u("u1"), false, T);
+        let o = start_service(&mut s, &lim(), &json!({ "service": "handwriting", "pages": 2 }), &u("u1"), false, T);
         assert_eq!(o.body["unlimited"], true, "credits switched off");
     }
 

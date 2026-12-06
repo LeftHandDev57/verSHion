@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 pub enum Task {
     Import,
     Figure,
+    FigureStrong,
     Handwriting,
     Alternatives,
     AnswerKey,
@@ -18,6 +19,7 @@ impl Task {
         Some(match id {
             "import" => Self::Import,
             "figure" => Self::Figure,
+            "figure_strong" => Self::FigureStrong,
             "handwriting" => Self::Handwriting,
             "alternatives" => Self::Alternatives,
             "answer_key" => Self::AnswerKey,
