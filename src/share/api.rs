@@ -378,7 +378,24 @@ pub enum Status {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Credits {
     Unlimited,
-    Counted { purchased: i64, left: i64, allowance: i64 },
+    Counted {
+        purchased: i64,
+        left: i64,
+        allowance: i64,
+        /// The monthly free tier (import pages, AI redraws), when the server sends it.
+        free: Option<FreeMonth>,
+        /// Credits a page of import costs, from the server's price list.
+        import_per_page: Option<i64>,
+    },
+}
+
+/// What is left of the month's free import pages and AI redraws (`free_month` of `GET /ai/credits`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreeMonth {
+    pub import_pages_left: i64,
+    pub import_pages: i64,
+    pub redraws_left: i64,
+    pub redraws: i64,
 }
 
 impl Credits {
@@ -387,7 +404,25 @@ impl Credits {
             return Some(Credits::Unlimited);
         }
         let n = |k: &str| v.get(k).and_then(Value::as_i64);
-        Some(Credits::Counted { purchased: n("purchased")?, left: n("left")?, allowance: n("allowance")? })
+        let f = &v["free_month"];
+        let free = (|| {
+            Some(FreeMonth {
+                import_pages_left: f["import_pages"]["left"].as_i64()?,
+                import_pages: f["import_pages"]["allowance"].as_i64()?,
+                redraws_left: f["redraws"]["left"].as_i64()?,
+                redraws: f["redraws"]["allowance"].as_i64()?,
+            })
+        })();
+        let import_per_page = v["services"]["import"]["credits"].as_i64();
+        Some(Credits::Counted { purchased: n("purchased")?, left: n("left")?, allowance: n("allowance")?, free, import_per_page })
+    }
+
+    /// Free import pages left this month (None: unlimited, or the server sends no free tier).
+    pub fn free_pages_left(&self) -> Option<i64> {
+        match self {
+            Credits::Counted { free: Some(f), .. } => Some(f.import_pages_left),
+            _ => None,
+        }
     }
 }
 

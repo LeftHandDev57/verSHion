@@ -1376,20 +1376,33 @@ pub fn redraw_one(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &
     (done.run, done.leak, passed)
 }
 
-/// "Make editable with AI" on the teacher's own AI settings: one redraw of one crop, as the import
-/// redraws it, but limited to the catalog (`catalog_only`) and under a cancel flag that stops any
-/// further model request. Returns the run, the leak problem if one remained, and whether the import
-/// would have accepted it; `crate::airedraw::decide` turns that into a fit or no fit.
+/// One finished "Make editable with AI" redraw: the run, the leak problem if one remained, whether
+/// the import would have accepted it, and the account session it ran in (None on the own key).
+pub struct CatalogRedraw {
+    pub run: crate::figure_agent::AgentRun,
+    pub leak: Option<String>,
+    pub passed: bool,
+    pub session: Option<String>,
+    /// The operation, to report the outcome on (`report_redraw_outcome`).
+    cfg: AiCfg,
+}
+
+/// "Make editable with AI": one redraw of one crop, as the import redraws it, but limited to the
+/// catalog (`catalog_only`) and under a cancel flag that stops any further model request. `service`
+/// is `figure`, or `figure_strong` for "Try a stronger model" (the account server picks the model and
+/// the price by it); `crate::airedraw::decide` turns the result into a fit or no fit.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> (crate::figure_agent::AgentRun, Option<String>, bool) {
+pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> CatalogRedraw {
     let mut cfg = cfg.clone();
     cfg.catalog_only = true;
     let job = FigureJob { index: 0, label: String::new(), printed_label: printed_label.map(str::to_string), stem: stem.to_string(), crop };
+    let service = service.to_string();
     block_on(async move {
-        let started = match operation::start_controlled(&cfg, "figure", 0, cancel).await {
+        let started = match operation::start_controlled(&cfg, &service, 0, cancel).await {
             Ok(s) => s,
-            Err(e) => return (crate::figure_agent::AgentRun { error: Some(e), ..Default::default() }, None, false),
+            Err(e) => return CatalogRedraw { run: crate::figure_agent::AgentRun { error: Some(e), ..Default::default() }, leak: None, passed: false, session: None, cfg },
         };
+        let session = started.cfg.operation.as_ref().and_then(|o| o.session.clone());
         let done = redraw_figure(&job, &started.cfg).await;
         let passed = done.passed();
         // The import's trace keeping moved the source reading into the executions; the catalog-only
@@ -1398,8 +1411,20 @@ pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str
         if run.observation.is_none() {
             run.observation = executions.pop().and_then(|e| e.observation);
         }
-        (run, leak, passed)
+        CatalogRedraw { run, leak, passed, session, cfg: started.cfg }
     })
+}
+
+/// Tells the account server how a redraw session ended (`POST /ai/outcome`): `fit` keeps the charge,
+/// `no_fit` or `failed` gives it back (the server limits refunds). Nothing to report on the own key.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn report_redraw_outcome(done: &CatalogRedraw, outcome: &str) -> Result<Option<Value>, String> {
+    let Some(session) = &done.session else { return Ok(None) };
+    if !done.cfg.is_relay() {
+        return Ok(None);
+    }
+    let key = request_key(&done.cfg);
+    block_on(post_json_async(&format!("{}/outcome", done.cfg.base.trim_end_matches('/')), &json!({ "session": session, "outcome": outcome }), key.as_deref())).map(Some)
 }
 
 /// Text of a caught panic payload (`panic!` with a literal or a formatted message).

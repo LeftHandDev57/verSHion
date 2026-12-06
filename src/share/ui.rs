@@ -813,7 +813,13 @@ fn credits_block(ui: &mut Ui, m: &mut AccountModel) {
         Some(super::api::Credits::Unlimited) => {
             ui.label(theme::muted("This server does not count credits: the hosted AI is not limited for you.").size(12.5));
         }
-        Some(super::api::Credits::Counted { purchased, left, allowance }) => {
+        Some(super::api::Credits::Counted { purchased, left, allowance, free, .. }) => {
+            if let Some(f) = free {
+                ui.label(theme::text(format!(
+                    "This month: {} of {} free import pages and {} of {} free AI redraws left.",
+                    f.import_pages_left, f.import_pages, f.redraws_left, f.redraws
+                )).size(13.5));
+            }
             // the balance and the way to add to it share a row (they wrap together on a narrow card)
             let buy = format!("{}/account/credits.html", m.base_url().trim_end_matches('/'));
             ui.horizontal_wrapped(|ui| {

@@ -214,7 +214,7 @@ impl App {
             import_name: String::new(),
             figs: Default::default(),
             crop_adjust: None,
-            ai_redraw: crate::airedraw::AiRedrawUi { flow: None, runner: crate::airedraw::canned_runner_from_env() },
+            ai_redraw: crate::airedraw::AiRedrawUi { runner: crate::airedraw::canned_runner_from_env(), route_override: crate::airedraw::route_override_from_env(), ..Default::default() },
             account: crate::share::AccountUi::in_page(),
             shared: Default::default(),
             publish: Default::default(),

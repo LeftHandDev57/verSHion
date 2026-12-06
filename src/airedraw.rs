@@ -6,8 +6,10 @@
 //!   freeform `geometry-diagram` is accepted only for a figure the source reading shows to be
 //!   geometry ([`is_geometry`]). Anything else is "no fit": the crop stays, and the teacher can ask
 //!   for the figure to be added ("Request this figure", kept in `figure_requests.json`).
-//! - **Routes**: today only the teacher's own key ([`Route::OwnKey`]). The account server route and
-//!   a "try a stronger model" retry slot in as further `Route` variants handled by the runner.
+//! - **Routes**: the teacher's own key ([`Route::OwnKey`]) or the verSHion account server
+//!   ([`Route::Account`]), which prices the redraw (2 credits, or a monthly free redraw), picks the
+//!   model, and offers "Try a stronger model" (4 credits) after a no fit or a discard. On the account
+//!   route the app reports each outcome, and nothing is charged when nothing fits.
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -25,6 +27,12 @@ pub const REQ_KEY: &str = "vershion_ai_redraw_request";
 pub const MODAL_ID: &str = "vershion_ai_redraw";
 /// The warning the teacher sees before a run and again beside its result.
 pub const WARNING: &str = "AI redraws are not perfect and can make mistakes. Check every label, value and scale against the original before you use it.";
+/// What the account server charges for a redraw and for "Try a stronger model" (it alone decides;
+/// these are only shown).
+pub const FIGURE_CREDITS: i64 = 2;
+pub const STRONG_CREDITS: i64 = 4;
+/// Said on the account route, where a no fit is given back.
+pub const NO_CHARGE: &str = "No credits are used when nothing fits.";
 /// egui memory key of the cached "AI is set up" answer (see [`publish_ready`]).
 const READY_KEY: &str = "vershion_ai_redraw_ready";
 
@@ -39,11 +47,42 @@ fn take_request(ctx: &egui::Context) -> bool {
 
 // ---------- where a redraw runs ----------
 
-/// Which AI a redraw uses. Only the teacher's own key for now.
+/// Which AI a redraw uses.
 #[derive(Clone, Debug)]
 pub enum Route {
     /// The provider and model in Settings → AI, billed to the teacher's own key.
     OwnKey(crate::ai::AiCfg),
+    /// The verSHion account server: priced in credits, models chosen by the server.
+    Account(crate::ai::AiCfg),
+}
+
+/// Which route, without its settings (what the editor's image row and the dialog show).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RouteKind {
+    OwnKey,
+    Account,
+}
+
+impl Route {
+    pub fn kind(&self) -> RouteKind {
+        match self {
+            Route::OwnKey(_) => RouteKind::OwnKey,
+            Route::Account(_) => RouteKind::Account,
+        }
+    }
+}
+
+/// The image row's button: with its price on the account route.
+pub fn button_label(kind: RouteKind) -> String {
+    match kind {
+        RouteKind::OwnKey => "Make editable with AI".into(),
+        RouteKind::Account => format!("Make editable with AI · {FIGURE_CREDITS} credits"),
+    }
+}
+
+/// "Try a stronger model": only on the account route.
+pub fn strong_label() -> String {
+    format!("Try a stronger model · {STRONG_CREDITS} credits")
 }
 
 /// Whether "Make editable with AI" can run on these settings: Ok(route), or Err(the hint shown
@@ -54,8 +93,10 @@ pub fn route_for(settings: &crate::app::Settings) -> Result<Route, &'static str>
     }
     let cfg = crate::ai::AiCfg::from(settings);
     if cfg.provider == "account" {
-        // the account server route (credits, a stronger-model retry) comes later
-        return Err("Make editable with AI uses your own AI key for now: choose a provider in Settings → AI.");
+        if !crate::ai::account_ai_ready() {
+            return Err("To make figures editable with AI, sign in on the Account screen.");
+        }
+        return Ok(Route::Account(cfg));
     }
     if !cfg.has_key_or_needs_none() {
         return Err("To make figures editable with AI, add your AI key in Settings → AI.");
@@ -65,20 +106,25 @@ pub fn route_for(settings: &crate::app::Settings) -> Result<Route, &'static str>
 
 /// Puts whether AI is set up where the editor's image row can read it ([`ready`]). Checking reads
 /// the key store, so the answer is kept for a few seconds, and redone when the settings change.
-pub fn publish_ready(ctx: &egui::Context, settings: &crate::app::Settings) {
-    let sig = format!("{}|{}|{}|{}", settings.ai_provider, settings.ai_model, settings.ai_base, settings.ollama_base);
-    let now = ctx.input(|i| i.time);
+/// `forced` (tests, `VERSHION_AI_REDRAW_ROUTE`) stands in for the settings' route.
+pub fn publish_ready(ctx: &egui::Context, settings: &crate::app::Settings, forced: Option<RouteKind>) {
     let id = UiId::new(READY_KEY);
-    let fresh = ctx.data(|d| d.get_temp::<(String, f64, Result<(), String>)>(id)).is_some_and(|(s, at, _)| s == sig && now - at < 5.0);
+    let now = ctx.input(|i| i.time);
+    if let Some(kind) = forced {
+        ctx.data_mut(|d| d.insert_temp(id, (String::from("forced"), now, Ok::<RouteKind, String>(kind))));
+        return;
+    }
+    let sig = format!("{}|{}|{}|{}|{}", settings.ai_provider, settings.ai_model, settings.ai_base, settings.ollama_base, crate::ai::account_ai_ready());
+    let fresh = ctx.data(|d| d.get_temp::<(String, f64, Result<RouteKind, String>)>(id)).is_some_and(|(s, at, _)| s == sig && now - at < 5.0);
     if !fresh {
-        let ready = route_for(settings).map(|_| ()).map_err(str::to_string);
+        let ready = route_for(settings).map(|r| r.kind()).map_err(str::to_string);
         ctx.data_mut(|d| d.insert_temp(id, (sig, now, ready)));
     }
 }
 
-/// Ok when AI is set up (as last published), else the hint to show.
-pub fn ready(ctx: &egui::Context) -> Result<(), String> {
-    ctx.data(|d| d.get_temp::<(String, f64, Result<(), String>)>(UiId::new(READY_KEY)))
+/// The route when AI is set up (as last published), else the hint to show.
+pub fn ready(ctx: &egui::Context) -> Result<RouteKind, String> {
+    ctx.data(|d| d.get_temp::<(String, f64, Result<RouteKind, String>)>(UiId::new(READY_KEY)))
         .map(|(_, _, r)| r)
         .unwrap_or_else(|| Err("To make figures editable with AI, set up AI in Settings → AI.".into()))
 }
@@ -179,6 +225,8 @@ pub struct Request {
     pub stem: String,
     pub label: Option<String>,
     pub route: Route,
+    /// "Try a stronger model" (the account route's `figure_strong` service).
+    pub strong: bool,
 }
 
 /// What does the redraw: the model ([`model_runner`]) or, in tests and screenshots, a stand-in. It
@@ -189,12 +237,24 @@ pub type Runner = Arc<dyn Fn(Request, Arc<AtomicBool>) -> Outcome + Send + Sync>
 /// `VERSHION_REDRAW_AI` prints both; the editor keeps only the outcome).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn redraw(req: Request, cancel: Arc<AtomicBool>) -> (Outcome, crate::figure_agent::AgentRun) {
-    match req.route {
-        Route::OwnKey(cfg) => {
-            let (run, leak, passed) = crate::ai::redraw_catalog_only(req.crop, &req.stem, req.label.as_deref(), &cfg, cancel);
-            (decide(&run, leak.as_deref(), passed), run)
+    let (cfg, service) = match &req.route {
+        Route::OwnKey(cfg) => (cfg, "figure"),
+        Route::Account(cfg) => (cfg, if req.strong { "figure_strong" } else { "figure" }),
+    };
+    let done = crate::ai::redraw_catalog_only(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, cancel);
+    let out = decide(&done.run, done.leak.as_deref(), done.passed);
+    // the account server charges only a fit: tell it how this one ended (a cancel is a failure)
+    if matches!(req.route, Route::Account(_)) {
+        let said = match &out {
+            Outcome::Fit { .. } => "fit",
+            Outcome::NoFit { reason } if reason != "Cancelled." => "no_fit",
+            _ => "failed",
+        };
+        if let Err(e) = crate::ai::report_redraw_outcome(&done, said) {
+            eprintln!("redraw outcome not reported: {e}");
         }
     }
+    (out, done.run)
 }
 
 /// The real redraw as a [`Runner`].
@@ -279,6 +339,19 @@ pub struct AiRedrawUi {
     pub flow: Option<Flow>,
     /// Stand-in for the model (tests, `VERSHION_AI_REDRAW_CANNED`); None runs the real redraw.
     pub runner: Option<Runner>,
+    /// Stand-in for the settings' route (tests, `VERSHION_AI_REDRAW_ROUTE=account|own`).
+    pub route_override: Option<RouteKind>,
+    /// The run under way or last run was "Try a stronger model".
+    pub strong: bool,
+}
+
+/// `VERSHION_AI_REDRAW_ROUTE=account|own` (screenshots).
+pub fn route_override_from_env() -> Option<RouteKind> {
+    match crate::env_var("VERSHION_AI_REDRAW_ROUTE").ok()?.trim() {
+        "account" => Some(RouteKind::Account),
+        "own" => Some(RouteKind::OwnKey),
+        _ => None,
+    }
 }
 
 /// A stand-in runner from `VERSHION_AI_REDRAW_CANNED=fit|nofit|fail[:ms]` (screenshots): after
@@ -309,6 +382,7 @@ pub fn canned_runner_from_env() -> Option<Runner> {
 enum Step {
     None,
     Continue,
+    Stronger,
     Cancel,
     Use,
     Discard,
@@ -396,6 +470,8 @@ impl crate::App {
         {
             *tex = png_texture(ctx, png);
         }
+        let account = ready(ctx) == Ok(RouteKind::Account);
+        let strong = self.ai_redraw.strong;
         let original = self.qedit.as_ref().and_then(|d| d.image.clone());
         let orig_tex = original.as_ref().and_then(|i| crate::qedit::media_texture(&mut self.textures, ctx, &i.file));
         let screen = theme::area_or(ctx.viewport_rect());
@@ -409,10 +485,16 @@ impl crate::App {
                 Flow::Confirm => {
                     warning_box(ui, WARNING, true);
                     ui.add_space(8.0);
-                    ui.add(egui::Label::new(theme::muted("Your AI will try to redraw this picture with a figure from the Figures catalog. If none fits, the picture stays as it is. It uses your AI settings and may take a minute or two.").size(12.0)).wrap());
+                    let how = if account {
+                        format!("The verSHion server will try to redraw this picture with a figure from the Figures catalog. If none fits, the picture stays as it is. It costs {FIGURE_CREDITS} credits (or one of your free redraws this month) and may take a minute or two. {NO_CHARGE}")
+                    } else {
+                        "Your AI will try to redraw this picture with a figure from the Figures catalog. If none fits, the picture stays as it is. It uses your AI settings and may take a minute or two.".to_string()
+                    };
+                    ui.add(egui::Label::new(theme::muted(how).size(12.0)).wrap());
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
-                        if crate::kit::primary_button(ui, "Continue").clicked() { step = Step::Continue; }
+                        let go = if account { format!("Continue · {FIGURE_CREDITS} credits") } else { "Continue".to_string() };
+                        if crate::kit::primary_button(ui, &go).clicked() { step = Step::Continue; }
                         if crate::kit::ghost_button(ui, "Cancel").clicked() { step = Step::Cancel; }
                     }));
                 }
@@ -424,7 +506,8 @@ impl crate::App {
                             ui.add_space(24.0);
                             ui.horizontal(|ui| {
                                 ui.add(egui::Spinner::new().size(18.0));
-                                ui.label(theme::strong(format!("Drawing the figure… {} s", job.started.elapsed().as_secs())).size(14.0));
+                                let what = if strong { "Drawing with the stronger model…" } else { "Drawing the figure…" };
+                                ui.label(theme::strong(format!("{what} {} s", job.started.elapsed().as_secs())).size(14.0));
                             });
                             ui.add_space(4.0);
                             ui.add(egui::Label::new(theme::muted("Your AI is looking for a catalog figure that matches. Cancelling keeps the picture.").size(12.0)).wrap());
@@ -473,12 +556,23 @@ impl crate::App {
                                 ui.add(egui::Label::new(theme::muted(reason.as_str()).size(12.0)).wrap());
                             }
                             ui.add_space(4.0);
-                            ui.add(egui::Label::new(theme::muted("You can ask for this figure to be added to the catalog. Make editable still lets you build one by hand.").size(12.0)).wrap());
+                            let more = if account && !strong {
+                                format!("A stronger model may manage it: {STRONG_CREDITS} credits, and nothing if it finds no fit either. You can also ask for this figure to be added to the catalog, and Make editable still lets you build one by hand.")
+                            } else {
+                                "You can ask for this figure to be added to the catalog. Make editable still lets you build one by hand.".to_string()
+                            };
+                            if account && !*discarded && !strong {
+                                ui.add(egui::Label::new(theme::muted(NO_CHARGE).size(12.0)).wrap());
+                            }
+                            ui.add(egui::Label::new(theme::muted(more).size(12.0)).wrap());
                         });
                     });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
-                        if crate::kit::primary_button(ui, "Request this figure").clicked() { step = Step::ToRequest; }
+                        // after a no fit or a discard (never after "couldn't finish"), on the account route only
+                        if account && !strong && crate::kit::primary_button(ui, &strong_label()).clicked() { step = Step::Stronger; }
+                        let request = if account && !strong { crate::kit::ghost_button(ui, "Request this figure") } else { crate::kit::primary_button(ui, "Request this figure") };
+                        if request.clicked() { step = Step::ToRequest; }
                         if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
                     }));
                 }
@@ -536,7 +630,8 @@ impl crate::App {
         ctx.move_to_top(m.response.layer_id);
         let closing = m.should_close();
         match m.inner {
-            Step::Continue => flow = self.start_ai_redraw(ctx).unwrap_or_else(|reason| Flow::Failed { reason }),
+            Step::Continue => flow = self.start_ai_redraw(ctx, false).unwrap_or_else(|reason| Flow::Failed { reason }),
+            Step::Stronger => flow = self.start_ai_redraw(ctx, true).unwrap_or_else(|reason| Flow::Failed { reason }),
             Step::Use => {
                 if let Flow::Fit { spec, png, .. } = &flow {
                     match crate::store::put_image(png) {
@@ -545,6 +640,7 @@ impl crate::App {
                                 // records the crop as the original (Back to original, Adjust crop)
                                 d.replace_with_figure(img, Some(spec.clone()));
                             }
+                            self.ai_redraw.strong = false;
                             return;
                         }
                         Err(e) => self.toast_err(format!("Couldn't store the figure: {e}")),
@@ -562,8 +658,14 @@ impl crate::App {
                 }
             }
             // (a running job is dropped here, which cancels it)
-            Step::Cancel | Step::Close => return,
-            Step::None if closing => return,
+            Step::Cancel | Step::Close => {
+                self.ai_redraw.strong = false;
+                return;
+            }
+            Step::None if closing => {
+                self.ai_redraw.strong = false;
+                return;
+            }
             Step::None => {}
         }
         self.ai_redraw.flow = Some(flow);
@@ -581,13 +683,21 @@ impl crate::App {
         }
     }
 
-    /// Starts the redraw of the open draft's picture.
-    fn start_ai_redraw(&mut self, ctx: &egui::Context) -> Result<Flow, String> {
-        let route = route_for(&self.settings).map_err(str::to_string)?;
+    /// Starts the redraw of the open draft's picture (`strong`: "Try a stronger model").
+    fn start_ai_redraw(&mut self, ctx: &egui::Context, strong: bool) -> Result<Flow, String> {
+        let route = match self.ai_redraw.route_override {
+            Some(RouteKind::Account) => Route::Account(crate::ai::AiCfg::from(&self.settings)),
+            Some(RouteKind::OwnKey) => Route::OwnKey(crate::ai::AiCfg::from(&self.settings)),
+            None => route_for(&self.settings).map_err(str::to_string)?,
+        };
+        if strong && route.kind() != RouteKind::Account {
+            return Err("A stronger model is offered through the verSHion server only.".into());
+        }
+        self.ai_redraw.strong = strong;
         let d = self.qedit.as_ref().ok_or("The question is closed.")?;
         let img = d.image.clone().ok_or("The question has no picture.")?;
         let crop = crate::store::read_media(&img.file).ok_or("The picture is missing from the store.")?;
-        let req = Request { crop, stem: d.stem.clone(), label: None, route };
+        let req = Request { crop, stem: d.stem.clone(), label: None, route, strong };
         #[cfg(not(target_arch = "wasm32"))]
         {
             let runner = self.ai_redraw.runner.clone().unwrap_or_else(model_runner);
@@ -620,6 +730,20 @@ mod tests {
         let edges: Vec<Value> = (0..edges).map(|i| json!({"id": format!("e{i}"), "from": "a", "to": "b", "stroke": "solid"})).collect();
         json!({"structure": structure, "labels": [], "marks": [], "connections": [], "uncertain": [], "plot": plot,
             "topology": {"status": status, "reason": "r", "nodes": [], "edges": edges, "crossings": []}})
+    }
+
+    #[test]
+    fn the_buttons_carry_their_price_on_the_account_route_only() {
+        assert_eq!(button_label(RouteKind::OwnKey), "Make editable with AI");
+        assert_eq!(button_label(RouteKind::Account), "Make editable with AI · 2 credits");
+        assert_eq!(strong_label(), "Try a stronger model · 4 credits");
+        let own = route_for(&crate::app::Settings { ai_provider: "ollama".into(), ..Default::default() });
+        assert_eq!(own.map(|r| r.kind()).ok(), Some(RouteKind::OwnKey));
+        // the account provider while not signed in: a hint, not a route
+        let acct = route_for(&crate::app::Settings { ai_provider: "account".into(), ..Default::default() });
+        if !crate::ai::account_ai_ready() {
+            assert!(acct.unwrap_err().contains("sign in"));
+        }
     }
 
     #[test]
@@ -682,7 +806,7 @@ mod tests {
     #[test]
     fn a_job_reports_its_outcome_and_its_time_limit_cancels_the_runner() {
         let ctx = egui::Context::default();
-        let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::OwnKey(crate::ai::AiCfg::default()) };
+        let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::OwnKey(crate::ai::AiCfg::default()), strong: false };
         let quick: Runner = Arc::new(|_, _| Outcome::NoFit { reason: "none".into() });
         let job = Job::start(req.clone(), quick, None, "f".into(), &ctx);
         let mut out = None;

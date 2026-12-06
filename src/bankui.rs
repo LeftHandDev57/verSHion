@@ -607,7 +607,7 @@ impl App {
         }
         // whether the editor's image row can offer "Make editable with AI" (cached, see airedraw)
         if self.qedit.is_some() {
-            crate::airedraw::publish_ready(&ctx, &self.settings);
+            crate::airedraw::publish_ready(&ctx, &self.settings, self.ai_redraw.route_override);
         }
         screens::desk_panel(ui, 20, |ui| {
             // Whether the page scrolled last frame: then its content keeps clear of the bar.

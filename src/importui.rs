@@ -1732,6 +1732,19 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
                 .hint_text("Anything the AI should know? (optional)"),
         );
         ui.add_space(6.0);
+        // On the verSHion server, what this batch costs: a credit a page after the month's free pages.
+        if crate::ai::AiCfg::from(&app.settings).provider == "account" {
+            app.account.model.want_credits();
+            let credits = app.account.model.credits.clone();
+            let (per_page, free_left) = match &credits {
+                Some(c @ crate::share::api::Credits::Counted { import_per_page, .. }) => (import_per_page.unwrap_or(1), c.free_pages_left()),
+                _ => (1, None),
+            };
+            if !matches!(credits, Some(crate::share::api::Credits::Unlimited)) {
+                ui.label(theme::muted(import_cost_line(pending, per_page, free_left)).size(12.5));
+                ui.add_space(4.0);
+            }
+        }
         if crate::pageshell::primary(ui, "Convert with AI").clicked() {
             if pending > 20 && crate::ai::AiCfg::from(&app.settings).is_relay() {
                 app.toast_err("Convert at most 20 photos or PDF pages at a time. Remove the extra pages and convert them in another batch.");
@@ -1747,6 +1760,21 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
             kit::pill(ui, "Converted", theme::accent_faded(), theme::ink());
         });
         ui.label(theme::muted("Check the new questions in the preview.").size(12.0));
+    }
+}
+
+/// "N pages · N credits" for an import on the verSHion server: the month's free pages (`free_left`,
+/// when known) pay first, then `per_page` credits a page.
+pub fn import_cost_line(pages: usize, per_page: i64, free_left: Option<i64>) -> String {
+    let pages_i = pages as i64;
+    let free = free_left.unwrap_or(0).clamp(0, pages_i);
+    let credits = (pages_i - free) * per_page;
+    let p = if pages == 1 { "1 page".to_string() } else { format!("{pages} pages") };
+    let c = if credits == 1 { "1 credit".to_string() } else { format!("{credits} credits") };
+    match free_left {
+        Some(left) if free > 0 && credits == 0 => format!("{p} · free ({} free pages left this month after this)", left - free),
+        Some(_) if free > 0 => format!("{p} · {c} ({free} free {} this month)", if free == 1 { "page" } else { "pages" }),
+        _ => format!("{p} · {c}"),
     }
 }
 
@@ -3365,6 +3393,17 @@ fn history(app: &mut crate::App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_import_cost_line_counts_free_pages_first_then_a_credit_a_page() {
+        use super::import_cost_line;
+        assert_eq!(import_cost_line(3, 1, None), "3 pages · 3 credits");
+        assert_eq!(import_cost_line(1, 1, None), "1 page · 1 credit");
+        assert_eq!(import_cost_line(3, 1, Some(20)), "3 pages · free (17 free pages left this month after this)");
+        assert_eq!(import_cost_line(8, 1, Some(5)), "8 pages · 3 credits (5 free pages this month)");
+        assert_eq!(import_cost_line(4, 1, Some(0)), "4 pages · 4 credits");
+        assert_eq!(import_cost_line(2, 2, Some(1)), "2 pages · 2 credits (1 free page this month)", "the server's per-page price");
+    }
+
     #[test]
     fn all_conversion_reasons_stay_readable_and_wrap_in_a_narrow_details_pane() {
         use egui_kittest::{kittest::Queryable, Harness};

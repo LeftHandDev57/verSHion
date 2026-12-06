@@ -246,7 +246,12 @@ fn c61_the_invite_box_and_its_result_do_not_carry_over_to_another_account() {
 fn the_credits_balance_is_read_from_the_servers_answer() {
     use super::api::Credits;
     let v: serde_json::Value = serde_json::from_str(r#"{"allowance":40,"used":6,"left":34,"purchased":125,"services":[]}"#).unwrap();
-    assert_eq!(Credits::parse(&v), Some(Credits::Counted { purchased: 125, left: 34, allowance: 40 }));
+    assert_eq!(Credits::parse(&v), Some(Credits::Counted { purchased: 125, left: 34, allowance: 40, free: None, import_per_page: None }));
+    // the monthly free tier and the import price, as a current server sends them
+    let v: serde_json::Value = serde_json::from_str(r#"{"allowance":40,"used":0,"left":40,"purchased":3,"free_month":{"import_pages":{"allowance":20,"used":5,"left":15},"redraws":{"allowance":3,"used":3,"left":0},"resets_at":1},"services":{"import":{"credits":1,"per_page":true}}}"#).unwrap();
+    let c = Credits::parse(&v).unwrap();
+    assert_eq!(c, Credits::Counted { purchased: 3, left: 40, allowance: 40, free: Some(super::api::FreeMonth { import_pages_left: 15, import_pages: 20, redraws_left: 0, redraws: 3 }), import_per_page: Some(1) });
+    assert_eq!(c.free_pages_left(), Some(15));
     let v: serde_json::Value = serde_json::from_str(r#"{"unlimited":true,"services":[]}"#).unwrap();
     assert_eq!(Credits::parse(&v), Some(Credits::Unlimited));
     let v: serde_json::Value = serde_json::from_str(r#"{"left":3}"#).unwrap();

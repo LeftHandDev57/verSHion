@@ -428,6 +428,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
     wait_for(&mut h, "nofit");
     settle(&mut h);
     assert!(h.query_by_label("No figure in the catalog fits.").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, &crate::airedraw::strong_label()).is_none(), "no stronger model on the own key");
     press_button(&mut h, "Close");
     assert_eq!(flow(&h), "none");
 
@@ -507,4 +508,97 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
     assert!(h.query_by_role_and_label(Role::Button, "Edit figure").is_some());
     assert!(h.query_by_role_and_label(Role::Button, "Back to original").is_some());
     assert!(h.query_by_role_and_label(Role::Button, "Make editable with AI").is_none(), "a figure is edited, not redrawn");
+}
+
+
+/// On the account route the buttons carry their price, the warning says a no fit costs nothing, and
+/// "Try a stronger model · 4 credits" follows a no fit or a discard (never a failure to finish, and
+/// not after the stronger model itself), running the stronger service.
+#[test]
+fn the_account_route_prices_its_buttons_and_offers_a_stronger_model_after_a_no_fit_or_discard() {
+    use crate::airedraw::{Flow, Outcome, RouteKind, Runner};
+    use std::sync::{Arc, Mutex, mpsc};
+    let mut h = bank_with_crop_open(0);
+    let (tx, rx) = mpsc::channel::<Outcome>();
+    let rx = Arc::new(Mutex::new(rx));
+    let asked: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let seen = asked.clone();
+    let runner: Runner = Arc::new(move |req, _cancel| {
+        seen.lock().unwrap().push(req.strong);
+        rx.lock().unwrap().recv().unwrap_or(Outcome::NoFit { reason: "closed".into() })
+    });
+    h.state_mut().ai_redraw.runner = Some(runner);
+    h.state_mut().ai_redraw.route_override = Some(RouteKind::Account);
+    settle(&mut h);
+    let modal = egui::LayerId::new(egui::Order::Foreground, UiId::new(crate::airedraw::MODAL_ID));
+    let stage = |h: &Harness<'_, crate::App>| match &h.state().ai_redraw.flow {
+        None => "none",
+        Some(Flow::Confirm) => "confirm",
+        Some(Flow::Running(_)) => "running",
+        Some(Flow::Fit { .. }) => "fit",
+        Some(Flow::NoFit { discarded: false, .. }) => "nofit",
+        Some(Flow::NoFit { discarded: true, .. }) => "discarded",
+        Some(Flow::Failed { .. }) => "failed",
+        Some(_) => "other",
+    };
+    let press = |h: &mut Harness<'_, crate::App>, label: &str| {
+        let area = h.ctx.memory(|m| m.area_rect(modal.id)).expect("the modal is open");
+        let at = h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).filter(|r| area.contains_rect(*r)).last()
+            .unwrap_or_else(|| panic!("no {label} button in the modal")).center();
+        click_at(h, at);
+    };
+    let wait = |h: &mut Harness<'_, crate::App>, want: &str| {
+        for _ in 0..300 {
+            h.step();
+            if stage(h) == want { settle(h); return; }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("never reached {want}, at {}", stage(h));
+    };
+    let strong = crate::airedraw::strong_label();
+    let start = |h: &mut Harness<'_, crate::App>| {
+        assert!(h.query_by_role_and_label(Role::Button, "Make editable with AI").is_none(), "the plain label is the own key's");
+        let at = h.get_by_role_and_label(Role::Button, "Make editable with AI · 2 credits").rect().center();
+        click_at(h, at);
+        assert_eq!(stage(h), "confirm");
+        assert!(h.query_by_label_contains(crate::airedraw::NO_CHARGE).is_some(), "the warning says a no fit costs nothing");
+        assert!(h.query_by_label(crate::airedraw::WARNING).is_some());
+        press(h, "Continue · 2 credits");
+        assert_eq!(stage(h), "running");
+    };
+
+    // a no fit offers the stronger model, which runs the strong service; after it, no third offer
+    start(&mut h);
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait(&mut h, "nofit");
+    assert!(h.query_by_role_and_label(Role::Button, &strong).is_some());
+    press(&mut h, &strong);
+    assert_eq!(stage(&h), "running");
+    assert!(h.state().ai_redraw.strong);
+    assert!(h.query_by_label_contains("stronger model").is_some(), "progress names the stronger model");
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait(&mut h, "nofit");
+    assert!(h.query_by_role_and_label(Role::Button, &strong).is_none(), "not after the stronger model itself");
+    assert_eq!(*asked.lock().unwrap(), [false, true], "the second run was the strong service");
+    press(&mut h, "Close");
+
+    // a failure to finish: Try again, no stronger model
+    start(&mut h);
+    tx.send(Outcome::Failed { reason: "The AI answered 502".into() }).unwrap();
+    wait(&mut h, "failed");
+    assert!(h.query_by_role_and_label(Role::Button, &strong).is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Try again").is_some());
+    press(&mut h, "Close");
+
+    // a fit, discarded: the stronger model is offered
+    start(&mut h);
+    let (spec, png) = crate::figure_agent::render_png("scatterplot", &serde_json::json!({})).unwrap();
+    tx.send(Outcome::Fit { spec, png, note: String::new() }).unwrap();
+    wait(&mut h, "fit");
+    assert!(h.query_by_role_and_label(Role::Button, &strong).is_none(), "not beside a fit");
+    press(&mut h, "Discard");
+    assert_eq!(stage(&h), "discarded");
+    assert!(h.query_by_role_and_label(Role::Button, &strong).is_some(), "after a discard");
+    press(&mut h, "Close");
+    assert!(!h.state().ai_redraw.strong);
 }

@@ -2391,8 +2391,9 @@ fn draw_image_row(
         if pickers && draft.can_make_editable() && kit::primary_button(ui, "Make editable").on_hover_text("Rebuild this picture as an editable figure").clicked() {
             crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
         }
-        if pickers && draft.can_make_editable() && crate::airedraw::ready(ui.ctx()).is_ok()
-            && ghost_button(ui, "Make editable with AI").on_hover_text("Ask your AI to redraw this picture with a catalog figure (it can make mistakes)").clicked()
+        if pickers && draft.can_make_editable()
+            && let Ok(kind) = crate::airedraw::ready(ui.ctx())
+            && ghost_button(ui, &crate::airedraw::button_label(kind)).on_hover_text("Ask the AI to redraw this picture with a catalog figure (it can make mistakes)").clicked()
         {
             crate::airedraw::request(ui.ctx());
         }
