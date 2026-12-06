@@ -150,6 +150,8 @@ fn billing_state(cfg: &config::Config, conn: rusqlite::Connection) -> BillingSta
     b.stripe_key = cfg.stripe_key.clone();
     b.webhook_secret = cfg.stripe_webhook_secret.clone();
     b.publishable_key = cfg.stripe_publishable_key.clone();
+    b.plans = cfg.plans.clone();
+    b.return_url = cfg.billing_return_url.clone();
     b
 }
 

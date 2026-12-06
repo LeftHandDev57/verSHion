@@ -1,7 +1,7 @@
 //! Who may call the relay and what it costs them (port of `principal`, `checkQuota`, `balance`,
 //! `startService` and the session gate in worker/src/ai/index.ts). No HTTP here: every function returns an
 //! `Outcome` (status, body, headers) that the route layer turns into a response, so the rules are tested alone.
-use super::credits::{DAY_MS, FreeKind, HOUR_MS, Service, WEEK_MS, describe_services, utc_day_start, utc_month_start, utc_next_month_start, utc_week_start};
+use super::credits::{DAY_MS, FreeKind, HOUR_MS, Plan, Service, default_plans, describe_services, utc_day_start, utc_month_start, utc_next_month_start};
 use super::request::error_body;
 use super::store::{AiStore, NewSession, Reported};
 use serde_json::{Value, json};
@@ -11,8 +11,6 @@ pub struct Limits {
     pub max_out_tokens: i64,
     /// Chat turns per principal per hour (callers without a credit session).
     pub chat_per_hour: i64,
-    /// Credits a signed-in user gets each UTC week (Monday 00:00).
-    pub weekly_credits: i64,
     pub import_per_day: i64,
     /// US dollars the upstream may bill in a UTC day: the budget guard for the whole key.
     pub daily_usd: f64,
@@ -24,16 +22,18 @@ pub struct Limits {
     /// Redraw sessions a no fit or failure may give back per account per UTC day: the bound on a
     /// client that reports a fit as a no fit to redraw for free.
     pub refunds_per_day: i64,
-    /// Whether the weekly allowance also pays for import and the redraws once their monthly free
-    /// tier is used. The owner priced them on the free tier and purchased credits only: false.
-    pub weekly_pays_tiered: bool,
+    /// First-month credits a new account gets (owner, 2026-12-06: 40), for `trial_days` from its creation.
+    pub trial_credits: i64,
+    pub trial_days: i64,
+    /// The paid monthly plans the balance offers (the same list billing sells).
+    pub plans: Vec<Plan>,
 }
 
 impl Default for Limits {
     fn default() -> Self {
         Self {
-            max_image_bytes: 4 * 1024 * 1024, max_out_tokens: 8192, chat_per_hour: 120, weekly_credits: 40, import_per_day: 20, daily_usd: 5.0, max_pages: 20,
-            free_import_pages_month: 20, free_redraws_month: 3, refunds_per_day: 5, weekly_pays_tiered: false,
+            max_image_bytes: 4 * 1024 * 1024, max_out_tokens: 8192, chat_per_hour: 120, import_per_day: 20, daily_usd: 5.0, max_pages: 20,
+            free_import_pages_month: 20, free_redraws_month: 3, refunds_per_day: 5, trial_credits: 40, trial_days: 30, plans: default_plans(),
         }
     }
 }
@@ -166,26 +166,75 @@ pub fn check_quota(store: &mut AiStore, lim: &Limits, user: &str, on_session: bo
     })
 }
 
-/// `GET /ai/credits`: the weekly balance and the price list.
+/// `GET /ai/credits`: every bucket the account may spend, in spending order, and the price lists.
 pub fn balance(store: &mut AiStore, lim: &Limits, who: &Caller, now: i64) -> Outcome {
     if !who.credited {
         return Outcome::json(200, json!({ "unlimited": true, "services": describe_services() }));
     }
-    let week_start = utc_week_start(now);
     let read = (|| -> rusqlite::Result<Outcome> {
         store.refund_expired(&who.user_id, now)?;
-        let used = store.credits_spent(&who.user_id, week_start, now)?;
-        let purchased = store.purchased_balance(&who.user_id)?;
+        store.ensure_trial(&who.user_id, lim.trial_credits, lim.trial_days)?;
+        let b = buckets(store, &who.user_id, now)?;
+        let sub = store.subscription(&who.user_id)?;
         let free_month = free_month(store, lim, &who.user_id, now)?;
+        let plan = match (&b.plan, &sub) {
+            (None, None) => Value::Null,
+            (g, s) => json!({
+                "id": g.as_ref().and_then(|g| g.plan.clone()).or_else(|| s.as_ref().and_then(|s| s.plan.clone())),
+                "credits": g.as_ref().map(|g| g.credits).unwrap_or(0),
+                "left": g.as_ref().map(|g| g.left).unwrap_or(0),
+                "period_end": g.as_ref().map(|g| g.expires_at).or_else(|| s.as_ref().and_then(|s| s.period_end)),
+                "status": s.as_ref().and_then(|s| s.status.clone()),
+                "cancel_at_period_end": s.as_ref().is_some_and(|s| s.cancel_at_period_end),
+                "payment_failed": s.as_ref().is_some_and(|s| s.payment_failed_at.is_some() && s.status.as_deref() != Some("active")),
+            }),
+        };
+        let plans: Vec<Value> = lim.plans.iter().map(|p| json!({ "id": p.id, "usd": p.usd, "credits": p.credits })).collect();
         Ok(Outcome::json(
             200,
-            json!({ "allowance": lim.weekly_credits, "used": used, "left": (lim.weekly_credits - used).max(0), "purchased": purchased, "resets_at": week_start + WEEK_MS, "free_month": free_month, "services": describe_services() }),
+            json!({
+                "free_month": free_month,
+                "trial": b.trial.as_ref().map(|g| json!({ "credits": g.credits, "left": g.left, "expires_at": g.expires_at })),
+                "plan": plan,
+                "packs": b.packs,
+                "purchased": b.packs,
+                "total": b.total(),
+                // the retired weekly allowance, as older apps read it
+                "allowance": 0, "used": 0, "left": 0, "resets_at": utc_next_month_start(now),
+                "plans": plans,
+                "services": describe_services(),
+            }),
         ))
     })();
     read.unwrap_or_else(|_| {
         tracing::error!("ai: credits unavailable");
         Outcome::not_ready()
     })
+}
+
+/// The buckets that pay for credits, in spending order (the monthly free tier is per service and
+/// comes before all of them).
+struct Buckets {
+    trial: Option<super::store::Grant>,
+    plan: Option<super::store::Grant>,
+    /// The purchased packs' balance (negative after a refund took back spent credits).
+    packs: i64,
+}
+
+impl Buckets {
+    fn trial_left(&self) -> i64 {
+        self.trial.as_ref().map(|g| g.left).unwrap_or(0)
+    }
+    fn plan_left(&self) -> i64 {
+        self.plan.as_ref().map(|g| g.left).unwrap_or(0)
+    }
+    fn total(&self) -> i64 {
+        self.trial_left() + self.plan_left() + self.packs.max(0)
+    }
+}
+
+fn buckets(store: &mut AiStore, user: &str, now: i64) -> rusqlite::Result<Buckets> {
+    Ok(Buckets { trial: store.trial(user, now)?, plan: store.active_plan(user, now)?, packs: store.purchased_balance(user)? })
 }
 
 /// The monthly free tier: each counter's allowance, use and what is left, and when it comes back.
@@ -266,7 +315,6 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             None => return Outcome::err(400,"bad_request","Invalid operation id."),
         }
     };
-    let week_start = utc_week_start(now);
     let month_start = utc_month_start(now);
     let free_cap = service.free_kind().map(|k| lim.free_month(k)).unwrap_or(0);
     // A shipped figure request redraws free, outside the monthly count (see the TODO there).
@@ -281,9 +329,9 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
                     return Ok(Outcome::err(409,"operation_expired","This operation has expired. Start a new operation."));
                 }
                 existing["session"]=json!(id);
-                existing["left"]=json!((lim.weekly_credits-store.credits_spent(&who.user_id,week_start,now)?).max(0));
-                existing["purchased"]=json!(store.purchased_balance(&who.user_id)?);
-                existing["resets_at"]=json!(week_start+WEEK_MS);
+                let b=buckets(store,&who.user_id,now)?;
+                existing["left"]=json!(b.total());
+                existing["purchased"]=json!(b.packs);
                 return Ok(Outcome::json(200,existing));
             }
         }
@@ -291,37 +339,41 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             return Ok(Outcome::err(429, "quota_exhausted", "The AI allowance for today is used up.").with("Retry-After", until_midnight(now)));
         }
         store.refund_expired(&who.user_id, now)?;
-        // The monthly free tier pays first (import pages, a redraw); then the weekly allowance (for the
-        // services it pays for); then the purchased balance. A negative balance (a refund took back
-        // credits already spent) covers nothing. One retry: a racing request can move any count.
+        store.ensure_trial(&who.user_id, lim.trial_credits, lim.trial_days)?;
+        // Spending order (owner, 2026-12-06): the monthly free tier (import pages, a redraw), then the
+        // first-month credits, then the plan period, then the packs. A negative pack balance (a refund
+        // took back credits already spent) covers nothing. One retry: a racing request can move any count.
         for _ in 0..2 {
-            let used = store.credits_spent(&who.user_id, week_start, now)?;
-            let purchased = store.purchased_balance(&who.user_id)?.max(0);
+            let b = buckets(store, &who.user_id, now)?;
+            let purchased = b.packs.max(0);
             let month_left = if free_cap > 0 { (free_cap - store.free_units_used(&who.user_id, service.id(), month_start, now)?).max(0) } else { 0 };
             let free_units = if entitled { 0 } else { service.free_units_wanted(pages).min(month_left) };
             let credits = if entitled { 0 } else { service.credits_after_free(pages, free_units) };
-            let weekly_left = (lim.weekly_credits - used).max(0);
-            let free_left = if service.tiered() && !lim.weekly_pays_tiered { 0 } else { weekly_left };
-            let paid = (credits - free_left).max(0);
+            let trial = credits.min(b.trial_left());
+            let plan = (credits - trial).min(b.plan_left());
+            let paid = credits - trial - plan;
             if paid > purchased {
+                let (t, p) = (b.trial_left(), b.plan_left());
                 return Ok(Outcome::json(
                     402,
                     json!({
-                        "error": { "code": "insufficient_credits", "message": format!("This needs {credits} credits and you have {free_left} free and {purchased} purchased.") },
-                        "needed": credits, "left": weekly_left, "purchased": purchased, "free_month_left": month_left, "resets_at": week_start + WEEK_MS,
+                        "error": { "code": "insufficient_credits", "message": format!("{} This needs {credits} credits; you have {t} first-month, {p} plan and {purchased} pack credits left.", vershion_ai_core::OUT_OF_CREDITS) },
+                        "needed": credits, "missing": paid - purchased, "free_month_left": month_left, "trial_left": t, "plan_left": p, "packs": purchased,
+                        "left": b.total(), "purchased": purchased,
                     }),
                 ));
             }
             let id = match &operation { Some(id)=>id.clone(),None=>store.new_id()? };
             let expires_at = now + service.ttl_ms();
+            let grant = b.plan.as_ref().filter(|_| plan > 0).map(|g| g.id.clone());
             let s = NewSession {
-                id: &id, principal: &who.user_id, service: service.id(), credits, paid, calls_allowed: service.calls(pages), pages, now, expires_at, week_start, allowance: lim.weekly_credits,
+                id: &id, principal: &who.user_id, service: service.id(), credits, paid, trial, plan, plan_grant: grant.as_deref(), calls_allowed: service.calls(pages), pages, now, expires_at,
                 free_units, month_start, free_cap,
             };
             if store.start_session(&s)? {
                 return Ok(Outcome::json(
                     200,
-                    json!({ "session": id, "credits": credits, "paid": paid, "left": weekly_left - (credits - paid), "purchased": purchased - paid, "calls": service.calls(pages), "expires_at": expires_at, "resets_at": week_start + WEEK_MS,
+                    json!({ "session": id, "credits": credits, "paid": paid, "trial": trial, "plan": plan, "left": b.total() - credits, "purchased": purchased - paid, "calls": service.calls(pages), "expires_at": expires_at,
                             "free_units": free_units, "free_month_left": month_left - free_units, "refund_on_no_fit": service.reports_outcome() }),
                 ));
             }
@@ -365,9 +417,13 @@ mod tests {
         db::migrate(&mut c, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations")).unwrap();
         c
     }
-    /// The Worker's `world()`: ten free credits a week.
     fn lim() -> Limits {
-        Limits { weekly_credits: 10, ..Limits::default() }
+        Limits::default()
+    }
+    /// A teacher whose account was made at `at`: 40 first-month credits until 30 days later.
+    fn teacher(s: &mut AiStore, id: &str, at: i64) -> Caller {
+        s.exec_for_test(&format!("INSERT INTO users (id, trust, created_at) VALUES ('{id}', 'teacher', {at})"));
+        u(id)
     }
     fn u(id: &str) -> Caller {
         Caller { user_id: id.into(), credited: true }
@@ -397,7 +453,7 @@ mod tests {
         let o = svc(&mut s, &w, json!({ "service": "import", "pages": 8 }), T);
         assert_eq!([&o.body["credits"], &o.body["paid"], &o.body["free_units"], &o.body["purchased"]], [&json!(3), &json!(3), &json!(5), &json!(2)]);
         let b = balance(&mut s, &lim(), &w, T);
-        assert_eq!((&b.body["used"], &b.body["left"]), (&json!(0), &json!(10)), "the weekly allowance is untouched");
+        assert_eq!((&b.body["total"], &b.body["packs"], &b.body["trial"]), (&json!(2), &json!(2), &Value::Null), "no weekly allowance, no first month without an account row");
         assert_eq!(b.body["free_month"]["import_pages"], json!({ "allowance": 20, "used": 20, "left": 0 }));
         assert_eq!(b.body["free_month"]["resets_at"], json!(1_793_491_200_000i64), "Date.UTC(2026, 10, 1)");
     }
@@ -419,24 +475,20 @@ mod tests {
     }
 
     #[test]
-    fn redraws_cost_two_and_the_stronger_model_four_from_purchased_never_the_week() {
+    fn redraws_cost_two_and_the_stronger_model_five_from_the_buckets() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = u("u1");
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["needed"], 4, "the stronger model is never free");
+        assert_eq!(svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["needed"], 5, "the stronger model is never free");
         buy(&mut s, "u1", 10);
         let o = svc(&mut s, &w, json!({ "service": "figure_strong" }), T);
-        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["refund_on_no_fit"]), (&json!(4), &json!(4), &json!(true)));
+        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["refund_on_no_fit"]), (&json!(5), &json!(5), &json!(true)));
         for _ in 0..3 {
             svc(&mut s, &w, json!({ "service": "figure" }), T);
         }
         let o = svc(&mut s, &w, json!({ "service": "figure" }), T);
-        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["purchased"]), (&json!(2), &json!(2), &json!(4)));
-        assert_eq!(balance(&mut s, &lim(), &w, T).body["left"], 10, "the week pays none of it");
-        // the deployment can let the weekly allowance pay after the free tier
-        let both = Limits { weekly_pays_tiered: true, ..lim() };
-        let o = start_service(&mut s, &both, &json!({ "service": "figure" }), &w, true, T);
-        assert_eq!((&o.body["credits"], &o.body["paid"]), (&json!(2), &json!(0)));
+        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["purchased"]), (&json!(2), &json!(2), &json!(3)));
+        assert_eq!(balance(&mut s, &lim(), &w, T).body["packs"], 3);
     }
 
     #[test]
@@ -446,9 +498,9 @@ mod tests {
         let w = u("u1");
         buy(&mut s, "u1", 8);
         let strong = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
-        assert_eq!(s.purchased_balance("u1").unwrap(), 4);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 3);
         let r = report(&mut s, &w, &strong, "no_fit", T + 1);
-        assert_eq!((&r.body["refunded"], &r.body["credits"], &r.body["purchased"]), (&json!(true), &json!(4), &json!(8)));
+        assert_eq!((&r.body["refunded"], &r.body["credits"], &r.body["purchased"]), (&json!(true), &json!(5), &json!(8)));
         assert_eq!(report(&mut s, &w, &strong, "no_fit", T + 2).status, 409, "at most once");
         assert_eq!(report(&mut s, &w, &strong, "fit", T + 2).status, 409, "and not changed afterwards");
         assert_eq!(s.purchased_balance("u1").unwrap(), 8);
@@ -461,7 +513,7 @@ mod tests {
         let fit = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
         let r = report(&mut s, &w, &fit, "fit", T + 4);
         assert_eq!((&r.body["recorded"], &r.body["refunded"]), (&json!(true), &json!(false)));
-        assert_eq!(s.purchased_balance("u1").unwrap(), 4);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 3);
         // only that session, only its owner, only redraws, only in time, only known outcomes
         let other = svc(&mut s, &u("u2"), json!({ "service": "figure" }), T).body["session"].clone();
         assert_eq!(report(&mut s, &w, &other, "no_fit", T + 5).status, 409, "another account's session");
@@ -487,14 +539,9 @@ mod tests {
         }
         assert_eq!(results.iter().map(|b| b["refunded"].clone()).collect::<Vec<_>>(), [json!(true), json!(true), json!(false)]);
         assert_eq!(results[2]["limited"], true);
-        assert_eq!(s.purchased_balance("u1").unwrap(), 100 - 4, "the third no fit was charged");
+        assert_eq!(s.purchased_balance("u1").unwrap(), 100 - 5, "the third no fit was charged");
         let id = start_service(&mut s, &l, &json!({ "service": "figure_strong" }), &w, true, T + DAY_MS).body["session"].clone();
         assert_eq!(report_outcome(&mut s, &l, &json!({ "session": id, "outcome": "no_fit" }), &w, T + DAY_MS + 1).body["refunded"], true, "a new day");
-    }
-    fn burn_week(s: &mut AiStore, who: &Caller) {
-        for _ in 0..5 {
-            assert_eq!(svc(s, who, json!({ "service": "handwriting", "pages": 2 }), T).status, 200);
-        }
     }
 
     #[test]
@@ -505,7 +552,6 @@ mod tests {
         let again=svc(&mut s,&u("u1"),body.clone(),T+1);
         assert_eq!(first.status,200); assert_eq!(again.status,200);
         assert_eq!(first.body["session"],again.body["session"]);
-        assert_eq!(s.credits_spent("u1",MON,T+1).unwrap(),0, "import is on the monthly free tier, not the week");
         assert_eq!(s.free_units_used("u1","import",MON,T+1).unwrap(),3, "the retried operation used its free pages once");
         let other=svc(&mut s,&u("u2"),body.clone(),T+1);
         assert_ne!(first.body["session"],other.body["session"]);
@@ -515,23 +561,11 @@ mod tests {
     }
 
     #[test]
-    fn starting_a_service_charges_the_servers_price_and_the_balance_shows_it() {
-        let mut c = conn();
-        let mut s = AiStore::new(&mut c);
-        let o = svc(&mut s, &u("u1"), json!({ "service": "handwriting", "pages": 2, "credits": 0 }), T);
-        assert_eq!((o.status, &o.body["credits"], &o.body["left"]), (200, &json!(2), &json!(8)), "the client cannot set the price");
-        assert_eq!(o.body["session"].as_str().unwrap().len(), 32);
-        let b = balance(&mut s, &lim(), &u("u1"), T);
-        assert_eq!((&b.body["allowance"], &b.body["used"], &b.body["left"], &b.body["resets_at"]), (&json!(10), &json!(2), &json!(8), &json!(MON + WEEK_MS)));
-        assert_eq!(b.body["services"]["import"]["credits"], 1);
-        assert_eq!(b.body["services"]["import"]["per_page"], true);
-    }
-
-    #[test]
     fn handwriting_is_a_credit_per_page_and_bad_requests_are_refused() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = u("u1");
+        buy(&mut s, "u1", 3);
         assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 3 }), T).body["credits"], 3);
         assert_eq!(svc(&mut s, &w, json!({ "service": "import", "pages": 21 }), T).body["error"]["code"], "too_many_pages");
         assert_eq!(svc(&mut s, &w, json!({ "service": "import" }), T).status, 400);
@@ -540,78 +574,131 @@ mod tests {
     }
 
     #[test]
-    fn credits_run_out_name_what_is_needed_and_come_back_next_monday_per_account() {
-        let mut c = conn();
-        let mut s = AiStore::new(&mut c);
-        burn_week(&mut s, &u("u1"));
-        let r = svc(&mut s, &u("u1"), json!({ "service": "handwriting", "pages": 2 }), T);
-        assert_eq!((r.status, &r.body["error"]["code"], &r.body["needed"], &r.body["left"]), (402, &json!("insufficient_credits"), &json!(2), &json!(0)));
-        assert_eq!(svc(&mut s, &u("u2"), json!({ "service": "handwriting", "pages": 2 }), T).status, 200, "credits are per account");
-        assert_eq!(svc(&mut s, &u("u1"), json!({ "service": "handwriting", "pages": 2 }), MON + WEEK_MS).status, 200);
-    }
-
-    #[test]
-    fn purchased_credits_cover_the_shortfall_and_the_allowance_pays_first() {
-        let mut c = conn();
-        let mut s = AiStore::new(&mut c);
-        let w = u("u1");
-        burn_week(&mut s, &w);
-        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 402);
-        assert!(s.ledger("u1", 5, "purchase", "cs_1", MON, None).unwrap());
-        let o = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T);
-        assert_eq!([&o.body["credits"], &o.body["paid"], &o.body["left"], &o.body["purchased"]], [&json!(2), &json!(2), &json!(0), &json!(3)]);
-        let b = balance(&mut s, &lim(), &w, T);
-        assert_eq!((&b.body["left"], &b.body["purchased"]), (&json!(0), &json!(3)));
-
-        let mut c2 = conn();
-        let mut s2 = AiStore::new(&mut c2);
-        for _ in 0..4 {
-            svc(&mut s2, &w, json!({ "service": "handwriting", "pages": 2 }), T); // 8 of 10 used
-        }
-        s2.ledger("u1", 5, "purchase", "cs_1", MON, None).unwrap();
-        let o = svc(&mut s2, &w, json!({ "service": "handwriting", "pages": 3 }), T); // 2 free + 1 paid
-        assert_eq!([&o.body["credits"], &o.body["paid"], &o.body["left"], &o.body["purchased"]], [&json!(3), &json!(1), &json!(0), &json!(4)]);
-    }
-
-    #[test]
-    fn an_insufficient_balance_names_both_buckets_and_charges_nothing() {
-        let mut c = conn();
-        let mut s = AiStore::new(&mut c);
-        let w = u("u1");
-        burn_week(&mut s, &w);
-        s.ledger("u1", 1, "purchase", "cs_1", MON, None).unwrap();
-        let r = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T);
-        assert_eq!((r.status, &r.body["needed"], &r.body["left"], &r.body["purchased"]), (402, &json!(2), &json!(0), &json!(1)));
-        assert_eq!(s.purchased_balance("u1").unwrap(), 1);
-    }
-
-    #[test]
-    fn an_overdrawn_balance_blocks_purchased_spending_but_not_the_free_week() {
-        let mut c = conn();
-        let mut s = AiStore::new(&mut c);
-        let w = u("u1");
-        burn_week(&mut s, &w);
-        s.ledger("u1", 4, "purchase", "cs_1", MON, None).unwrap();
-        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 200); // 2 spent, 2 left
-        assert!(s.ledger("u1", -4, "reversal", "re_1", MON, None).unwrap());
-        assert_eq!(s.purchased_balance("u1").unwrap(), -2);
-        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 402);
-        assert_eq!(balance(&mut s, &lim(), &w, T).body["purchased"], -2);
-        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), MON + WEEK_MS).status, 200, "the new week's free credits still work");
-    }
-
-    #[test]
     fn an_unused_session_gives_the_purchased_part_back_once() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = u("u1");
-        burn_week(&mut s, &w);
         s.ledger("u1", 2, "purchase", "cs_1", MON, None).unwrap();
         assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T).status, 200);
         assert_eq!(s.purchased_balance("u1").unwrap(), 0, "spent while open");
         let later = T + Service::Handwriting.ttl_ms() + 1;
         assert_eq!(balance(&mut s, &lim(), &w, later).body["purchased"], 2);
         assert_eq!(balance(&mut s, &lim(), &w, later).body["purchased"], 2, "a second look does not refund twice");
+    }
+
+    #[test]
+    fn the_spending_order_is_free_tier_first_month_plan_then_packs() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "t1", T);
+        assert!(s.grant_plan("t1", "in_1", "a", 125, T, T + 30 * DAY_MS).unwrap());
+        buy(&mut s, "t1", 50);
+        // 25 import pages: 20 free, the other 5 from the first month
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 20 }), T);
+        assert_eq!((&o.body["free_units"], &o.body["credits"]), (&json!(20), &json!(0)));
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 5 }), T);
+        assert_eq!([&o.body["credits"], &o.body["trial"], &o.body["plan"], &o.body["paid"]], [&json!(5), &json!(5), &json!(0), &json!(0)]);
+        // 35 first-month credits left: 20 pages, then 15 + 5 from the plan
+        let o = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T);
+        assert_eq!([&o.body["trial"], &o.body["plan"]], [&json!(20), &json!(0)]);
+        let o = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T);
+        assert_eq!([&o.body["trial"], &o.body["plan"], &o.body["paid"]], [&json!(15), &json!(5), &json!(0)]);
+        // the plan's other 120, then the packs
+        for _ in 0..6 {
+            assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T).body["plan"], 20);
+        }
+        let o = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T);
+        assert_eq!([&o.body["trial"], &o.body["plan"], &o.body["paid"], &o.body["purchased"]], [&json!(0), &json!(0), &json!(20), &json!(30)]);
+        let b = balance(&mut s, &lim(), &w, T);
+        assert_eq!((&b.body["trial"]["left"], &b.body["plan"]["left"], &b.body["packs"], &b.body["total"]), (&json!(0), &json!(0), &json!(30), &json!(30)));
+    }
+
+    #[test]
+    fn the_first_month_ends_thirty_days_after_the_account_was_made() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "t1", T);
+        let b = balance(&mut s, &lim(), &w, T + 1);
+        assert_eq!((&b.body["trial"]["credits"], &b.body["trial"]["left"], &b.body["trial"]["expires_at"]), (&json!(40), &json!(40), &json!(T + 30 * DAY_MS)));
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T + 30 * DAY_MS - 1).body["trial"], 2, "the last moment of the month");
+        let late = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 2 }), T + 30 * DAY_MS);
+        assert_eq!((late.status, &late.body["trial_left"]), (402, &json!(0)), "gone after 30 days, whatever was left");
+        assert_eq!(balance(&mut s, &lim(), &w, T + 30 * DAY_MS).body["trial"], Value::Null);
+    }
+
+    #[test]
+    fn out_of_credits_names_what_is_missing_and_charges_nothing() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "t1", T);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T).status, 200);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 19 }), T).status, 200); // 1 first-month credit left
+        buy(&mut s, "t1", 1);
+        let r = svc(&mut s, &w, json!({ "service": "handwriting", "pages": 5 }), T);
+        assert_eq!(r.status, 402);
+        assert!(r.body["error"]["message"].as_str().unwrap().starts_with(vershion_ai_core::OUT_OF_CREDITS));
+        assert_eq!((&r.body["error"]["code"], &r.body["needed"], &r.body["missing"]), (&json!("insufficient_credits"), &json!(5), &json!(3)));
+        assert_eq!((&r.body["trial_left"], &r.body["plan_left"], &r.body["packs"]), (&json!(1), &json!(0), &json!(1)));
+        // an import says what the free tier still covers
+        svc(&mut s, &w, json!({ "service": "import", "pages": 17 }), T);
+        let r = svc(&mut s, &w, json!({ "service": "import", "pages": 8 }), T);
+        assert_eq!((r.status, &r.body["free_month_left"], &r.body["needed"], &r.body["missing"]), (402, &json!(3), &json!(5), &json!(3)));
+        assert_eq!((s.purchased_balance("t1").unwrap(), s.trial("t1", T).unwrap().unwrap().left), (1, 1), "nothing was charged");
+    }
+
+    #[test]
+    fn an_overdrawn_pack_balance_blocks_packs_but_not_the_first_month() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "t1", T);
+        assert!(s.ledger("t1", -4, "reversal", "re_1", MON, None).unwrap());
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T).body["trial"], 20);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 20 }), T).body["trial"], 20);
+        assert_eq!(svc(&mut s, &w, json!({ "service": "handwriting", "pages": 1 }), T).status, 402);
+        assert_eq!(balance(&mut s, &lim(), &w, T).body["packs"], -4);
+    }
+
+    #[test]
+    fn the_balance_shows_every_bucket_the_plan_status_and_the_plans_on_offer() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "t1", T);
+        assert!(s.grant_plan("t1", "in_1", "b", 350, T, T + 30 * DAY_MS).unwrap());
+        s.save_subscription("t1", &super::super::store::Subscription { customer: Some("cus_1".into()), plan: Some("b".into()), status: Some("active".into()), period_end: Some(T + 30 * DAY_MS), cancel_at_period_end: true, ..Default::default() }, T).unwrap();
+        buy(&mut s, "t1", 125);
+        let b = balance(&mut s, &lim(), &w, T + 1).body;
+        assert_eq!(b["plan"], json!({ "id": "b", "credits": 350, "left": 350, "period_end": T + 30 * DAY_MS, "status": "active", "cancel_at_period_end": true, "payment_failed": false }));
+        assert_eq!((&b["trial"]["left"], &b["packs"], &b["total"]), (&json!(40), &json!(125), &json!(515)));
+        assert_eq!(b["plans"], json!([{ "id": "a", "usd": 5, "credits": 125 }, { "id": "b", "usd": 12, "credits": 350 }]));
+        assert_eq!((&b["free_month"]["import_pages"]["left"], &b["free_month"]["redraws"]["left"]), (&json!(20), &json!(3)));
+        assert_eq!((&b["allowance"], &b["left"]), (&json!(0), &json!(0)), "the weekly allowance is gone");
+    }
+
+    #[test]
+    fn the_migration_gives_each_existing_account_forty_credits_for_thirty_days_once() {
+        // the database as it was before 0123, with two live accounts and a deleted one
+        let all = Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations");
+        let before = tempfile::tempdir().unwrap();
+        for e in std::fs::read_dir(&all).unwrap() {
+            let p = e.unwrap().path();
+            let name = p.file_name().unwrap().to_string_lossy().to_string();
+            if name.ends_with(".sql") && name.as_str() < "0123" {
+                std::fs::copy(&p, before.path().join(&name)).unwrap();
+            }
+        }
+        let mut c = Connection::open_in_memory().unwrap();
+        db::migrate(&mut c, before.path()).unwrap();
+        c.execute_batch("INSERT INTO users (id, trust, created_at) VALUES ('old', 'teacher', 1), ('older', 'teacher', 2); INSERT INTO users (id, trust, created_at, deleted_at) VALUES ('gone', 'teacher', 1, 5);").unwrap();
+        let ran = db::migrate(&mut c, &all).unwrap();
+        assert!(ran.iter().any(|n| n.starts_with("0123")), "{ran:?}");
+        let rows: Vec<(String, i64, i64, i64)> = c.prepare("SELECT principal, credits, starts_at, expires_at FROM credit_grants WHERE kind = 'trial' ORDER BY principal").unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().collect::<Result<_, _>>().unwrap();
+        assert_eq!(rows.iter().map(|r| (r.0.as_str(), r.1, r.3 - r.2)).collect::<Vec<_>>(), [("old", 40, 30 * DAY_MS), ("older", 40, 30 * DAY_MS)], "live accounts only");
+        let mut s = AiStore::new(&mut c);
+        s.ensure_trial("old", 40, 30).unwrap();
+        let now = rows[0].2 + 1;
+        assert_eq!(s.trial("old", now).unwrap().unwrap().left, 40, "the migration's grant stands, from the migration");
+        assert_eq!(svc(&mut s, &u("old"), json!({ "service": "handwriting", "pages": 3 }), now).body["trial"], 3);
     }
 
     #[test]

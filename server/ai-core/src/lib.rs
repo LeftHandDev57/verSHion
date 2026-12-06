@@ -30,6 +30,9 @@ impl Task {
 }
 
 pub const VERSION: u32 = 1;
+/// How the account server's refusal for lack of credits begins (402 `insufficient_credits`); the app
+/// recognises it by this to show its out-of-credits view.
+pub const OUT_OF_CREDITS: &str = "You're out of credits for this month.";
 pub const MAX_SCHEMA_BYTES: usize = 64 * 1024;
 pub const MAX_TOOL_CALLS: usize = 8;
 pub const FIGURE_TOOLS: &[&str] = &[

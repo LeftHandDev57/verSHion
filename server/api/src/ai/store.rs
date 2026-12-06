@@ -19,21 +19,51 @@ pub struct NewSession<'a> {
     pub id: &'a str,
     pub principal: &'a str,
     pub service: &'a str,
+    /// The credits charged: `trial + plan + paid`.
     pub credits: i64,
-    /// The part of `credits` the purchased balance pays; the weekly allowance pays the rest.
+    /// The part of `credits` the purchased packs pay (the ledger balance).
     pub paid: i64,
+    /// The part the first-month credits pay.
+    pub trial: i64,
+    /// The part the plan period `plan_grant` pays.
+    pub plan: i64,
+    pub plan_grant: Option<&'a str>,
     pub calls_allowed: i64,
     pub pages: i64,
     pub now: i64,
     pub expires_at: i64,
-    pub week_start: i64,
-    pub allowance: i64,
     /// The part the monthly free tier pays (import pages, or 1 free redraw), within `free_cap`
     /// for this service since `month_start`.
     pub free_units: i64,
     pub month_start: i64,
     pub free_cap: i64,
 }
+
+/// A credit grant that expires, as the balance shows it.
+#[derive(Debug, PartialEq, Clone)]
+pub struct Grant {
+    pub id: String,
+    pub plan: Option<String>,
+    pub credits: i64,
+    pub left: i64,
+    pub starts_at: i64,
+    pub expires_at: i64,
+}
+
+/// The account's monthly plan as Stripe last reported it.
+#[derive(Debug, PartialEq, Clone, Default)]
+pub struct Subscription {
+    pub customer: Option<String>,
+    pub subscription: Option<String>,
+    pub plan: Option<String>,
+    pub status: Option<String>,
+    pub period_end: Option<i64>,
+    pub cancel_at_period_end: bool,
+    pub payment_failed_at: Option<i64>,
+}
+
+/// A session counts against its buckets unless it was given back or expired with no answered call.
+const COUNTS: &str = "refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?NOW)";
 
 /// What a redraw's outcome report did (`report_outcome`).
 #[derive(Debug, PartialEq)]
@@ -130,14 +160,106 @@ impl<'a> AiStore<'a> {
         .collect()
     }
 
-    /// Weekly-allowance credits used since `week_start`: the part of each session the purchased balance did not
-    /// pay. An expired session with no answered call is not counted.
-    pub fn credits_spent(&self, principal: &str, week_start: i64, now: i64) -> rusqlite::Result<i64> {
-        self.conn.query_row(
-            "SELECT COALESCE(SUM(credits - paid_credits), 0) FROM ai_sessions WHERE principal = ?1 AND created_at >= ?2 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?3)",
-            params![principal, week_start, now],
+    /// Gives a new account its first-month credits once: `credits` for `days` from its creation.
+    /// An account with a grant already (an existing one got 40 at the migration) is left alone.
+    pub fn ensure_trial(&self, principal: &str, credits: i64, days: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT OR IGNORE INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref)
+             SELECT lower(hex(randomblob(16))), id, 'trial', ?2, created_at, created_at + ?3 * 86400000, id FROM users WHERE id = ?1 AND deleted_at IS NULL",
+            params![principal, credits, days],
+        )?;
+        Ok(())
+    }
+
+    /// The first-month credits, while they last (None once expired or for an account with none).
+    pub fn trial(&self, principal: &str, now: i64) -> rusqlite::Result<Option<Grant>> {
+        let g: Option<(String, i64, i64, i64)> = self
+            .conn
+            .query_row(
+                "SELECT id, credits, starts_at, expires_at FROM credit_grants WHERE principal = ?1 AND kind = 'trial' AND starts_at <= ?2 AND expires_at > ?2",
+                params![principal, now],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?;
+        let Some((id, credits, starts_at, expires_at)) = g else { return Ok(None) };
+        let used: i64 = self.conn.query_row(
+            &format!("SELECT COALESCE(SUM(trial_credits), 0) FROM ai_sessions WHERE principal = ?1 AND {}", COUNTS.replace("?NOW", "?2")),
+            params![principal, now],
             |r| r.get(0),
-        )
+        )?;
+        Ok(Some(Grant { id, plan: None, credits, left: (credits - used).max(0), starts_at, expires_at }))
+    }
+
+    /// The plan period paying now: the latest that has started and not ended.
+    pub fn active_plan(&self, principal: &str, now: i64) -> rusqlite::Result<Option<Grant>> {
+        let g: Option<(String, Option<String>, i64, i64, i64)> = self
+            .conn
+            .query_row(
+                "SELECT id, plan, credits, starts_at, expires_at FROM credit_grants WHERE principal = ?1 AND kind = 'plan' AND starts_at <= ?2 AND expires_at > ?2 ORDER BY starts_at DESC LIMIT 1",
+                params![principal, now],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .optional()?;
+        let Some((id, plan, credits, starts_at, expires_at)) = g else { return Ok(None) };
+        let used: i64 = self.conn.query_row(
+            &format!("SELECT COALESCE(SUM(plan_credits), 0) FROM ai_sessions WHERE plan_grant = ?1 AND {}", COUNTS.replace("?NOW", "?2")),
+            params![id, now],
+            |r| r.get(0),
+        )?;
+        Ok(Some(Grant { id, plan, credits, left: (credits - used).max(0), starts_at, expires_at }))
+    }
+
+    /// Grants one paid plan period once per invoice (`reference`); a newer period ends the older ones
+    /// where it starts, so plan credits never roll over. False when the invoice was granted already.
+    pub fn grant_plan(&mut self, principal: &str, reference: &str, plan: &str, credits: i64, starts_at: i64, expires_at: i64) -> rusqlite::Result<bool> {
+        let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let n = tx.execute(
+            "INSERT OR IGNORE INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan) VALUES (lower(hex(randomblob(16))), ?1, 'plan', ?2, ?3, ?4, ?5, ?6)",
+            params![principal, credits, starts_at, expires_at, reference, plan],
+        )?;
+        if n == 1 {
+            tx.execute(
+                "UPDATE credit_grants SET expires_at = ?2 WHERE principal = ?1 AND kind = 'plan' AND ref != ?3 AND starts_at <= ?2 AND expires_at > ?2",
+                params![principal, starts_at, reference],
+            )?;
+        }
+        tx.commit()?;
+        Ok(n == 1)
+    }
+
+    pub fn subscription(&self, principal: &str) -> rusqlite::Result<Option<Subscription>> {
+        self.conn
+            .query_row(
+                "SELECT customer, subscription, plan, status, period_end, cancel_at_period_end, payment_failed_at FROM subscriptions WHERE principal = ?1",
+                [principal],
+                |r| Ok(Subscription { customer: r.get(0)?, subscription: r.get(1)?, plan: r.get(2)?, status: r.get(3)?, period_end: r.get(4)?, cancel_at_period_end: r.get::<_, i64>(5)? != 0, payment_failed_at: r.get(6)? }),
+            )
+            .optional()
+    }
+
+    /// The account a Stripe customer or subscription belongs to, as an earlier event recorded it.
+    pub fn subscriber(&self, customer: Option<&str>, subscription: Option<&str>) -> rusqlite::Result<Option<String>> {
+        self.conn
+            .query_row(
+                "SELECT principal FROM subscriptions WHERE (?1 IS NOT NULL AND customer = ?1) OR (?2 IS NOT NULL AND subscription = ?2) LIMIT 1",
+                params![customer, subscription],
+                |r| r.get(0),
+            )
+            .optional()
+    }
+
+    /// Records what Stripe says of the account's plan; a field left None keeps what was there.
+    pub fn save_subscription(&self, principal: &str, s: &Subscription, now: i64) -> rusqlite::Result<()> {
+        self.conn.execute(
+            "INSERT INTO subscriptions (principal, customer, subscription, plan, status, period_end, cancel_at_period_end, payment_failed_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT (principal) DO UPDATE SET
+               customer = COALESCE(excluded.customer, customer), subscription = COALESCE(excluded.subscription, subscription),
+               plan = COALESCE(excluded.plan, plan), status = COALESCE(excluded.status, status), period_end = COALESCE(excluded.period_end, period_end),
+               cancel_at_period_end = excluded.cancel_at_period_end, payment_failed_at = excluded.payment_failed_at, updated_at = excluded.updated_at",
+            params![principal, s.customer, s.subscription, s.plan, s.status, s.period_end, s.cancel_at_period_end as i64, s.payment_failed_at, now],
+        )?;
+        Ok(())
     }
 
     /// Monthly free-tier units one service has used since `month_start`. A refunded session, and an
@@ -239,17 +361,21 @@ impl<'a> AiStore<'a> {
         Ok(())
     }
 
-    /// Charges and opens a session atomically. The session row goes in only if the weekly cap and the ledger
-    /// balance still hold, and the ledger spend is written only if that row exists, in one transaction.
+    /// Charges and opens a session atomically. The session row goes in only if every bucket it draws on
+    /// still holds that much (the monthly free tier, the first-month credits, the plan period, the
+    /// ledger), and the ledger spend is written only if that row exists, in one transaction.
     pub fn start_session(&mut self, s: &NewSession) -> rusqlite::Result<bool> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let inserted = tx.execute(
-            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units)
-             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12
-             WHERE (SELECT COALESCE(SUM(credits - paid_credits), 0) FROM ai_sessions WHERE principal = ?2 AND created_at >= ?9 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?4 - ?11 <= ?10
-               AND (?11 = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE principal = ?2) >= ?11)
-               AND (?12 = 0 OR (SELECT COALESCE(SUM(free_units), 0) FROM ai_sessions WHERE principal = ?2 AND service = ?3 AND created_at >= ?13 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?12 <= ?14)",
-            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.week_start, s.allowance, s.paid, s.free_units, s.month_start, s.free_cap],
+            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units, trial_credits, plan_credits, plan_grant)
+             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12, ?9, ?10, ?15
+             WHERE (?11 = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE principal = ?2) >= ?11)
+               AND (?12 = 0 OR (SELECT COALESCE(SUM(free_units), 0) FROM ai_sessions WHERE principal = ?2 AND service = ?3 AND created_at >= ?13 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?12 <= ?14)
+               AND (?9 = 0 OR COALESCE((SELECT credits FROM credit_grants WHERE principal = ?2 AND kind = 'trial' AND starts_at <= ?7 AND expires_at > ?7), 0)
+                     - (SELECT COALESCE(SUM(trial_credits), 0) FROM ai_sessions WHERE principal = ?2 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) >= ?9)
+               AND (?10 = 0 OR COALESCE((SELECT credits FROM credit_grants WHERE id = ?15 AND principal = ?2 AND kind = 'plan' AND starts_at <= ?7 AND expires_at > ?7), 0)
+                     - (SELECT COALESCE(SUM(plan_credits), 0) FROM ai_sessions WHERE plan_grant = ?15 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) >= ?10)",
+            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.trial, s.plan, s.paid, s.free_units, s.month_start, s.free_cap, s.plan_grant],
         )?;
         tx.execute(
             "INSERT INTO credit_ledger (id, principal, delta, kind, ref, at)
@@ -350,22 +476,92 @@ mod tests {
     fn conn() -> Connection {
         let mut c = Connection::open_in_memory().unwrap();
         db::migrate(&mut c, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations")).unwrap();
+        // u1 has plenty of first-month credits, so a session's unpaid part always has a payer
+        give_trial(&c, "u1", 1000, 0, 1_000_000 * 86_400_000);
         c
     }
 
+    fn give_trial(c: &Connection, who: &str, credits: i64, from: i64, to: i64) {
+        c.execute("INSERT INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref) VALUES (lower(hex(randomblob(16))), ?1, 'trial', ?2, ?3, ?4, ?1)", params![who, credits, from, to]).unwrap();
+    }
+
+    /// `paid` from the packs; the rest from the first-month credits.
     fn session<'a>(id: &'a str, credits: i64, paid: i64, now: i64) -> NewSession<'a> {
-        NewSession { id, principal: "u1", service: "import", credits, paid, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, week_start: MON, allowance: 10, free_units: 0, month_start: MON, free_cap: 0 }
+        NewSession { id, principal: "u1", service: "import", credits, paid, trial: credits - paid, plan: 0, plan_grant: None, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, free_units: 0, month_start: MON, free_cap: 0 }
     }
 
     #[test]
-    fn the_weekly_allowance_is_a_hard_cap_that_a_refused_session_leaves_untouched() {
+    fn the_first_month_credits_are_a_hard_cap_that_a_refused_session_leaves_untouched() {
+        let mut c = conn();
+        give_trial(&c, "t1", 10, MON, MON + 30 * 86_400_000);
+        let mut s = AiStore::new(&mut c);
+        let t = |id, credits, now| NewSession { principal: "t1", ..session(id, credits, 0, now) };
+        assert!(s.start_session(&t("a", 6, MON)).unwrap());
+        assert!(!s.start_session(&t("b", 6, MON + 1)).unwrap(), "6 + 6 > 10");
+        assert!(s.start_session(&t("c", 4, MON + 2)).unwrap(), "6 + 4 = 10 fits exactly");
+        assert_eq!(s.trial("t1", MON + 3).unwrap().unwrap().left, 0);
+        assert_eq!(s.purchased_balance("t1").unwrap(), 0, "no spend row for first-month credits");
+        assert!(!s.start_session(&t("d", 1, MON + 30 * 86_400_000)).unwrap(), "expired");
+        assert_eq!(s.trial("t1", MON + 30 * 86_400_000).unwrap(), None);
+    }
+
+    #[test]
+    fn a_new_account_gets_its_first_month_once_from_its_creation_and_an_old_grant_stands() {
+        let mut c = conn();
+        c.execute("INSERT INTO users (id, trust, created_at) VALUES ('new', 'teacher', ?1)", [MON]).unwrap();
+        let s = AiStore::new(&mut c);
+        s.ensure_trial("new", 40, 30).unwrap();
+        s.ensure_trial("new", 40, 30).unwrap();
+        let g = s.trial("new", MON + 1).unwrap().unwrap();
+        assert_eq!((g.credits, g.left, g.expires_at), (40, 40, MON + 30 * 86_400_000));
+        assert_eq!(s.trial("new", MON + 30 * 86_400_000).unwrap(), None, "30 days after creation it is gone");
+        s.ensure_trial("nobody", 40, 30).unwrap();
+        assert_eq!(s.trial("nobody", MON).unwrap(), None, "no account, no grant");
+        s.ensure_trial("u1", 40, 30).unwrap();
+        assert_eq!(s.trial("u1", MON).unwrap().unwrap().credits, 1000, "an existing grant is kept");
+    }
+
+    #[test]
+    fn a_plan_period_pays_once_per_invoice_and_the_next_period_replaces_it() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
-        assert!(s.start_session(&session("a", 6, 0, MON)).unwrap());
-        assert!(!s.start_session(&session("b", 6, 0, MON + 1)).unwrap(), "6 + 6 > 10");
-        assert!(s.start_session(&session("c", 4, 0, MON + 2)).unwrap(), "6 + 4 = 10 fits exactly");
-        assert_eq!(s.credits_spent("u1", MON, MON + 3).unwrap(), 10);
-        assert_eq!(s.purchased_balance("u1").unwrap(), 0, "no spend row for free credits");
+        let month = 30 * 86_400_000;
+        assert!(s.grant_plan("u2", "in_1", "a", 125, MON, MON + month).unwrap());
+        assert!(!s.grant_plan("u2", "in_1", "a", 125, MON, MON + month).unwrap(), "a redelivered invoice grants nothing");
+        let g = s.active_plan("u2", MON + 5).unwrap().unwrap();
+        assert_eq!((g.plan.as_deref(), g.credits, g.left), (Some("a"), 125, 125));
+        let spend = NewSession { principal: "u2", trial: 0, plan: 100, plan_grant: Some(&g.id), ..session("p1", 100, 0, MON + 5) };
+        assert!(s.start_session(&spend).unwrap());
+        s.call_answered("p1").unwrap(); // used, so it keeps counting after the session ends
+        assert_eq!(s.active_plan("u2", MON + 6).unwrap().unwrap().left, 25);
+        let over = NewSession { principal: "u2", trial: 0, plan: 26, plan_grant: Some(&g.id), ..session("p2", 26, 0, MON + 6) };
+        assert!(!s.start_session(&over).unwrap(), "26 > 25 left");
+        // the next period: a fresh 350 (plan b), the old period's 25 do not roll over, packs untouched
+        s.ledger("u2", 50, "purchase", "pi_9", MON, Some(200)).unwrap();
+        assert!(s.grant_plan("u2", "in_2", "b", 350, MON + month, MON + 2 * month).unwrap());
+        assert_eq!(s.active_plan("u2", MON + month - 1).unwrap().unwrap().left, 25, "the old period until its end");
+        let next = s.active_plan("u2", MON + month).unwrap().unwrap();
+        assert_eq!((next.plan.as_deref(), next.left), (Some("b"), 350));
+        assert_eq!(s.purchased_balance("u2").unwrap(), 50);
+        // a plan change mid-period: the new grant ends the old one where it starts
+        assert!(s.grant_plan("u2", "in_3", "a", 125, MON + month + 10, MON + 2 * month).unwrap());
+        assert_eq!(s.active_plan("u2", MON + month + 11).unwrap().unwrap().plan.as_deref(), Some("a"));
+        assert_eq!(s.active_plan("u2", MON + 2 * month).unwrap(), None, "no period past the last one paid");
+    }
+
+    #[test]
+    fn subscriptions_are_kept_per_account_and_found_by_customer_or_subscription() {
+        let mut c = conn();
+        let s = AiStore::new(&mut c);
+        let sub = Subscription { customer: Some("cus_1".into()), subscription: Some("sub_1".into()), plan: Some("a".into()), status: Some("active".into()), period_end: Some(MON), ..Default::default() };
+        s.save_subscription("u1", &sub, MON).unwrap();
+        s.save_subscription("u1", &Subscription { status: Some("past_due".into()), payment_failed_at: Some(MON + 1), ..Default::default() }, MON + 1).unwrap();
+        let got = s.subscription("u1").unwrap().unwrap();
+        assert_eq!((got.customer.as_deref(), got.plan.as_deref(), got.status.as_deref(), got.payment_failed_at), (Some("cus_1"), Some("a"), Some("past_due"), Some(MON + 1)), "None keeps a field");
+        assert_eq!(s.subscriber(Some("cus_1"), None).unwrap().as_deref(), Some("u1"));
+        assert_eq!(s.subscriber(None, Some("sub_1")).unwrap().as_deref(), Some("u1"));
+        assert_eq!(s.subscriber(Some("cus_x"), None).unwrap(), None);
+        assert_eq!(s.subscription("u2").unwrap(), None);
     }
 
     #[test]
@@ -377,13 +573,12 @@ mod tests {
         assert!(!s.ledger("u1", 5, "purchase", "pi_1", MON, Some(125)).unwrap(), "a replayed event adds nothing");
         assert!(s.start_session(&session("a", 2, 2, MON)).unwrap());
         assert_eq!(s.purchased_balance("u1").unwrap(), 3);
-        assert_eq!(s.credits_spent("u1", MON, MON).unwrap(), 0, "the paid part is not the allowance's");
         assert!(!s.start_session(&session("b", 4, 4, MON)).unwrap(), "4 > 3 left");
         assert_eq!(s.purchased_balance("u1").unwrap(), 3, "a refused session spends nothing");
     }
 
     #[test]
-    fn an_expired_session_with_no_answer_is_refunded_once_and_leaves_the_week() {
+    fn an_expired_session_with_no_answer_is_refunded_once_and_gives_its_credits_back() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         s.ledger("u1", 5, "purchase", "pi_1", MON, Some(125)).unwrap();
@@ -393,9 +588,9 @@ mod tests {
         s.refund_expired("u1", later).unwrap();
         s.refund_expired("u1", later).unwrap();
         assert_eq!(s.purchased_balance("u1").unwrap(), 5, "refunded exactly once");
-        assert_eq!(s.credits_spent("u1", MON, later).unwrap(), 0, "unanswered sessions no longer count");
+        assert_eq!(s.trial("u1", later).unwrap().unwrap().left, 1000, "unanswered sessions no longer count");
         s.call_answered("free").unwrap();
-        assert_eq!(s.credits_spent("u1", MON, later).unwrap(), 3, "an answered one does");
+        assert_eq!(s.trial("u1", later).unwrap().unwrap().left, 997, "an answered one does");
     }
 
     fn redraw<'a>(id: &'a str, credits: i64, paid: i64, free: i64, now: i64) -> NewSession<'a> {

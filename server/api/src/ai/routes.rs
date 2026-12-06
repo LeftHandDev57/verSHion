@@ -354,7 +354,7 @@ mod tests {
         db::migrate(&mut c, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations")).unwrap();
         let mut st = AiState {
             conn: Mutex::new(c),
-            limits: Limits { weekly_credits: 10, ..Limits::default() },
+            limits: Limits::default(),
             upstream: Some(Upstream { model: "or/test-model".into(), ..Upstream::openrouter("or-secret-key") }),
             models: super::super::upstream::ServiceModels::none(),
             transport: Fake { script: Mutex::new(script.into()), seen: Mutex::new(vec![]) },
@@ -449,7 +449,7 @@ mod tests {
         let (status,first,_)=w.send("POST",AI_SERVICE_PATH,Some(body.clone()),user).await;
         assert_eq!(status,200); assert_eq!(first["capabilities"]["structured_outputs"],true); assert_eq!(first["capabilities"]["tools"],true);
         let (_,again,_)=w.send("POST",AI_SERVICE_PATH,Some(body),user).await;
-        assert_eq!(first["session"],again["session"]); assert_eq!(again["left"],10, "import is on the free tier, not the week"); assert_eq!(again["free_units"],3);
+        assert_eq!(first["session"],again["session"]); assert_eq!(again["left"],0, "free pages; nothing else to spend"); assert_eq!(again["free_units"],3);
         let mut chat=say(); chat["session"]=first["session"].clone(); chat["response_format"]=vershion_ai_core::figure_pick().response_format();
         chat["model"]=json!("client-cannot-select"); chat["provider"]=json!({"data_collection":"allow"});
         assert_eq!(w.chat(chat,user).await.0,200);
@@ -579,6 +579,8 @@ mod tests {
         assert_eq!((s, b["error"]["code"].as_str()), (402, Some("session_required")));
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": "0".repeat(32) }), &u1).await.1["error"]["code"], "session_exhausted");
         assert_eq!(w.upstream_calls(), 0);
+        assert_eq!(w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "handwriting", "pages": 2 })), &u1).await.1["error"]["code"], "insufficient_credits", "no weekly allowance any more");
+        w.st.store(|s| s.ledger("u1", 10, "purchase", "cs_1", MON, None).unwrap());
 
         let (s, started, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "handwriting", "pages": 2, "credits": 0 })), &u1).await;
         assert_eq!((s, &started["credits"], &started["left"]), (200, &json!(2), &json!(8)));
@@ -588,7 +590,7 @@ mod tests {
         let report = w.st.store(|s| s.cost_by_service(0).unwrap());
         assert_eq!((report[0].service.as_str(), report[0].sessions, report[0].calls), ("handwriting", 1, 1));
         let (_, bal, _) = w.send("GET", AI_CREDITS_PATH, None, &u1).await;
-        assert_eq!((&bal["allowance"], &bal["used"], &bal["left"]), (&json!(10), &json!(2), &json!(8)));
+        assert_eq!((&bal["packs"], &bal["total"]), (&json!(8), &json!(8)));
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &[("x-user", "u2")]).await.0, 402, "a session belongs to its account");
     }
 
@@ -600,7 +602,7 @@ mod tests {
         let u1 = [("x-user", "u1")];
         w.st.store(|s| s.ledger("u1", 10, "purchase", "cs_1", MON, None).unwrap());
         let (s, strong, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "figure_strong" })), &u1).await;
-        assert_eq!((s, &strong["credits"], &strong["paid"]), (200, &json!(4), &json!(4)));
+        assert_eq!((s, &strong["credits"], &strong["paid"]), (200, &json!(5), &json!(5)));
         let session = strong["session"].as_str().unwrap().to_string();
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await.0, 200);
         let (_, import, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "import", "pages": 2 })), &u1).await;
@@ -610,16 +612,16 @@ mod tests {
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": hw["session"] }), &u1).await.0, 200);
         let models: Vec<String> = w.st.transport.seen.lock().unwrap().iter().map(|b| b["model"].as_str().unwrap_or("").to_string()).collect();
         assert_eq!(models, ["sonnet-m", "haiku-m", "or/test-model"], "each service on its model; others on the upstream's");
-        // the app reports a no fit: the 4 credits come back once, and the session is closed
+        // the app reports a no fit: the 5 credits come back once, and the session is closed
         let (s, r, _) = w.send("POST", AI_OUTCOME_PATH, Some(json!({ "session": session, "outcome": "no_fit" })), &u1).await;
-        assert_eq!((s, &r["refunded"], &r["credits"]), (200, &json!(true), &json!(4)));
+        assert_eq!((s, &r["refunded"], &r["credits"]), (200, &json!(true), &json!(5)));
         assert_eq!(w.send("POST", AI_OUTCOME_PATH, Some(json!({ "session": session, "outcome": "no_fit" })), &u1).await.0, 409);
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await.0, 402, "closed");
-        assert_eq!(w.st.store(|s| s.purchased_balance("u1").unwrap()), 10);
+        assert_eq!(w.st.store(|s| s.purchased_balance("u1").unwrap()), 9, "the 5 back; the handwriting page stays paid");
         let (_, bal, _) = w.send("GET", AI_CREDITS_PATH, None, &u1).await;
         assert_eq!(bal["free_month"]["import_pages"]["left"], 18);
         assert_eq!(bal["free_month"]["redraws"]["left"], 3);
-        assert_eq!(bal["services"]["figure_strong"]["credits"], 4);
+        assert_eq!(bal["services"]["figure_strong"]["credits"], 5);
     }
 
     #[tokio::test]

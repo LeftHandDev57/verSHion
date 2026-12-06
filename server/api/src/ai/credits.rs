@@ -4,7 +4,6 @@
 
 pub const HOUR_MS: i64 = 3_600_000;
 pub const DAY_MS: i64 = 86_400_000;
-pub const WEEK_MS: i64 = 7 * DAY_MS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Service {
@@ -49,13 +48,13 @@ impl Service {
     }
 
     /// Credits charged for a session of `pages` pages (0 for services that take none), before the
-    /// monthly free tier (owner's prices, 2026-12-04: import a credit a page, a redraw 2, the stronger
-    /// model's redraw 4).
+    /// monthly free tier (owner's prices, 2026-12-04: import a credit a page, a redraw 2; the stronger
+    /// model's redraw 5, 2026-12-06).
     pub fn credits(self, pages: i64) -> i64 {
         match self {
             Service::Import | Service::Handwriting => pages,
             Service::Figure => 2,
-            Service::FigureStrong => 4,
+            Service::FigureStrong => 5,
             Service::Alternatives | Service::AnswerKey => 1,
             Service::Grade => 3,
         }
@@ -86,12 +85,6 @@ impl Service {
             Some(FreeKind::Redraws) if free_units > 0 => 0,
             _ => self.credits(pages),
         }
-    }
-
-    /// The services the owner priced on the monthly free tier and purchased credits (import, the
-    /// redraws): the weekly allowance does not pay for them unless `Limits::weekly_pays_tiered`.
-    pub fn tiered(self) -> bool {
-        matches!(self, Service::Import | Service::Figure | Service::FigureStrong)
     }
 
     /// A redraw: the client reports whether it fit, and a no fit is not charged.
@@ -145,6 +138,22 @@ pub fn describe_services() -> serde_json::Value {
     serde_json::Value::Object(m)
 }
 
+/// A paid monthly plan (owner, 2026-12-06): its credits for each paid period, replacing the last
+/// period's. `stripe_price` is the recurring Stripe Price that bills it (deployment config).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plan {
+    pub id: String,
+    /// Price in whole US dollars a month.
+    pub usd: i64,
+    pub credits: i64,
+    pub stripe_price: Option<String>,
+}
+
+/// Plan A, $5 a month for 125 credits; plan B, $12 a month for 350.
+pub fn default_plans() -> Vec<Plan> {
+    vec![Plan { id: "a".into(), usd: 5, credits: 125, stripe_price: None }, Plan { id: "b".into(), usd: 12, credits: 350, stripe_price: None }]
+}
+
 /// The monthly free tiers (owner, 2026-12-04: 20 import pages and 3 AI redraws a month).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FreeKind {
@@ -193,27 +202,12 @@ pub fn utc_day_start(now: i64) -> i64 {
     now - now.rem_euclid(DAY_MS)
 }
 
-/// Start of the UTC week (Monday 00:00) containing `now`: credits come back here.
-pub fn utc_week_start(now: i64) -> i64 {
-    let day = now.div_euclid(DAY_MS);
-    // 1970-01-01 was a Thursday, so (day + 3) % 7 is 0 on a Monday.
-    (day - (day + 3).rem_euclid(7)) * DAY_MS
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const MON: i64 = 1_792_972_800_000; // Date.UTC(2026, 9, 26): Monday 2026-10-26
-
-    #[test]
-    fn the_week_starts_on_monday_utc() {
-        // The same three cases as worker/test/ai-credits.test.ts.
-        assert_eq!(utc_week_start(MON + 9 * HOUR_MS), MON);
-        assert_eq!(utc_week_start(MON + 6 * DAY_MS + 10 * HOUR_MS), MON, "Sunday evening");
-        assert_eq!(utc_week_start(MON + 7 * DAY_MS), 1_793_577_600_000, "Date.UTC(2026, 10, 2)");
-        assert_eq!(utc_week_start(MON - 1), MON - WEEK_MS, "one ms before Monday is the previous week");
-    }
 
     #[test]
     fn the_day_starts_at_utc_midnight() {
@@ -237,19 +231,18 @@ mod tests {
     #[test]
     fn the_owners_prices_and_the_free_tier() {
         assert_eq!((Service::Import.credits(1), Service::Import.credits(7)), (1, 7), "a credit a page");
-        assert_eq!((Service::Figure.credits(0), Service::FigureStrong.credits(0)), (2, 4));
+        assert_eq!((Service::Figure.credits(0), Service::FigureStrong.credits(0)), (2, 5));
         assert_eq!(Service::Import.free_units_wanted(5), 5);
         assert_eq!(Service::Figure.free_units_wanted(0), 1);
         assert_eq!(Service::FigureStrong.free_units_wanted(0), 0, "the stronger model is never free");
         assert_eq!(Service::Import.credits_after_free(5, 3), 2, "free pages first, then a credit a page");
         assert_eq!(Service::Figure.credits_after_free(0, 1), 0);
         assert_eq!(Service::Figure.credits_after_free(0, 0), 2);
-        assert_eq!(Service::FigureStrong.credits_after_free(0, 0), 4);
+        assert_eq!(Service::FigureStrong.credits_after_free(0, 0), 5);
         assert!(Service::Figure.reports_outcome() && Service::FigureStrong.reports_outcome() && !Service::Import.reports_outcome());
-        assert!(Service::Import.tiered() && Service::FigureStrong.tiered() && !Service::Handwriting.tiered());
         let d = describe_services();
         assert_eq!((&d["import"]["credits"], &d["import"]["per_page"]), (&serde_json::json!(1), &serde_json::json!(true)));
-        assert_eq!((&d["figure"]["credits"], &d["figure_strong"]["credits"]), (&serde_json::json!(2), &serde_json::json!(4)));
+        assert_eq!((&d["figure"]["credits"], &d["figure_strong"]["credits"]), (&serde_json::json!(2), &serde_json::json!(5)));
     }
 
     #[test]
