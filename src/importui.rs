@@ -2464,6 +2464,10 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
         return;
     }
     let total = picked.len();
+    // where each imported crop came from, so the teacher can adjust it from the question editor
+    if let Err(e) = crate::store::keep_crop_sources(picked.iter().map(|q| &q.id)) {
+        app.toast_err(format!("Couldn't save where the figure crops came from: {e}"));
+    }
     let existing = st.dest.clone().filter(|id| app.store.bank(id).is_some());
     let (bank_id, bank_name) = if let Some(id) = existing {
         let b = app.store.banks.iter_mut().find(|b| b.id == id).expect("checked");

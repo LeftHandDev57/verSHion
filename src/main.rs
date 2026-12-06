@@ -495,6 +495,10 @@ fn save_converted(converted: Vec<Result<ai::Converted, String>>, document: Optio
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let mut st = store::Store::load();
     let n = questions.len();
+    match store::keep_crop_sources(questions.iter().map(|q| &q.id)) {
+        Ok(k) => eprintln!("crop sources: {k} recorded"),
+        Err(e) => eprintln!("crop sources not saved: {e}"),
+    }
     st.banks.push(model::QuestionBank { id: model::new_id(), name: name.clone(), questions, created: now, modified: now, details: Default::default() });
     st.save_banks();
     if let Ok(path) = vershion::env_var("VERSHION_IMPORT_TRACE") {

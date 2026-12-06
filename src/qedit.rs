@@ -394,6 +394,9 @@ pub struct Draft {
     /// The picture "Make editable" replaced with a generated figure, kept so "Back to original"
     /// can restore it. Saved in the store's originals side table, not in the question.
     pub original_image: Option<ImageRef>,
+    /// Where an imported figure crop came from (its page and rectangle), for "Adjust crop". Saved
+    /// in the store's crop sources side table, not in the question.
+    pub crop_source: Option<crate::store::CropSource>,
     /// The question was imported without its answer key (and has not been keyed yet): its
     /// True/False values are placeholders, shown unset until the teacher picks one.
     pub keyless: bool,
@@ -471,6 +474,7 @@ impl Draft {
             explanation: None,
             figure: None,
             original_image: None,
+            crop_source: None,
             keyless: false,
             tf_keyed: Vec::new(),
             baseline: None,
@@ -493,6 +497,7 @@ impl Draft {
             explanation: q.explanation.clone(),
             figure: q.figure.clone(),
             original_image: crate::store::original_image(&q.id),
+            crop_source: crate::store::crop_source(&q.id),
             keyless: crate::model::is_keyless(q),
             tf_keyed: Vec::new(),
             baseline: None,
@@ -518,6 +523,32 @@ impl Draft {
         }
         self.image = Some(image);
         self.figure = figure;
+    }
+
+    /// "Adjust crop" is offered while the import's crop source still answers for the picture: the
+    /// question shows that crop (no generated figure), or a figure stands in for it as the original.
+    /// A picture attached or imported since is not that crop, and is never overwritten.
+    pub fn can_adjust_crop(&self) -> bool {
+        let Some(src) = &self.crop_source else { return false };
+        let is_crop = |i: &Option<ImageRef>| i.as_ref().is_some_and(|i| i.file == src.crop);
+        if self.figure.is_some() { is_crop(&self.original_image) } else { is_crop(&self.image) }
+    }
+
+    /// Takes a crop re-cut from the source page at `rect`: it becomes the question's picture, or,
+    /// while a figure made from it stands in, the original that "Back to original" restores.
+    pub fn apply_adjusted_crop(&mut self, crop: ImageRef, rect: [u32; 4]) {
+        if let Some(src) = &mut self.crop_source {
+            src.rect = rect;
+            src.crop = crop.file.clone();
+        }
+        if self.figure.is_some() {
+            self.original_image = Some(crop);
+        } else {
+            if self.original_image.is_some() {
+                self.original_image = Some(crop.clone());
+            }
+            self.image = Some(crop);
+        }
     }
 
     /// "Back to original" is offered while a generated figure stands in for a remembered picture.
@@ -554,6 +585,7 @@ impl Draft {
             (
                 &self.stem, &self.kind, self.points, self.difficulty, &self.topics, &self.image,
                 &self.explanation, &self.figure, self.keyless, &self.tf_keyed, &self.original_image,
+                &self.crop_source,
             )
         )
     }
@@ -1271,6 +1303,10 @@ impl App {
         // the picture "Make editable" replaced, in the store's side table (written only on a change)
         if let Err(e) = crate::store::set_original_image(&q.id, draft.original_image.as_ref()) {
             self.toast_err(format!("Couldn't save the original picture: {e}"));
+        }
+        // and where its crop came from (an adjusted rectangle); unchanged entries write nothing
+        if let Err(e) = crate::store::set_crop_source(&q.id, draft.crop_source.as_ref()) {
+            self.toast_err(format!("Couldn't save the crop's source: {e}"));
         }
         let t = q.modified;
         let fixes = crate::qcheck::blockers(&q).len();
@@ -2355,6 +2391,9 @@ fn draw_image_row(
         if pickers && draft.can_make_editable() && kit::primary_button(ui, "Make editable").on_hover_text("Rebuild this picture as an editable figure").clicked() {
             crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
         }
+        if pickers && draft.can_adjust_crop() && ghost_button(ui, "Adjust crop").on_hover_text("Move the crop's edges on the original page").clicked() {
+            crate::cropadjust::request(ui.ctx());
+        }
         if draft.can_restore_original() && ghost_button(ui, "Back to original").on_hover_text("Put the original picture back in place of the figure").clicked() {
             draft.back_to_original();
         }
@@ -2451,6 +2490,34 @@ mod tests {
         // making it editable again keeps the same original
         d.replace_with_figure(pic("media/fig2.webp"), Some(spec()));
         assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp");
+    }
+
+    #[test]
+    fn an_adjusted_crop_replaces_the_picture_or_the_original_and_moves_the_rectangle() {
+        let src = |crop: &str| crate::store::CropSource { page: pic("media/page.webp"), rect: [10, 10, 60, 60], crop: crop.into() };
+        let mut d = Draft::new("b".into());
+        d.image = Some(pic("media/crop.webp"));
+        assert!(!d.can_adjust_crop(), "no source: not offered");
+        d.crop_source = Some(src("media/crop.webp"));
+        assert!(d.can_adjust_crop());
+        d.apply_adjusted_crop(pic("media/crop2.webp"), [5, 10, 80, 60]);
+        assert_eq!(d.image.as_ref().unwrap().file, "media/crop2.webp");
+        assert_eq!(d.crop_source.as_ref().unwrap().rect, [5, 10, 80, 60]);
+        assert_eq!(d.crop_source.as_ref().unwrap().crop, "media/crop2.webp");
+        assert!(d.can_adjust_crop(), "the new crop can be adjusted again");
+        // made editable: the adjusted crop becomes the original, the figure stays
+        d.replace_with_figure(pic("media/fig.webp"), Some(spec()));
+        assert!(d.can_adjust_crop());
+        d.apply_adjusted_crop(pic("media/crop3.webp"), [0, 0, 90, 70]);
+        assert_eq!(d.image.as_ref().unwrap().file, "media/fig.webp");
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop3.webp");
+        d.back_to_original();
+        assert_eq!(d.image.as_ref().unwrap().file, "media/crop3.webp", "Back to original uses the adjusted crop");
+        // a picture attached since is not the crop: never offered
+        let mut e = Draft::new("b".into());
+        e.image = Some(pic("media/attached.webp"));
+        e.crop_source = Some(src("media/crop.webp"));
+        assert!(!e.can_adjust_crop());
     }
 
     #[test]

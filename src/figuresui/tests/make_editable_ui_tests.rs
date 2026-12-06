@@ -29,15 +29,29 @@ fn bank_with_crop_open(request: u8) -> Harness<'static, crate::App> {
     static CROP: std::sync::OnceLock<crate::model::ImageRef> = std::sync::OnceLock::new();
     let img = CROP
         .get_or_init(|| {
-            let tmp = std::env::temp_dir().join(format!("vs-make-editable-{}", std::process::id()));
-            crate::store::init(Box::new(crate::store::FsBackend::new(tmp)));
+            init_store();
             crate::store::put_image(&png()).expect("stored crop")
         })
         .clone();
-    let mut app = crate::App::new_from(&egui::Context::default());
-    app.store = Default::default();
     let mut q = crate::formats::make_question("Label the triangle.".into(), crate::model::Kind::Short { sample: String::new() });
     q.image = Some(img);
+    bank_with_question_open(q, request)
+}
+
+/// A scratch store for these tests (the backend is set once per test binary: the first test to set
+/// it wins, and every test reads and writes through it).
+fn init_store() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        let tmp = std::env::temp_dir().join(format!("vs-make-editable-{}", std::process::id()));
+        crate::store::init(Box::new(crate::store::FsBackend::new(tmp)));
+    });
+}
+
+/// The bank screen with `q` (the bank's only question) open in the editor.
+fn bank_with_question_open(q: crate::model::Question, request: u8) -> Harness<'static, crate::App> {
+    let mut app = crate::App::new_from(&egui::Context::default());
+    app.store = Default::default();
     app.store.banks.push(crate::model::QuestionBank {
         id: "b".into(),
         name: "B".into(),
@@ -231,5 +245,126 @@ fn the_browser_header_chips_never_run_under_its_tools() {
         for t in &tools {
             assert!((t.center().y - chips[0].center().y).abs() < 6.0, "modal {modal}: the tools share the tabs' row when it has room");
         }
+    }
+}
+
+
+/// A 600 x 800 page: a figure (a filled block) whose crop missed the bar sticking out to its right.
+fn crop_page() -> Vec<u8> {
+    let mut img = image::RgbaImage::from_pixel(600, 800, image::Rgba([255, 255, 255, 255]));
+    for y in 200..350 {
+        for x in 100..300 {
+            img.put_pixel(x, y, image::Rgba([20, 20, 20, 255]));
+        }
+    }
+    for y in 260..280 {
+        for x in 300..380 {
+            img.put_pixel(x, y, image::Rgba([20, 20, 20, 255]));
+        }
+    }
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(img).write_to(&mut out, image::ImageFormat::Png).unwrap();
+    out.into_inner()
+}
+
+/// Adjust crop opens over the editor; dragging the crop's right edge out and choosing "Use this
+/// crop" re-cuts a wider picture from the stored page, and Save records the wider rectangle.
+#[test]
+fn adjust_crop_drags_an_edge_and_recuts_the_picture_from_the_page() {
+    init_store();
+    let page_bytes = crop_page();
+    let page = crate::store::put_image(&page_bytes).expect("stored page");
+    let rect = [96u32, 196, 304, 354];
+    let decoded = image::load_from_memory(&page_bytes).unwrap();
+    let mut crop_png = Vec::new();
+    decoded.crop_imm(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]).write_to(&mut std::io::Cursor::new(&mut crop_png), image::ImageFormat::Png).unwrap();
+    let crop = crate::store::put_image(&crop_png).expect("stored crop");
+    let mut q = crate::formats::make_question("Describe the block.".into(), crate::model::Kind::Short { sample: String::new() });
+    q.image = Some(crop.clone());
+    let qid = q.id.clone();
+    crate::store::set_crop_source(&qid, Some(&crate::store::CropSource { page: page.clone(), rect, crop: crop.file.clone() })).unwrap();
+    let mut h = bank_with_question_open(q, 0);
+    assert!(h.state().qedit.as_ref().is_some_and(|d| d.can_adjust_crop()), "the draft knows its crop source");
+
+    let button = h.get_by_role_and_label(Role::Button, "Adjust crop").rect().center();
+    click_at(&mut h, button);
+    assert!(h.state().crop_adjust.is_some(), "the modal opened");
+    let modal = egui::LayerId::new(egui::Order::Foreground, UiId::new(crate::cropadjust::MODAL_ID));
+    assert_eq!(h.ctx.memory(|m| m.top_modal_layer()), Some(modal), "over the editor, taking input");
+    let order: Vec<egui::LayerId> = h.ctx.memory(|m| m.layer_ids().collect());
+    assert!(order.iter().position(|l| *l == modal) > order.iter().position(|l| *l == editor_layer()), "painted over the editor");
+
+    // drag the right edge 60 points to the right
+    let st = h.state().crop_adjust.as_ref().unwrap();
+    let size = egui::vec2(page.width as f32, page.height as f32);
+    let on_screen = crate::cropadjust::to_view(st.view, size, st.rect);
+    let from = egui::pos2(on_screen.right(), on_screen.center().y);
+    h.event(egui::Event::PointerMoved(from));
+    h.step();
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    h.step();
+    for k in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + egui::vec2(10.0 * k as f32, 0.0)));
+        h.step();
+    }
+    h.event(egui::Event::PointerButton { pos: from + egui::vec2(60.0, 0.0), button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    settle(&mut h);
+    let moved = h.state().crop_adjust.as_ref().expect("still open after the drag").rect;
+    assert!(moved[2] > rect[2] as f32 + 20.0, "the right edge moved out: {moved:?}");
+    assert_eq!([moved[0], moved[1], moved[3]], [rect[0] as f32, rect[1] as f32, rect[3] as f32], "only the right edge moved");
+
+    let use_it = h.get_by_role_and_label(Role::Button, "Use this crop").rect().center();
+    click_at(&mut h, use_it);
+    assert!(h.state().crop_adjust.is_none(), "the modal closed");
+    let d = h.state().qedit.as_ref().expect("the editor stays open");
+    let img = d.image.as_ref().unwrap();
+    assert_ne!(img.file, crop.file, "the draft's picture is the new crop");
+    assert!(img.width > crop.width + 20, "and wider ({} against {})", img.width, crop.width);
+    let src = d.crop_source.as_ref().unwrap();
+    assert!(src.rect[2] > rect[2] + 20 && src.crop == img.file, "the draft's source follows: {src:?}");
+    assert_eq!(src.rect[2] - src.rect[0], img.width, "the rectangle is the picture's");
+
+    // Save writes the grown rectangle to the side table
+    let save = h.get_by_role_and_label(Role::Button, "Save").rect().center();
+    click_at(&mut h, save);
+    assert!(h.state().qedit.is_none(), "saved and closed");
+    let stored = crate::store::crop_source(&qid).expect("stored source");
+    assert!(stored.rect[2] > rect[2] + 20, "the stored rectangle grew: {:?}", stored.rect);
+    assert_eq!(h.state().store.banks[0].questions[0].image.as_ref().unwrap().file, stored.crop);
+}
+
+/// Writes a small store with one bank question whose figure has a crop source, for screenshots:
+/// `VERSHION_FIXTURE_STORE=<dir> cargo test --release --lib -- --ignored write_crop_fixture_store`.
+#[test]
+#[ignore]
+fn write_crop_fixture_store() {
+    let dir = std::env::var("VERSHION_FIXTURE_STORE").expect("VERSHION_FIXTURE_STORE=<dir>");
+    use crate::store::Backend;
+    let b = crate::store::FsBackend::new(&dir);
+    let page_bytes = crop_page();
+    let page = crate::store::put_image_in(&b, &page_bytes).unwrap();
+    let rect = [96u32, 196, 304, 354];
+    let decoded = image::load_from_memory(&page_bytes).unwrap();
+    let mut crop_png = Vec::new();
+    decoded.crop_imm(rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]).write_to(&mut std::io::Cursor::new(&mut crop_png), image::ImageFormat::Png).unwrap();
+    let crop = crate::store::put_image_in(&b, &crop_png).unwrap();
+    let mut q = crate::formats::make_question("Describe the block and the bar beside it.".into(), crate::model::Kind::Short { sample: String::new() });
+    q.image = Some(crop.clone());
+    crate::store::set_crop_source_in(&b, &q.id, Some(&crate::store::CropSource { page, rect, crop: crop.file })).unwrap();
+    let bank = crate::model::QuestionBank { id: "fixture".into(), name: "Crop fixture".into(), questions: vec![q], created: 1, modified: 1, details: Default::default() };
+    b.write_doc("banks.json", &serde_json::to_vec(&vec![bank]).unwrap()).unwrap();
+}
+
+/// Prints what each page in `VERSHION_MEASURE_PAGES` (paths split like PATH) costs as a stored
+/// page (lossless WebP, as `put_image` keeps it):
+/// `cargo test --release --lib -- --ignored measure_stored_page_sizes --nocapture`.
+#[test]
+#[ignore]
+fn measure_stored_page_sizes() {
+    let paths = std::env::var_os("VERSHION_MEASURE_PAGES").expect("VERSHION_MEASURE_PAGES=<a:b:c>");
+    for p in std::env::split_paths(&paths) {
+        let bytes = std::fs::read(&p).unwrap();
+        let stored = crate::store::prepare_image(&bytes).unwrap();
+        println!("page {}: source {} bytes, stored {}x{} {} bytes", p.display(), bytes.len(), stored.width, stored.height, stored.bytes.len());
     }
 }

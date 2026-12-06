@@ -632,6 +632,8 @@ impl App {
 
         // Insert-figure modal stacks on top of the open editor.
         self.draw_figure_picker(&ctx);
+        // and the Adjust crop modal
+        self.draw_crop_adjust(&ctx);
         draw_topic_dialog(self, &ctx, key, &bank_id);
         draw_details_dialog(self, &ctx, key, &bank_id);
         // Headless/QA hook: VERSHION_TIDY=1 opens the bank's "Tidy stems" dialog once.

@@ -122,6 +122,8 @@ pub struct App {
     pub import_name: String,
     /// Figures screen + insert-figure modal state.
     pub figs: figuresui::FigUi,
+    /// The question editor's Adjust crop modal (`cropadjust`), while open.
+    pub crop_adjust: Option<crate::cropadjust::CropAdjust>,
     /// Shared-pool Account window (`share`). Closed until opened; until then it does no I/O.
     pub account: crate::share::AccountUi,
     /// Shared-pool "Share to pool…" window. Closed until a bank or exam asks for it (`share::publish_ui`).
@@ -209,6 +211,7 @@ impl App {
             ai_hint: String::new(),
             import_name: String::new(),
             figs: Default::default(),
+            crop_adjust: None,
             account: crate::share::AccountUi::in_page(),
             shared: Default::default(),
             publish: Default::default(),
@@ -367,7 +370,7 @@ impl App {
                     .map(|e| Screen::ExamEdit(e.id.clone()))
                     .unwrap_or(app.screen),
                 // "qedit:B:Q" opens bank B's question Q in the question editor; a last ":make" also asks for
-                // the Make editable picker (screenshot/QA hook).
+                // the Make editable picker, ":adjust" for the Adjust crop modal (screenshot/QA hook).
                 s if s.starts_with("qedit:") => {
                     let parts: Vec<&str> = s["qedit:".len()..].split(':').collect();
                     let num = |k: usize| parts.get(k).and_then(|n| n.parse::<usize>().ok());
@@ -377,6 +380,8 @@ impl App {
                                 app.qedit = Some(crate::qedit::Draft::from_question(bank_id.clone(), &q));
                                 if parts.get(2) == Some(&"make") {
                                     crate::figuresui::request(ctx, crate::figuresui::REQ_MAKE_EDITABLE);
+                                } else if parts.get(2) == Some(&"adjust") {
+                                    crate::cropadjust::request(ctx);
                                 }
                             }
                             Screen::BankEdit(bank_id)

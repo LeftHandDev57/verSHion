@@ -22,6 +22,7 @@ pub mod app;
 pub mod bankexport;
 pub mod bankops;
 pub mod bankui;
+pub mod cropadjust;
 pub mod ditto;
 pub mod examui;
 pub mod equation;

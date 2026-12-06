@@ -592,6 +592,8 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
     let mut ids: HashMap<String, String> = HashMap::new();
     let mut items = Vec::new();
     let mut figures = 0;
+    // The page as stored in media, once a crop needs it (None inside: it could not be stored).
+    let mut page_ref: Option<Option<crate::model::ImageRef>> = None;
     for (i, item) in raw.iter().enumerate() {
         let (label, printed) = raw_label(item, i);
         let source_id = item.get("id").and_then(Value::as_str).map(str::to_string);
@@ -614,7 +616,7 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
             info.figure = "unsupported_needs_review".into();
             info.reason = Some(reason.clone());
         }
-        let cropped = selected.map(|_| crop(&item["figure"], page.as_ref(), page_no));
+        let cropped = selected.map(|_| crop_with_rect(&item["figure"], page.as_ref(), page_no));
         if let Some(Err(e)) = &cropped {
             warnings.push(format!("Question {label}: figure dropped ({e})."));
             info.figure = "dropped".into();
@@ -685,9 +687,20 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
                 if ownership_review.is_some() {
                     q.topics.push("needs review: source figure ownership".into());
                 }
-                if let Some(Ok(png)) = cropped {
+                if let Some(Ok((png, rect))) = cropped {
                     match crate::store::put_image(&png) {
                         Ok(img) => {
+                            // Where the crop came from, so the teacher can adjust it later: the page
+                            // is stored once (by its first crop) and the source waits in memory until
+                            // the question is saved into a bank.
+                            if let (Some(bytes), Some(p)) = (page_png, page.as_ref()) {
+                                let stored = page_ref.get_or_insert_with(|| crate::store::put_image(bytes).ok());
+                                if let Some(stored) = stored.as_ref()
+                                    && let Some(rect) = rect_on_stored_page(rect, p.width(), p.height(), stored)
+                                {
+                                    crate::store::note_crop_source(&q.id, crate::store::CropSource { page: stored.clone(), rect, crop: img.file.clone() });
+                                }
+                            }
                             q.image = Some(img);
                             figures += 1;
                             info.figure = "attached".into();
@@ -1440,13 +1453,25 @@ fn figure_bounds(fig: &Value, page_no: usize) -> Result<[f64; 4], String> {
 }
 
 fn crop(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<Vec<u8>, String> {
-    let piece = crop_piece(fig, page, page_no)?;
+    crop_with_rect(fig, page, page_no).map(|(png, _)| png)
+}
+
+/// The crop as PNG with the rectangle it was cut from (page pixels: left, top, right, bottom).
+fn crop_with_rect(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<(Vec<u8>, [u32; 4]), String> {
+    let (piece, rect) = crop_piece_rect(fig, page, page_no)?;
     let mut out = Vec::new();
     piece.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok(out)
+    Ok((out, rect))
 }
 
 fn crop_piece(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<image::DynamicImage, String> {
+    crop_piece_rect(fig, page, page_no).map(|(piece, _)| piece)
+}
+
+/// The smallest crop, in page pixels, the import keeps (a smaller box is "empty or off the page").
+pub const MIN_CROP_PX: u32 = 24;
+
+fn crop_piece_rect(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<(image::DynamicImage, [u32; 4]), String> {
     let page = page.ok_or("no page image to crop from")?;
     let (w, h) = (page.width() as f64, page.height() as f64);
     let [bx0, by0, bx1, by1] = figure_bounds(fig, page_no)?;
@@ -1466,7 +1491,7 @@ fn crop_piece(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -
             [(pad * w) as u32, (pad * h) as u32]);
         (x0, y0, x1 - x0, y1 - y0)
     };
-    if pw < 24 || ph < 24 {
+    if pw < MIN_CROP_PX || ph < MIN_CROP_PX {
         return Err("its box is empty or off the page".into());
     }
     if pw as f64 > w * 0.98 && ph as f64 > h * 0.9 {
@@ -1478,7 +1503,23 @@ fn crop_piece(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -
     if is_blank(&piece) {
         return Err("its box is over a blank part of the page".into());
     }
-    Ok(piece)
+    Ok((piece, [px, py, px + pw, py + ph]))
+}
+
+/// A crop rectangle found on the decoded page (`page_w` x `page_h`) in the pixels of the page as
+/// stored (`stored`, which may be scaled down): None when the stored page is not the same picture
+/// at another scale (a photo turned by its EXIF orientation), whose coordinates would be wrong.
+pub fn rect_on_stored_page(rect: [u32; 4], page_w: u32, page_h: u32, stored: &crate::model::ImageRef) -> Option<[u32; 4]> {
+    if page_w == 0 || page_h == 0 || stored.width == 0 || stored.height == 0 {
+        return None;
+    }
+    let (sx, sy) = (stored.width as f64 / page_w as f64, stored.height as f64 / page_h as f64);
+    if (sx - sy).abs() > 0.01 * sx.max(sy) {
+        return None;
+    }
+    let map = |v: u32, s: f64, max: u32| ((v as f64 * s).round() as u32).min(max);
+    let r = [map(rect[0], sx, stored.width), map(rect[1], sy, stored.height), map(rect[2], sx, stored.width), map(rect[3], sy, stored.height)];
+    (r[2] > r[0] && r[3] > r[1]).then_some(r)
 }
 
 /// Extend only ink that actually touches the box perimeter. Eight-neighbour connectivity
@@ -1897,6 +1938,53 @@ mod tests {
         // An arrowhead that pokes out of a tight box is part of the figure and joins it without a gap.
         let (_, h) = crop_dims(&worksheet_page(true), "[130, 100, 400, 400]");
         assert_eq!(h, 270 + 10 + 4 + 4, "the 10 px arrow is kept; the separate text line 18 rows up is not");
+    }
+
+    /// Every cropped question of an import gets a pending crop source: the page stored once, and
+    /// the rectangle the crop was actually cut from (after it followed connected ink), which is
+    /// exactly the size of the stored crop. A question without a figure gets none.
+    #[test]
+    fn an_import_records_where_each_crop_came_from() {
+        let mut img = image::load_from_memory(&worksheet_page(true)).unwrap().to_rgba8();
+        ink(&mut img, 500..800, 600..700);
+        let page = png_of(img);
+        let reply = r#"{"format":"queshion/ditto","formatVersion":"0.1.0","bank":{"name":"W","questions":[
+            {"id":"q1","label":"1","type":"short-answer","stem":"Describe the square.","figure":{"box":[130, 100, 400, 400],"alt":"a square"}},
+            {"id":"q2","label":"2","type":"true-false","stem":"Water is wet.","answer":true},
+            {"id":"q3","label":"3","type":"short-answer","stem":"Shade the bar.","figure":{"box":[600, 500, 700, 800],"alt":"a bar"}}]},
+            "exams":[],"report":{"unconverted":[],"notes":[]}}"#;
+        let got = import_text(reply, Some(&page), 1, "w").unwrap();
+        let mut pages = std::collections::HashSet::new();
+        let mut recorded = 0;
+        for q in &got.doc.questions {
+            let src = crate::store::pending_crop_source(&q.id);
+            let Some(img) = &q.image else {
+                assert!(src.is_none(), "{}: no figure, no crop source", q.stem);
+                continue;
+            };
+            let src = src.unwrap_or_else(|| panic!("{}: its crop source is recorded", q.stem));
+            recorded += 1;
+            assert_eq!(src.crop, img.file, "the source names the crop it cut");
+            assert_eq!((src.page.width, src.page.height), (1000, 1000), "the whole page is stored");
+            let [l, t, r, b] = src.rect;
+            assert_eq!((r - l, b - t), (img.width, img.height), "{}: the rectangle is the final crop's", q.stem);
+            pages.insert(src.page.file.clone());
+        }
+        assert_eq!(recorded, 2);
+        assert_eq!(pages.len(), 1, "the page is stored once for all its crops");
+        // the square's crop: its box plus the arrow above it and the clean margin
+        let square = got.doc.questions.iter().find(|q| q.stem.starts_with("Describe")).unwrap();
+        let rect = crate::store::pending_crop_source(&square.id).unwrap().rect;
+        assert!(rect[0] < 100 && rect[1] < 120 && rect[2] > 400 && rect[3] > 400, "{rect:?}");
+    }
+
+    #[test]
+    fn crop_rectangles_follow_a_scaled_down_stored_page() {
+        let stored = |w, h| crate::model::ImageRef { file: "media/p.webp".into(), width: w, height: h };
+        assert_eq!(rect_on_stored_page([100, 200, 300, 400], 1000, 2000, &stored(1000, 2000)), Some([100, 200, 300, 400]));
+        assert_eq!(rect_on_stored_page([100, 200, 300, 400], 8000, 4000, &stored(4000, 2000)), Some([50, 100, 150, 200]));
+        // a page the store turned (EXIF orientation) is not the same picture: nothing is recorded
+        assert_eq!(rect_on_stored_page([100, 200, 300, 400], 1000, 2000, &stored(2000, 1000)), None);
     }
 
     #[test]
