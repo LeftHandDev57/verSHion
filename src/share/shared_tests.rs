@@ -246,12 +246,23 @@ fn c61_the_invite_box_and_its_result_do_not_carry_over_to_another_account() {
 fn the_credits_balance_is_read_from_the_servers_answer() {
     use super::api::Credits;
     let v: serde_json::Value = serde_json::from_str(r#"{"allowance":40,"used":6,"left":34,"purchased":125,"services":[]}"#).unwrap();
-    assert_eq!(Credits::parse(&v), Some(Credits::Counted { purchased: 125, left: 34, allowance: 40, free: None, import_per_page: None }));
+    assert_eq!(Credits::parse(&v), Some(Credits::Counted { purchased: 125, left: 34, allowance: 40, free: None, import_per_page: None, figure_credits: None, strong_credits: None, detail: None }));
     // the monthly free tier and the import price, as a current server sends them
     let v: serde_json::Value = serde_json::from_str(r#"{"allowance":40,"used":0,"left":40,"purchased":3,"free_month":{"import_pages":{"allowance":20,"used":5,"left":15},"redraws":{"allowance":3,"used":3,"left":0},"resets_at":1},"services":{"import":{"credits":1,"per_page":true}}}"#).unwrap();
     let c = Credits::parse(&v).unwrap();
-    assert_eq!(c, Credits::Counted { purchased: 3, left: 40, allowance: 40, free: Some(super::api::FreeMonth { import_pages_left: 15, import_pages: 20, redraws_left: 0, redraws: 3 }), import_per_page: Some(1) });
+    assert_eq!(c, Credits::Counted { purchased: 3, left: 40, allowance: 40, free: Some(super::api::FreeMonth { import_pages_left: 15, import_pages: 20, redraws_left: 0, redraws: 3 }), import_per_page: Some(1), figure_credits: None, strong_credits: None, detail: None });
     assert_eq!(c.free_pages_left(), Some(15));
+    // every bucket, the plans on offer and the redraw prices, as the plans server sends them
+    let v: serde_json::Value = serde_json::from_str(r#"{"allowance":0,"used":0,"left":0,"purchased":125,"packs":125,"total":515,
+        "trial":{"credits":40,"left":40,"expires_at":99},"plan":{"id":"b","credits":350,"left":350,"period_end":77,"status":"active","cancel_at_period_end":true,"payment_failed":false},
+        "plans":[{"id":"a","usd":5,"credits":125},{"id":"b","usd":12,"credits":350}],
+        "services":{"import":{"credits":1},"figure":{"credits":3},"figure_strong":{"credits":6}}}"#).unwrap();
+    let Credits::Counted { figure_credits, strong_credits, detail: Some(d), .. } = Credits::parse(&v).unwrap() else { panic!("a detailed balance") };
+    assert_eq!((figure_credits, strong_credits), (Some(3), Some(6)));
+    assert_eq!((d.trial, d.packs, d.total), (Some((40, 40, 99)), 125, 515));
+    assert_eq!(d.plan.as_ref().map(|p| (p.id.as_deref(), p.left, p.cancel_at_period_end)), Some((Some("b"), 350, true)));
+    assert_eq!(d.plans, vec![("a".to_string(), 5, 125), ("b".to_string(), 12, 350)]);
+    assert!(d.subscribed());
     let v: serde_json::Value = serde_json::from_str(r#"{"unlimited":true,"services":[]}"#).unwrap();
     assert_eq!(Credits::parse(&v), Some(Credits::Unlimited));
     let v: serde_json::Value = serde_json::from_str(r#"{"left":3}"#).unwrap();

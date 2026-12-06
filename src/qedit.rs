@@ -2393,7 +2393,7 @@ fn draw_image_row(
         }
         if pickers && draft.can_make_editable()
             && let Ok(kind) = crate::airedraw::ready(ui.ctx())
-            && ghost_button(ui, &crate::airedraw::button_label(kind)).on_hover_text("Ask the AI to redraw this picture with a catalog figure (it can make mistakes)").clicked()
+            && ghost_button(ui, &crate::airedraw::button_label(kind, crate::airedraw::prices(ui.ctx()).0)).on_hover_text("Ask the AI to redraw this picture with a catalog figure (it can make mistakes)").clicked()
         {
             crate::airedraw::request(ui.ctx());
         }

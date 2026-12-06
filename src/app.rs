@@ -342,7 +342,8 @@ impl App {
                     }
                     Screen::Banks
                 }
-                // The Account screen (QA entry).
+                // The Account screen (QA entry). VERSHION_CREDITS_FIXTURE (a GET /ai/credits answer) stands in
+                // for the balance on any screen.
                 "account" => {
                     app.account.open();
                     Screen::Account
@@ -358,6 +359,9 @@ impl App {
                         trust: "teacher".into(),
                     });
                     app.account.model.page = crate::share::model::Page::Status;
+                    if let Some(c) = credits_fixture() {
+                        app.account.model.credits = Some(c);
+                    }
                     Screen::Account
                 }
                 "bank" => app
@@ -405,9 +409,18 @@ impl App {
                 _ => app.screen,
             };
         }
+        if let Some(c) = credits_fixture() {
+            app.account.model.credits = Some(c);
+        }
         app
     }
 
+}
+
+/// QA hook: VERSHION_CREDITS_FIXTURE=<file> holds a GET /ai/credits answer to show as the balance.
+fn credits_fixture() -> Option<crate::share::api::Credits> {
+    let t = std::fs::read_to_string(crate::env_var("VERSHION_CREDITS_FIXTURE").ok()?).ok()?;
+    crate::share::api::Credits::parse(&serde_json::from_str(&t).ok()?)
 }
 
 impl App {

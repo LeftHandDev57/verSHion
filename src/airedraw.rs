@@ -8,7 +8,7 @@
 //!   for the figure to be added ("Request this figure", kept in `figure_requests.json`).
 //! - **Routes**: the teacher's own key ([`Route::OwnKey`]) or the verSHion account server
 //!   ([`Route::Account`]), which prices the redraw (2 credits, or a monthly free redraw), picks the
-//!   model, and offers "Try a stronger model" (4 credits) after a no fit or a discard. On the account
+//!   model, and offers "Try a stronger model" (5 credits) after a no fit or a discard. On the account
 //!   route the app reports each outcome, and nothing is charged when nothing fits.
 use std::sync::{
     Arc,
@@ -27,10 +27,30 @@ pub const REQ_KEY: &str = "vershion_ai_redraw_request";
 pub const MODAL_ID: &str = "vershion_ai_redraw";
 /// The warning the teacher sees before a run and again beside its result.
 pub const WARNING: &str = "AI redraws are not perfect and can make mistakes. Check every label, value and scale against the original before you use it.";
-/// What the account server charges for a redraw and for "Try a stronger model" (it alone decides;
-/// these are only shown).
+/// What the account server charges for a redraw and for "Try a stronger model", when its price list
+/// has not been read (the server alone decides; the app shows its price list's, see [`prices`]).
 pub const FIGURE_CREDITS: i64 = 2;
-pub const STRONG_CREDITS: i64 = 4;
+pub const STRONG_CREDITS: i64 = 5;
+/// egui memory key of the prices from the server's price list (see [`publish_prices`]).
+const PRICES_KEY: &str = "vershion_ai_redraw_prices";
+
+/// Puts the server's redraw prices (from the account balance's price list) where the image row and
+/// the dialog read them; the fallbacks stand in until the list is read.
+pub fn publish_prices(ctx: &egui::Context, credits: Option<&crate::share::api::Credits>) {
+    let (f, s) = match credits {
+        Some(crate::share::api::Credits::Counted { figure_credits, strong_credits, .. }) => (figure_credits.unwrap_or(FIGURE_CREDITS), strong_credits.unwrap_or(STRONG_CREDITS)),
+        _ => (FIGURE_CREDITS, STRONG_CREDITS),
+    };
+    ctx.data_mut(|d| d.insert_temp(UiId::new(PRICES_KEY), (f, s)));
+}
+
+/// (redraw, stronger model) credits, as last published.
+pub fn prices(ctx: &egui::Context) -> (i64, i64) {
+    ctx.data(|d| d.get_temp::<(i64, i64)>(UiId::new(PRICES_KEY))).unwrap_or((FIGURE_CREDITS, STRONG_CREDITS))
+}
+
+/// The out-of-credits view's words (owner, 2026-12-06).
+pub const BUY_OR_BY_HAND: &str = "Buy credits, or make it editable by hand.";
 /// Said on the account route, where a no fit is given back.
 pub const NO_CHARGE: &str = "No credits are used when nothing fits.";
 /// egui memory key of the cached "AI is set up" answer (see [`publish_ready`]).
@@ -73,16 +93,16 @@ impl Route {
 }
 
 /// The image row's button: with its price on the account route.
-pub fn button_label(kind: RouteKind) -> String {
+pub fn button_label(kind: RouteKind, credits: i64) -> String {
     match kind {
         RouteKind::OwnKey => "Make editable with AI".into(),
-        RouteKind::Account => format!("Make editable with AI · {FIGURE_CREDITS} credits"),
+        RouteKind::Account => format!("Make editable with AI · {credits} credits"),
     }
 }
 
 /// "Try a stronger model": only on the account route.
-pub fn strong_label() -> String {
-    format!("Try a stronger model · {STRONG_CREDITS} credits")
+pub fn strong_label(credits: i64) -> String {
+    format!("Try a stronger model · {credits} credits")
 }
 
 /// Whether "Make editable with AI" can run on these settings: Ok(route), or Err(the hint shown
@@ -138,6 +158,8 @@ pub enum Outcome {
     Fit { spec: FigureSpec, png: Vec<u8>, note: String },
     /// Nothing in the catalog fits: the crop stays. `reason` is for the teacher.
     NoFit { reason: String },
+    /// The account server refused for lack of credits (nothing ran, nothing was charged).
+    OutOfCredits { reason: String },
     /// The AI could not finish (a connection or provider error, the time limit, a crash): the crop
     /// stays, and trying again may work.
     Failed { reason: String },
@@ -190,6 +212,9 @@ pub fn decide(run: &crate::figure_agent::AgentRun, leak: Option<&str>, passed: b
     if let Some(e) = &run.error {
         if e.contains("cancelled") {
             return no("Cancelled.");
+        }
+        if e.starts_with(vershion_ai_core::OUT_OF_CREDITS) {
+            return Outcome::OutOfCredits { reason: e.trim().to_string() };
         }
         // the figure's own checks stopping it is a no fit; anything else kept the AI from finishing
         if figure_verdict(e) {
@@ -327,6 +352,8 @@ pub enum Flow {
     NoFit { reason: String, discarded: bool },
     /// The AI could not finish: the crop stays; Try again.
     Failed { reason: String },
+    /// Out of credits: buy some, or make it editable by hand.
+    OutOfCredits { reason: String },
     /// The request form.
     Request { note: String, error: Option<String> },
     /// The request was kept.
@@ -373,6 +400,7 @@ pub fn canned_runner_from_env() -> Option<Runner> {
                 Err(e) => Outcome::NoFit { reason: e },
             },
             "fail" => Outcome::Failed { reason: "The AI provider did not answer (connection refused).".into() },
+            "credits" => Outcome::OutOfCredits { reason: format!("{} This needs 2 credits; you have 0 first-month, 0 plan and 0 pack credits left.", vershion_ai_core::OUT_OF_CREDITS) },
             _ => Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() },
         }
     }))
@@ -389,6 +417,8 @@ enum Step {
     ToRequest,
     SaveRequest,
     Close,
+    BuyCredits,
+    ByHand,
 }
 
 fn warning_box(ui: &mut Ui, text: &str, big: bool) {
@@ -463,6 +493,7 @@ impl crate::App {
                 (true, Outcome::Fit { spec, png, note }) => Flow::Fit { spec, png, note, tex: None },
                 (true, Outcome::NoFit { reason }) => Flow::NoFit { reason, discarded: false },
                 (true, Outcome::Failed { reason }) => Flow::Failed { reason },
+                (true, Outcome::OutOfCredits { reason }) => Flow::OutOfCredits { reason },
             };
         }
         if let Flow::Fit { png, tex, .. } = &mut flow
@@ -471,6 +502,7 @@ impl crate::App {
             *tex = png_texture(ctx, png);
         }
         let account = ready(ctx) == Ok(RouteKind::Account);
+        let (fig_price, strong_price) = prices(ctx);
         let strong = self.ai_redraw.strong;
         let original = self.qedit.as_ref().and_then(|d| d.image.clone());
         let orig_tex = original.as_ref().and_then(|i| crate::qedit::media_texture(&mut self.textures, ctx, &i.file));
@@ -486,14 +518,14 @@ impl crate::App {
                     warning_box(ui, WARNING, true);
                     ui.add_space(8.0);
                     let how = if account {
-                        format!("The verSHion server will try to redraw this picture with a figure from the Figures catalog. If none fits, the picture stays as it is. It costs {FIGURE_CREDITS} credits (or one of your free redraws this month) and may take a minute or two. {NO_CHARGE}")
+                        format!("The verSHion server will try to redraw this picture with a figure from the Figures catalog. If none fits, the picture stays as it is. It costs {fig_price} credits (or one of your free redraws this month) and may take a minute or two. {NO_CHARGE}")
                     } else {
                         "Your AI will try to redraw this picture with a figure from the Figures catalog. If none fits, the picture stays as it is. It uses your AI settings and may take a minute or two.".to_string()
                     };
                     ui.add(egui::Label::new(theme::muted(how).size(12.0)).wrap());
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
-                        let go = if account { format!("Continue · {FIGURE_CREDITS} credits") } else { "Continue".to_string() };
+                        let go = if account { format!("Continue · {fig_price} credits") } else { "Continue".to_string() };
                         if crate::kit::primary_button(ui, &go).clicked() { step = Step::Continue; }
                         if crate::kit::ghost_button(ui, "Cancel").clicked() { step = Step::Cancel; }
                     }));
@@ -557,7 +589,7 @@ impl crate::App {
                             }
                             ui.add_space(4.0);
                             let more = if account && !strong {
-                                format!("A stronger model may manage it: {STRONG_CREDITS} credits, and nothing if it finds no fit either. You can also ask for this figure to be added to the catalog, and Make editable still lets you build one by hand.")
+                                format!("A stronger model may manage it: {strong_price} credits, and nothing if it finds no fit either. You can also ask for this figure to be added to the catalog, and Make editable still lets you build one by hand.")
                             } else {
                                 "You can ask for this figure to be added to the catalog. Make editable still lets you build one by hand.".to_string()
                             };
@@ -570,7 +602,7 @@ impl crate::App {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
                         // after a no fit or a discard (never after "couldn't finish"), on the account route only
-                        if account && !strong && crate::kit::primary_button(ui, &strong_label()).clicked() { step = Step::Stronger; }
+                        if account && !strong && crate::kit::primary_button(ui, &strong_label(strong_price)).clicked() { step = Step::Stronger; }
                         let request = if account && !strong { crate::kit::ghost_button(ui, "Request this figure") } else { crate::kit::primary_button(ui, "Request this figure") };
                         if request.clicked() { step = Step::ToRequest; }
                         if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
@@ -592,6 +624,31 @@ impl crate::App {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
                         if crate::kit::primary_button(ui, "Try again").clicked() { step = Step::Continue; }
+                        if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
+                    }));
+                }
+                Flow::OutOfCredits { reason } => {
+                    ui.horizontal_top(|ui| {
+                        if let Some(t) = &orig_tex { picture(ui, "Original (kept)", t, Vec2::new(220.0, 180.0)); }
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(20.0);
+                            ui.label(theme::strong(vershion_ai_core::OUT_OF_CREDITS).size(15.0));
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(theme::text(BUY_OR_BY_HAND).size(13.0)).wrap());
+                            let detail = reason.trim_start_matches(vershion_ai_core::OUT_OF_CREDITS).trim();
+                            if !detail.is_empty() {
+                                ui.add_space(4.0);
+                                ui.add(egui::Label::new(theme::muted(detail).size(12.0)).wrap());
+                            }
+                            ui.add_space(4.0);
+                            ui.add(egui::Label::new(theme::muted("Nothing was charged.").size(12.0)).wrap());
+                        });
+                    });
+                    ui.add_space(10.0);
+                    ui.horizontal(|ui| right_buttons(ui, |ui| {
+                        if crate::kit::primary_button(ui, "Buy credits").clicked() { step = Step::BuyCredits; }
+                        if crate::kit::ghost_button(ui, "Make it editable by hand").clicked() { step = Step::ByHand; }
                         if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
                     }));
                 }
@@ -648,6 +705,18 @@ impl crate::App {
                 }
             }
             Step::Discard => flow = Flow::NoFit { reason: String::new(), discarded: true },
+            Step::BuyCredits => {
+                // the same page as the account panel's Buy credits (plans and packs)
+                crate::platform::open_url(&format!("{}/account/credits.html", self.account.model.base_url().trim_end_matches('/')));
+                self.ai_redraw.strong = false;
+                return;
+            }
+            Step::ByHand => {
+                // the Make editable workspace, beside the original
+                self.ai_redraw.strong = false;
+                crate::figuresui::request(ctx, crate::figuresui::REQ_MAKE_EDITABLE);
+                return;
+            }
             Step::ToRequest => flow = Flow::Request { note: String::new(), error: None },
             Step::SaveRequest => {
                 if let Flow::Request { note, error } = &mut flow {
@@ -734,9 +803,20 @@ mod tests {
 
     #[test]
     fn the_buttons_carry_their_price_on_the_account_route_only() {
-        assert_eq!(button_label(RouteKind::OwnKey), "Make editable with AI");
-        assert_eq!(button_label(RouteKind::Account), "Make editable with AI · 2 credits");
-        assert_eq!(strong_label(), "Try a stronger model · 4 credits");
+        assert_eq!(button_label(RouteKind::OwnKey, 2), "Make editable with AI");
+        assert_eq!(button_label(RouteKind::Account, 3), "Make editable with AI · 3 credits", "the server's price");
+        assert_eq!(strong_label(6), "Try a stronger model · 6 credits");
+        // prices come from the balance's price list, with the fallbacks before it is read
+        let ctx = egui::Context::default();
+        assert_eq!(prices(&ctx), (FIGURE_CREDITS, STRONG_CREDITS));
+        publish_prices(&ctx, None);
+        assert_eq!(prices(&ctx), (2, 5), "the owner's prices until the list is read");
+        let listed = crate::share::api::Credits::Counted { purchased: 0, left: 0, allowance: 0, free: None, import_per_page: Some(1), figure_credits: Some(3), strong_credits: Some(6), detail: None };
+        publish_prices(&ctx, Some(&listed));
+        assert_eq!(prices(&ctx), (3, 6));
+        // an out-of-credits refusal is its own outcome
+        let broke = crate::figure_agent::AgentRun { error: Some(format!("{} This needs 2 credits; you have 0.", vershion_ai_core::OUT_OF_CREDITS)), ..Default::default() };
+        assert!(matches!(decide(&broke, None, false), Outcome::OutOfCredits { .. }));
         let own = route_for(&crate::app::Settings { ai_provider: "ollama".into(), ..Default::default() });
         assert_eq!(own.map(|r| r.kind()).ok(), Some(RouteKind::OwnKey));
         // the account provider while not signed in: a hint, not a route

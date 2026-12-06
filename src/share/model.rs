@@ -157,6 +157,8 @@ pub enum Outcome {
     SignedOut { everywhere: bool, result: Result<(), ApiError> },
     Deleted(Result<(), ApiError>),
     Reapplied(Result<(), ApiError>),
+    /// A Stripe page to open in the browser: Checkout for a plan, or the customer portal.
+    BillingLink(Result<String, ApiError>),
 }
 
 /// How jobs run. `Background`: a thread natively, `spawn_local` in the browser. `Inline`: to
@@ -741,6 +743,19 @@ impl AccountModel {
         self.spawn_side(c, Box::new(|c, _| Box::pin(async move { Outcome::Credits(c.credits().await) })));
     }
 
+    /// Opens Stripe Checkout for a monthly plan (`Some(id)`) or the customer portal (`None`) in the browser.
+    pub fn open_billing(&mut self, plan: Option<String>) {
+        if self.me.is_none() {
+            return;
+        }
+        let Some(c) = self.client.clone() else { return };
+        self.credits_asked = false; // the balance is read again when the page comes back
+        self.spawn_side(c, Box::new(move |c, _| {
+            let plan = plan.clone();
+            Box::pin(async move { Outcome::BillingLink(match plan { Some(p) => c.subscribe(&p).await, None => c.portal().await }) })
+        }));
+    }
+
     fn spawn_side(&mut self, client: Arc<Client>, job: ClientJob) {
         let rx = self.run(client, job);
         self.side = Some((self.client_gen, rx));
@@ -1017,6 +1032,8 @@ impl AccountModel {
                 self.spawn(Box::new(|c, _| Box::pin(async move { Outcome::Me(c.me().await) })));
             }
             Outcome::Reapplied(Err(e)) => self.fail(&e, Flow::Reapply),
+            Outcome::BillingLink(Ok(url)) => crate::platform::open_url(&url),
+            Outcome::BillingLink(Err(e)) => self.fail(&e, Flow::Status),
         }
     }
 

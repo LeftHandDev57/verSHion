@@ -1175,6 +1175,18 @@ impl Client {
         super::api::Credits::parse(&resp.json()).ok_or_else(|| ApiError::BadReply("credits".into()))
     }
 
+    /// `POST /billing/subscribe {plan}`: the Stripe Checkout page for a monthly plan.
+    pub async fn subscribe(&self, plan: &str) -> Result<String, ApiError> {
+        let resp = self.authed(Method::Post, "/billing/subscribe", Some(json_body(serde_json::json!({ "plan": plan })))).await?;
+        resp.json()["url"].as_str().map(str::to_string).ok_or_else(|| ApiError::BadReply("subscribe".into()))
+    }
+
+    /// `POST /billing/portal`: the Stripe customer portal (change or cancel the plan).
+    pub async fn portal(&self) -> Result<String, ApiError> {
+        let resp = self.authed(Method::Post, "/billing/portal", Some(json_body(serde_json::json!({})))).await?;
+        resp.json()["url"].as_str().map(str::to_string).ok_or_else(|| ApiError::BadReply("portal".into()))
+    }
+
     /// `GET /me`.
     pub async fn me(&self) -> Result<Me, ApiError> {
         self.me_with(false).await

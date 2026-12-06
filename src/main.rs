@@ -334,6 +334,7 @@ fn main() -> Result<(), eframe::Error> {
             vershion::airedraw::Outcome::Fit { spec, note, .. } => println!("{}", serde_json::json!({"outcome": "fit", "figure": spec, "note": note, "seconds": secs, "run": detail})),
             vershion::airedraw::Outcome::NoFit { reason } => println!("{}", serde_json::json!({"outcome": "no_fit", "reason": reason, "seconds": secs, "run": detail})),
             vershion::airedraw::Outcome::Failed { reason } => println!("{}", serde_json::json!({"outcome": "failed", "reason": reason, "seconds": secs, "run": detail})),
+            vershion::airedraw::Outcome::OutOfCredits { reason } => println!("{}", serde_json::json!({"outcome": "out_of_credits", "reason": reason, "seconds": secs})),
         }
         return Ok(());
     }

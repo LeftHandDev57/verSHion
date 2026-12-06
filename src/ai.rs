@@ -2213,8 +2213,8 @@ pub(crate) mod tests {
     fn a_stronger_redraw_opens_figure_strong_and_reports_its_outcome_on_that_session() {
         let session = "0123456789abcdef0123456789abcdef";
         let (base, server) = stub_relay(vec![
-            (200, json!({ "session": session, "credits": 4, "paid": 4, "calls": 40 }).to_string()),
-            (200, json!({ "recorded": true, "refunded": true, "credits": 4 }).to_string()),
+            (200, json!({ "session": session, "credits": 5, "paid": 5, "calls": 40 }).to_string()),
+            (200, json!({ "recorded": true, "refunded": true, "credits": 5 }).to_string()),
         ]);
         let cfg = relay_cfg(&base);
         let started = block_on(operation::start_controlled(&cfg, "figure_strong", 0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap();

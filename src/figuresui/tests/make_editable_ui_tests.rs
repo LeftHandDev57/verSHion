@@ -394,6 +394,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
         Some(Flow::Request { .. }) => "request",
         Some(Flow::Requested) => "requested",
         Some(Flow::Failed { .. }) => "failed",
+        Some(Flow::OutOfCredits { .. }) => "out_of_credits",
     };
     // the button of that name inside the AI modal: the editor under it has its own Cancel, and its
     // widgets can lie inside the modal's rectangle too; the modal draws after it, so its are last
@@ -428,7 +429,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
     wait_for(&mut h, "nofit");
     settle(&mut h);
     assert!(h.query_by_label("No figure in the catalog fits.").is_some());
-    assert!(h.query_by_role_and_label(Role::Button, &crate::airedraw::strong_label()).is_none(), "no stronger model on the own key");
+    assert!(h.query_by_role_and_label(Role::Button, &crate::airedraw::strong_label(5)).is_none(), "no stronger model on the own key");
     press_button(&mut h, "Close");
     assert_eq!(flow(&h), "none");
 
@@ -512,7 +513,7 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
 
 
 /// On the account route the buttons carry their price, the warning says a no fit costs nothing, and
-/// "Try a stronger model · 4 credits" follows a no fit or a discard (never a failure to finish, and
+/// "Try a stronger model · 5 credits" follows a no fit or a discard (never a failure to finish, and
 /// not after the stronger model itself), running the stronger service.
 #[test]
 fn the_account_route_prices_its_buttons_and_offers_a_stronger_model_after_a_no_fit_or_discard() {
@@ -555,7 +556,8 @@ fn the_account_route_prices_its_buttons_and_offers_a_stronger_model_after_a_no_f
         }
         panic!("never reached {want}, at {}", stage(h));
     };
-    let strong = crate::airedraw::strong_label();
+    let strong = crate::airedraw::strong_label(5);
+    assert_eq!(strong, "Try a stronger model · 5 credits");
     let start = |h: &mut Harness<'_, crate::App>| {
         assert!(h.query_by_role_and_label(Role::Button, "Make editable with AI").is_none(), "the plain label is the own key's");
         let at = h.get_by_role_and_label(Role::Button, "Make editable with AI · 2 credits").rect().center();
@@ -601,4 +603,65 @@ fn the_account_route_prices_its_buttons_and_offers_a_stronger_model_after_a_no_f
     assert!(h.query_by_role_and_label(Role::Button, &strong).is_some(), "after a discard");
     press(&mut h, "Close");
     assert!(!h.state().ai_redraw.strong);
+}
+
+/// The buttons price themselves from the server's price list (here 3 and 6 credits), and an
+/// out-of-credits refusal shows its own view: the owner's message, Buy credits, and "Make it
+/// editable by hand", which opens the Make editable workspace. No stronger model, no Try again.
+#[test]
+fn out_of_credits_offers_credits_or_the_hand_and_the_prices_come_from_the_server() {
+    use crate::airedraw::{Flow, Outcome, RouteKind, Runner};
+    use std::sync::{Arc, Mutex, mpsc};
+    let mut h = bank_with_crop_open(0);
+    let (tx, rx) = mpsc::channel::<Outcome>();
+    let rx = Arc::new(Mutex::new(rx));
+    let runner: Runner = Arc::new(move |_req, _cancel| rx.lock().unwrap().recv().unwrap_or(Outcome::NoFit { reason: "closed".into() }));
+    h.state_mut().ai_redraw.runner = Some(runner);
+    h.state_mut().ai_redraw.route_override = Some(RouteKind::Account);
+    h.state_mut().account.model.credits = Some(crate::share::api::Credits::Counted {
+        purchased: 0, left: 0, allowance: 0, free: None, import_per_page: Some(1), figure_credits: Some(3), strong_credits: Some(6), detail: None,
+    });
+    settle(&mut h);
+    let modal = egui::LayerId::new(egui::Order::Foreground, UiId::new(crate::airedraw::MODAL_ID));
+    let press = |h: &mut Harness<'_, crate::App>, label: &str| {
+        let area = h.ctx.memory(|m| m.area_rect(modal.id)).expect("the modal is open");
+        let at = h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).filter(|r| area.contains_rect(*r)).last()
+            .unwrap_or_else(|| panic!("no {label} button in the modal")).center();
+        click_at(h, at);
+    };
+    let wait = |h: &mut Harness<'_, crate::App>, want: fn(&Option<Flow>) -> bool| {
+        for _ in 0..300 {
+            h.step();
+            if want(&h.state().ai_redraw.flow) { settle(h); return; }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("the view never came");
+    };
+    let start = |h: &mut Harness<'_, crate::App>| {
+        let at = h.get_by_role_and_label(Role::Button, "Make editable with AI · 3 credits").rect().center();
+        click_at(h, at);
+        press(h, "Continue · 3 credits");
+    };
+
+    // the server's prices on every label: the stronger model at 6
+    start(&mut h);
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait(&mut h, |f| matches!(f, Some(Flow::NoFit { .. })));
+    assert!(h.query_by_role_and_label(Role::Button, "Try a stronger model · 6 credits").is_some());
+    press(&mut h, "Close");
+
+    // out of credits: its own view
+    start(&mut h);
+    tx.send(Outcome::OutOfCredits { reason: format!("{} This needs 3 credits; you have 0 first-month, 0 plan and 0 pack credits left.", vershion_ai_core::OUT_OF_CREDITS) }).unwrap();
+    wait(&mut h, |f| matches!(f, Some(Flow::OutOfCredits { .. })));
+    assert!(h.query_by_label(vershion_ai_core::OUT_OF_CREDITS).is_some());
+    assert!(h.query_by_label(crate::airedraw::BUY_OR_BY_HAND).is_some());
+    assert!(h.query_by_label_contains("This needs 3 credits").is_some(), "what is missing");
+    assert!(h.query_by_label("The AI couldn't finish.").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Buy credits").is_some());
+    assert!(h.query_by_role_and_label(Role::Button, "Try again").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Try a stronger model · 6 credits").is_none());
+    press(&mut h, "Make it editable by hand");
+    assert!(h.state().ai_redraw.flow.is_none());
+    assert!(h.state().figs.picker.is_some() && h.state().figs.picker_ref.is_some(), "the Make editable workspace opened");
 }
