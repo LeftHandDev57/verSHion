@@ -710,9 +710,13 @@ impl crate::App {
             }
             Step::Discard => flow = Flow::NoFit { reason: String::new(), discarded: true },
             Step::BuyCredits => {
-                // the same page as the account panel's Buy credits (plans and packs)
-                crate::platform::open_url(&format!("{}/account/credits.html", self.account.model.base_url().trim_end_matches('/')));
+                // the Account panel (plans and packs); the open question is set aside, unsaved edits and
+                // all, and opens again the next time its bank is on screen
                 self.ai_redraw.strong = false;
+                self.parked_draft = self.qedit.take();
+                self.account.open();
+                self.screen = crate::Screen::Account;
+                self.toast("Your question is kept: open its bank again to finish it.");
                 return;
             }
             Step::ByHand => {

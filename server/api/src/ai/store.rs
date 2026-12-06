@@ -209,24 +209,15 @@ impl<'a> AiStore<'a> {
         Ok(Some(Grant { id, plan, credits, left: (credits - used).max(0), starts_at, expires_at }))
     }
 
-    /// Grants one paid plan period once per invoice (`reference`); a newer period ends the older ones
-    /// where it starts, so plan credits never roll over. A plan change within a billing period (the
-    /// same `expires_at`, the period's end) grants the new plan's credits less what that period has
-    /// already spent, so switching plans back and forth never adds credits. False when the invoice
-    /// was granted already.
-    pub fn grant_plan(&mut self, principal: &str, reference: &str, plan: &str, credits: i64, starts_at: i64, expires_at: i64, now: i64) -> rusqlite::Result<bool> {
+    /// Grants one paid plan period once per invoice (`reference`): `credits` until `expires_at`, the
+    /// billing period's end. A newer grant ends the older ones where it starts, so plan credits never
+    /// roll over. `payment` is the invoice's PaymentIntent (for a later refund or dispute). False when
+    /// the invoice was granted already.
+    pub fn grant_plan(&mut self, principal: &str, reference: &str, plan: &str, credits: i64, starts_at: i64, expires_at: i64, payment: Option<&str>) -> rusqlite::Result<bool> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let spent: i64 = tx.query_row(
-            &format!(
-                "SELECT COALESCE(SUM(plan_credits), 0) FROM ai_sessions WHERE plan_grant IN (SELECT id FROM credit_grants WHERE principal = ?1 AND kind = 'plan' AND period = ?2 AND ref != ?3) AND {}",
-                COUNTS.replace("?NOW", "?4")
-            ),
-            params![principal, expires_at, reference, now],
-            |r| r.get(0),
-        )?;
         let n = tx.execute(
-            "INSERT OR IGNORE INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan, period) VALUES (lower(hex(randomblob(16))), ?1, 'plan', ?2, ?3, ?4, ?5, ?6, ?4)",
-            params![principal, (credits - spent).max(0), starts_at, expires_at, reference, plan],
+            "INSERT OR IGNORE INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan, period, payment) VALUES (lower(hex(randomblob(16))), ?1, 'plan', ?2, ?3, ?4, ?5, ?6, ?4, ?7)",
+            params![principal, credits.max(0), starts_at, expires_at, reference, plan, payment],
         )?;
         if n == 1 {
             tx.execute(
@@ -236,6 +227,36 @@ impl<'a> AiStore<'a> {
         }
         tx.commit()?;
         Ok(n == 1)
+    }
+
+    /// True when the invoice was granted already (a redelivered `invoice.paid`).
+    pub fn plan_granted(&self, reference: &str) -> rusqlite::Result<bool> {
+        Ok(self.conn.query_row("SELECT 1 FROM credit_grants WHERE kind = 'plan' AND ref = ?1", [reference], |_| Ok(())).optional()?.is_some())
+    }
+
+    /// When the billing period ending at `period` began for this account (its first plan grant).
+    pub fn period_start(&self, principal: &str, period: i64) -> rusqlite::Result<Option<i64>> {
+        self.conn.query_row("SELECT MIN(starts_at) FROM credit_grants WHERE principal = ?1 AND kind = 'plan' AND period = ?2", params![principal, period], |r| r.get(0))
+    }
+
+    /// A refund or dispute of a plan payment (`payment`, its PaymentIntent): takes back what is still
+    /// unspent of that billing period, never what was spent (so never below zero). Idempotent: once
+    /// nothing is left, a second event takes nothing. Returns the credits taken, None when `payment`
+    /// paid no plan.
+    pub fn revoke_plan_payment(&mut self, payment: &str, now: i64) -> rusqlite::Result<Option<i64>> {
+        let g: Option<(String, i64)> = self
+            .conn
+            .query_row("SELECT principal, period FROM credit_grants WHERE kind = 'plan' AND payment = ?1", [payment], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?;
+        let Some((principal, period)) = g else { return Ok(None) };
+        // the period's grant paying now (an upgrade's grant carries the period's remainder)
+        let Some(active) = self.active_plan(&principal, now)? else { return Ok(Some(0)) };
+        let same: bool = self.conn.query_row("SELECT period = ?2 FROM credit_grants WHERE id = ?1", params![active.id, period], |r| r.get(0))?;
+        if !same || active.left == 0 {
+            return Ok(Some(0));
+        }
+        self.conn.execute("UPDATE credit_grants SET credits = credits - ?2 WHERE id = ?1", params![active.id, active.left])?;
+        Ok(Some(active.left))
     }
 
     pub fn subscription(&self, principal: &str) -> rusqlite::Result<Option<Subscription>> {
@@ -537,8 +558,9 @@ mod tests {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let month = 30 * 86_400_000;
-        assert!(s.grant_plan("u2", "in_1", "a", 125, MON, MON + month, MON).unwrap());
-        assert!(!s.grant_plan("u2", "in_1", "a", 125, MON, MON + month, MON).unwrap(), "a redelivered invoice grants nothing");
+        assert!(s.grant_plan("u2", "in_1", "a", 125, MON, MON + month, None).unwrap());
+        assert!(!s.grant_plan("u2", "in_1", "a", 125, MON, MON + month, None).unwrap(), "a redelivered invoice grants nothing");
+        assert!(s.plan_granted("in_1").unwrap() && !s.plan_granted("in_9").unwrap());
         let g = s.active_plan("u2", MON + 5).unwrap().unwrap();
         assert_eq!((g.plan.as_deref(), g.credits, g.left), (Some("a"), 125, 125));
         let spend = NewSession { principal: "u2", trial: 0, plan: 100, plan_grant: Some(&g.id), ..session("p1", 100, 0, MON + 5) };
@@ -549,43 +571,38 @@ mod tests {
         assert!(!s.start_session(&over).unwrap(), "26 > 25 left");
         // the next period: a fresh 350 (plan b), the old period's 25 do not roll over, packs untouched
         s.ledger("u2", 50, "purchase", "pi_9", MON, Some(200)).unwrap();
-        assert!(s.grant_plan("u2", "in_2", "b", 350, MON + month, MON + 2 * month, MON + month).unwrap());
+        assert!(s.grant_plan("u2", "in_2", "b", 350, MON + month, MON + 2 * month, None).unwrap());
         assert_eq!(s.active_plan("u2", MON + month - 1).unwrap().unwrap().left, 25, "the old period until its end");
         let next = s.active_plan("u2", MON + month).unwrap().unwrap();
         assert_eq!((next.plan.as_deref(), next.left), (Some("b"), 350));
         assert_eq!(s.purchased_balance("u2").unwrap(), 50);
         // a plan change mid-period: the new grant ends the old one where it starts
-        assert!(s.grant_plan("u2", "in_3", "a", 125, MON + month + 10, MON + 2 * month, MON + month + 10).unwrap());
+        assert!(s.grant_plan("u2", "in_3", "a", 125, MON + month + 10, MON + 2 * month, None).unwrap());
+        assert_eq!(s.period_start("u2", MON + 2 * month).unwrap(), Some(MON + month), "the period began with its first grant");
         assert_eq!(s.active_plan("u2", MON + month + 11).unwrap().unwrap().plan.as_deref(), Some("a"));
         assert_eq!(s.active_plan("u2", MON + 2 * month).unwrap(), None, "no period past the last one paid");
     }
 
     #[test]
-    fn a_plan_change_within_a_period_never_adds_credits_by_switching() {
+    fn a_refunded_plan_payment_takes_back_only_the_unspent_remainder_once() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
-        let (month, end) = (30 * 86_400_000, MON + 30 * 86_400_000);
-        let spend = |s: &mut AiStore, id: &'static str, n: i64, at: i64| {
-            let g = s.active_plan("u3", at).unwrap().unwrap();
-            let sess = NewSession { principal: "u3", trial: 0, plan: n, plan_grant: Some(&g.id), ..session(id, n, 0, at) };
-            assert!(s.start_session(&sess).unwrap());
-            s.call_answered(id).unwrap();
-        };
-        s.grant_plan("u3", "in_a", "a", 125, MON, end, MON).unwrap();
-        spend(&mut s, "x1", 100, MON + 1);
-        // upgrade to B mid-period: 350 less the 100 spent
-        s.grant_plan("u3", "in_b", "b", 350, MON + 10, end, MON + 10).unwrap();
-        assert_eq!(s.active_plan("u3", MON + 11).unwrap().unwrap().left, 250);
-        spend(&mut s, "x2", 200, MON + 12);
-        // downgrade to A after 300 spent this period: nothing more
-        s.grant_plan("u3", "in_a2", "a", 125, MON + 20, end, MON + 20).unwrap();
-        assert_eq!(s.active_plan("u3", MON + 21).unwrap().unwrap().left, 0);
-        // and up again: 350 less the 300 spent, never a fresh 350
-        s.grant_plan("u3", "in_b2", "b", 350, MON + 30, end, MON + 30).unwrap();
-        assert_eq!(s.active_plan("u3", MON + 31).unwrap().unwrap().left, 50);
-        // the next billing period is a fresh 350
-        s.grant_plan("u3", "in_next", "b", 350, end, end + month, end).unwrap();
-        assert_eq!(s.active_plan("u3", end).unwrap().unwrap().left, 350);
+        let end = MON + 30 * 86_400_000;
+        s.grant_plan("u3", "in_a", "a", 125, MON, end, Some("pi_a")).unwrap();
+        let g = s.active_plan("u3", MON + 1).unwrap().unwrap();
+        let sess = NewSession { principal: "u3", trial: 0, plan: 100, plan_grant: Some(&g.id), ..session("x1", 100, 0, MON + 1) };
+        assert!(s.start_session(&sess).unwrap());
+        s.call_answered("x1").unwrap();
+        s.ledger("u3", 50, "purchase", "pi_pack", MON, Some(200)).unwrap();
+        assert_eq!(s.revoke_plan_payment("pi_a", MON + 2).unwrap(), Some(25), "the 25 unspent, not the 100 spent");
+        assert_eq!(s.active_plan("u3", MON + 3).unwrap().unwrap().left, 0);
+        assert_eq!(s.revoke_plan_payment("pi_a", MON + 4).unwrap(), Some(0), "a second event takes nothing");
+        assert_eq!(s.purchased_balance("u3").unwrap(), 50, "packs untouched, nothing negative");
+        assert_eq!(s.revoke_plan_payment("pi_other", MON + 4).unwrap(), None, "not a plan payment");
+        // a later period is not touched by a refund of an earlier one
+        s.grant_plan("u3", "in_b", "a", 125, end, end + 30 * 86_400_000, Some("pi_b")).unwrap();
+        assert_eq!(s.revoke_plan_payment("pi_a", end + 1).unwrap(), Some(0));
+        assert_eq!(s.active_plan("u3", end + 1).unwrap().unwrap().left, 125);
     }
 
     #[test]

@@ -587,6 +587,10 @@ impl App {
             self.qedit = None;
             return;
         }
+        // A draft set aside to buy credits opens again with its bank.
+        if self.qedit.is_none() && self.parked_draft.as_ref().is_some_and(|d| d.bank_id == bank_id) {
+            self.qedit = self.parked_draft.take();
+        }
         // A draft belonging to another bank never carries over.
         if self.qedit.as_ref().is_some_and(|d| d.bank_id != bank_id) {
             self.qedit = None;

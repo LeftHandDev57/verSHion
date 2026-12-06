@@ -664,4 +664,28 @@ fn out_of_credits_offers_credits_or_the_hand_and_the_prices_come_from_the_server
     press(&mut h, "Make it editable by hand");
     assert!(h.state().ai_redraw.flow.is_none());
     assert!(h.state().figs.picker.is_some() && h.state().figs.picker_ref.is_some(), "the Make editable workspace opened");
+
+    // Buy credits: the Account panel, with the unsaved question kept and opened again with its bank
+    h.state_mut().figs.picker = None;
+    h.state_mut().figs.picker_ref = None;
+    h.state_mut().qedit.as_mut().unwrap().stem = "An unsaved edit of the stem.".into();
+    start(&mut h);
+    tx.send(Outcome::OutOfCredits { reason: vershion_ai_core::OUT_OF_CREDITS.into() }).unwrap();
+    wait(&mut h, |f| matches!(f, Some(Flow::OutOfCredits { .. })));
+    let area = h.ctx.memory(|m| m.area_rect(modal.id)).unwrap();
+    let buy = h.query_all_by_role_and_label(Role::Button, "Buy credits").map(|n| n.rect()).filter(|r| area.contains_rect(*r)).last().unwrap().center();
+    h.event(egui::Event::PointerMoved(buy));
+    h.step();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: buy, button: egui::PointerButton::Primary, pressed, modifiers: Default::default() });
+        h.step();
+    }
+    assert!(matches!(h.state().screen, crate::Screen::Account), "the Account panel");
+    assert!(h.state().ai_redraw.flow.is_none());
+    assert!(h.state().qedit.is_none() && h.state().parked_draft.as_ref().is_some_and(|d| d.stem == "An unsaved edit of the stem."), "the question is set aside, not dropped");
+    // the teacher goes back to the bank
+    h.state_mut().screen = crate::Screen::BankEdit("b".into());
+    settle(&mut h);
+    assert!(h.state().parked_draft.is_none(), "the draft came back with its bank");
+    assert_eq!(h.state().qedit.as_ref().map(|d| d.stem.as_str()), Some("An unsaved edit of the stem."), "unsaved edits kept");
 }

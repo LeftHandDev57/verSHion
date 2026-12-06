@@ -126,6 +126,9 @@ pub struct App {
     pub crop_adjust: Option<crate::cropadjust::CropAdjust>,
     /// The question editor's "Make editable with AI" modal (`airedraw`).
     pub ai_redraw: crate::airedraw::AiRedrawUi,
+    /// An editor draft set aside while the teacher went to buy credits: it opens again, unsaved
+    /// edits and all, the next time its bank is on screen.
+    pub parked_draft: Option<qedit::Draft>,
     /// Shared-pool Account window (`share`). Closed until opened; until then it does no I/O.
     pub account: crate::share::AccountUi,
     /// Shared-pool "Share to pool…" window. Closed until a bank or exam asks for it (`share::publish_ui`).
@@ -214,6 +217,7 @@ impl App {
             import_name: String::new(),
             figs: Default::default(),
             crop_adjust: None,
+            parked_draft: None,
             ai_redraw: crate::airedraw::AiRedrawUi { runner: crate::airedraw::canned_runner_from_env(), route_override: crate::airedraw::route_override_from_env(), ..Default::default() },
             account: crate::share::AccountUi::in_page(),
             shared: Default::default(),
@@ -351,14 +355,7 @@ impl App {
                 // The same, drawn as a signed-in teacher's with no server (the initials on the rail).
                 "account:signed-in" => {
                     app.account.open();
-                    app.account.model.me = Some(crate::share::api::Me {
-                        email: "jordan.lee@school.org".into(),
-                        display_name: "Jordan Lee".into(),
-                        school: "Chico High".into(),
-                        status: crate::share::api::Status::Approved,
-                        trust: "teacher".into(),
-                    });
-                    app.account.model.page = crate::share::model::Page::Status;
+                    qa_signed_in(&mut app);
                     if let Some(c) = credits_fixture() {
                         app.account.model.credits = Some(c);
                     }
@@ -412,9 +409,26 @@ impl App {
         if let Some(c) = credits_fixture() {
             app.account.model.credits = Some(c);
         }
+        // QA hook: VERSHION_SIGNED_IN_FIXTURE=1 draws any screen as a signed-in teacher's (no server).
+        if crate::env_var("VERSHION_SIGNED_IN_FIXTURE").as_deref() == Ok("1") {
+            app.account.open();
+            qa_signed_in(&mut app);
+        }
         app
     }
 
+}
+
+/// A signed-in teacher with no server, for screenshots.
+fn qa_signed_in(app: &mut App) {
+    app.account.model.me = Some(crate::share::api::Me {
+        email: "jordan.lee@school.org".into(),
+        display_name: "Jordan Lee".into(),
+        school: "Chico High".into(),
+        status: crate::share::api::Status::Approved,
+        trust: "teacher".into(),
+    });
+    app.account.model.page = crate::share::model::Page::Status;
 }
 
 /// QA hook: VERSHION_CREDITS_FIXTURE=<file> holds a GET /ai/credits answer to show as the balance.

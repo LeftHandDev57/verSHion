@@ -1755,7 +1755,9 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
                     _ => (None, None),
                 };
                 if out_of_credits_notice(ui, &import_out_of_credits_text(left, of)) {
-                    crate::platform::open_url(&format!("{}/account/credits.html", app.account.model.base_url().trim_end_matches('/')));
+                    // the Account panel, with the plans and packs (the import waits here)
+                    app.account.open();
+                    app.screen = crate::Screen::Account;
                 }
                 ui.add_space(6.0);
             }

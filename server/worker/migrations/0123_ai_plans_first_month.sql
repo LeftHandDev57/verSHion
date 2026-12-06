@@ -5,8 +5,9 @@
 --   trial  first-month credits: 40 for 30 days from the account's creation; ref = the account id (one ever)
 --   plan   one paid plan period: the plan's credits until the period ends; ref = the Stripe invoice id.
 --          A newer period's grant ends the older one (plan credits do not roll over). `period` is the
---          billing period's end as Stripe stated it: a plan change within that period shares it, and
---          its grant gets the new plan's credits less what the period already used.
+--          billing period's end as Stripe stated it (a plan change within the period shares it);
+--          `payment` is the invoice's PaymentIntent, so a refund or dispute of it can take back
+--          what is left of that period.
 CREATE TABLE IF NOT EXISTS credit_grants (
   id         TEXT PRIMARY KEY,
   principal  TEXT NOT NULL,
@@ -17,9 +18,11 @@ CREATE TABLE IF NOT EXISTS credit_grants (
   ref        TEXT NOT NULL,
   plan       TEXT,
   period     INTEGER,
+  payment    TEXT,
   UNIQUE (kind, ref)
 );
 CREATE INDEX IF NOT EXISTS credit_grants_principal ON credit_grants (principal, kind, starts_at);
+CREATE INDEX IF NOT EXISTS credit_grants_payment ON credit_grants (payment);
 
 -- The parts of a session's price the first-month credits and the plan paid (paid_credits stays the packs' part).
 ALTER TABLE ai_sessions ADD COLUMN trial_credits INTEGER NOT NULL DEFAULT 0;

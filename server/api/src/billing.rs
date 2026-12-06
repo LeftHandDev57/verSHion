@@ -5,6 +5,11 @@
 //! The flag (`enabled`) gates BUYING only (`/billing/packs` and `/billing/intent` answer 404 when off). The webhook
 //! stays live whenever its secret is set, so a refund or dispute on an earlier sale is never missed.
 //!
+//! A plan change within a period (owner, 2026-12-06): an upgrade adds the difference in credits for
+//! the share of the period left, rounded down, to what is left; a downgrade adds nothing (the
+//! period's credits stay to its end and the next renewal grants the lower plan). A refunded or
+//! disputed plan payment takes back what is still unspent of its period, never what was spent.
+//!
 //! Monthly plans (owner, 2026-12-06) are Stripe Subscriptions started through Stripe Checkout
 //! (`/billing/subscribe` answers its URL) and managed in the Stripe customer portal (`/billing/portal`).
 //! Checkout keeps card entry, 3-D Secure and the subscription's first invoice on Stripe's page, with
@@ -172,6 +177,18 @@ impl<S: StripeTransport> BillingState<S> {
         let usd = cents / 100;
         (usd >= self.custom_min_usd && usd <= self.custom_max_usd).then_some(usd * self.credits_per_usd)
     }
+}
+
+/// What a plan change within a period grants: on an upgrade from `had` to `new` credits a month, at
+/// `at` in the period [`begun`, `end`), what is `left` plus the difference for the share of the
+/// period remaining, rounded down; on a downgrade (or the same plan) nothing (None).
+pub fn upgrade_credits(had: i64, new: i64, left: i64, begun: i64, at: i64, end: i64) -> Option<i64> {
+    if new <= had || end <= begun {
+        return None;
+    }
+    let remaining = (end - at.clamp(begun, end)) as i128;
+    let extra = ((new - had) as i128 * remaining / (end - begun) as i128) as i64;
+    Some(left + extra)
 }
 
 fn hex(b: &[u8]) -> String {
@@ -444,13 +461,29 @@ impl<S: StripeTransport> BillingState<S> {
         let now = self.now();
         let start = line.pointer("/period/start").and_then(Value::as_i64).map(|s| s * 1000).unwrap_or(now);
         let end = line.pointer("/period/end").and_then(Value::as_i64).map(|s| s * 1000).filter(|e| *e > start).unwrap_or(start + 31 * 86_400_000);
+        let payment = inv.get("payment_intent").and_then(Value::as_str).or_else(|| inv.pointer("/payments/data/0/payment/payment_intent").and_then(Value::as_str));
+        let plans = self.plans.clone();
         self.with_conn(|c| {
             let mut s = AiStore::new(c);
             if s.account_deleted(&user)? {
                 tracing::error!("billing: invoice {id} is for a deleted account, refund it in Stripe");
                 return Ok(());
             }
-            s.grant_plan(&user, id, &plan.id, plan.credits, start, end, now)?;
+            if !s.plan_granted(id)? {
+                // a change within the period paying now (the same period end) or a new period
+                let paying = s.active_plan(&user, now.max(start))?.filter(|a| a.expires_at == end);
+                let credits = match paying {
+                    None => Some(plan.credits),
+                    Some(a) => {
+                        let had = a.plan.as_deref().and_then(|p| plans.iter().find(|x| x.id == p)).map(|p| p.credits).unwrap_or(a.credits);
+                        let begun = s.period_start(&user, end)?.unwrap_or(a.starts_at);
+                        upgrade_credits(had, plan.credits, a.left, begun, start, end)
+                    }
+                };
+                if let Some(credits) = credits {
+                    s.grant_plan(&user, id, &plan.id, credits, start, end, payment)?;
+                }
+            }
             let sub = Subscription {
                 customer: customer.map(str::to_string),
                 subscription: sub_id.map(str::to_string),
@@ -530,6 +563,15 @@ impl<S: StripeTransport> BillingState<S> {
         })
     }
 
+    /// A refunded or disputed plan payment: what is still unspent of its period goes (idempotent).
+    fn revoke_plan(&self, pi: &str) -> rusqlite::Result<()> {
+        if pi.is_empty() {
+            return Ok(());
+        }
+        let now = self.now();
+        self.with_conn(|c| AiStore::new(c).revoke_plan_payment(pi, now)).map(|_| ())
+    }
+
     async fn webhook(&self, method: &Method, headers: &HeaderMap, body: Body) -> Response {
         if method != Method::POST {
             return err(405, "method_not_allowed", "Use POST.");
@@ -550,9 +592,11 @@ impl<S: StripeTransport> BillingState<S> {
             Some("payment_intent.succeeded") => self.fulfil(&o),
             Some("charge.refunded") => {
                 let n = o.get("amount_refunded").and_then(Value::as_i64);
-                self.reverse(pi_id, n, &format!("refund:{}", n.map_or("NaN".to_string(), |n| n.to_string())))
+                self.reverse(pi_id, n, &format!("refund:{}", n.map_or("NaN".to_string(), |n| n.to_string()))).and_then(|_| self.revoke_plan(pi_id))
             }
-            Some("charge.dispute.created") => self.reverse(pi_id, o.get("amount").and_then(Value::as_i64), &format!("dispute:{}", o.get("id").and_then(Value::as_str).unwrap_or("undefined"))),
+            Some("charge.dispute.created") => self
+                .reverse(pi_id, o.get("amount").and_then(Value::as_i64), &format!("dispute:{}", o.get("id").and_then(Value::as_str).unwrap_or("undefined")))
+                .and_then(|_| self.revoke_plan(pi_id)),
             Some("checkout.session.completed") => self.checkout_done(&o),
             Some("customer.subscription.created" | "customer.subscription.updated") => self.subscription_changed(&o, false),
             Some("customer.subscription.deleted") => self.subscription_changed(&o, true),
@@ -960,7 +1004,7 @@ mod tests {
         if let Some(u) = user {
             meta["user_id"] = json!(u);
         }
-        json!({ "id": id, "customer": "cus_1", "status": "paid", "amount_paid": 500,
+        json!({ "id": id, "customer": "cus_1", "status": "paid", "amount_paid": 500, "payment_intent": format!("pi_{id}"),
             "parent": { "subscription_details": { "subscription": "sub_1", "metadata": meta } },
             "lines": { "data": [{ "amount": 500, "period": { "start": start, "end": end }, "pricing": { "price_details": { "price": price } } }] } })
     }
@@ -1027,7 +1071,8 @@ mod tests {
         let mut inv = invoice("in_up", Some("u1"), "price_b", P0 + 86_400, P0 + MONTH_S);
         inv["lines"]["data"].as_array_mut().unwrap().insert(0, json!({ "amount": -400, "period": { "start": P0 + 86_400, "end": P0 + MONTH_S }, "pricing": { "price_details": { "price": "price_a" } } }));
         w.hook("invoice.paid", inv).await;
-        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 350)), "plan B's credits replace plan A's (none of A spent)");
+        // a day into a 30-day period: A's 125 left plus 225 x 29/30 = 217.5, rounded down
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)), "an upgrade is prorated like its payment");
     }
 
     #[tokio::test]
@@ -1077,5 +1122,73 @@ mod tests {
         gone.st.with_conn(|c| c.execute("INSERT INTO users (id, trust, created_at, deleted_at) VALUES ('u7', 'teacher', 1, ?1)", [NOW]).unwrap());
         gone.hook("invoice.paid", invoice("in_7", Some("u7"), "price_a", P0, P0 + MONTH_S)).await;
         assert_eq!(gone.plan_left("u7", NOW + 1), None);
+    }
+
+    #[test]
+    fn an_upgrade_adds_the_difference_for_the_share_of_the_period_left_rounded_down() {
+        assert_eq!(upgrade_credits(125, 350, 100, 0, 50, 100), Some(100 + 112), "halfway: 225 / 2 = 112.5");
+        assert_eq!(upgrade_credits(125, 350, 125, 0, 90, 100), Some(125 + 22), "at 90%: 22.5");
+        assert_eq!(upgrade_credits(350, 125, 300, 0, 50, 100), None, "a downgrade adds nothing");
+        assert_eq!(upgrade_credits(350, 350, 300, 0, 50, 100), None, "the same plan adds nothing");
+        assert_eq!(upgrade_credits(125, 350, 10, 0, 120, 100), Some(10), "at or past the end, nothing extra");
+    }
+
+    fn spend_plan(w: &World, user: &str, n: i64, at: i64) {
+        w.st.with_conn(|c| {
+            let mut s = AiStore::new(c);
+            let g = s.active_plan(user, at).unwrap().unwrap();
+            let id = s.new_id().unwrap();
+            let sess = crate::ai::store::NewSession { id: &id, principal: user, service: "handwriting", credits: n, paid: 0, trial: 0, plan: n, plan_grant: Some(&g.id), calls_allowed: 1, pages: 1, now: at, expires_at: at + 1, free_units: 0, month_start: 0, free_cap: 0 };
+            assert!(s.start_session(&sess).unwrap());
+            s.call_answered(&id).unwrap();
+        });
+    }
+
+    #[tokio::test]
+    async fn upgrades_within_a_period_are_prorated_and_switching_back_and_forth_adds_nothing() {
+        let w = world(planned);
+        w.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
+        spend_plan(&w, "u1", 25, NOW + 1);
+        // halfway: 100 left + 225 x 1/2 = 212
+        let half = P0 + MONTH_S / 2;
+        w.hook("invoice.paid", invoice("in_up", Some("u1"), "price_b", half, P0 + MONTH_S)).await;
+        w.hook("invoice.paid", invoice("in_up", Some("u1"), "price_b", half, P0 + MONTH_S)).await;
+        assert_eq!(w.plan_left("u1", half * 1000 + 1), Some((Some("b".into()), 212)), "once per invoice");
+        // a downgrade at 75% adds nothing: B's credits stay to the period's end
+        let late = P0 + MONTH_S * 3 / 4;
+        w.hook("invoice.paid", invoice("in_down", Some("u1"), "price_a", late, P0 + MONTH_S)).await;
+        assert_eq!(w.plan_left("u1", late * 1000 + 1), Some((Some("b".into()), 212)));
+        // and up to B again at 90%: still nothing, the period's plan is already B
+        let later = P0 + MONTH_S * 9 / 10;
+        w.hook("invoice.paid", invoice("in_up2", Some("u1"), "price_b", later, P0 + MONTH_S)).await;
+        assert_eq!(w.plan_left("u1", later * 1000 + 1), Some((Some("b".into()), 212)), "switching never adds credits");
+        // the next renewal grants the plan it bills
+        w.hook("invoice.paid", invoice("in_2", Some("u1"), "price_a", P0 + MONTH_S, P0 + 2 * MONTH_S)).await;
+        assert_eq!(w.plan_left("u1", (P0 + MONTH_S) * 1000), Some((Some("a".into()), 125)));
+        // at 90% of a fresh period: 125 + 22
+        let f = world(planned);
+        f.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
+        f.hook("invoice.paid", invoice("in_up", Some("u1"), "price_b", later, P0 + MONTH_S)).await;
+        assert_eq!(f.plan_left("u1", later * 1000 + 1), Some((Some("b".into()), 125 + 22)));
+    }
+
+    #[tokio::test]
+    async fn a_refunded_or_disputed_plan_payment_takes_back_only_what_is_unspent() {
+        let w = world(planned);
+        w.hook("payment_intent.succeeded", paid15()).await; // a 400-credit pack
+        w.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
+        spend_plan(&w, "u1", 100, NOW + 1);
+        let refund = json!({ "id": "ch_9", "payment_intent": "pi_in_1", "amount_refunded": 500 });
+        assert_eq!(w.hook("charge.refunded", refund.clone()).await.0, 200);
+        assert_eq!(w.plan_left("u1", NOW + 2).unwrap().1, 0, "the 25 unspent are taken, the 100 spent stay spent");
+        assert_eq!(w.hook("charge.refunded", refund).await.0, 200);
+        assert_eq!(w.plan_left("u1", NOW + 3).unwrap().1, 0, "a redelivery takes nothing more");
+        assert_eq!(w.balance("u1"), 400, "the pack is untouched and nothing goes negative");
+        // a dispute of another period's payment
+        let d = world(planned);
+        d.hook("invoice.paid", invoice("in_1", Some("u1"), "price_b", P0, P0 + MONTH_S)).await;
+        assert_eq!(d.hook("charge.dispute.created", json!({ "id": "dp_1", "payment_intent": "pi_in_1", "amount": 1200 })).await.0, 200);
+        assert_eq!(d.plan_left("u1", NOW + 1).unwrap().1, 0);
+        assert_eq!(d.hook("charge.dispute.created", json!({ "id": "dp_1", "payment_intent": "pi_in_1", "amount": 1200 })).await.0, 200);
     }
 }
