@@ -259,6 +259,23 @@ impl<'a> AiStore<'a> {
         Ok(Some(active.left))
     }
 
+    /// A shipped figure request entitles this account to redraw that figure free: matched by the
+    /// question's id or the crop's SHA-256 (the same picture on another device).
+    pub fn figure_entitled(&self, principal: &str, question: Option<&str>, crop_sha256: Option<&str>) -> rusqlite::Result<bool> {
+        if question.is_none() && crop_sha256.is_none() {
+            return Ok(false);
+        }
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT 1 FROM figure_entitlements WHERE principal = ?1 AND ((?2 IS NOT NULL AND question_id = ?2) OR (?3 IS NOT NULL AND crop_sha256 = ?3)) LIMIT 1",
+                params![principal, question, crop_sha256],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
     pub fn subscription(&self, principal: &str) -> rusqlite::Result<Option<Subscription>> {
         self.conn
             .query_row(

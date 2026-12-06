@@ -51,12 +51,13 @@ impl Limits {
 /// little for the app to send it).
 pub const OUTCOME_WINDOW_MS: i64 = 45 * 60_000;
 
-/// TODO(figure-requests): a teacher whose "Request this figure" ships may redraw that figure free.
-/// When the issues panel records shipped requests, look the entitlement up here (by account and
-/// the request id the app sends with the `figure` service) and return true to make the session a
-/// free redraw outside the monthly count. Always false until then.
-pub fn shipped_request_entitles(_store: &mut AiStore, _user: &str, _body: &Value) -> bool {
-    false
+/// A teacher whose "Request this figure" shipped (an admin marked it fixed) redraws that figure free,
+/// outside the monthly count. The app sends the question's id and the crop's SHA-256 with the
+/// `figure` service; either one matching the request is enough (see `issues`).
+pub fn shipped_request_entitles(store: &mut AiStore, user: &str, body: &Value) -> bool {
+    let q = body.get("question").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 128);
+    let sha = body.get("crop_sha256").and_then(Value::as_str).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    store.figure_entitled(user, q, sha).unwrap_or(false)
 }
 
 #[derive(Debug, PartialEq)]
@@ -317,7 +318,7 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
     };
     let month_start = utc_month_start(now);
     let free_cap = service.free_kind().map(|k| lim.free_month(k)).unwrap_or(0);
-    // A shipped figure request redraws free, outside the monthly count (see the TODO there).
+    // A shipped figure request (an admin marked it fixed in the issues panel) redraws free, outside the monthly count.
     let entitled = service == Service::Figure && shipped_request_entitles(store, &who.user_id, body);
     let run = (|| -> rusqlite::Result<Outcome> {
         if let Some(id)=&operation {
