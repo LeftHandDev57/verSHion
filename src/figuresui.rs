@@ -1002,6 +1002,18 @@ impl Workspace {
 
     // ----- browser -----
 
+    /// The browser's search, Open link and Import, laid right to left (Import outermost).
+    fn browser_tools(&mut self, ui: &mut Ui) {
+        if ghost(ui, "Import SVG/PNG…").clicked() {
+            self.import_open = !self.import_open;
+        }
+        if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
+            self.link_open = !self.link_open;
+        }
+        // The app's one search box, with its magnifier, so it reads as search once typed in.
+        crate::kit::search_field(ui, &mut self.search, BROWSER_SEARCH_W, "Search figures…");
+    }
+
     fn browser_view(&mut self, ui: &mut Ui) -> Act {
         if theme::chem_skin() && self.chem_list() {
             let a = self.chem_browser(ui);
@@ -1012,14 +1024,23 @@ impl Workspace {
         // Search, Open link and Import take their own row unless the window fits the tabs and them
         // side by side (the search field was squeezed to a 20 px stub at 1180 px).
         let narrow = ui.available_width() < 1240.0;
+        // a topic with no figures yet shows no tab
+        let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
+        let groups: Vec<figures::Group> = figures::Group::ALL.into_iter().filter(|g| g.subjects().iter().any(|s| has(*s))).collect();
+        // Search, Open link and Import share the tabs' row only when both fit: laid right to left
+        // from the row's edge, they would otherwise ride over the chips that reach them (a modal
+        // picker, or a picker narrowed by the Make editable reference). Short of room they take
+        // their own row under the tabs, still on the right.
+        let tools_inline = !narrow && {
+            let names: Vec<&str> = std::iter::once("All").chain(groups.iter().map(|g| g.name())).collect();
+            tabs_row_w(ui, &names) + BROWSER_TOOLS_GAP + browser_tools_w(ui) <= ui.available_width()
+        };
         ui.horizontal_wrapped(|ui| {
             if tab(ui, "All", self.subject.is_none() && self.group.is_none()) {
                 self.subject = None;
                 self.group = None;
             }
-            // a topic with no figures yet shows no tab
-            let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
-            for g in figures::Group::ALL.into_iter().filter(|g| g.subjects().iter().any(|s| has(*s))) {
+            for g in groups.iter().copied() {
                 if tab(ui, g.name(), self.group == Some(g)) {
                     self.group = Some(g);
                     // a topic with a single subject goes straight to it
@@ -1028,22 +1049,17 @@ impl Workspace {
                 }
             }
             // a phone: the tabs keep their row and search, Open link and Import wrap onto the next one
-            // (right-to-left inside the wrapped tabs row let them ride over the tab chips)
-            if !narrow {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ghost(ui, "Import SVG/PNG…").clicked() {
-                    self.import_open = !self.import_open;
-                }
-                if ghost(ui, "Open link…").on_hover_text("Reopen a figure from a share link someone copied").clicked() {
-                    self.link_open = !self.link_open;
-                }
-                // The app's one search box, with its magnifier, so it reads as search once typed in.
-                crate::kit::search_field(ui, &mut self.search, 180.0, "Search figures…");
-            });
+            if tools_inline {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.browser_tools(ui));
             }
         });
+        if !narrow && !tools_inline {
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.browser_tools(ui));
+            });
+        }
         if let Some(g) = self.group {
-            let has = |s: Subject| reg().iter().any(|d| figures::listed_under(d, s));
             let own: Vec<Subject> = g.subjects().iter().copied().filter(|s| has(*s)).collect();
             if own.len() > 1 {
                 ui.add_space(4.0);
@@ -3757,6 +3773,40 @@ fn ghost(ui: &mut Ui, label: &str) -> egui::Response {
     crate::kit::ghost_button(ui, label)
 }
 
+/// Width of the browser's search field.
+const BROWSER_SEARCH_W: f32 = 180.0;
+/// Least room kept between the last tab chip and the browser tools when they share a row (also
+/// absorbs small differences between the measured and the drawn widths).
+const BROWSER_TOOLS_GAP: f32 = 24.0;
+
+/// Width of a label drawn in the bold button face at `size` (None: the Button text style's size).
+fn bold_text_w(ui: &Ui, label: &str, size: Option<f32>) -> f32 {
+    let mut t = RichText::new(label).family(theme::bold_family());
+    if let Some(s) = size {
+        t = t.size(s);
+    }
+    egui::WidgetText::from(t)
+        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button)
+        .size()
+        .x
+}
+
+/// Width the tab chips take in one row (`kit::chip_toggle`: 12 pt bold, the ui's button padding).
+fn tabs_row_w(ui: &Ui, names: &[&str]) -> f32 {
+    let pad = 2.0 * ui.spacing().button_padding.x;
+    let gap = ui.spacing().item_spacing.x;
+    names.iter().map(|n| bold_text_w(ui, n, Some(12.0)) + pad).sum::<f32>() + gap * names.len().saturating_sub(1) as f32
+}
+
+/// Width of the browser tools (`browser_tools`): two ghost buttons (18 pt side padding) and the
+/// search field with its margins.
+fn browser_tools_w(ui: &Ui) -> f32 {
+    let gap = ui.spacing().item_spacing.x;
+    let ghost_w = |l: &str| bold_text_w(ui, l, None) + 36.0;
+    let search = BROWSER_SEARCH_W + 2.0 * 8.0;
+    ghost_w("Import SVG/PNG…") + ghost_w("Open link…") + search + 2.0 * gap
+}
+
 fn accent_btn(ui: &mut Ui, label: &str) -> egui::Response {
     crate::kit::primary_button(ui, label)
 }
@@ -5040,6 +5090,8 @@ pub struct FigUi {
     save: Option<SaveDlg>,
     /// Insert-figure modal of the question editor.
     picker: Option<Workspace>,
+    /// "Make editable" mode of the picker: the picture being rebuilt, shown beside the workspace.
+    picker_ref: Option<crate::model::ImageRef>,
 }
 
 struct SaveDlg {
@@ -5054,6 +5106,9 @@ pub const REQ_KEY: &str = "testparrot_fig_request";
 pub const REQ_INSERT: u8 = 1;
 pub const REQ_EDIT: u8 = 2;
 pub const REQ_IMPORT: u8 = 3;
+/// Insert, but rebuilding the draft's plain picture: the picture shows beside the workspace and
+/// is remembered as the original when the figure replaces it.
+pub const REQ_MAKE_EDITABLE: u8 = 4;
 
 pub fn request(ctx: &egui::Context, what: u8) {
     ctx.data_mut(|d| d.insert_temp(UiId::new(REQ_KEY), what));
@@ -5273,11 +5328,16 @@ impl crate::App {
     pub fn draw_figure_picker(&mut self, ctx: &egui::Context) {
         if self.qedit.is_none() {
             self.figs.picker = None;
+            self.figs.picker_ref = None;
             return;
         }
         let req = ctx.data_mut(|d| d.get_temp::<u8>(UiId::new(REQ_KEY))).unwrap_or(0);
         if req != 0 {
             ctx.data_mut(|d| d.remove::<u8>(UiId::new(REQ_KEY)));
+            self.figs.picker_ref = match req {
+                REQ_MAKE_EDITABLE => self.qedit.as_ref().filter(|d| d.can_make_editable()).and_then(|d| d.image.clone()),
+                _ => None,
+            };
             self.figs.picker = Some(match req {
                 REQ_EDIT => self
                     .qedit
@@ -5289,28 +5349,49 @@ impl crate::App {
                 _ => Workspace::new(true),
             });
         }
-        let Some(mut ws) = self.figs.picker.take() else { return };
+        let Some(mut ws) = self.figs.picker.take() else {
+            self.figs.picker_ref = None;
+            return;
+        };
+        let reference = self.figs.picker_ref.clone();
+        let ref_tex = reference
+            .as_ref()
+            .and_then(|r| crate::qedit::media_texture(&mut self.textures, ctx, &r.file));
         let m = Modal::new(UiId::new("testparrot_fig_picker")).show(ctx, |ui| {
             ui.set_min_width(860.0);
             ui.set_max_width((crate::theme::area_or(ctx.viewport_rect()).width() - 80.0).max(560.0));
-            ui.label(theme::serif_strong("Insert figure").size(21.0));
+            let title = if reference.is_some() { "Make editable" } else { "Insert figure" };
+            ui.label(theme::serif_strong(title).size(21.0));
             ui.add_space(8.0);
-            ws.show(ui)
+            match &ref_tex {
+                Some(tex) => show_with_reference(ui, &mut ws, tex),
+                None => ws.show(ui),
+            }
         });
+        // The editor under the picker is a modal of the same order, and egui raises an area on the
+        // first frame it is visible: an editor that first draws after the picker opened (the picker
+        // asked for as the editor opens, whose first frame draws nothing) would then be painted
+        // over the picker and be the modal taking input. Raised every frame, the picker stays on top.
+        ctx.move_to_top(m.response.layer_id);
         match m.inner {
             Act::Insert(out) => match crate::store::put_image(&out.png) {
                 Ok(img) => {
                     if let Some(d) = self.qedit.as_mut() {
-                        d.image = Some(img);
-                        d.figure = out.spec;
+                        if reference.is_some() {
+                            d.replace_with_figure(img, out.spec);
+                        } else {
+                            d.image = Some(img);
+                            d.figure = out.spec;
+                        }
                     }
+                    self.figs.picker_ref = None;
                 }
                 Err(e) => {
                     self.toast_err(format!("Couldn't store the image: {e}"));
                     self.figs.picker = Some(ws);
                 }
             },
-            Act::Close => {}
+            Act::Close => self.figs.picker_ref = None,
             Act::Toast(t, err) => {
                 crate::screens::toast(self, t, err);
                 self.figs.picker = Some(ws);
@@ -5318,10 +5399,66 @@ impl crate::App {
             _ => {
                 if !m.should_close() {
                     self.figs.picker = Some(ws);
+                } else {
+                    self.figs.picker_ref = None;
                 }
             }
         }
     }
+}
+
+/// Widest the "Original" reference column gets beside the workspace.
+const REF_COL_W: f32 = 240.0;
+/// Narrowest it gets: a smaller column goes above the workspace instead.
+const REF_COL_MIN_W: f32 = 150.0;
+/// The workspace keeps its wide layout from 640 px (see `workspace_view`).
+const REF_WS_MIN_W: f32 = 640.0;
+
+/// "Make editable": the picture being rebuilt, captioned "Original" and scaled to fit, beside the
+/// workspace on a wide modal and above it on a narrow one.
+fn show_with_reference(ui: &mut Ui, ws: &mut Workspace, tex: &egui::TextureHandle) -> Act {
+    let reference = |ui: &mut Ui, max: Vec2| {
+        ui.label(theme::muted("Original").size(11.0));
+        ui.add_space(2.0);
+        Frame::new()
+            .fill(theme::field())
+            .corner_radius(CornerRadius::same(crate::kit::R_FIELD))
+            .inner_margin(Margin::same(6))
+            .show(ui, |ui| {
+                ui.add(egui::Image::new(tex).max_size(max - Vec2::splat(12.0)).maintain_aspect_ratio(true));
+            });
+    };
+    let screen_h = crate::theme::area_or(ui.ctx().viewport_rect()).height();
+    let col = ref_col_w(ui.available_width());
+    if let Some(col) = col {
+        ui.horizontal_top(|ui| {
+            // Vertical inside the horizontal row: a Frame inherits the direction, and the caption
+            // and picture would otherwise sit side by side.
+            ui.vertical(|ui| {
+                ui.set_width(col);
+                reference(ui, Vec2::new(col, (screen_h * 0.5).clamp(160.0, 420.0)));
+            });
+            ui.add_space(8.0);
+            ui.vertical(|ui| ws.show(ui)).inner
+        })
+        .inner
+    } else {
+        // above the workspace it adds to the modal's height: a short strip, so the modal (centred
+        // on the window) does not outgrow a short window and lose its title off the top
+        let w = ui.available_width();
+        ui.vertical(|ui| {
+            reference(ui, Vec2::new(w, (screen_h * 0.15).clamp(56.0, 140.0)));
+        });
+        ui.add_space(8.0);
+        ws.show(ui)
+    }
+}
+
+/// Width of the reference column beside a workspace in `avail` points: as wide as it can be while
+/// the workspace keeps its wide layout, between the column's least and most; None puts it above.
+fn ref_col_w(avail: f32) -> Option<f32> {
+    let col = (avail - REF_WS_MIN_W - 8.0).min(REF_COL_W);
+    (col >= REF_COL_MIN_W).then_some(col)
 }
 
 // ---------- tests ----------
@@ -5337,6 +5474,20 @@ mod tests {
     mod grid_b7_ui_tests;
     // (batch 9: student versions and axis ends in the workspace, src/figuresui/tests/versions_b9_ui_tests.rs)
     mod versions_b9_ui_tests;
+    // (the question editor's figure picker stacked over the editor, src/figuresui/tests/make_editable_ui_tests.rs)
+    mod make_editable_ui_tests;
+
+    /// The Make editable reference sits beside the workspace while the workspace keeps its wide
+    /// layout, shrinking to its least width first, and goes above it only after that.
+    #[test]
+    fn the_reference_column_shrinks_before_it_moves_above() {
+        assert_eq!(ref_col_w(1200.0), Some(REF_COL_W));
+        assert_eq!(ref_col_w(REF_WS_MIN_W + 8.0 + REF_COL_W), Some(REF_COL_W));
+        assert_eq!(ref_col_w(820.0), Some(820.0 - REF_WS_MIN_W - 8.0));
+        assert_eq!(ref_col_w(REF_WS_MIN_W + 8.0 + REF_COL_MIN_W), Some(REF_COL_MIN_W));
+        assert_eq!(ref_col_w(REF_WS_MIN_W + 8.0 + REF_COL_MIN_W - 1.0), None);
+        assert_eq!(ref_col_w(500.0), None);
+    }
 
     /// The "?" card's way to reach us is the contact form, not an address to email.
     #[test]

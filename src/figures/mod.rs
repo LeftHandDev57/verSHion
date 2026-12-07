@@ -26,6 +26,7 @@ mod versions_b9_frozen;
 mod last_b11_frozen;
 pub mod axes;
 pub mod chart;
+pub mod clip;
 pub mod chemistry;
 pub mod composite;
 pub mod computing;

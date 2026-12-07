@@ -57,6 +57,30 @@ fn last_package(text: &str) -> Option<Value> {
     (found.len() > 1).then(|| found.pop()).flatten()
 }
 
+/// A reply whose only fault is a closing bracket that matches no open one (`{"a":[{"b":1}}]}`, a model
+/// closing an array item twice): the same text with each such closer dropped. None when nothing was dropped,
+/// the brackets still don't balance, or a string is left open. Callers still validate the result's shape.
+pub fn drop_unmatched_closers(text: &str) -> Option<String> {
+    let (mut open, mut in_str, mut esc, mut dropped, mut out) = (Vec::new(), false, false, 0usize, String::with_capacity(text.len()));
+    for c in text.chars() {
+        if in_str {
+            if esc { esc = false } else if c == '\\' { esc = true } else if c == '"' { in_str = false }
+            out.push(c);
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '{' => open.push('}'),
+            '[' => open.push(']'),
+            '}' | ']' if open.last() == Some(&c) => { open.pop(); }
+            '}' | ']' => { dropped += 1; continue; }
+            _ => {}
+        }
+        out.push(c);
+    }
+    (dropped > 0 && dropped <= 8 && open.is_empty() && !in_str).then_some(out)
+}
+
 /// A reply that starts well and then breaks (a repetition loop until the token limit, a cut-off): the root object's members
 /// that were completed before the break. The text is cut after the last member of the root that closed, and the root closed.
 fn salvage(text: &str) -> Option<Value> {
@@ -483,6 +507,35 @@ impl DocContext {
         next.directions.drain(..extra);
         next
     }
+
+    /// Adds directions this page printed at its END for questions that start on the next page: an exam's
+    /// sections after its last mapped section that carry instructions but no questions. They become the most
+    /// recent direction, so the next page's opening problems continue them instead of an earlier group's.
+    pub fn with_trailing(mut self, page_no: usize, reply: &str) -> DocContext {
+        let Some(v) = json_object(reply) else { return self };
+        let exams = v.get("exams").or_else(|| v.pointer("/bank/exams")).and_then(Value::as_array).cloned().unwrap_or_default();
+        for exam in &exams {
+            let Some(sections) = exam.get("sections").and_then(Value::as_array) else { continue };
+            let mapped: Vec<usize> = exam.get("positions").and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|p| match p.get("section") { None if sections.len() == 1 => Some(0), Some(s) => s.as_u64().map(|n| n as usize), _ => None })
+                .collect();
+            let Some(&last) = mapped.iter().max() else { continue };
+            for section in sections.iter().skip(last + 1) {
+                let instruction = text(section, "instructions");
+                if instruction.is_empty() || section.get("inheritedFromPage").is_some_and(|p| !p.is_null()) { continue; }
+                let title = text(section, "title");
+                self.directions.retain(|d| d.text.trim() != instruction);
+                self.directions.push(ContextDirection {
+                    text: instruction.to_string(), page: page_no, labels: Vec::new(),
+                    headings: if title.is_empty() { Vec::new() } else { vec![title.to_string()] },
+                    heading_page: (!title.is_empty()).then_some(page_no),
+                });
+            }
+        }
+        let extra = self.directions.len().saturating_sub(4);
+        self.directions.drain(..extra);
+        self
+    }
 }
 
 /// A direction's task sentences: its lines without textbook help references ("For help with #3
@@ -730,6 +783,8 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
     let mut ids: HashMap<String, String> = HashMap::new();
     let mut items = Vec::new();
     let mut figures = 0;
+    // The page as stored in media, once a crop needs it (None inside: it could not be stored).
+    let mut page_ref: Option<Option<crate::model::ImageRef>> = None;
     for (i, item) in raw.iter().enumerate() {
         let (label, printed) = raw_label(item, i);
         let source_id = item.get("id").and_then(Value::as_str).map(str::to_string);
@@ -752,7 +807,7 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
             info.figure = "unsupported_needs_review".into();
             info.reason = Some(reason.clone());
         }
-        let cropped = selected.map(|_| crop(&item["figure"], page.as_ref(), page_no));
+        let cropped = selected.map(|_| crop_with_rect(&item["figure"], page.as_ref(), page_no));
         if let Some(Err(e)) = &cropped {
             warnings.push(format!("Question {label}: figure dropped ({e})."));
             info.figure = "dropped".into();
@@ -825,6 +880,16 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
         if text(item, "stem").is_empty() && !matches!(&cropped, Some(Ok(_))) && built.is_err() {
             built = Err("it has no stem and no valid source figure.".into());
         }
+        // A list of matching pairs with no stem and no mapped direction has no visible task: keep it for review.
+        if let Ok(q) = &mut built
+            && matches!(q.kind, Kind::Matching { .. })
+            && q.stem.trim().is_empty()
+            && applied.is_none()
+        {
+            warnings.push(format!("Question {label}: its matching pairs are printed but no task directions are visible; kept for review without inventing a task."));
+            q.stem = UNRESOLVED_TASK.to_string();
+            unresolved = true;
+        }
         let has_picture = matches!(&cropped, Some(Ok(_)));
         match built {
             Ok(mut q) => {
@@ -856,9 +921,26 @@ pub fn import_text_in(reply: &str, page_png: Option<&[u8]>, page_no: usize, fall
                     info.reason = Some(reason);
                     q.topics.push(CONTINUED_TOPIC.into());
                 }
-                if let Some(Ok(png)) = cropped {
+                if let Some(Ok((png, rect))) = cropped {
                     match crate::store::put_image(&png) {
                         Ok(img) => {
+                            // Where the crop came from, so the teacher can adjust it later: the page
+                            // is stored once (by its first crop) and the source waits in memory until
+                            // the question is saved into a bank.
+                            // (the decoded page itself, not the source bytes: the store would turn a
+                            // photo by its EXIF orientation, and the rectangle is on these pixels)
+                            if let Some(p) = page.as_ref() {
+                                let stored = page_ref.get_or_insert_with(|| {
+                                    let mut png = Vec::new();
+                                    p.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).ok()?;
+                                    crate::store::put_image(&png).ok()
+                                });
+                                if let Some(stored) = stored.as_ref()
+                                    && let Some(rect) = rect_on_stored_page(rect, p.width(), p.height(), stored)
+                                {
+                                    crate::store::note_crop_source(&q.id, crate::store::CropSource { page: stored.clone(), rect, crop: img.file.clone() });
+                                }
+                            }
                             q.image = Some(img);
                             figures += 1;
                             info.figure = "attached".into();
@@ -1084,10 +1166,29 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(Value::as_str).unwrap_or("").trim()
 }
 
+/// Raw items the parser would drop for their own structure (a matching item with no left column, a multipart
+/// with no parts, a fill-in with no blank), as (index, printed label, reason). Items whose only content is a figure
+/// are left to the figure path, which decides them with the page image.
+pub fn structure_problems(reply: &str) -> Vec<(usize, String, String)> {
+    let Some(v) = json_object(reply) else { return Vec::new() };
+    v.pointer("/bank/questions").and_then(Value::as_array).into_iter().flatten().enumerate().filter_map(|(i, item)| {
+        if text(item, "stem").is_empty() && item.get("figure").is_some_and(|f| !f.is_null()) { return None; }
+        let (label, _) = raw_label(item, i);
+        question(item).err().map(|e| (i, label, e))
+    }).collect()
+}
+
+/// Number of question items in a reply (0 when it is not a bank).
+pub fn question_count(reply: &str) -> usize {
+    json_object(reply).and_then(|v| v.pointer("/bank/questions").and_then(Value::as_array).map(Vec::len)).unwrap_or(0)
+}
+
 fn question(item: &Value) -> Result<Question, String> {
     let stem = text(item, "stem").to_string();
     let ty = text(item, "type");
-    if stem.is_empty() && !(ty == "multipart" && parts_carry_task(item)) {
+    // A matching row's left side is its prompt, so a matching item with pairs needs no stem of its own;
+    // the section's printed direction is added to it afterwards like any other item.
+    if stem.is_empty() && !(ty == "multipart" && parts_carry_task(item)) && !(ty == "matching" && !matching_columns(item).0.is_empty()) {
         return Err("it has no stem.".into());
     }
     // Tables of blanks are cleaned for every type (blank questions also realign their answers).
@@ -1096,16 +1197,24 @@ fn question(item: &Value) -> Result<Question, String> {
         "multiple-choice" => (stem, Kind::Mc { answers: choices(item)? }),
         "true-false" => (stem, Kind::Tf { correct: item.get("answer").and_then(Value::as_bool).unwrap_or(false) }),
         "matching" => {
-            let pairs: Vec<Pair> = item
-                .get("pairs")
-                .and_then(Value::as_array)
-                .map(|a| a.iter().map(|p| Pair { left: text(p, "left").into(), right: text(p, "right").into() }).filter(|p| !p.left.is_empty() && !p.right.is_empty()).collect())
-                .unwrap_or_default();
-            if pairs.len() < 2 {
-                return Err("a matching question needs at least two pairs.".into());
+            let (pairs, distractors) = matching_columns(item);
+            match pairs.len() {
+                0 => return Err("a matching question needs at least two pairs.".into()),
+                // One printed row of a shared matching list: a short answer that keeps the row and every
+                // option in printed order. A printed key becomes its sample answer; none is invented.
+                1 => {
+                    let row = &pairs[0];
+                    let mut options: Vec<&str> = Vec::new();
+                    if !row.right.is_empty() && !distractors.contains(&row.right) { options.push(&row.right); }
+                    options.extend(distractors.iter().map(String::as_str));
+                    if options.is_empty() {
+                        return Err("a matching question needs at least two pairs.".into());
+                    }
+                    let lead = if stem.contains(row.left.as_str()) { stem.clone() } else if stem.is_empty() { row.left.clone() } else { format!("{stem}\n\n{}", row.left) };
+                    (format!("{lead}\n\nChoices: {}", options.join("; ")), Kind::Short { sample: row.right.clone() })
+                }
+                _ => (stem, Kind::Matching { pairs, distractors }),
             }
-            let distractors = strings(item.get("distractors"));
-            (stem, Kind::Matching { pairs, distractors })
         }
         "fill-in-the-blank" => blank(stem, item),
         "short-answer" => (stem, Kind::Short { sample: text(item, "suggestedAnswer").to_string() }),
@@ -1130,7 +1239,8 @@ fn question(item: &Value) -> Result<Question, String> {
     q.explanation = Some(text(item, "explanation").to_string()).filter(|e| !e.is_empty());
     // A true/false item the page prints no answer for has no key: it keeps the placeholder `false`
     // and the keyless marker, never an invented True.
-    let unkeyed = |v: &Value| text(v, "type") == "true-false" && v.get("answer").and_then(Value::as_bool).is_none();
+    let unkeyed = |v: &Value| (text(v, "type") == "true-false" && v.get("answer").and_then(Value::as_bool).is_none())
+        || (text(v, "type") == "matching" && matching_columns(v).0.iter().any(|p| p.right.is_empty()));
     if q.explanation.is_none() && (unkeyed(item) || item.get("parts").and_then(Value::as_array).is_some_and(|ps| ps.iter().any(unkeyed))) {
         q.explanation = Some(crate::model::KEYLESS_SENTINEL.to_string());
     }
@@ -1497,6 +1607,30 @@ fn fix_table(run: &[&str], cols: usize, base: usize, total: usize, answer_counts
     Some((lines, gone))
 }
 
+/// A matching item's left column as pairs, and the rest of the right column. A page that prints no
+/// key gives its left items with an empty right side and its right column, in printed order, as
+/// `distractors`: the importer keeps both columns and never pairs them itself. A right item sent
+/// with no left side belongs to the right column too.
+fn matching_columns(item: &Value) -> (Vec<Pair>, Vec<String>) {
+    let mut pairs = Vec::new();
+    let mut extra = Vec::new();
+    for p in item.get("pairs").and_then(Value::as_array).into_iter().flatten() {
+        let (left, right) = (text(p, "left").trim().to_string(), text(p, "right").trim().to_string());
+        match (left.is_empty(), right.is_empty()) {
+            (false, _) => pairs.push(Pair { left, right }),
+            (true, false) => extra.push(right),
+            (true, true) => {}
+        }
+    }
+    let mut distractors = strings(item.get("distractors"));
+    distractors.extend(extra);
+    // Keyless pairs need the right column somewhere: with none printed there is nothing to match.
+    if pairs.iter().any(|p| p.right.is_empty()) && distractors.is_empty() && pairs.iter().all(|p| p.right.is_empty()) {
+        return (Vec::new(), Vec::new());
+    }
+    (pairs, distractors)
+}
+
 fn part(p: &Value) -> Option<Part> {
     let stem = normalize_tables(text(p, "stem"), &[]).stem;
     if stem.is_empty() {
@@ -1706,13 +1840,25 @@ fn stop_at_neighbours(grown: [u32; 4], own: [f64; 4], w: f64, h: f64) -> [u32; 4
 }
 
 fn crop(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<Vec<u8>, String> {
-    let piece = crop_piece(fig, page, page_no)?;
+    crop_with_rect(fig, page, page_no).map(|(png, _)| png)
+}
+
+/// The crop as PNG with the rectangle it was cut from (page pixels: left, top, right, bottom).
+fn crop_with_rect(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<(Vec<u8>, [u32; 4]), String> {
+    let (piece, rect) = crop_piece_rect(fig, page, page_no)?;
     let mut out = Vec::new();
     piece.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    Ok(out)
+    Ok((out, rect))
 }
 
 fn crop_piece(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<image::DynamicImage, String> {
+    crop_piece_rect(fig, page, page_no).map(|(piece, _)| piece)
+}
+
+/// The smallest crop, in page pixels, the import keeps (a smaller box is "empty or off the page").
+pub const MIN_CROP_PX: u32 = 24;
+
+fn crop_piece_rect(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -> Result<(image::DynamicImage, [u32; 4]), String> {
     let page = page.ok_or("no page image to crop from")?;
     let (w, h) = (page.width() as f64, page.height() as f64);
     let [bx0, by0, bx1, by1] = figure_bounds(fig, page_no)?;
@@ -1733,7 +1879,7 @@ fn crop_piece(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -
         let [x0, y0, x1, y1] = stop_at_neighbours(grown, [bx0.clamp(0.0, 1.0), by0.clamp(0.0, 1.0), bx1.clamp(0.0, 1.0), by1.clamp(0.0, 1.0)], w, h);
         (x0, y0, x1 - x0, y1 - y0)
     };
-    if pw < 24 || ph < 24 {
+    if pw < MIN_CROP_PX || ph < MIN_CROP_PX {
         return Err("its box is empty or off the page".into());
     }
     if pw as f64 > w * 0.98 && ph as f64 > h * 0.9 {
@@ -1745,7 +1891,23 @@ fn crop_piece(fig: &Value, page: Option<&image::DynamicImage>, page_no: usize) -
     if is_blank(&piece) {
         return Err("its box is over a blank part of the page".into());
     }
-    Ok(piece)
+    Ok((piece, [px, py, px + pw, py + ph]))
+}
+
+/// A crop rectangle found on the decoded page (`page_w` x `page_h`) in the pixels of the page as
+/// stored (`stored`, which may be scaled down): None when the stored page is not the same picture
+/// at another scale (a photo turned by its EXIF orientation), whose coordinates would be wrong.
+pub fn rect_on_stored_page(rect: [u32; 4], page_w: u32, page_h: u32, stored: &crate::model::ImageRef) -> Option<[u32; 4]> {
+    if page_w == 0 || page_h == 0 || stored.width == 0 || stored.height == 0 {
+        return None;
+    }
+    let (sx, sy) = (stored.width as f64 / page_w as f64, stored.height as f64 / page_h as f64);
+    if (sx - sy).abs() > 0.01 * sx.max(sy) {
+        return None;
+    }
+    let map = |v: u32, s: f64, max: u32| ((v as f64 * s).round() as u32).min(max);
+    let r = [map(rect[0], sx, stored.width), map(rect[1], sy, stored.height), map(rect[2], sx, stored.width), map(rect[3], sy, stored.height)];
+    (r[2] > r[0] && r[3] > r[1]).then_some(r)
 }
 
 /// Extend only ink that actually touches the box perimeter. Eight-neighbour connectivity
@@ -1894,6 +2056,105 @@ mod tests {
         assert!(crate::qcheck::check(&q1.stem, &q1.kind).iter().all(|i| i.at != crate::qcheck::Where::Stem));
         // The plain-text restatement is the typeset stem again, not a direction.
         assert!(got.doc.questions[1].stem.starts_with("Find $A^{-1}$"), "{}", got.doc.questions[1].stem);
+    }
+
+    #[test]
+    fn a_closer_that_matches_no_open_bracket_is_dropped_and_nothing_else_changes() {
+        let bad = r#"{"figures":[{"key":"f0","endpoints":[{"key":"x","evidence":"a } in text"}},{"key":"y"}]}]}"#;
+        assert!(serde_json::from_str::<Value>(bad).is_err());
+        let fixed = drop_unmatched_closers(bad).unwrap();
+        let v: Value = serde_json::from_str(&fixed).unwrap();
+        assert_eq!(v["figures"][0]["endpoints"][1]["key"], "y");
+        assert_eq!(v["figures"][0]["endpoints"][0]["evidence"], "a } in text", "brackets inside strings are text");
+        assert_eq!(drop_unmatched_closers(r#"{"a":1}"#), None, "valid JSON needs no repair");
+        assert_eq!(drop_unmatched_closers(r#"{"a":[1,2}"#), None, "a missing closer is not invented");
+    }
+
+    #[test]
+    fn bracketed_printed_numbers_are_question_numbers() {
+        for (l, n) in [("13", Some(13)), ("13.", Some(13)), ("13)", Some(13)), ("(13)", Some(13)), (" (2) ", Some(2)), ("Question 4", Some(4)), ("(a)", None), ("(13", None), ("1a", None)] {
+            assert_eq!(label_number(l), n, "{l}");
+        }
+    }
+
+    #[test]
+    fn directions_printed_at_the_bottom_of_a_page_carry_to_the_next_page_last() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"G","questions":[]},"exams":[{"name":"G","sections":[
+            {"title":"","instructions":"Answer the questions using the Pictograph below."},
+            {"title":"XXII.","instructions":"Answer the questions using the Bar graph below."}],
+            "positions":[{"question":"q1","section":0}]}]}).to_string();
+        let c = DocContext { document: "d".into(), directions: vec![ContextDirection { text: "Answer the questions using the Pictograph below.".into(), page: 1, labels: vec!["45".into()], headings: Vec::new(), heading_page: None }] };
+        let next = c.clone().with_trailing(1, &reply);
+        let last = next.directions.last().unwrap();
+        assert_eq!(last.text, "Answer the questions using the Bar graph below.");
+        assert_eq!(last.headings, ["XXII."]);
+        assert_eq!(next.directions.len(), 2);
+        let only_mapped = serde_json::json!({"format":FORMAT,"exams":[{"sections":[{"title":"","instructions":"Solve."}],"positions":[{"question":"q1","section":0}]}]}).to_string();
+        assert_eq!(c.clone().with_trailing(1, &only_mapped), c, "a mapped section is already carried by after_page");
+    }
+
+    #[test]
+    fn a_single_matching_row_becomes_a_short_answer_with_every_option_and_no_key() {
+        let item = serde_json::json!({"type":"matching","stem":"13. Mass number","pairs":[{"left":"13. Mass number","right":""}],
+            "distractors":["A. protons + neutrons","B. protons","C. electrons"]});
+        let q = question(&item).unwrap();
+        assert!(q.stem.contains("13. Mass number") && q.stem.contains("Choices: A. protons + neutrons; B. protons; C. electrons"), "{}", q.stem);
+        match &q.kind { Kind::Short { sample } => assert!(sample.is_empty()), k => panic!("{k:?}") }
+        assert_eq!(q.explanation.as_deref(), Some(crate::model::KEYLESS_SENTINEL));
+        let none = serde_json::json!({"type":"matching","stem":"x","pairs":[{"left":"x","right":""}]});
+        assert!(question(&none).is_err(), "a lone row with no options has nothing to match");
+    }
+
+    #[test]
+    fn structure_problems_names_a_matching_item_without_its_left_column() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"W","questions":[
+            {"id":"q1","label":"1","type":"short-answer","stem":"Why?","suggestedAnswer":""},
+            {"id":"q2","label":"2","type":"matching","stem":"Match each term.","pairs":[],"distractors":["A. one","B. two"]},
+            {"id":"q3","label":"3","type":"matching","stem":"Match.","pairs":[{"left":"x","right":""},{"left":"y","right":""}],"distractors":["A","B"]}
+        ]}}).to_string();
+        let problems = structure_problems(&reply);
+        assert_eq!(problems.len(), 1);
+        assert_eq!((problems[0].0, problems[0].1.as_str()), (1, "2"));
+        assert_eq!(question_count(&reply), 3);
+    }
+
+    #[test]
+    fn a_matching_item_with_an_empty_stem_is_kept_by_its_pairs() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"Waves","questions":[
+            {"id":"q1","label":"1","type":"matching","stem":"","pairs":[{"left":"wave","right":""}],
+             "distractors":["a. transports energy","b. bending of waves around objects"]},
+            {"id":"q2","label":"2","type":"matching","stem":"","pairs":[{"left":"A","right":"1"},{"left":"B","right":"2"}]}]}}).to_string();
+        let got = import_text(&reply,None,1,"w").unwrap();
+        assert_eq!(got.doc.questions.len(), 2, "{:?}", got.warnings);
+        let row = &got.doc.questions[0];
+        assert!(row.stem.contains("wave") && row.stem.contains("Choices: a. transports energy; b. bending of waves around objects"), "{}", row.stem);
+        let list = &got.doc.questions[1];
+        assert_eq!(list.stem, UNRESOLVED_TASK, "pairs with no stem and no direction get no invented task");
+        assert!(matches!(&list.kind, Kind::Matching { pairs, .. } if pairs.len() == 2));
+        let none = serde_json::json!({"format":FORMAT,"bank":{"name":"W","questions":[
+            {"id":"q1","label":"1","type":"matching","stem":"","pairs":[]}]}}).to_string();
+        assert!(import_text(&none,None,1,"w").unwrap().doc.questions.is_empty(), "an empty matching item is still dropped");
+    }
+
+    #[test]
+    fn matching_without_a_printed_key_keeps_both_columns_unpaired() {
+        let reply = serde_json::json!({"format":FORMAT,"bank":{"name":"Bio","questions":[
+            {"id":"q1","label":"4","type":"matching","stem":"Match each term to its definition.",
+             "pairs":[{"left":"PCR","right":""},{"left":"Gel electrophoresis","right":""},{"left":"","right":"Separates DNA by size"}],
+             "distractors":["Copies DNA"]},
+            {"id":"q2","label":"5","type":"matching","stem":"Match.","pairs":[{"left":"A","right":"1"},{"left":"B","right":"2"}]}]}}).to_string();
+        let got = import_text(&reply,None,1,"w").unwrap();
+        let q = &got.doc.questions[0];
+        match &q.kind {
+            Kind::Matching { pairs, distractors } => {
+                assert_eq!(pairs.iter().map(|p| p.left.as_str()).collect::<Vec<_>>(), ["PCR", "Gel electrophoresis"]);
+                assert!(pairs.iter().all(|p| p.right.is_empty()), "the importer never pairs the columns");
+                assert_eq!(distractors, &["Copies DNA".to_string(), "Separates DNA by size".to_string()]);
+            }
+            k => panic!("{k:?}"),
+        }
+        assert!(crate::model::is_keyless(q));
+        assert!(!crate::model::is_keyless(&got.doc.questions[1]), "a printed key is kept");
     }
 
     #[test]
@@ -2216,6 +2477,53 @@ mod tests {
         // An arrowhead that pokes out of a tight box is part of the figure and joins it without a gap.
         let (_, h) = crop_dims(&worksheet_page(true), "[130, 100, 400, 400]");
         assert_eq!(h, 270 + 10 + 4 + 4, "the 10 px arrow is kept; the separate text line 18 rows up is not");
+    }
+
+    /// Every cropped question of an import gets a pending crop source: the page stored once, and
+    /// the rectangle the crop was actually cut from (after it followed connected ink), which is
+    /// exactly the size of the stored crop. A question without a figure gets none.
+    #[test]
+    fn an_import_records_where_each_crop_came_from() {
+        let mut img = image::load_from_memory(&worksheet_page(true)).unwrap().to_rgba8();
+        ink(&mut img, 500..800, 600..700);
+        let page = png_of(img);
+        let reply = r#"{"format":"queshion/ditto","formatVersion":"0.1.0","bank":{"name":"W","questions":[
+            {"id":"q1","label":"1","type":"short-answer","stem":"Describe the square.","figure":{"box":[130, 100, 400, 400],"alt":"a square"}},
+            {"id":"q2","label":"2","type":"true-false","stem":"Water is wet.","answer":true},
+            {"id":"q3","label":"3","type":"short-answer","stem":"Shade the bar.","figure":{"box":[600, 500, 700, 800],"alt":"a bar"}}]},
+            "exams":[],"report":{"unconverted":[],"notes":[]}}"#;
+        let got = import_text(reply, Some(&page), 1, "w").unwrap();
+        let mut pages = std::collections::HashSet::new();
+        let mut recorded = 0;
+        for q in &got.doc.questions {
+            let src = crate::store::pending_crop_source(&q.id);
+            let Some(img) = &q.image else {
+                assert!(src.is_none(), "{}: no figure, no crop source", q.stem);
+                continue;
+            };
+            let src = src.unwrap_or_else(|| panic!("{}: its crop source is recorded", q.stem));
+            recorded += 1;
+            assert_eq!(src.crop, img.file, "the source names the crop it cut");
+            assert_eq!((src.page.width, src.page.height), (1000, 1000), "the whole page is stored");
+            let [l, t, r, b] = src.rect;
+            assert_eq!((r - l, b - t), (img.width, img.height), "{}: the rectangle is the final crop's", q.stem);
+            pages.insert(src.page.file.clone());
+        }
+        assert_eq!(recorded, 2);
+        assert_eq!(pages.len(), 1, "the page is stored once for all its crops");
+        // the square's crop: its box plus the arrow above it and the clean margin
+        let square = got.doc.questions.iter().find(|q| q.stem.starts_with("Describe")).unwrap();
+        let rect = crate::store::pending_crop_source(&square.id).unwrap().rect;
+        assert!(rect[0] < 100 && rect[1] < 120 && rect[2] > 400 && rect[3] > 400, "{rect:?}");
+    }
+
+    #[test]
+    fn crop_rectangles_follow_a_scaled_down_stored_page() {
+        let stored = |w, h| crate::model::ImageRef { file: "media/p.webp".into(), width: w, height: h };
+        assert_eq!(rect_on_stored_page([100, 200, 300, 400], 1000, 2000, &stored(1000, 2000)), Some([100, 200, 300, 400]));
+        assert_eq!(rect_on_stored_page([100, 200, 300, 400], 8000, 4000, &stored(4000, 2000)), Some([50, 100, 150, 200]));
+        // a page the store turned (EXIF orientation) is not the same picture: nothing is recorded
+        assert_eq!(rect_on_stored_page([100, 200, 300, 400], 1000, 2000, &stored(2000, 1000)), None);
     }
 
     #[test]

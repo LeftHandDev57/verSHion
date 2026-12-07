@@ -1185,6 +1185,39 @@ impl Client {
         super::api::Credits::parse(&resp.json()).ok_or_else(|| ApiError::BadReply("credits".into()))
     }
 
+    /// `POST /billing/subscribe {plan}`: the Stripe Checkout page for a monthly plan.
+    pub async fn subscribe(&self, plan: &str) -> Result<String, ApiError> {
+        let resp = self.authed(Method::Post, "/billing/subscribe", Some(json_body(serde_json::json!({ "plan": plan })))).await?;
+        resp.json()["url"].as_str().map(str::to_string).ok_or_else(|| ApiError::BadReply("subscribe".into()))
+    }
+
+    /// `POST /billing/portal`: the Stripe customer portal (change or cancel the plan).
+    pub async fn portal(&self) -> Result<String, ApiError> {
+        let resp = self.authed(Method::Post, "/billing/portal", Some(json_body(serde_json::json!({})))).await?;
+        resp.json()["url"].as_str().map(str::to_string).ok_or_else(|| ApiError::BadReply("portal".into()))
+    }
+
+    /// One call to the issue reports (`/issues`, see `share::issues`): the answer comes back whole, whatever its
+    /// status, for `share::issues` to read (the server words its refusals for the person). It carries the device
+    /// token, which the admin routes ask for. `binary` keeps the answer as bytes (a screenshot).
+    pub(crate) async fn issues_call(&self, method: Method, path: &str, body: Option<serde_json::Value>, binary: bool) -> Result<Response, ApiError> {
+        let device = self.device_for(None);
+        let body = body.map(json_body);
+        let build = || {
+            let mut r = self.request(method, path, body.clone());
+            r.timeout = Some(std::time::Duration::from_secs(90));
+            if binary {
+                r.binary = true;
+                r.max_response = Some(8 * 1024 * 1024);
+            }
+            if let Some(d) = &device {
+                r.headers.push(("X-Device-Token".into(), d.clone()));
+            }
+            r
+        };
+        self.authed_raw(&build).await
+    }
+
     /// `GET /me`.
     pub async fn me(&self) -> Result<Me, ApiError> {
         self.me_with(false).await

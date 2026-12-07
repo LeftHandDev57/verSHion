@@ -578,6 +578,12 @@ impl App {
             self.qedit = None;
             return;
         }
+        // A draft set aside to buy credits opens again with its bank.
+        if self.qedit.is_none()
+            && let Some(d) = crate::parked::take_for(&mut self.parked_drafts, &bank_id)
+        {
+            self.qedit = Some(d);
+        }
         // A draft belonging to another bank never carries over.
         if self.qedit.as_ref().is_some_and(|d| d.bank_id != bank_id) {
             self.qedit = None;
@@ -595,6 +601,15 @@ impl App {
                     self.qedit = Some(qedit::Draft::from_question(bank_id.clone(), &q));
                 }
             }
+        }
+        // whether the editor's image row can offer "Make editable with AI" (cached, see airedraw)
+        if self.qedit.is_some() {
+            crate::airedraw::publish_ready(&ctx, &self.settings, self.ai_redraw.route_override);
+            // the redraw prices from the account server's price list (read with the balance)
+            if crate::airedraw::ready(&ctx) == Ok(crate::airedraw::RouteKind::Account) {
+                self.account.model.want_credits();
+            }
+            crate::airedraw::publish_prices(&ctx, self.account.model.credits.as_ref());
         }
         screens::desk_panel(ui, 20, |ui| {
             // Whether the page scrolled last frame: then its content keeps clear of the bar.
@@ -631,6 +646,9 @@ impl App {
         if let Some(d) = self.qedit.as_mut() {
             d.swap_figure_slot();
         }
+        // and the Adjust crop and Make editable with AI modals
+        self.draw_crop_adjust(&ctx);
+        self.draw_ai_redraw(&ctx);
         draw_topic_dialog(self, &ctx, key, &bank_id);
         draw_details_dialog(self, &ctx, key, &bank_id);
         // Headless/QA hook: VERSHION_TIDY=1 opens the bank's "Tidy stems" dialog once.

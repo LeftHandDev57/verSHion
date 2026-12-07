@@ -146,6 +146,17 @@ class ExecutionEvidenceTests(unittest.TestCase):
         self.assertEqual(len(h.figure_execution_evidence(page)['source_plot_binding_issues']),1)
         check['preview_png_sha256']=None
         self.assertEqual(len(h.figure_execution_evidence(page)['source_plot_binding_issues']),1)
+    def test_a_retried_figure_counts_the_unused_redraws_calls(self):
+        def execution(spec):
+            return {'protocol':'figure_execution_v1','observation':{'replies':[{}]},'selected_attempt':1,
+                    'attempts':[{'number':1,'spec':spec,'turns':[{'turn':1,'limit':8},{'turn':2,'limit':8}],'judge_turn':{}}]}
+        kept=execution({'id':'number-line'})
+        run={'spec':{'id':'number-line'},'executions':[kept],'retry':{'outcome':'passed','unused':{'executions':[execution({'id':'bar-chart'})]}}}
+        result=h.figure_execution_evidence({'figure_runs':[run]})
+        self.assertEqual((result['recorded_executions'],result['maker_turns'],result['judge_call_attempts'],result['observer_call_attempts']),(2,4,2,2))
+        self.assertEqual(result['selected_spec_mismatches'],[])
+        del run['retry']
+        self.assertEqual(h.figure_execution_evidence({'figure_runs':[run]})['recorded_executions'],1)
     def test_source_reinspection_preserves_full_input_then_two_derived_panels(self):
         reply={'attempt':2,'original_input_sha256':'original','input_image_sha256':['vision','upper','lower'],
                'image_derivations':[{'protocol':'source_reinspection_detail_v1','source_image':1,'output_image':2,'source_sha256':'vision','png_sha256':'upper'},

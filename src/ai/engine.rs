@@ -6,6 +6,32 @@ use super::*;
 const MAX_OUTPUT_TOKENS: u32 = 8192;
 /// The one larger limit a figure tool turn cut off at MAX_OUTPUT_TOKENS is retried with.
 const FIGURE_RETRY_OUTPUT_TOKENS: u32 = 32000;
+// A figure redraw sent straight to a provider (not through the hosted service) may need a long drawing
+// spec in one reply, such as a strand of thirty labelled bases; cut off at 8192 it fails the figure.
+const FIGURE_OUTPUT_TOKENS: u32 = 16384;
+// Confirmed by Ollama Cloud for this model. Its worksheet replies can exceed the redraw cap.
+const OLLAMA_DEEPSEEK_OUTPUT_TOKENS: u32 = 393216;
+
+/// A reply cut off at its output limit is asked once more with [`FIGURE_RETRY_OUTPUT_TOKENS`] only when
+/// that is larger than the limit it had (a model given a larger one to begin with keeps it).
+fn raises_output_limit(request: &Value) -> bool {
+    request.get("max_tokens").and_then(Value::as_u64).is_some_and(|n| n < FIGURE_RETRY_OUTPUT_TOKENS as u64)
+}
+
+fn output_tokens(cfg: &AiCfg) -> u32 {
+    let deepseek_on_ollama_cloud = cfg.model == "deepseek-v4.1-flash"
+        && (cfg.provider == "cloud"
+            || (cfg.provider == "custom" && cfg.base.trim_end_matches('/') == OLLAMA_CLOUD_BASE));
+    let direct_redraw = super::figure_clock::in_redraw()
+        && matches!(cfg.provider.as_str(), "custom" | "openrouter");
+    if deepseek_on_ollama_cloud {
+        OLLAMA_DEEPSEEK_OUTPUT_TOKENS
+    } else if direct_redraw {
+        FIGURE_OUTPUT_TOKENS
+    } else {
+        MAX_OUTPUT_TOKENS
+    }
+}
 
 pub(super) fn messages(turns: &[Turn], ollama: bool) -> Vec<Value> {
     turns.iter().map(|t| {
@@ -60,7 +86,7 @@ pub(super) fn body(cfg: &AiCfg, messages: Vec<Value>, temp: f64) -> Value {
         body["options"] = json!({"temperature":temp.clamp(0.0,1.0)});
         body.as_object_mut().unwrap().remove("temperature");
     } else {
-        body["max_tokens"] = json!(MAX_OUTPUT_TOKENS);
+        body["max_tokens"] = json!(output_tokens(cfg));
         match (cfg.output_mode, cfg.output.as_ref()) {
             (OutputMode::Schema, Some(s)) => {
                 body["response_format"] = s.response_format();
@@ -124,6 +150,7 @@ pub(super) fn body(cfg: &AiCfg, messages: Vec<Value>, temp: f64) -> Value {
 }
 
 pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> {
+    super::figure_clock::check()?;
     if let Some(op) = &cfg.operation {
         op.check()?;
     }
@@ -151,7 +178,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
     if cfg.provider == "account" && key.is_none() {
         return Err("Your sign-in has expired. Sign in again before continuing.".into());
     }
-    let result = post_json_async(&url, &body, key.as_deref()).await;
+    let result = post_json_step_async(&url, &body, key.as_deref(), cfg.step).await;
     let result = match result {
         Err(e)
             if cfg.provider == "openrouter"
@@ -166,7 +193,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
             // Some vision models require reasoning. Let that model use its default,
             // retaining the selected output schema, tools and provider privacy policy.
             body.as_object_mut().unwrap().remove("reasoning");
-            post_json_async(&url, &body, key.as_deref()).await
+            post_json_step_async(&url, &body, key.as_deref(), cfg.step).await
         }
         other => other,
     };
@@ -179,7 +206,7 @@ pub(super) async fn send(cfg: &AiCfg, mut body: Value) -> Result<Value, String> 
         {
             note_json_mode_refused(&target);
             body.as_object_mut().unwrap().remove("response_format");
-            post_json_async(&url, &body, key.as_deref()).await
+            post_json_step_async(&url, &body, key.as_deref(), cfg.step).await
         }
         other => other,
     }
@@ -242,7 +269,7 @@ pub(super) async fn chat_message_traced(cfg: &AiCfg, turns: &[Turn], temp: f64, 
     let mut reply = send(cfg, request.clone()).await?;
     // A long reply (holdout v12: a figure description of four graphs) can stop at the usual
     // output limit; it is asked once more with a larger one, as figure tool turns are.
-    if reply.pointer("/choices/0/finish_reason") == Some(&json!("length")) && request.get("max_tokens").is_some() {
+    if reply.pointer("/choices/0/finish_reason") == Some(&json!("length")) && raises_output_limit(&request) {
         request["max_tokens"] = json!(FIGURE_RETRY_OUTPUT_TOKENS);
         reply = send(cfg, request).await?;
     }
@@ -394,7 +421,7 @@ pub(super) async fn figure_traced(
     let mut raw = send(cfg, request.clone()).await?;
     // A figure built from many primitives (a six-panel set of graphs) can outrun the usual output
     // limit in one tool call; that turn is asked once more with a larger limit.
-    if raw.pointer("/choices/0/finish_reason") == Some(&json!("length")) && request.get("max_tokens").is_some() {
+    if raw.pointer("/choices/0/finish_reason") == Some(&json!("length")) && raises_output_limit(&request) {
         request["max_tokens"] = json!(FIGURE_RETRY_OUTPUT_TOKENS);
         raw = send(cfg, request).await?;
     }
@@ -480,7 +507,7 @@ fn figure_tools() -> Vec<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ai::tests::stub_relay;
+    use crate::ai::tests::{sent_step, stub_relay, stub_relay_heads};
 
     #[test]
     fn openrouter_gpt_sol_native_requests_use_supported_parameters() {
@@ -508,6 +535,29 @@ mod tests {
         assert_eq!(sent["provider"]["allow_fallbacks"], false);
         assert!(sent.get("temperature").is_none());
         assert!(sent.get("parallel_tool_calls").is_none());
+    }
+
+    #[test]
+    fn an_unlabelled_request_is_unchanged_and_a_step_adds_only_its_header() {
+        let reply = (200, json!({"choices":[{"message":{"content":"{}"},"finish_reason":"stop"}],"message":{"content":"{}"}}).to_string());
+        for provider in ["custom", "ollama", "workers"] {
+            let (base, server) = stub_relay_heads(vec![reply.clone(), reply.clone()]);
+            let cfg = AiCfg { provider: provider.into(), base, ..AiCfg::default() };
+            assert_eq!(cfg.step, None, "no step unless a stage sets one");
+            let turns = [Turn::new("user", "the same request")];
+            block_on(chat_message_traced(&cfg, &turns, 0.0, &mut None)).unwrap();
+            block_on(chat_message_traced(&cfg.with_step("convert"), &turns, 0.0, &mut None)).unwrap();
+            let seen = server.join().unwrap();
+            let ((plain_head, plain_body), (step_head, step_body)) = (&seen[0], &seen[1]);
+            // No step: no step header, and exactly the body `body` has always built.
+            assert_eq!(sent_step(plain_head), None, "{plain_head}");
+            assert_eq!(*plain_body, body(&cfg, messages(&turns, provider == "ollama"), 0.0).to_string());
+            // A step: the same body and the same headers in the same order, plus the one step header.
+            assert_eq!(sent_step(step_head).as_deref(), Some("convert"), "{step_head}");
+            assert_eq!(step_body, plain_body);
+            let step_line = |l: &&str| l.to_ascii_lowercase().starts_with("x-vershion-step:");
+            assert_eq!(step_head.lines().filter(|l| !step_line(l)).collect::<Vec<_>>(), plain_head.lines().collect::<Vec<_>>());
+        }
     }
     fn answer(text: &str) -> (u16, String) {
         (
@@ -728,7 +778,7 @@ mod tests {
         // Task metadata is already mapped here; missing-task recovery has its own
         // source-only tests. This test isolates parallel JSON repair/body preservation.
         let package=json!({"format":"queshion/ditto","formatVersion":"0.1.0","bank":{"name":"Chemistry","questions":[{"id":"q1","type":"short-answer","stem":"Name H₂O.","suggestedAnswer":"water"}]},"exams":[{"name":"Chemistry","sections":[{"title":"","instructions":"Use the source formula."}],"positions":[{"question":"q1","section":0}]}],"report":{"unconverted":[],"notes":[]}}).to_string();
-        let (base, h) = stub_relay(vec![answer("not JSON"), answer(&package), answer(&package)]);
+        let (base, h) = stub_relay_heads(vec![answer("not JSON"), answer(&package), answer(&package)]);
         let cfg = AiCfg {
             provider: "custom".into(),
             base,
@@ -752,6 +802,8 @@ mod tests {
             sent.iter()
                 .any(|(_, body)| body.contains("previous reply could not be used"))
         );
+        // Page reads and their format retry are all the convert step.
+        assert!(sent.iter().all(|(head, _)| sent_step(head).as_deref() == Some("convert")));
     }
 
     #[test]
@@ -834,6 +886,37 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(second["response_format"]["type"], "json_schema");
         assert_eq!(second["max_tokens"], 8192);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn a_direct_provider_figure_redraw_gets_the_larger_output_cap_and_nothing_else_does() {
+        use super::super::figure_clock::with_deadline;
+        let later = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let cap = |provider: &str| {
+            let cfg = AiCfg { provider: provider.into(), base: "http://x".into(), model: "m".into(), ..AiCfg::default() };
+            (body(&cfg, Vec::new(), 0.0)["max_tokens"].clone(), with_deadline(later, || body(&cfg, Vec::new(), 0.0)["max_tokens"].clone()).0)
+        };
+        assert_eq!(cap("custom"), (json!(8192), json!(16384)));
+        assert_eq!(cap("openrouter"), (json!(8192), json!(16384)));
+        assert_eq!(cap("workers"), (json!(8192), json!(8192)), "the hosted service keeps its per-call limit");
+    }
+
+    #[test]
+    fn ollama_cloud_deepseek_gets_the_larger_output_cap_for_transcription() {
+        let mut cfg = AiCfg {
+            provider: "cloud".into(),
+            base: OLLAMA_CLOUD_BASE.into(),
+            model: "deepseek-v4.1-flash".into(),
+            ..AiCfg::default()
+        };
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 393216);
+        cfg.provider = "custom".into();
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 393216);
+        cfg.base = "https://example.test/v1".into();
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 8192);
+        cfg.base = OLLAMA_CLOUD_BASE.into();
+        cfg.model = "gemma4:31b".into();
+        assert_eq!(body(&cfg, Vec::new(), 0.0)["max_tokens"], 8192);
     }
     #[test]
     fn unrelated_schema_error_is_not_retried_as_a_reasoning_error() {

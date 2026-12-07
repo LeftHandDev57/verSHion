@@ -68,6 +68,8 @@ struct Source {
     page: Option<Vec<u8>>,
     /// Conversion warnings remain readable in the source details, beyond the toast.
     notes: Vec<String>,
+    /// The verSHion server refused the last AI read for lack of credits (the Buy credits notice shows).
+    out_of_credits: bool,
 }
 
 /// The "Add a picture" dialog for one question of the import preview.
@@ -326,6 +328,7 @@ impl State {
             tex: None,
             page: None,
             notes: Vec::new(),
+            out_of_credits: false,
         });
     }
 
@@ -346,6 +349,7 @@ impl State {
             tex: None,
             page: None,
             notes: Vec::new(),
+            out_of_credits: false,
         });
     }
 }
@@ -530,6 +534,42 @@ fn provider_label(s: &crate::Settings) -> (String, bool) {
     (d.detail, d.leaves)
 }
 
+/// What a failed AI read leaves on its source: the line shown, and whether the verSHion server refused it for
+/// lack of credits (an explicit flag, so the Buy credits notice does not depend on how the line is worded).
+fn ai_failure(raw: &str) -> (String, bool) {
+    match raw.find(vershion_ai_core::OUT_OF_CREDITS) {
+        Some(at) => (raw[at..].to_string(), true),
+        None => (format!("The AI couldn't read that: {raw}"), false),
+    }
+}
+
+/// The server refused a page for lack of credits (the notice above Convert with AI).
+fn credits_refused(st: &State) -> bool {
+    st.sources.iter().any(|s| s.out_of_credits && matches!(s.status, Status::NeedsAi(_)))
+}
+
+/// Tests: one photo being converted, the AI read finishing with `err`, through `poll_ai` as the app runs it.
+/// Returns the source's line and whether the Buy credits notice shows.
+#[cfg(test)]
+pub(crate) fn fail_a_read_for_test(app: &mut crate::App, err: String) -> (String, bool) {
+    with_state(|st| {
+        st.sources.clear();
+        st.push_photo("page 1", "Photo", "image/png", vec![0x89, b'P', b'N', b'G']);
+        st.sources[0].status = Status::Converting;
+    });
+    app.import_file = Some(ImportFile { name: "page 1".into(), mime: "image/png".into(), bytes: vec![] });
+    app.ai_busy = true;
+    app.ai.finish_for_test(crate::ai::AiCfg::default(), Err(err));
+    app.poll_ai();
+    with_state(|st| {
+        let line = match &st.sources[0].status {
+            Status::NeedsAi(Some(e)) => e.clone(),
+            _ => String::new(),
+        };
+        (line, credits_refused(st))
+    })
+}
+
 impl crate::App {
     /// Kicks off the AI conversion of the staged file (background thread in ai.rs).
     pub fn begin_ai_convert(&mut self, ctx: &egui::Context) {
@@ -562,7 +602,7 @@ impl crate::App {
                 }
                 if c.doc.questions.is_empty() { Err("The AI found no questions in it.".to_string()) } else { Ok(c.doc) }
             }
-            Err(e) => Err(format!("The AI couldn't read that: {e}")),
+            Err(e) => Err(e),
         };
         let mut err = None;
         with_state(|st| {
@@ -582,14 +622,20 @@ impl crate::App {
                     s.page = s.image.take().map(|f| f.bytes);
                     s.tex = None;
                 }
-                Err(e) => {
+                Err(raw) => {
+                    let (e, credits) = ai_failure(&raw);
                     s.notes = notes.clone();
                     s.status = Status::NeedsAi(Some(e.clone()));
+                    s.out_of_credits = credits;
                     st.ai_all = false;
                     err = Some(e);
                 }
             }
         });
+        // the account balance moved (pages spent, or a refusal for lack of credits): read it again
+        if crate::ai::AiCfg::from(&self.settings).provider == "account" {
+            self.account.model.refresh_credits();
+        }
         if let Some(e) = err {
             self.toast_err(e);
         } else if let Some(n) = notes.iter().find(|n| !n.contains("cropped from the page")) {
@@ -612,6 +658,7 @@ fn start_next_ai(app: &mut crate::App, st: &mut State, ctx: &egui::Context) {
         return;
     }
     s.status = Status::Converting;
+    s.out_of_credits = false;
     app.import_file = s.image.clone();
     app.import_name = s.name.clone();
     app.begin_ai_convert(ctx);
@@ -663,6 +710,16 @@ impl crate::App {
             // Headless test hook: VERSHION_IMPORT_FILES=<path>[:<path>...] stages files once.
             if let Ok(v) = crate::env_var("VERSHION_IMPORT_FILES") {
                 add_paths(self, &mut st, std::env::split_paths(&v).collect());
+            }
+            // QA hook: VERSHION_IMPORT_FAIL=<message> shows each staged photo as if the AI had refused it so.
+            if let Ok(m) = crate::env_var("VERSHION_IMPORT_FAIL") {
+                for s in &mut st.sources {
+                    if matches!(s.status, Status::NeedsAi(_)) {
+                        let (line, credits) = ai_failure(&m);
+                        s.status = Status::NeedsAi(Some(line));
+                        s.out_of_credits = credits;
+                    }
+                }
             }
             // QA hook: VERSHION_PASTE=<file> opens the paste box holding that file's text.
             if let Ok(p) = crate::env_var("VERSHION_PASTE") {
@@ -1787,6 +1844,32 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
                 .hint_text("Anything the AI should know? (optional)"),
         );
         ui.add_space(6.0);
+        // On the verSHion server, what this batch costs: a credit a page after the month's free pages.
+        if crate::ai::AiCfg::from(&app.settings).provider == "account" {
+            app.account.model.want_credits();
+            let credits = app.account.model.credits.clone();
+            // the server refused the last page for lack of credits: say so, and what is still free
+            if credits_refused(st) {
+                let (left, of) = match &credits {
+                    Some(crate::share::api::Credits::Counted { free: Some(f), .. }) => (Some(f.import_pages_left), Some(f.import_pages)),
+                    _ => (None, None),
+                };
+                if out_of_credits_notice(ui, &import_out_of_credits_text(left, of)) {
+                    // the Account panel, with the plans and packs (the import waits here)
+                    app.account.open();
+                    app.screen = crate::Screen::Account;
+                }
+                ui.add_space(6.0);
+            }
+            let (per_page, free_left) = match &credits {
+                Some(c @ crate::share::api::Credits::Counted { import_per_page, .. }) => (import_per_page.unwrap_or(1), c.free_pages_left()),
+                _ => (1, None),
+            };
+            if !matches!(credits, Some(crate::share::api::Credits::Unlimited)) {
+                ui.label(theme::muted(import_cost_line(pending, per_page, free_left)).size(12.5));
+                ui.add_space(4.0);
+            }
+        }
         if crate::pageshell::primary(ui, "Convert with AI").clicked() {
             if pending > 20 && crate::ai::AiCfg::from(&app.settings).is_relay() {
                 app.toast_err("Convert at most 20 photos or PDF pages at a time. Remove the extra pages and convert them in another batch.");
@@ -1802,6 +1885,49 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
             kit::pill(ui, "Converted", theme::accent_faded(), theme::ink());
         });
         ui.label(theme::muted("Check the new questions in the preview.").size(12.0));
+    }
+}
+
+/// What the free tier still covers, under an import's out-of-credits notice.
+pub fn import_out_of_credits_text(free_left: Option<i64>, free_allowance: Option<i64>) -> String {
+    match (free_left, free_allowance) {
+        (Some(n), _) if n > 0 => format!("Your free tier still covers {n} {} this month: convert at most {n} at a time to stay free, or buy credits for more.", if n == 1 { "page" } else { "pages" }),
+        (Some(_), Some(of)) => format!("Your {of} free import pages this month are used. Buy credits to convert more."),
+        _ => "Buy credits to convert more pages.".to_string(),
+    }
+}
+
+/// The out-of-credits notice (the Import screen's): the owner's heading, `detail`, and Buy credits.
+/// True when Buy credits was pressed.
+pub fn out_of_credits_notice(ui: &mut egui::Ui, detail: &str) -> bool {
+    let col = crate::kit::warn_col();
+    let mut buy = false;
+    egui::Frame::new()
+        .fill(col.gamma_multiply(0.10))
+        .stroke(egui::Stroke::new(1.0, col.gamma_multiply(0.6)))
+        .corner_radius(egui::CornerRadius::same(crate::kit::R_FIELD))
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(vershion_ai_core::OUT_OF_CREDITS).family(theme::bold_family()).size(13.5).color(col));
+            ui.add(egui::Label::new(theme::text(detail).size(12.5)).wrap());
+            ui.add_space(6.0);
+            buy = crate::kit::primary_button(ui, "Buy credits").clicked();
+        });
+    buy
+}
+
+/// "N pages · N credits" for an import on the verSHion server: the month's free pages (`free_left`,
+/// when known) pay first, then `per_page` credits a page.
+pub fn import_cost_line(pages: usize, per_page: i64, free_left: Option<i64>) -> String {
+    let pages_i = pages as i64;
+    let free = free_left.unwrap_or(0).clamp(0, pages_i);
+    let credits = (pages_i - free) * per_page;
+    let p = if pages == 1 { "1 page".to_string() } else { format!("{pages} pages") };
+    let c = if credits == 1 { "1 credit".to_string() } else { format!("{credits} credits") };
+    match free_left {
+        Some(left) if free > 0 && credits == 0 => format!("{p} · free ({} free pages left this month after this)", left - free),
+        Some(_) if free > 0 => format!("{p} · {c} ({free} free {} this month)", if free == 1 { "page" } else { "pages" }),
+        _ => format!("{p} · {c}"),
     }
 }
 
@@ -2519,6 +2645,10 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
         return;
     }
     let total = picked.len();
+    // where each imported crop came from, so the teacher can adjust it from the question editor
+    if let Err(e) = crate::store::keep_crop_sources(picked.iter().map(|q| &q.id)) {
+        app.toast_err(format!("Couldn't save where the figure crops came from: {e}"));
+    }
     let existing = st.dest.clone().filter(|id| app.store.bank(id).is_some());
     let (bank_id, bank_name) = if let Some(id) = existing {
         let b = app.store.banks.iter_mut().find(|b| b.id == id).expect("checked");
@@ -3431,6 +3561,43 @@ fn history(app: &mut crate::App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_out_of_credits_notice_says_what_the_free_tier_still_covers_and_offers_credits() {
+        use egui_kittest::kittest::Queryable;
+        use super::{import_out_of_credits_text, out_of_credits_notice};
+        assert_eq!(import_out_of_credits_text(Some(3), Some(20)), "Your free tier still covers 3 pages this month: convert at most 3 at a time to stay free, or buy credits for more.");
+        assert_eq!(import_out_of_credits_text(Some(0), Some(20)), "Your 20 free import pages this month are used. Buy credits to convert more.");
+        assert_eq!(import_out_of_credits_text(None, None), "Buy credits to convert more pages.");
+        let mut first = true;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(360.0, 300.0)).build_ui_state(move |ui, pressed: &mut bool| {
+            if std::mem::take(&mut first) {
+                super::theme::setup(ui.ctx());
+                ui.ctx().request_repaint();
+                return;
+            }
+            if out_of_credits_notice(ui, &import_out_of_credits_text(Some(3), Some(20))) {
+                *pressed = true;
+            }
+        }, false);
+        h.run();
+        assert!(h.query_by_label(vershion_ai_core::OUT_OF_CREDITS).is_some());
+        assert!(h.query_by_label_contains("still covers 3 pages").is_some());
+        h.get_by_label("Buy credits").click();
+        h.run();
+        assert!(*h.state(), "Buy credits is a working button");
+    }
+
+    #[test]
+    fn the_import_cost_line_counts_free_pages_first_then_a_credit_a_page() {
+        use super::import_cost_line;
+        assert_eq!(import_cost_line(3, 1, None), "3 pages · 3 credits");
+        assert_eq!(import_cost_line(1, 1, None), "1 page · 1 credit");
+        assert_eq!(import_cost_line(3, 1, Some(20)), "3 pages · free (17 free pages left this month after this)");
+        assert_eq!(import_cost_line(8, 1, Some(5)), "8 pages · 3 credits (5 free pages this month)");
+        assert_eq!(import_cost_line(4, 1, Some(0)), "4 pages · 4 credits");
+        assert_eq!(import_cost_line(2, 2, Some(1)), "2 pages · 2 credits (1 free page this month)", "the server's per-page price");
+    }
+
     #[test]
     fn all_conversion_reasons_stay_readable_and_wrap_in_a_narrow_details_pane() {
         use egui_kittest::{kittest::Queryable, Harness};

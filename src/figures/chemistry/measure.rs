@@ -105,7 +105,7 @@ fn volume_params() -> Vec<ParamDef> {
         ParamDef::text("title", "Chart title text", ""),
         ParamDef::choice("marks", "Smallest marks", &VOL_MARKS, "Automatic"),
         ParamDef::choice("numbered", "Numbered every", &VOL_NUMS, "Automatic"),
-        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL"),
+        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL").hint("The unit written on the scale and in the reading. When copying a printed figure, use the unit it prints (mL and cm³ are different labels)."),
         magnify::show_param(&MAG3, "Instrument only"),
         magnify::marks_param(),
         title_style(false),
@@ -358,7 +358,7 @@ fn disp_params() -> Vec<ParamDef> {
         ParamDef::text("lab_after", "Under the second cylinder", "After"),
         ParamDef::choice("marks", "Smallest marks", &VOL_MARKS, "Automatic"),
         ParamDef::choice("numbered", "Numbered every", &VOL_NUMS, "Automatic"),
-        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL"),
+        ParamDef::choice("unit", "Unit", &["mL", "cm³"], "mL").hint("The unit written on the scale and in the reading. When copying a printed figure, use the unit it prints (mL and cm³ are different labels)."),
         magnify::show_param(&["Cylinders only", "Cylinders and magnifiers"], "Cylinders only"),
         magnify::marks_param(),
         answer_param("Answer key (before, after and the object's volume)"),
@@ -431,7 +431,7 @@ fn syringe_params() -> Vec<ParamDef> {
     vec![
         ParamDef::choice("show", "Show", &["Syringe only", "With flask and stand"], "With flask and stand"),
         ParamDef::choice("size", "Gas syringe size", &["50 cm³", "100 cm³"], "100 cm³"),
-        ParamDef::choice("unit", "Unit", &["cm³", "mL"], "cm³"),
+        ParamDef::choice("unit", "Unit", &["cm³", "mL"], "cm³").hint("The unit written on the scale and in the reading. When copying a printed figure, use the unit it prints (mL and cm³ are different labels)."),
         ParamDef::float("volume", "Volume of gas", 0.0, 100.0, 0.1, 43.6),
         ParamDef::bool("answer", "Answer key", false)
             .hint("The volume is printed under the figure."),
@@ -725,6 +725,8 @@ fn mass_params() -> Vec<ParamDef> {
         ParamDef::choice("pan", "On the pan", &super::readings_b7::PANS, "Nothing"),
         super::readings_b7::marbles_param(),
         ParamDef::float("mass", "Mass (g)", 0.0, 610.0, 0.01, 24.73),
+        ParamDef::bool("beam_units", "Unit g after each beam's last number", false).hint("Triple beam: prints 100 g, 500 g and 10 g at the beam ends, as many printed balances do"),
+        ParamDef::bool("beam_stand", "Post and pointer beside the beams", true).hint("Beams only: off draws just the three beams with their scales and riders, for a source that shows no post, stand or pointer"),
         ParamDef::choice("places", "Digital decimal places", &super::readings_b7::MASS_PLACES, "0.01"),
         ParamDef::text("title", "Chart title text", ""),
         magnify::show_param(&["Instrument and magnifier", "Instrument only", "Beams only"], "Instrument only"),
@@ -733,6 +735,9 @@ fn mass_params() -> Vec<ParamDef> {
         title_style(false),
     ]
 }
+
+/// A beam scale number, with the unit after the beam's last number when the source prints it.
+fn beam_label(v: i64, unit: bool) -> String { if unit { format!("{v} g") } else { v.to_string() } }
 
 /// Where the triple beam balance's own frame sits on the canvas.
 const MASS_OX: f64 = 16.0;
@@ -772,14 +777,14 @@ fn mass_render(p: &Params) -> String {
             path.push_str(&format!(" H{:.2} V{:.2} H{:.2} Z", ox + 596.0, oy + yb + 24.0, ox + 236.0));
             d.path(&path, "#fff", INK, 2.0);
             let m = (range / lab_step).round() as i64;
-            for k in 0..=m { tx(&mut d, bx(k as f64 * lab_step, range), oy + ly, 10.0, "middle", INK, false, &format!("{}", (k as f64 * lab_step).round() as i64)); }
+            for k in 0..=m { tx(&mut d, bx(k as f64 * lab_step, range), oy + ly, 10.0, "middle", INK, false, &beam_label((k as f64 * lab_step).round() as i64, k == m && p.b("beam_units"))); }
         }
         d.rect(ox + 236.0, oy + 218.0, 360.0, 24.0, "#fff", INK, 2.0);
         for k in 0..=100 {
             let x = bx(k as f64 / 10.0, 10.0);
             let (len, sw) = if k % 10 == 0 { (10.0, 1.4) } else if k % 5 == 0 { (7.0, 1.0) } else { (4.5, 1.0) };
             d.line(x, oy + 218.0, x, oy + 218.0 + len, INK, sw);
-            if k % 10 == 0 { tx(&mut d, x, oy + 239.0, 9.0, "middle", INK, false, &format!("{}", k / 10)); }
+            if k % 10 == 0 { tx(&mut d, x, oy + 239.0, 9.0, "middle", INK, false, &beam_label(k / 10, k == 100 && p.b("beam_units"))); }
         }
         d.rect(ox + 647.0, oy + 212.0, 10.0, 42.0, "#fff", INK, 2.0);
         d.path(&format!("M{:.2} {:.2} H{:.2} L{:.2} {:.2} L{:.2} {:.2} H{:.2}", ox + 596.0, oy + 122.0, ox + 618.0, ox + 640.0, oy + 182.0, ox + 618.0, oy + 242.0, ox + 596.0), "none", INK, 2.0);
@@ -814,8 +819,10 @@ fn mass_render(p: &Params) -> String {
     let foot = if p.b("answer") { vec![format!("Mass: {} g", num(mass, places))] } else { vec![] };
     if p.s("mag_show") == "Beams only" && triple {
         let (_, _, body) = magnify::inner(&d.finish());
-        let mut c = Doc::new(460.0, 150.0);
-        c.raw(&format!(r#"<g transform="translate(-232 -124)">{body}</g>"#));
+        // Without the stand the window starts at the beams' left end and stops at their right end.
+        let (x0, w, h) = if p.b("beam_stand") { (232.0, 460.0, 150.0) } else { (MASS_OX + 235.0, 366.0, 146.0) };
+        let mut c = Doc::new(w, h);
+        c.raw(&format!(r#"<g transform="translate(-{x0} -124)">{body}</g>"#));
         return wrap(p, c.finish(), &foot);
     }
     let svg = if triple { magnify::compose_fixed(p, d.finish(), &focus, (1080.0, 332.0), (914.0, 166.0), 50.4, crop) } else { magnify::compose(p, d.finish(), &[focus], false) };

@@ -2446,3 +2446,13 @@ fn imported_second_stress_reexports_its_drawn_time() {
     let reopened = crate::figures::share::link_params(&def, changed, crate::figures::share::version(&link));
     assert_eq!(spec_for(ID, &reopened).params["dist2_time"].as_f64(), Some(28.0));
 }
+
+#[test]
+fn notes_off_draws_the_graph_without_the_reaction_line_or_caption() {
+    let on = all_text(&svg_of(&[]));
+    assert!(on.contains("Reaction:") && on.contains("schematic"), "defaults keep both");
+    let off_svg = svg_of(&[b("notes", false)]);
+    let off = all_text(&off_svg);
+    assert!(!off.contains("Reaction:") && !off.contains("schematic"), "{off}");
+    assert!(off_svg.contains("<path") && off.contains("Concentration"), "the graph itself stays");
+}

@@ -5,7 +5,8 @@ use super::jobs;
 use super::policy::{self, Caller, CallerInput, Limits, Outcome};
 use crate::blobs::BlobStore;
 use super::request::{self, MAX_BODY_BYTES};
-use super::store::{AiStore, Usage};
+use super::fingerprint;
+use super::store::{AiStore, Turn, Usage};
 use super::upstream::{self, ModelOut, Upstream, Transport};
 use axum::{
     Router,
@@ -26,6 +27,7 @@ const NO_UPSTREAM: &str = "This deployment has no AI provider key.";
 pub const AI_SERVICE_PATH: &str = "/ai/service";
 pub const AI_CREDITS_PATH: &str = "/ai/credits";
 pub const AI_IMPORT_PATH: &str = "/ai/import";
+pub const AI_OUTCOME_PATH: &str = "/ai/outcome";
 
 /// Who a pool session token belongs to. The real one arrives with the auth port (phase 3).
 pub trait Authenticator: Send + Sync {
@@ -45,6 +47,8 @@ pub struct AiState<T: Transport> {
     pub limits: Limits,
     /// Absent: every model call answers 503 ai_not_configured.
     pub upstream: Option<Upstream>,
+    /// The model each priced service's session runs on.
+    pub models: super::upstream::ServiceModels,
     pub transport: T,
     pub auth: Box<dyn Authenticator>,
     pub relay_key: Option<String>,
@@ -190,32 +194,56 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
         Ok(m) => m,
         Err(e) => return err(400, "bad_request", &e),
     };
-    // A signed-in account must be inside a service session it paid for; the session's call budget replaces the hourly cap.
+    let mut max_tokens = request::clamp_max_tokens(body.get("max_tokens"), st.limits.max_out_tokens);
+    // A signed-in account must be inside a service session it paid for; the session's call budget replaces the hourly
+    // cap. The call, an import's token reservation and a figure session's free-redraw check (by the server's own
+    // fingerprints of the turn's pictures) are one step, so parallel turns cannot slip between them.
     let mut session: Option<String> = None;
+    let mut reserved = 0;
     if who.credited && st.credits {
         let now = st.now();
-        match st.store(|s| policy::take_session(s, &who.user_id, body.get("session"), now)) {
-            Ok(id) => session = Some(id),
+        let turn = Turn { fingerprints: fingerprint::of_turn(&messages), input_tokens: fingerprint::estimate_input_tokens(&messages), max_tokens };
+        match st.store(|s| policy::take_turn(s, &who.user_id, body.get("session"), &turn, now)) {
+            Ok((id, taken)) => {
+                session = Some(id);
+                reserved = taken.reserved;
+                max_tokens = taken.max_tokens;
+            }
             Err(o) => return respond(o),
         }
     }
     let now = st.now();
     if let Some(over) = st.store(|s| policy::check_quota(s, &st.limits, &who.user_id, session.is_some(), now)) {
+        if let Some(id) = &session {
+            st.store(|s| s.call_failed(id, reserved).ok());
+        }
         return respond(over);
     }
-    let max_tokens = request::clamp_max_tokens(body.get("max_tokens"), st.limits.max_out_tokens);
     let temperature = request::clamp_temperature(body.get("temperature"));
 
-    let out = upstream::call_model_with_options(&st.transport, or, &messages, max_tokens, temperature, &options).await;
+    // A priced session runs on its service's model (import, figure, figure_strong); anything else on the upstream's own.
+    let service = session.as_deref().and_then(|id| st.store(|s| s.session_service(id).ok().flatten()));
+    let model = service.as_deref().and_then(|s| st.models.for_service(s));
+    let out = upstream::call_model_routed(&st.transport, or, model, &messages, max_tokens, temperature, &options).await;
     let reply = match out {
         ModelOut::Ok(r) => r,
-        ModelOut::Failed => return err(502, "model_failed", "The model call failed. Try again."),
-        ModelOut::Empty => return err(502, "model_failed", "The model returned no text."),
+        failed => {
+            // no answer: the turn's token reservation goes back
+            if let Some(id) = &session {
+                st.store(|s| s.call_failed(id, reserved).ok());
+            }
+            return match failed {
+                ModelOut::Empty => err(502, "model_failed", "The model returned no text."),
+                _ => err(502, "model_failed", "The model call failed. Try again."),
+            };
+        }
     };
     // A usage row that fails to write must not cost the caller an answer they already paid for.
     let booked = st.store(|s| -> rusqlite::Result<()> {
         if let Some(id) = &session {
-            s.call_answered(id)?;
+            // what the reply used replaces the reservation; with no usage block, the reservation stands
+            let used = if reply.usage_reported { (reply.in_tokens + reply.out_tokens).ceil() as i64 } else { reserved };
+            s.call_answered_with(id, used, reserved)?;
         }
         s.record(&who.user_id, &Usage { kind: "chat", in_tokens: reply.in_tokens, out_tokens: reply.out_tokens, cost_usd: reply.cost_usd, session: session.as_deref() }, st.now())
     });
@@ -223,6 +251,20 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
         tracing::error!("ai: could not record usage");
     }
     respond(Outcome::json(200, reply.reply))
+}
+
+/// `POST /ai/outcome`: how a redraw session ended (see `policy::report_outcome`).
+async fn outcome<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState<T>>>, method: Method, headers: HeaderMap, body: Bytes) -> Response {
+    let who = match prelude(&st, &method, AI_OUTCOME_PATH, &Method::POST, &headers) {
+        Ok(w) => w,
+        Err(r) => return r,
+    };
+    let body = match read_object(&body) {
+        Ok(b) => Value::Object(b),
+        Err(r) => return r,
+    };
+    let now = st.now();
+    respond(st.store(|s| policy::report_outcome(s, &st.limits, &body, &who, now)))
 }
 
 /// `POST /ai/import`. A signed-in account is on credits and may not use the unpriced job.
@@ -271,6 +313,7 @@ pub fn router<T: Transport + Send + Sync + 'static>(state: Arc<AiState<T>>) -> R
         .route(AI_HEALTH_PATH, any(health::<T>))
         .route(AI_CREDITS_PATH, any(credits::<T>))
         .route(AI_SERVICE_PATH, any(service::<T>))
+        .route(AI_OUTCOME_PATH, any(outcome::<T>))
         .route(AI_PATH, any(chat::<T>))
         // Scan payloads include base64 images and legitimately exceed Axum's
         // default 2 MiB. The request parser still enforces each image's own cap.
@@ -333,8 +376,9 @@ mod tests {
         db::migrate(&mut c, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations")).unwrap();
         let mut st = AiState {
             conn: Mutex::new(c),
-            limits: Limits { weekly_credits: 10, ..Limits::default() },
+            limits: Limits::default(),
             upstream: Some(Upstream { model: "or/test-model".into(), ..Upstream::openrouter("or-secret-key") }),
+            models: super::super::upstream::ServiceModels::none(),
             transport: Fake { script: Mutex::new(script.into()), seen: Mutex::new(vec![]) },
             auth: Box::new(HeaderAuth),
             relay_key: Some("k".repeat(32)),
@@ -427,7 +471,7 @@ mod tests {
         let (status,first,_)=w.send("POST",AI_SERVICE_PATH,Some(body.clone()),user).await;
         assert_eq!(status,200); assert_eq!(first["capabilities"]["structured_outputs"],true); assert_eq!(first["capabilities"]["tools"],true);
         let (_,again,_)=w.send("POST",AI_SERVICE_PATH,Some(body),user).await;
-        assert_eq!(first["session"],again["session"]); assert_eq!(again["left"],8);
+        assert_eq!(first["session"],again["session"]); assert_eq!(again["left"],0, "free pages; nothing else to spend"); assert_eq!(again["free_units"],3);
         let mut chat=say(); chat["session"]=first["session"].clone(); chat["response_format"]=vershion_ai_core::figure_pick().response_format();
         chat["model"]=json!("client-cannot-select"); chat["provider"]=json!({"data_collection":"allow"});
         assert_eq!(w.chat(chat,user).await.0,200);
@@ -574,17 +618,49 @@ mod tests {
         assert_eq!((s, b["error"]["code"].as_str()), (402, Some("session_required")));
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": "0".repeat(32) }), &u1).await.1["error"]["code"], "session_exhausted");
         assert_eq!(w.upstream_calls(), 0);
+        assert_eq!(w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "handwriting", "pages": 2 })), &u1).await.1["error"]["code"], "insufficient_credits", "no weekly allowance any more");
+        w.st.store(|s| s.ledger("u1", 10, "purchase", "cs_1", MON, None).unwrap());
 
-        let (s, started, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "import", "pages": 4, "credits": 0 })), &u1).await;
+        let (s, started, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "handwriting", "pages": 2, "credits": 0 })), &u1).await;
         assert_eq!((s, &started["credits"], &started["left"]), (200, &json!(2), &json!(8)));
         let session = started["session"].as_str().unwrap().to_string();
         let (s, ..) = w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await;
         assert_eq!(s, 200);
         let report = w.st.store(|s| s.cost_by_service(0).unwrap());
-        assert_eq!((report[0].service.as_str(), report[0].sessions, report[0].calls), ("import", 1, 1));
+        assert_eq!((report[0].service.as_str(), report[0].sessions, report[0].calls), ("handwriting", 1, 1));
         let (_, bal, _) = w.send("GET", AI_CREDITS_PATH, None, &u1).await;
-        assert_eq!((&bal["allowance"], &bal["used"], &bal["left"]), (&json!(10), &json!(2), &json!(8)));
+        assert_eq!((&bal["packs"], &bal["total"]), (&json!(8), &json!(8)));
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &[("x-user", "u2")]).await.0, 402, "a session belongs to its account");
+    }
+
+    #[tokio::test]
+    async fn a_priced_session_runs_on_its_services_model_and_a_no_fit_report_refunds_it() {
+        let w = world(vec![Ok(good("drawn")), Ok(good("read")), Ok(good("other"))], |st| {
+            st.models = super::super::upstream::ServiceModels { import: Some("haiku-m".into()), figure: Some("inkling-m".into()), figure_strong: Some("sonnet-m".into()) };
+        });
+        let u1 = [("x-user", "u1")];
+        w.st.store(|s| s.ledger("u1", 10, "purchase", "cs_1", MON, None).unwrap());
+        let (s, strong, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "figure_strong" })), &u1).await;
+        assert_eq!((s, &strong["credits"], &strong["paid"]), (200, &json!(5), &json!(5)));
+        let session = strong["session"].as_str().unwrap().to_string();
+        assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await.0, 200);
+        let (_, import, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "import", "pages": 2 })), &u1).await;
+        assert_eq!((&import["credits"], &import["free_units"]), (&json!(0), &json!(2)), "free pages first");
+        assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": import["session"] }), &u1).await.0, 200);
+        let (_, hw, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "handwriting", "pages": 1 })), &u1).await;
+        assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": hw["session"] }), &u1).await.0, 200);
+        let models: Vec<String> = w.st.transport.seen.lock().unwrap().iter().map(|b| b["model"].as_str().unwrap_or("").to_string()).collect();
+        assert_eq!(models, ["sonnet-m", "haiku-m", "or/test-model"], "each service on its model; others on the upstream's");
+        // the app reports a no fit: the 5 credits come back once, and the session is closed
+        let (s, r, _) = w.send("POST", AI_OUTCOME_PATH, Some(json!({ "session": session, "outcome": "no_fit" })), &u1).await;
+        assert_eq!((s, &r["refunded"], &r["credits"]), (200, &json!(true), &json!(5)));
+        assert_eq!(w.send("POST", AI_OUTCOME_PATH, Some(json!({ "session": session, "outcome": "no_fit" })), &u1).await.0, 409);
+        assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await.0, 402, "closed");
+        assert_eq!(w.st.store(|s| s.purchased_balance("u1").unwrap()), 9, "the 5 back; the handwriting page stays paid");
+        let (_, bal, _) = w.send("GET", AI_CREDITS_PATH, None, &u1).await;
+        assert_eq!(bal["free_month"]["import_pages"]["left"], 18);
+        assert_eq!(bal["free_month"]["redraws"]["left"], 3);
+        assert_eq!(bal["services"]["figure_strong"]["credits"], 5);
     }
 
     #[tokio::test]

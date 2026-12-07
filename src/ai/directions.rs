@@ -69,6 +69,7 @@ pub(super) async fn review(
     page_no: usize,
     context: Option<&crate::ditto::DocContext>,
 ) -> (String, Option<DirectionReviewTrace>) {
+    let cfg = &cfg.with_step("directions");
     let original_exams = crate::ditto::json_object(&raw)
         .and_then(|v| v.get("exams").cloned())
         .unwrap_or(Value::Null);
