@@ -29,6 +29,8 @@ pub struct NewSession<'a> {
     pub plan: i64,
     pub plan_grant: Option<&'a str>,
     pub calls_allowed: i64,
+    /// Tokens (in + out) the session may use; None: no token budget (only import sessions have one).
+    pub tokens_allowed: Option<i64>,
     pub pages: i64,
     pub now: i64,
     pub expires_at: i64,
@@ -539,15 +541,15 @@ impl<'a> AiStore<'a> {
     pub fn start_session(&mut self, s: &NewSession) -> rusqlite::Result<bool> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let inserted = tx.execute(
-            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units, trial_credits, plan_credits, plan_grant, entitle_state)
-             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12, ?9, ?10, ?15, ?16
+            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units, trial_credits, plan_credits, plan_grant, entitle_state, tokens_allowed)
+             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12, ?9, ?10, ?15, ?16, ?17
              WHERE (?11 = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE principal = ?2) >= ?11)
                AND (?12 = 0 OR (SELECT COALESCE(SUM(free_units), 0) FROM ai_sessions WHERE principal = ?2 AND service = ?3 AND created_at >= ?13 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?12 <= ?14)
                AND (?9 = 0 OR COALESCE((SELECT credits FROM credit_grants WHERE principal = ?2 AND kind = 'trial' AND starts_at <= ?7 AND expires_at > ?7), 0)
                      - (SELECT COALESCE(SUM(trial_credits), 0) FROM ai_sessions WHERE principal = ?2 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) >= ?9)
                AND (?10 = 0 OR COALESCE((SELECT credits FROM credit_grants WHERE id = ?15 AND principal = ?2 AND kind = 'plan' AND starts_at <= ?7 AND expires_at > ?7), 0)
                      - (SELECT COALESCE(SUM(plan_credits), 0) FROM ai_sessions WHERE plan_grant = ?15 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) >= ?10)",
-            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.trial, s.plan, s.paid, s.free_units, s.month_start, s.free_cap, s.plan_grant, s.entitle_state],
+            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.trial, s.plan, s.paid, s.free_units, s.month_start, s.free_cap, s.plan_grant, s.entitle_state, s.tokens_allowed],
         )?;
         tx.execute(
             "INSERT INTO credit_ledger (id, principal, delta, kind, ref, at)
@@ -568,17 +570,40 @@ impl<'a> AiStore<'a> {
     }
 
     /// Takes one model call from the session's budget; false when it is not this principal's, expired or used up.
+    /// Takes one model call from the session's budget; false when it is not this principal's, expired, or its
+    /// calls or tokens are used up.
     pub fn take_call(&self, id: &str, principal: &str, now: i64) -> rusqlite::Result<bool> {
         let n = self.conn.execute(
-            "UPDATE ai_sessions SET calls_used = calls_used + 1 WHERE id = ?1 AND principal = ?2 AND expires_at > ?3 AND calls_used < calls_allowed",
+            "UPDATE ai_sessions SET calls_used = calls_used + 1 WHERE id = ?1 AND principal = ?2 AND expires_at > ?3 AND calls_used < calls_allowed
+               AND (tokens_allowed IS NULL OR tokens_used < tokens_allowed)",
             params![id, principal, now],
         )?;
         Ok(n == 1)
     }
 
     pub fn call_answered(&self, id: &str) -> rusqlite::Result<()> {
-        self.conn.execute("UPDATE ai_sessions SET calls_ok = calls_ok + 1 WHERE id = ?1", [id])?;
+        self.call_answered_with(id, 0)
+    }
+
+    /// An answered call, with the tokens (in + out) it used counted against the session's token budget.
+    pub fn call_answered_with(&self, id: &str, tokens: i64) -> rusqlite::Result<()> {
+        self.conn.execute("UPDATE ai_sessions SET calls_ok = calls_ok + 1, tokens_used = tokens_used + ?2 WHERE id = ?1", params![id, tokens.max(0)])?;
         Ok(())
+    }
+
+    /// True when this principal's live import session refused a call because its calls or tokens are used up
+    /// (not because it expired or is someone else's): the "budget used up" answer.
+    pub fn import_budget_spent(&self, id: &str, principal: &str, now: i64) -> rusqlite::Result<bool> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT 1 FROM ai_sessions WHERE id = ?1 AND principal = ?2 AND service = 'import' AND expires_at > ?3 AND outcome IS NULL
+                   AND (calls_used >= calls_allowed OR (tokens_allowed IS NOT NULL AND tokens_used >= tokens_allowed))",
+                params![id, principal, now],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
     }
     pub fn jobs_since(&self, principal: &str, since: i64) -> rusqlite::Result<i64> {
         self.conn.query_row("SELECT COUNT(*) FROM ai_jobs WHERE principal = ?1 AND created_at >= ?2", params![principal, since], |r| r.get(0))
@@ -659,7 +684,7 @@ mod tests {
 
     /// `paid` from the packs; the rest from the first-month credits.
     fn session<'a>(id: &'a str, credits: i64, paid: i64, now: i64) -> NewSession<'a> {
-        NewSession { id, principal: "u1", service: "import", credits, paid, trial: credits - paid, plan: 0, plan_grant: None, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, free_units: 0, month_start: MON, free_cap: 0, entitle_state: 0 }
+        NewSession { id, principal: "u1", service: "import", credits, paid, trial: credits - paid, plan: 0, plan_grant: None, calls_allowed: 3, tokens_allowed: None, pages: 1, now, expires_at: now + 3_600_000, free_units: 0, month_start: MON, free_cap: 0, entitle_state: 0 }
     }
 
     #[test]

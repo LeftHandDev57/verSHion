@@ -1218,7 +1218,7 @@ mod tests {
             let mut s = AiStore::new(c);
             let g = s.active_plan(user, at).unwrap().unwrap();
             let id = s.new_id().unwrap();
-            let sess = crate::ai::store::NewSession { id: &id, principal: user, service: "handwriting", credits: n, paid: 0, trial: 0, plan: n, plan_grant: Some(&g.id), calls_allowed: 1, pages: 1, now: at, expires_at: at + 1, free_units: 0, month_start: 0, free_cap: 0, entitle_state: 0 };
+            let sess = crate::ai::store::NewSession { id: &id, principal: user, service: "handwriting", credits: n, paid: 0, trial: 0, plan: n, plan_grant: Some(&g.id), calls_allowed: 1, tokens_allowed: None, pages: 1, now: at, expires_at: at + 1, free_units: 0, month_start: 0, free_cap: 0, entitle_state: 0 };
             assert!(s.start_session(&sess).unwrap());
             s.call_answered(&id).unwrap();
         });

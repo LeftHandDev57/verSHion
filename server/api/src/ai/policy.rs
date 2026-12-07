@@ -27,6 +27,39 @@ pub struct Limits {
     pub trial_days: i64,
     /// The paid monthly plans the balance offers (the same list billing sells).
     pub plans: Vec<Plan>,
+    /// An import session's model calls per page, sized to a crop-only page (`import_budget`).
+    pub import_calls_per_page: i64,
+    /// Calls an import session gets beyond its pages (a retry for a short import).
+    pub import_calls_extra: i64,
+    /// An import session's tokens (in + out) per page, sized to a crop-only page.
+    pub import_tokens_per_page: i64,
+}
+
+/// The defaults (2026-12-07), from the measured Haiku crop-only import runs: a page takes about 1 convert call,
+/// 1 directions call, up to about 3 scope or box-review calls and an occasional repair, about 4 calls and 70k
+/// tokens on average. 6 calls covers the worst ordinary page (1 + 1 + 3 + 1), 2 more per session cover one retry,
+/// and 90k tokens is about 30% over the average. A full figure redraw needs far more on both, so it runs out.
+pub const IMPORT_CALLS_PER_PAGE: i64 = 6;
+pub const IMPORT_CALLS_EXTRA: i64 = 2;
+pub const IMPORT_TOKENS_PER_PAGE: i64 = 90_000;
+
+impl Limits {
+    /// (model calls, tokens) an import session of `pages` pages may use.
+    pub fn import_budget(&self, pages: i64) -> (i64, i64) {
+        let pages = pages.max(1);
+        (pages * self.import_calls_per_page + self.import_calls_extra, pages * self.import_tokens_per_page)
+    }
+
+    /// The calls and the token budget (None: none) a session of `service` gets.
+    pub fn session_budget(&self, service: Service, pages: i64) -> (i64, Option<i64>) {
+        match service {
+            Service::Import => {
+                let (calls, tokens) = self.import_budget(pages);
+                (calls, Some(tokens))
+            }
+            other => (other.calls(pages), None),
+        }
+    }
 }
 
 impl Default for Limits {
@@ -34,6 +67,7 @@ impl Default for Limits {
         Self {
             max_image_bytes: 4 * 1024 * 1024, max_out_tokens: 8192, chat_per_hour: 120, import_per_day: 20, daily_usd: 5.0, max_pages: 20,
             free_import_pages_month: 20, free_redraws_month: 3, refunds_per_day: 5, trial_credits: 40, trial_days: 30, plans: default_plans(),
+            import_calls_per_page: IMPORT_CALLS_PER_PAGE, import_calls_extra: IMPORT_CALLS_EXTRA, import_tokens_per_page: IMPORT_TOKENS_PER_PAGE,
         }
     }
 }
@@ -329,6 +363,7 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
         }
     };
     let month_start = utc_month_start(now);
+    let (calls, tokens) = lim.session_budget(service, pages);
     let free_cap = service.free_kind().map(|k| lim.free_month(k)).unwrap_or(0);
     // A shipped figure request (an admin marked it fixed in the issues panel) may make this redraw free: decided by
     // the server from the picture at the first chat turn (`check_free_redraw`), never from the request body.
@@ -372,13 +407,13 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
                 let id = match &operation { Some(id) => id.clone(), None => store.new_id()? };
                 let expires_at = now + service.ttl_ms();
                 let s = NewSession {
-                    id: &id, principal: &who.user_id, service: service.id(), credits: 0, paid: 0, trial: 0, plan: 0, plan_grant: None, calls_allowed: service.calls(pages), pages, now, expires_at,
+                    id: &id, principal: &who.user_id, service: service.id(), credits: 0, paid: 0, trial: 0, plan: 0, plan_grant: None, calls_allowed: calls, tokens_allowed: tokens, pages, now, expires_at,
                     free_units: 0, month_start, free_cap, entitle_state: 2,
                 };
                 if store.start_session(&s)? {
                     return Ok(Outcome::json(
                         200,
-                        json!({ "session": id, "credits": 0, "paid": 0, "trial": 0, "plan": 0, "left": b.total(), "purchased": purchased, "calls": service.calls(pages), "expires_at": expires_at,
+                        json!({ "session": id, "credits": 0, "paid": 0, "trial": 0, "plan": 0, "left": b.total(), "purchased": purchased, "calls": calls, "tokens": tokens, "expires_at": expires_at,
                                 "free_units": 0, "free_month_left": month_left, "refund_on_no_fit": service.reports_outcome(), "free_redraw_pending": true }),
                     ));
                 }
@@ -398,13 +433,13 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             let expires_at = now + service.ttl_ms();
             let grant = b.plan.as_ref().filter(|_| plan > 0).map(|g| g.id.clone());
             let s = NewSession {
-                id: &id, principal: &who.user_id, service: service.id(), credits, paid, trial, plan, plan_grant: grant.as_deref(), calls_allowed: service.calls(pages), pages, now, expires_at,
+                id: &id, principal: &who.user_id, service: service.id(), credits, paid, trial, plan, plan_grant: grant.as_deref(), calls_allowed: calls, tokens_allowed: tokens, pages, now, expires_at,
                 free_units, month_start, free_cap, entitle_state: if promised { 1 } else { 0 },
             };
             if store.start_session(&s)? {
                 return Ok(Outcome::json(
                     200,
-                    json!({ "session": id, "credits": credits, "paid": paid, "trial": trial, "plan": plan, "left": b.total() - credits, "purchased": purchased - paid, "calls": service.calls(pages), "expires_at": expires_at,
+                    json!({ "session": id, "credits": credits, "paid": paid, "trial": trial, "plan": plan, "left": b.total() - credits, "purchased": purchased - paid, "calls": calls, "tokens": tokens, "expires_at": expires_at,
                             "free_units": free_units, "free_month_left": month_left - free_units, "refund_on_no_fit": service.reports_outcome() }),
                 ));
             }
@@ -425,6 +460,11 @@ pub fn take_session(store: &mut AiStore, user: &str, given: Option<&Value>, now:
     };
     match store.take_call(id, user, now) {
         Ok(true) => Ok(id.to_string()),
+        Ok(false) if store.import_budget_spent(id, user, now).unwrap_or(false) => Err(Outcome::err(
+            402,
+            "import_budget_used",
+            "This import's AI budget for these pages is used up. Convert any pages left in a new import.",
+        )),
         Ok(false) => Err(Outcome::err(402, "session_exhausted", "This AI session has ended or used its calls. Start the service again.")),
         Err(_) => {
             tracing::error!("ai: session store unavailable");
@@ -622,6 +662,46 @@ mod tests {
         assert_eq!(start_service(&mut s, &lim(), &json!({ "service": "figure" }), &poor, true, T + 1).status, 402);
         // the stronger model is never on the promise
         assert!(!s.live_entitlement("u2").unwrap());
+    }
+
+    /// Deploy blocker 2: an import session's calls and tokens are capped on the server, sized to a crop-only page
+    /// and scaled by its pages, so an old desktop build or a web client cannot run full figure redraws inside a
+    /// 1-credit-a-page import. Past the budget, a call is refused with its own message.
+    #[test]
+    fn an_import_session_has_a_crop_only_budget_of_calls_and_tokens() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "u1", T);
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 2 }), T);
+        assert_eq!((&o.body["calls"], &o.body["tokens"]), (&json!(2 * 6 + 2), &json!(2 * 90_000)), "{}", o.body);
+        let id = o.body["session"].as_str().unwrap().to_string();
+        // a crop-only page: a convert, directions and three box reviews, about 70k tokens
+        for _ in 0..5 {
+            assert_eq!(take_session(&mut s, "u1", Some(&json!(id)), T + 1).unwrap(), id);
+            s.call_answered_with(&id, 14_000).unwrap();
+        }
+        // a full figure redraw's long turns run the tokens out well before the calls
+        assert!(take_session(&mut s, "u1", Some(&json!(id)), T + 2).is_ok());
+        s.call_answered_with(&id, 120_000).unwrap();
+        let refused = take_session(&mut s, "u1", Some(&json!(id)), T + 3).unwrap_err();
+        assert_eq!((refused.status, refused.body["error"]["code"].as_str()), (402, Some("import_budget_used")));
+        assert_eq!(refused.body["error"]["message"], "This import's AI budget for these pages is used up. Convert any pages left in a new import.");
+        // and the calls: a 1-page import gets 8
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T);
+        let one = o.body["session"].as_str().unwrap().to_string();
+        for _ in 0..8 {
+            assert!(take_session(&mut s, "u1", Some(&json!(one)), T + 4).is_ok());
+            s.call_answered_with(&one, 100).unwrap();
+        }
+        assert_eq!(take_session(&mut s, "u1", Some(&json!(one)), T + 5).unwrap_err().body["error"]["code"], "import_budget_used");
+        // an expired import says so as before; a redraw has no token budget
+        assert_eq!(take_session(&mut s, "u1", Some(&json!(one)), T + Service::Import.ttl_ms() + 1).unwrap_err().body["error"]["code"], "session_exhausted");
+        let fig = svc(&mut s, &w, json!({ "service": "figure" }), T);
+        assert_eq!((&fig.body["calls"], &fig.body["tokens"]), (&json!(40), &Value::Null));
+        let f = fig.body["session"].as_str().unwrap().to_string();
+        assert!(take_session(&mut s, "u1", Some(&json!(f)), T + 6).is_ok());
+        s.call_answered_with(&f, 1_000_000).unwrap();
+        assert!(take_session(&mut s, "u1", Some(&json!(f)), T + 7).is_ok(), "no token cap on a redraw");
     }
 
     #[test]

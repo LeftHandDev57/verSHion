@@ -228,7 +228,7 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
     // A usage row that fails to write must not cost the caller an answer they already paid for.
     let booked = st.store(|s| -> rusqlite::Result<()> {
         if let Some(id) = &session {
-            s.call_answered(id)?;
+            s.call_answered_with(id, (reply.in_tokens + reply.out_tokens).ceil() as i64)?;
         }
         s.record(&who.user_id, &Usage { kind: "chat", in_tokens: reply.in_tokens, out_tokens: reply.out_tokens, cost_usd: reply.cost_usd, session: session.as_deref() }, st.now())
     });

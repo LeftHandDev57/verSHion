@@ -26,14 +26,15 @@ pub struct ServiceModels {
     pub figure_strong: Option<String>,
 }
 
-pub const DEFAULT_IMPORT_MODEL: &str = "claude-haiku-5-5";
+// As CheaperInference's catalog spells them (ci_models_2026-12-02.json): a dot in "5.5"; no "claude-haiku-5-5" exists there.
+pub const DEFAULT_IMPORT_MODEL: &str = "claude-haiku-5.5";
 pub const DEFAULT_FIGURE_MODEL: &str = "inkling-2-small";
-pub const DEFAULT_FIGURE_STRONG_MODEL: &str = "claude-sonnet-5-5";
+pub const DEFAULT_FIGURE_STRONG_MODEL: &str = "claude-sonnet-5.5";
 
 impl ServiceModels {
     /// The owner's defaults, spelled for the upstream (OpenRouter puts the vendor first).
     pub fn defaults(upstream: &str) -> ServiceModels {
-        let anthropic = |m: &str| if upstream == "openrouter" { format!("anthropic/{}", m.replacen("-5-5", "-5.5", 1)) } else { m.to_string() };
+        let anthropic = |m: &str| if upstream == "openrouter" { format!("anthropic/{m}") } else { m.to_string() };
         ServiceModels { import: Some(anthropic(DEFAULT_IMPORT_MODEL)), figure: Some(DEFAULT_FIGURE_MODEL.to_string()), figure_strong: Some(anthropic(DEFAULT_FIGURE_STRONG_MODEL)) }
     }
     /// None everywhere: every service on the upstream's own model (tests, a keyless relay).

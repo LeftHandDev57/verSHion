@@ -87,6 +87,16 @@ impl Config {
         if let Some(n) = nonneg_int(get("AI_FREE_REDRAWS_MONTH")) {
             limits.free_redraws_month = n;
         }
+        // an import session's budget (calls and tokens per page, calls beyond the pages): see `policy::import_budget`
+        if let Some(n) = nonneg_int(get("AI_IMPORT_CALLS_PER_PAGE")).filter(|n| *n > 0) {
+            limits.import_calls_per_page = n;
+        }
+        if let Some(n) = nonneg_int(get("AI_IMPORT_CALLS_EXTRA")) {
+            limits.import_calls_extra = n;
+        }
+        if let Some(n) = nonneg_int(get("AI_IMPORT_TOKENS_PER_PAGE")).filter(|n| *n > 0) {
+            limits.import_tokens_per_page = n;
+        }
         if let Some(n) = nonneg_int(get("AI_REFUNDS_PER_DAY")) {
             limits.refunds_per_day = n;
         }
@@ -210,9 +220,10 @@ mod tests {
     #[test]
     fn each_priced_service_runs_on_its_own_model_with_the_owners_defaults() {
         let c = cfg(&[("CHEAPERINFERENCE_API_KEY", "ci")]);
-        assert_eq!(c.models.for_service("import"), Some("claude-haiku-5-5"));
+        // CheaperInference's own spelling (its catalog, 2026-12-02): "claude-haiku-5.5", never "claude-haiku-5-5"
+        assert_eq!(c.models.for_service("import"), Some("claude-haiku-5.5"));
         assert_eq!(c.models.for_service("figure"), Some("inkling-2-small"));
-        assert_eq!(c.models.for_service("figure_strong"), Some("claude-sonnet-5-5"));
+        assert_eq!(c.models.for_service("figure_strong"), Some("claude-sonnet-5.5"));
         assert_eq!(c.models.for_service("grade"), None, "other services keep the upstream's model");
         let o = cfg(&[("AI_UPSTREAM", "openrouter"), ("OPENROUTER_API_KEY", "or")]);
         assert_eq!((o.models.for_service("import"), o.models.for_service("figure_strong")), (Some("anthropic/claude-haiku-5.5"), Some("anthropic/claude-sonnet-5.5")));
@@ -226,6 +237,13 @@ mod tests {
         assert_eq!((d.limits.free_import_pages_month, d.limits.free_redraws_month, d.limits.refunds_per_day, d.limits.trial_credits, d.limits.trial_days), (20, 3, 5, 40, 30));
         let c = cfg(&[("AI_FREE_IMPORT_PAGES_MONTH", "0"), ("AI_FREE_REDRAWS_MONTH", "5"), ("AI_REFUNDS_PER_DAY", "x"), ("AI_TRIAL_CREDITS", "0"), ("AI_TRIAL_DAYS", "14")]);
         assert_eq!((c.limits.free_import_pages_month, c.limits.free_redraws_month, c.limits.refunds_per_day, c.limits.trial_credits, c.limits.trial_days), (0, 5, 5, 0, 14));
+        // the import budget: crop-only defaults, set by the environment, never zero calls or tokens a page
+        assert_eq!((d.limits.import_calls_per_page, d.limits.import_calls_extra, d.limits.import_tokens_per_page), (6, 2, 90_000));
+        assert_eq!(d.limits.import_budget(3), (20, 270_000));
+        let b = cfg(&[("AI_IMPORT_CALLS_PER_PAGE", "8"), ("AI_IMPORT_CALLS_EXTRA", "0"), ("AI_IMPORT_TOKENS_PER_PAGE", "120000")]);
+        assert_eq!(b.limits.import_budget(2), (16, 240_000));
+        let z = cfg(&[("AI_IMPORT_CALLS_PER_PAGE", "0"), ("AI_IMPORT_TOKENS_PER_PAGE", "-5")]);
+        assert_eq!((z.limits.import_calls_per_page, z.limits.import_tokens_per_page), (6, 90_000), "0 or nonsense keeps the default");
     }
 
     #[test]
