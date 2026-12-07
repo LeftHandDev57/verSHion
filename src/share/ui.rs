@@ -823,7 +823,47 @@ fn credits_block(ui: &mut Ui, m: &mut AccountModel) {
         Some(super::api::Credits::Unlimited) => {
             ui.label(theme::muted("This server does not count credits: the hosted AI is not limited for you.").size(12.5));
         }
-        Some(super::api::Credits::Counted { purchased, left, allowance }) => {
+        Some(super::api::Credits::Counted { free, detail: Some(d), .. }) => {
+            // every bucket in the order it is spent, then the ways to add to them
+            if let Some(f) = free {
+                ui.label(theme::text(format!(
+                    "This month: {} of {} free import pages and {} of {} free AI redraws left.",
+                    f.import_pages_left, f.import_pages, f.redraws_left, f.redraws
+                )).size(13.5));
+            }
+            for line in balance_lines(&d) {
+                ui.label(theme::text(line).size(13.5));
+            }
+            if d.plan.as_ref().is_some_and(|p| p.payment_failed) {
+                ui.label(egui::RichText::new("Your plan's last payment failed: update your card in Manage plan.").size(12.5).color(theme::bad()));
+            }
+            ui.add_space(4.0);
+            let buy = format!("{}/account/credits.html", m.base_url().trim_end_matches('/'));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing.x = 10.0;
+                if d.subscribed() {
+                    if pageshell::outline(ui, "Manage plan").on_hover_text("Change or cancel your monthly plan").clicked() {
+                        m.open_billing(None);
+                    }
+                } else {
+                    for (id, usd, credits) in &d.plans {
+                        if pageshell::outline(ui, &plan_label(id, *usd, *credits)).on_hover_text("A monthly plan: its credits each month, replacing last month's").clicked() {
+                            m.open_billing(Some(id.clone()));
+                        }
+                    }
+                }
+                if pageshell::outline(ui, "Buy credits").on_hover_text("One-off packs that never expire").clicked() {
+                    crate::platform::open_url(&buy);
+                }
+            });
+        }
+        Some(super::api::Credits::Counted { purchased, left, allowance, free, .. }) => {
+            if let Some(f) = free {
+                ui.label(theme::text(format!(
+                    "This month: {} of {} free import pages and {} of {} free AI redraws left.",
+                    f.import_pages_left, f.import_pages, f.redraws_left, f.redraws
+                )).size(13.5));
+            }
             // the balance and the way to add to it share a row (they wrap together on a narrow card)
             let buy = format!("{}/account/credits.html", m.base_url().trim_end_matches('/'));
             ui.horizontal_wrapped(|ui| {
@@ -837,6 +877,48 @@ fn credits_block(ui: &mut Ui, m: &mut AccountModel) {
         }
     }
     ui.add_space(8.0);
+}
+
+/// "Plan A · $5/month · 125 credits".
+pub fn plan_label(id: &str, usd: i64, credits: i64) -> String {
+    format!("Plan {} · ${usd}/month · {credits} credits", id.to_uppercase())
+}
+
+/// A day as "6 Jan 2027", from Unix milliseconds counted in UTC.
+pub fn short_date(ms: i64) -> String {
+    let days = ms.div_euclid(86_400_000);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    format!("{d} {} {y}", MONTHS[(m - 1) as usize])
+}
+
+/// The account's credit buckets in spending order, one sentence each.
+pub fn balance_lines(d: &super::api::Balance) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Some((left, credits, until)) = d.trial {
+        out.push(format!("First month: {left} of {credits} credits left, until {}.", short_date(until)));
+    }
+    if let Some(p) = &d.plan {
+        let name = p.id.as_deref().map(|i| format!("Plan {}", i.to_uppercase())).unwrap_or_else(|| "Your plan".into());
+        let when = match (p.period_end, p.cancel_at_period_end, p.status.as_deref()) {
+            (_, _, Some("canceled")) => " (cancelled)".to_string(),
+            (Some(e), true, _) => format!(", ends {}", short_date(e)),
+            (Some(e), false, _) => format!(", renews {}", short_date(e)),
+            _ => String::new(),
+        };
+        out.push(format!("{name}: {} of {} credits left this month{when}.", p.left, p.credits));
+    }
+    out.push(format!("Packs: {} credits (they never expire).", d.packs.max(0)));
+    out.push(format!("You can spend {} credits now.", d.total));
+    out
 }
 
 fn status_page(ui: &mut Ui, m: &mut AccountModel, in_page: bool, delete_link: bool) {
@@ -1242,5 +1324,33 @@ mod alpha_note_tests {
         h.run();
         assert!(!h.get_by_label("Connect").accesskit_node().is_disabled(), "typed: Connect is live");
         assert!(h.query_by_label("Paste the address your school gives you, then press Connect.").is_some());
+    }
+}
+
+#[cfg(test)]
+mod balance_text_tests {
+    use super::super::api::{Balance, PlanState};
+
+    #[test]
+    fn the_balance_reads_bucket_by_bucket_in_spending_order() {
+        assert_eq!(super::short_date(1_798_761_600_000), "1 Jan 2027");
+        assert_eq!(super::short_date(951_782_400_000), "29 Feb 2000");
+        assert_eq!(super::plan_label("a", 5, 125), "Plan A · $5/month · 125 credits");
+        let d = Balance {
+            trial: Some((12, 40, 1_798_761_600_000)),
+            plan: Some(PlanState { id: Some("b".into()), credits: 350, left: 300, period_end: Some(1_798_761_600_000), status: Some("active".into()), cancel_at_period_end: false, payment_failed: false }),
+            packs: 125,
+            total: 437,
+            plans: vec![],
+        };
+        assert_eq!(super::balance_lines(&d), [
+            "First month: 12 of 40 credits left, until 1 Jan 2027.",
+            "Plan B: 300 of 350 credits left this month, renews 1 Jan 2027.",
+            "Packs: 125 credits (they never expire).",
+            "You can spend 437 credits now.",
+        ]);
+        let ending = Balance { plan: Some(PlanState { cancel_at_period_end: true, ..d.plan.clone().unwrap() }), trial: None, ..d.clone() };
+        assert_eq!(super::balance_lines(&ending)[0], "Plan B: 300 of 350 credits left this month, ends 1 Jan 2027.");
+        assert_eq!(super::balance_lines(&Balance { packs: -4, ..Default::default() }), ["Packs: 0 credits (they never expire).", "You can spend 0 credits now."]);
     }
 }

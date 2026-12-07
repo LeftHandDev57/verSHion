@@ -191,15 +191,35 @@ pub fn build_message(env: &MailEnv, to: &str, subject: &str, text: &str) -> Resu
 
 /// One plain-text mail to one address. Errors keep the server's class, never the address or the text.
 pub fn send_raw(env: &MailEnv, to: &str, subject: &str, text: &str) -> Result<(), String> {
+    send_with(env, to, subject, text, None)
+}
+
+/// [`send_raw`] with an optional attachment (file name, bytes, MIME type): an issue report's picture.
+pub fn send_with(env: &MailEnv, to: &str, subject: &str, text: &str, attachment: Option<(&str, &[u8], &str)>) -> Result<(), String> {
     if env.log_mode {
         env.assert_safe()?;
-        tracing::info!("[dev mail] to={to} subject={subject}\n{text}");
+        tracing::info!("[dev mail] to={to} subject={subject} attachment={}\n{text}", attachment.map(|a| a.1.len()).unwrap_or(0));
         return Ok(());
     }
     if !env.smtp {
         return Err("mail not configured".into());
     }
-    let msg = build_message(env, to, subject, text)?;
+    let msg = match attachment {
+        None => build_message(env, to, subject, text)?,
+        Some((name, bytes, mime)) => {
+            use lettre::message::{Attachment, MultiPart, SinglePart};
+            let name_h = header_value(if env.from_name.is_empty() { FROM_NAME_DEFAULT } else { &env.from_name });
+            let from = Mailbox::new(Some(name_h), header_value(&env.from).parse().map_err(|_| "mail: bad sender address".to_string())?);
+            let to_box = Mailbox::new(None, header_value(to).replace(['<', '>'], "").parse().map_err(|_| "mail: bad recipient address".to_string())?);
+            let kind = ContentType::parse(mime).unwrap_or(ContentType::parse("application/octet-stream").map_err(|_| "mail: bad attachment type".to_string())?);
+            Message::builder()
+                .from(from)
+                .to(to_box)
+                .subject(header_value(subject))
+                .multipart(MultiPart::mixed().singlepart(SinglePart::plain(text.replace("\r\n", "\n"))).singlepart(Attachment::new(name.to_string()).body(bytes.to_vec(), kind)))
+                .map_err(|_| "mail: could not build the message".to_string())?
+        }
+    };
     let creds = Credentials::new(env.username.clone(), env.password.clone());
     let b = match env.tls.unwrap_or(Tls::Implicit) {
         Tls::Implicit => SmtpTransport::relay(&env.host),

@@ -230,6 +230,9 @@ Retention: jobs deleted after `AI_JOB_TTL_HOURS` (default 72) by the existing ho
 Chosen model billing is the account's, so an open endpoint is a drain risk. Per principal:
 
 - `AI_CHAT_PER_HOUR` (default 120 turns), `AI_IMPORT_PER_DAY` (default 20 jobs).
+- Rust server: an import session's budget, scaled by its pages: `AI_IMPORT_TOKENS_PER_PAGE` (default 150000
+  tokens in + out a page), `AI_IMPORT_CALLS_PER_PAGE` (default 8), `AI_IMPORT_CALLS_EXTRA` (default 2 a session).
+  Past either, a call is refused with `import_budget_used`.
 - Rate Limiting binding where available, `ai_usage` counting as the durable fallback.
 - Hard cap `AI_DAILY_NEURONS` (default 50 000 ≈ 2 000 pages at the measured 23 neurons/page); above
   it the relay answers 429 `quota_exhausted` until UTC midnight.

@@ -427,6 +427,218 @@ pub fn list_dir(sub: &str) -> Vec<String> {
     with_backend(|b| b.list(sub))
 }
 
+// ---------- side tables keyed by question id ----------
+//
+// Per-question data kept apart from `Question` (no schema change): small JSON maps from question
+// id to a value. A missing or unreadable file reads as empty; a write happens only when an entry
+// changes, under one lock, so pages imported at once cannot drop each other's entries.
+
+static SIDE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// A side table; empty when the file is missing or unreadable.
+pub fn load_side_in<T: DeserializeOwned>(backend: &dyn Backend, doc: &str) -> std::collections::BTreeMap<Id, T> {
+    backend.read_doc(doc).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+pub fn save_side_in<T: Serialize>(backend: &dyn Backend, doc: &str, table: &std::collections::BTreeMap<Id, T>) -> Result<(), String> {
+    let bytes = serde_json::to_vec(table).map_err(|e| e.to_string())?;
+    backend.write_doc(doc, &bytes)
+}
+
+/// Sets (`Some`) or removes (`None`) entries of a side table in one write, skipped when nothing
+/// changes (entries compare by their JSON).
+pub fn set_side_in<T: Serialize + DeserializeOwned + Clone>(backend: &dyn Backend, doc: &str, entries: &[(Id, Option<T>)]) -> Result<(), String> {
+    let _guard = SIDE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut table: std::collections::BTreeMap<Id, T> = load_side_in(backend, doc);
+    let mut changed = false;
+    for (qid, value) in entries {
+        let now = table.get(qid).and_then(|v| serde_json::to_value(v).ok());
+        if now == value.as_ref().and_then(|v| serde_json::to_value(v).ok()) {
+            continue;
+        }
+        changed = true;
+        match value {
+            Some(v) => table.insert(qid.clone(), v.clone()),
+            None => table.remove(qid),
+        };
+    }
+    if changed { save_side_in(backend, doc, &table) } else { Ok(()) }
+}
+
+/// Side table of the pictures a question had before "Make editable" replaced them with a
+/// generated figure, so "Back to original" can restore them. Nothing ever deletes media files, so
+/// the originals stay on disk.
+pub const ORIGINALS_DOC: &str = "originals.json";
+
+pub type Originals = std::collections::BTreeMap<Id, crate::model::ImageRef>;
+
+/// The originals table; empty when the file is missing or unreadable.
+pub fn load_originals_in(backend: &dyn Backend) -> Originals {
+    load_side_in(backend, ORIGINALS_DOC)
+}
+
+pub fn save_originals_in(backend: &dyn Backend, table: &Originals) -> Result<(), String> {
+    save_side_in(backend, ORIGINALS_DOC, table)
+}
+
+/// The original picture recorded for one question.
+pub fn original_image(qid: &Id) -> Option<crate::model::ImageRef> {
+    with_backend(|b| load_originals_in(b).remove(qid))
+}
+
+/// Records (`Some`) or forgets (`None`) a question's original picture. Writes only when the entry
+/// changes, so saving an ordinary question never touches the file.
+pub fn set_original_image_in(backend: &dyn Backend, qid: &Id, image: Option<&crate::model::ImageRef>) -> Result<(), String> {
+    set_side_in(backend, ORIGINALS_DOC, &[(qid.clone(), image.cloned())])
+}
+
+pub fn set_original_image(qid: &Id, image: Option<&crate::model::ImageRef>) -> Result<(), String> {
+    with_backend(|b| set_original_image_in(b, qid, image))
+}
+
+/// Side table of where an imported figure crop came from, so the teacher can adjust the crop:
+/// the source page (stored once in media) and the rectangle cut from it.
+pub const CROP_SOURCES_DOC: &str = "crop_sources.json";
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct CropSource {
+    /// The whole source page, as stored.
+    pub page: crate::model::ImageRef,
+    /// The crop in the stored page's pixels: left, top, right, bottom (right/bottom exclusive).
+    pub rect: [u32; 4],
+    /// The media file of the crop cut from `rect`: the source only answers for a question whose
+    /// picture (or remembered original) is still this crop.
+    pub crop: String,
+}
+
+impl PartialEq for CropSource {
+    fn eq(&self, o: &Self) -> bool {
+        self.page.file == o.page.file && self.rect == o.rect && self.crop == o.crop
+    }
+}
+
+pub fn load_crop_sources_in(backend: &dyn Backend) -> std::collections::BTreeMap<Id, CropSource> {
+    load_side_in(backend, CROP_SOURCES_DOC)
+}
+
+/// The crop source recorded for one question.
+pub fn crop_source(qid: &Id) -> Option<CropSource> {
+    with_backend(|b| load_crop_sources_in(b).remove(qid))
+}
+
+pub fn set_crop_source_in(backend: &dyn Backend, qid: &Id, src: Option<&CropSource>) -> Result<(), String> {
+    set_side_in(backend, CROP_SOURCES_DOC, &[(qid.clone(), src.cloned())])
+}
+
+pub fn set_crop_source(qid: &Id, src: Option<&CropSource>) -> Result<(), String> {
+    with_backend(|b| set_crop_source_in(b, qid, src))
+}
+
+/// Crop sources found while parsing an import, by question id, held in memory until the questions
+/// are saved into a bank (an import the teacher discards writes nothing to the table).
+static PENDING_CROPS: std::sync::Mutex<Option<std::collections::HashMap<Id, CropSource>>> = std::sync::Mutex::new(None);
+
+/// Holds a just-imported question's crop source until `keep_crop_sources`.
+pub fn note_crop_source(qid: &Id, src: CropSource) {
+    let mut p = PENDING_CROPS.lock().unwrap_or_else(|e| e.into_inner());
+    p.get_or_insert_with(Default::default).insert(qid.clone(), src);
+}
+
+/// The pending crop source of a question parsed by an import (not yet saved).
+pub fn pending_crop_source(qid: &Id) -> Option<CropSource> {
+    PENDING_CROPS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|p| p.get(qid).cloned())
+}
+
+/// Crops an import's figure redraw replaced, by question id, held like the crop sources: they
+/// become the questions' originals (Back to original, Adjust crop) once the questions are saved.
+static PENDING_ORIGINALS: std::sync::Mutex<Option<std::collections::HashMap<Id, crate::model::ImageRef>>> = std::sync::Mutex::new(None);
+
+/// Holds the crop an import redraw replaced until `keep_crop_sources`.
+pub fn note_pending_original(qid: &Id, crop: crate::model::ImageRef) {
+    let mut p = PENDING_ORIGINALS.lock().unwrap_or_else(|e| e.into_inner());
+    p.get_or_insert_with(Default::default).insert(qid.clone(), crop);
+}
+
+/// The pending original of a question an import redrew (not yet saved).
+pub fn pending_original(qid: &Id) -> Option<crate::model::ImageRef> {
+    PENDING_ORIGINALS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|p| p.get(qid).cloned())
+}
+
+/// Saves the pending crop sources, and the originals of redrawn crops, of the questions going into
+/// a bank (one write per table). Returns how many crop sources were saved.
+pub fn keep_crop_sources_in<'a>(backend: &dyn Backend, ids: impl IntoIterator<Item = &'a Id>) -> Result<usize, String> {
+    let ids: Vec<&Id> = ids.into_iter().collect();
+    let take = |m: &std::sync::Mutex<Option<std::collections::HashMap<Id, CropSource>>>| -> Vec<(Id, Option<CropSource>)> {
+        let mut p = m.lock().unwrap_or_else(|e| e.into_inner());
+        p.as_mut().map(|p| ids.iter().filter_map(|id| p.remove(*id).map(|s| ((*id).clone(), Some(s)))).collect()).unwrap_or_default()
+    };
+    let entries = take(&PENDING_CROPS);
+    let originals: Vec<(Id, Option<crate::model::ImageRef>)> = {
+        let mut p = PENDING_ORIGINALS.lock().unwrap_or_else(|e| e.into_inner());
+        p.as_mut().map(|p| ids.iter().filter_map(|id| p.remove(*id).map(|s| ((*id).clone(), Some(s)))).collect()).unwrap_or_default()
+    };
+    if !originals.is_empty() {
+        set_side_in(backend, ORIGINALS_DOC, &originals)?;
+    }
+    if entries.is_empty() {
+        return Ok(0);
+    }
+    set_side_in(backend, CROP_SOURCES_DOC, &entries)?;
+    Ok(entries.len())
+}
+
+pub fn keep_crop_sources<'a>(ids: impl IntoIterator<Item = &'a Id>) -> Result<usize, String> {
+    with_backend(|b| keep_crop_sources_in(b, ids))
+}
+
+/// Side table of figures teachers asked to have added to the catalog ("Request this figure" after
+/// an AI redraw found no fit), keyed by request id, kept here until the app can send them.
+pub const FIGURE_REQUESTS_DOC: &str = "figure_requests.json";
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct FigureRequest {
+    /// The question it was asked from (None: a question not saved yet).
+    pub question: Option<Id>,
+    /// The picture to recreate.
+    pub crop: crate::model::ImageRef,
+    pub stem: String,
+    /// What the teacher wrote about it.
+    pub note: String,
+    /// When it was asked (Unix seconds).
+    pub time: i64,
+    /// Sent to the server's issues panel (always false until that exists).
+    #[serde(default)]
+    pub sent: bool,
+}
+
+pub fn load_figure_requests_in(backend: &dyn Backend) -> std::collections::BTreeMap<Id, FigureRequest> {
+    load_side_in(backend, FIGURE_REQUESTS_DOC)
+}
+
+/// Keeps a figure request; returns its id.
+pub fn add_figure_request_in(backend: &dyn Backend, req: &FigureRequest) -> Result<Id, String> {
+    let id = crate::model::new_id();
+    set_side_in(backend, FIGURE_REQUESTS_DOC, &[(id.clone(), Some(req.clone()))])?;
+    Ok(id)
+}
+
+pub fn add_figure_request(req: &FigureRequest) -> Result<Id, String> {
+    with_backend(|b| add_figure_request_in(b, req))
+}
+
+pub fn load_figure_requests() -> std::collections::BTreeMap<Id, FigureRequest> {
+    with_backend(load_figure_requests_in)
+}
+
+/// Forgets a figure request once the server has it (the issues panel's queue flush).
+pub fn remove_figure_request_in(backend: &dyn Backend, id: &str) -> Result<(), String> {
+    set_side_in::<FigureRequest>(backend, FIGURE_REQUESTS_DOC, &[(id.to_string(), None)])
+}
+
+pub fn remove_figure_request(id: &str) -> Result<(), String> {
+    with_backend(|b| remove_figure_request_in(b, id))
+}
+
 /// Human-readable location of the active backend, for Settings/Storage.
 pub fn backend_label() -> String {
     with_backend(|b| b.label())
@@ -763,6 +975,123 @@ mod image_tests {
         let r = put_image_in(&b, &pic(9, 9, image::ImageFormat::Png)).unwrap();
         let names = b.list("media");
         assert_eq!(names, vec![r.file.trim_start_matches("media/").to_string()], "{names:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn img(file: &str) -> crate::model::ImageRef {
+        crate::model::ImageRef { file: file.into(), width: 3, height: 2 }
+    }
+
+    #[test]
+    fn originals_round_trip_and_forget() {
+        let m = Mem::default();
+        assert!(load_originals_in(&m).is_empty(), "a missing file reads as empty");
+        set_original_image_in(&m, &"q1".to_string(), Some(&img("media/a.webp"))).unwrap();
+        set_original_image_in(&m, &"q2".to_string(), Some(&img("media/b.webp"))).unwrap();
+        let t = load_originals_in(&m);
+        assert_eq!(t.len(), 2);
+        assert_eq!(t["q1"].file, "media/a.webp");
+        assert_eq!((t["q1"].width, t["q1"].height), (3, 2));
+        set_original_image_in(&m, &"q1".to_string(), None).unwrap();
+        let t = load_originals_in(&m);
+        assert!(!t.contains_key("q1"));
+        assert_eq!(t["q2"].file, "media/b.webp");
+    }
+
+    #[test]
+    fn originals_tolerate_a_malformed_file_and_skip_needless_writes() {
+        let m = Mem::default();
+        // forgetting what was never recorded writes nothing
+        set_original_image_in(&m, &"q".to_string(), None).unwrap();
+        assert!(m.read_doc(ORIGINALS_DOC).is_none());
+        m.write_doc(ORIGINALS_DOC, b"{not json").unwrap();
+        assert!(load_originals_in(&m).is_empty());
+        // a malformed file is replaced by a good one on the next record
+        set_original_image_in(&m, &"q".to_string(), Some(&img("media/c.webp"))).unwrap();
+        assert_eq!(load_originals_in(&m)["q"].file, "media/c.webp");
+    }
+
+    fn src(rect: [u32; 4]) -> CropSource {
+        CropSource { page: img("media/page.webp"), rect, crop: "media/crop.webp".into() }
+    }
+
+    #[test]
+    fn crop_sources_round_trip_and_tolerate_a_missing_or_malformed_file() {
+        let m = Mem::default();
+        assert!(load_crop_sources_in(&m).is_empty(), "a missing file reads as empty");
+        set_crop_source_in(&m, &"q1".to_string(), Some(&src([10, 20, 110, 90]))).unwrap();
+        set_crop_source_in(&m, &"q2".to_string(), Some(&src([0, 0, 30, 30]))).unwrap();
+        let t = load_crop_sources_in(&m);
+        assert_eq!(t["q1"], src([10, 20, 110, 90]));
+        assert_eq!(t["q1"].page.file, "media/page.webp");
+        assert_eq!(t["q2"].rect, [0, 0, 30, 30]);
+        // a moved rectangle replaces the entry; None forgets it
+        set_crop_source_in(&m, &"q1".to_string(), Some(&src([5, 20, 140, 90]))).unwrap();
+        assert_eq!(load_crop_sources_in(&m)["q1"].rect, [5, 20, 140, 90]);
+        set_crop_source_in(&m, &"q1".to_string(), None).unwrap();
+        assert!(!load_crop_sources_in(&m).contains_key("q1"));
+        m.write_doc(CROP_SOURCES_DOC, b"[1, 2").unwrap();
+        assert!(load_crop_sources_in(&m).is_empty(), "a malformed file reads as empty");
+        set_crop_source_in(&m, &"q3".to_string(), Some(&src([1, 2, 40, 50]))).unwrap();
+        assert_eq!(load_crop_sources_in(&m).len(), 1, "and is replaced by a good one");
+    }
+
+    #[test]
+    fn pending_crop_sources_are_saved_only_for_kept_questions() {
+        let m = Mem::default();
+        let (kept, dropped) = ("pending-kept-q".to_string(), "pending-dropped-q".to_string());
+        note_crop_source(&kept, src([1, 1, 50, 50]));
+        note_crop_source(&dropped, src([2, 2, 60, 60]));
+        assert_eq!(pending_crop_source(&kept).unwrap().rect, [1, 1, 50, 50]);
+        assert!(m.read_doc(CROP_SOURCES_DOC).is_none(), "nothing written while pending");
+        assert_eq!(keep_crop_sources_in(&m, [&kept]).unwrap(), 1);
+        let t = load_crop_sources_in(&m);
+        assert_eq!(t[&kept].rect, [1, 1, 50, 50]);
+        assert!(!t.contains_key(&dropped));
+        assert!(pending_crop_source(&kept).is_none(), "a saved source leaves the pending set");
+        assert_eq!(keep_crop_sources_in(&m, [&kept]).unwrap(), 0);
+    }
+
+    #[test]
+    fn figure_requests_are_kept_and_survive_a_missing_or_malformed_file() {
+        let m = Mem::default();
+        assert!(load_figure_requests_in(&m).is_empty());
+        let req = |note: &str| FigureRequest { question: Some("q1".into()), crop: img("media/crop.webp"), stem: "Read the dial.".into(), note: note.into(), time: 1_700_000_000, sent: false };
+        let a = add_figure_request_in(&m, &req("a dial with two needles")).unwrap();
+        let b = add_figure_request_in(&m, &req("")).unwrap();
+        assert_ne!(a, b);
+        let t = load_figure_requests_in(&m);
+        assert_eq!(t.len(), 2, "two requests for one question are both kept");
+        assert_eq!(t[&a].note, "a dial with two needles");
+        assert_eq!(t[&a].crop.file, "media/crop.webp");
+        assert_eq!(t[&a].question.as_deref(), Some("q1"));
+        assert!(!t[&a].sent);
+        m.write_doc(FIGURE_REQUESTS_DOC, b"{oops").unwrap();
+        assert!(load_figure_requests_in(&m).is_empty());
+        add_figure_request_in(&m, &req("again")).unwrap();
+        assert_eq!(load_figure_requests_in(&m).len(), 1);
+    }
+
+    #[test]
+    fn a_redrawn_crop_becomes_the_original_when_its_question_is_saved() {
+        let m = Mem::default();
+        let qid = "pending-original-q".to_string();
+        note_pending_original(&qid, img("media/crop.webp"));
+        assert_eq!(pending_original(&qid).unwrap().file, "media/crop.webp");
+        keep_crop_sources_in(&m, [&qid]).unwrap();
+        assert_eq!(load_originals_in(&m)[&qid].file, "media/crop.webp");
+        assert!(pending_original(&qid).is_none());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn originals_persist_on_the_filesystem() {
+        let dir = std::env::temp_dir().join(format!("vershion-orig-{}-{}", std::process::id(), now()));
+        let b = FsBackend::new(&dir);
+        assert!(load_originals_in(&b).is_empty());
+        set_original_image_in(&b, &"q".to_string(), Some(&img("media/d.webp"))).unwrap();
+        let b2 = FsBackend::new(&dir);
+        assert_eq!(load_originals_in(&b2)["q"].file, "media/d.webp");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

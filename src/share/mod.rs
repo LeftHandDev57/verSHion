@@ -58,6 +58,8 @@ pub mod circles_text;
 pub mod circles_ui;
 pub mod client;
 pub mod invite;
+pub mod issues;
+pub mod issues_ui;
 pub mod merge;
 pub mod mine;
 pub mod mine_text;

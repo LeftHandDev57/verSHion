@@ -389,6 +389,12 @@ pub struct Draft {
     pub explanation: Option<String>,
     /// Figure-engine origin of `image` (None for attached/imported pictures).
     pub figure: Option<crate::model::FigureSpec>,
+    /// The picture "Make editable" replaced with a generated figure, kept so "Back to original"
+    /// can restore it. Saved in the store's originals side table, not in the question.
+    pub original_image: Option<ImageRef>,
+    /// Where an imported figure crop came from (its page and rectangle), for "Adjust crop". Saved
+    /// in the store's crop sources side table, not in the question.
+    pub crop_source: Option<crate::store::CropSource>,
     /// The question was imported without its answer key (and has not been keyed yet): its
     /// True/False values are placeholders, shown unset until the teacher picks one.
     pub keyless: bool,
@@ -417,6 +423,36 @@ pub struct ChoiceAt {
 /// A choice with a picture counts as filled, with or without text.
 fn choice_filled(a: &Answer) -> bool {
     filled(&a.text) || a.image.is_some()
+}
+
+/// A [`Draft`] as the store keeps it (`Draft::to_saved`).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct SavedDraft {
+    pub bank_id: Id,
+    pub qid: Option<Id>,
+    pub stem: String,
+    pub kind: Kind,
+    pub points: Option<f64>,
+    pub difficulty: Option<Difficulty>,
+    #[serde(default)]
+    pub topics: Vec<String>,
+    #[serde(default)]
+    pub image: Option<ImageRef>,
+    #[serde(default)]
+    pub explanation: Option<String>,
+    #[serde(default)]
+    pub figure: Option<crate::model::FigureSpec>,
+    #[serde(default)]
+    pub original_image: Option<ImageRef>,
+    #[serde(default)]
+    pub crop_source: Option<crate::store::CropSource>,
+    #[serde(default)]
+    pub keyless: bool,
+    #[serde(default)]
+    pub tf_keyed: Vec<Option<usize>>,
+    /// The content the editor opened with (its fingerprint): a draft that differs has unsaved changes.
+    #[serde(default)]
+    pub baseline: Option<String>,
 }
 
 /// A question the footer asks before it acts.
@@ -480,6 +516,8 @@ impl Draft {
             image: None,
             explanation: None,
             figure: None,
+            original_image: None,
+            crop_source: None,
             keyless: false,
             tf_keyed: Vec::new(),
             fig_target: None,
@@ -502,6 +540,8 @@ impl Draft {
             image: q.image.clone(),
             explanation: q.explanation.clone(),
             figure: q.figure.clone(),
+            original_image: crate::store::original_image(&q.id),
+            crop_source: crate::store::crop_source(&q.id),
             keyless: crate::model::is_keyless(q),
             tf_keyed: Vec::new(),
             fig_target: None,
@@ -511,8 +551,109 @@ impl Draft {
         }
     }
 
+    /// The draft as the store keeps it while it waits (`parked`): everything it holds, its True/False keying
+    /// and the baseline that tells whether it has unsaved changes, so it comes back exactly as it was left.
+    pub fn to_saved(&self) -> SavedDraft {
+        SavedDraft {
+            bank_id: self.bank_id.clone(),
+            qid: self.qid.clone(),
+            stem: self.stem.clone(),
+            kind: self.kind.clone(),
+            points: self.points,
+            difficulty: self.difficulty,
+            topics: self.topics.clone(),
+            image: self.image.clone(),
+            explanation: self.explanation.clone(),
+            figure: self.figure.clone(),
+            original_image: self.original_image.clone(),
+            crop_source: self.crop_source.clone(),
+            keyless: self.keyless,
+            tf_keyed: self.tf_keyed.clone(),
+            baseline: self.baseline.clone(),
+        }
+    }
+
+    /// A draft back from the store as it was left: an edited one still asks before Esc or Cancel discards it.
+    pub fn from_saved(s: SavedDraft) -> Draft {
+        Draft {
+            bank_id: s.bank_id,
+            qid: s.qid,
+            stem: s.stem,
+            kind: s.kind,
+            points: s.points,
+            difficulty: s.difficulty,
+            topics: s.topics,
+            image: s.image,
+            explanation: s.explanation,
+            figure: s.figure,
+            original_image: s.original_image,
+            crop_source: s.crop_source,
+            keyless: s.keyless,
+            tf_keyed: s.tf_keyed,
+            baseline: s.baseline,
+            confirm: None,
+            armed: false,
+            fig_target: None,
+        }
+    }
+
     pub fn is_edit(&self) -> bool {
         self.qid.is_some()
+    }
+
+    /// A plain picture (a crop or an attached image) that "Make editable" can turn into a figure.
+    pub fn can_make_editable(&self) -> bool {
+        self.image.is_some() && self.figure.is_none()
+    }
+
+    /// Takes a figure made in "Make editable" mode: the plain picture it replaces becomes the
+    /// remembered original, then image and figure are set as Insert does.
+    pub fn replace_with_figure(&mut self, image: ImageRef, figure: Option<crate::model::FigureSpec>) {
+        if figure.is_some() && self.figure.is_none() && self.image.is_some() {
+            self.original_image = self.image.clone();
+        }
+        self.image = Some(image);
+        self.figure = figure;
+    }
+
+    /// "Adjust crop" is offered while the import's crop source still answers for the picture: the
+    /// question shows that crop (no generated figure), or a figure stands in for it as the original.
+    /// A picture attached or imported since is not that crop, and is never overwritten.
+    pub fn can_adjust_crop(&self) -> bool {
+        let Some(src) = &self.crop_source else { return false };
+        let is_crop = |i: &Option<ImageRef>| i.as_ref().is_some_and(|i| i.file == src.crop);
+        if self.figure.is_some() { is_crop(&self.original_image) } else { is_crop(&self.image) }
+    }
+
+    /// Takes a crop re-cut from the source page at `rect`: it becomes the question's picture, or,
+    /// while a figure made from it stands in, the original that "Back to original" restores.
+    pub fn apply_adjusted_crop(&mut self, crop: ImageRef, rect: [u32; 4]) {
+        if let Some(src) = &mut self.crop_source {
+            src.rect = rect;
+            src.crop = crop.file.clone();
+        }
+        if self.figure.is_some() {
+            self.original_image = Some(crop);
+        } else {
+            if self.original_image.is_some() {
+                self.original_image = Some(crop.clone());
+            }
+            self.image = Some(crop);
+        }
+    }
+
+    /// "Back to original" is offered while a generated figure stands in for a remembered picture.
+    pub fn can_restore_original(&self) -> bool {
+        self.figure.is_some() && self.original_image.is_some()
+    }
+
+    /// Puts the remembered picture back in place of the figure (the original stays recorded, so
+    /// the teacher can make it editable again).
+    pub fn back_to_original(&mut self) {
+        if let Some(o) = self.original_image.clone() {
+            self.image = Some(o);
+            self.figure = None;
+        }
     }
 
     /// The kind as one of the six combobox values.
@@ -534,9 +675,16 @@ impl Draft {
             "{:?}",
             (
                 &self.stem, &self.kind, self.points, self.difficulty, &self.topics, &self.image,
-                &self.explanation, &self.figure, self.keyless, &self.tf_keyed,
+                &self.explanation, &self.figure, self.keyless, &self.tf_keyed, &self.original_image,
+                &self.crop_source,
             )
         )
+    }
+
+    /// Tests: the baseline as the editor takes it after its first frame.
+    #[cfg(test)]
+    pub fn set_baseline_for_test(&mut self) {
+        self.baseline = Some(self.fingerprint());
     }
 
     /// True when the content differs from what the editor opened with.
@@ -1287,6 +1435,14 @@ impl App {
             .and_then(|qid| self.store.question(&draft.bank_id, qid))
             .cloned();
         let q = draft.build_question(existing.as_ref());
+        // the picture "Make editable" replaced, in the store's side table (written only on a change)
+        if let Err(e) = crate::store::set_original_image(&q.id, draft.original_image.as_ref()) {
+            self.toast_err(format!("Couldn't save the original picture: {e}"));
+        }
+        // and where its crop came from (an adjusted rectangle); unchanged entries write nothing
+        if let Err(e) = crate::store::set_crop_source(&q.id, draft.crop_source.as_ref()) {
+            self.toast_err(format!("Couldn't save the crop's source: {e}"));
+        }
         let t = q.modified;
         let fixes = crate::qcheck::blockers(&q).len();
         if let Some(bank) = self.store.bank_mut(&draft.bank_id) {
@@ -1311,6 +1467,16 @@ impl App {
             self.toast("Question saved");
         }
     }
+}
+
+/// Id of the editor's modal area (its layer is `Order::Foreground` with this id).
+const MODAL_ID: &str = "qedit_modal";
+
+/// True while another modal is the top one over the editor (the figure picker opened from the
+/// image row): egui's top modal of the last frame is not the editor's layer.
+fn covered(ctx: &egui::Context) -> bool {
+    let editor = egui::LayerId::new(egui::Order::Foreground, UiId::new(MODAL_ID));
+    ctx.memory(|m| m.top_modal_layer()).is_some_and(|top| top != editor)
 }
 
 /// Widest the modal gets; it shrinks on narrow windows.
@@ -1356,10 +1522,14 @@ pub fn draw_modal(
     });
     refresh_issues(ctx, key, draft);
     let mut action = QAction::None;
+    // A modal open over the editor (the figure picker) owns the keyboard: its Esc, Enter and
+    // Ctrl+Enter must not close or save the editor underneath.
+    let covered = covered(ctx);
     // The discard prompt answers an Enter that follows the Esc in the same burst: the bar's button
     // only takes the focus a frame or two after it shows, and until then the stem would have the
     // Enter (a new line in the text about to be discarded).
-    if draft.confirm == Some(Confirm::Discard)
+    if !covered
+        && draft.confirm == Some(Confirm::Discard)
         && ctx.data_mut(|d| d.get_temp_mut_or_default::<Temp>(key).confirm_focused) <= 2
         && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Enter))
     {
@@ -1375,6 +1545,7 @@ pub fn draw_modal(
         ctx.data_mut(|d| d.get_temp_mut_or_default::<Temp>(key).save_after = true);
     }
     if !eq_open
+        && !covered
         && draft.confirm.is_none()
         && (ctx.input_mut(|i| i.consume_shortcut(&KeyboardShortcut::new(Modifiers::COMMAND, Key::Enter))) || save_after)
         && draft.can_save()
@@ -1392,7 +1563,7 @@ pub fn draw_modal(
         spread: 0,
         color: Color32::from_black_alpha(60),
     });
-    let modal = egui::Modal::new(UiId::new("qedit_modal")).frame(frame).show(ctx, |ui| {
+    let modal = egui::Modal::new(UiId::new(MODAL_ID)).frame(frame).show(ctx, |ui| {
         ui.set_width(w);
         // Header.
         // The type pill under this line already names the kind: the header is just the title.
@@ -1443,13 +1614,16 @@ pub fn draw_modal(
         footer(ui, draft, &mut action, &mut want_close);
     });
 
-    focus_ring(ctx, key);
+    if !covered {
+        // (a Tooltip-order painter: drawn while covered, it would show through the picker)
+        focus_ring(ctx, key);
+    }
     if first_frame {
         // Taken after the first frame, so the fields' own normalising does not count as an edit.
         draft.baseline = Some(draft.fingerprint());
     }
     // Esc and a click outside behave like Cancel (the equation panel keeps its own Esc).
-    if !eq_open && (modal.backdrop_response.clicked() || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
+    if !eq_open && !covered && (modal.backdrop_response.clicked() || ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape))) {
         want_close = true;
     }
     if want_close && action == QAction::None {
@@ -2320,7 +2494,7 @@ fn multipart_editor(ui: &mut Ui, eq: &EqCtx, parts: &mut Vec<Part>, w: f32, keyl
 // ---------- images ----------
 
 /// Loads (and caches in the shared media map) the texture for a stored image.
-fn media_texture(
+pub(crate) fn media_texture(
     textures: &mut HashMap<String, egui::TextureHandle>,
     ctx: &egui::Context,
     file: &str,
@@ -2367,6 +2541,7 @@ fn picture_buttons(
     key: UiId,
     target: Option<ChoiceAt>,
     fig_target: &mut Option<ChoiceAt>,
+    extra: &mut dyn FnMut(&mut Ui),
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(4.0, 4.0);
@@ -2394,6 +2569,7 @@ fn picture_buttons(
             *image = None;
             *figure = None;
         }
+        extra(ui);
         let mut ask = |ui: &Ui, what: u8| {
             *fig_target = target;
             crate::figuresui::request(ui.ctx(), what);
@@ -2418,17 +2594,29 @@ fn picture_buttons(
     }
 }
 
-/// A stored picture in the editor's field-coloured frame, at most `max_h` tall.
-fn picture_thumb(ui: &mut Ui, textures: &mut HashMap<String, egui::TextureHandle>, img: &ImageRef, max_h: f32) {
+/// A stored picture in the editor's field-coloured frame, at most `max_h` tall. `clickable`: a click on it
+/// asks for Make editable (true when it was clicked).
+fn picture_thumb(ui: &mut Ui, textures: &mut HashMap<String, egui::TextureHandle>, img: &ImageRef, max_h: f32, clickable: bool) -> bool {
+    let mut clicked = false;
     if let Some(tex) = media_texture(textures, ui.ctx(), &img.file) {
         Frame::new()
             .fill(theme::field())
             .corner_radius(CornerRadius::same(kit::R_FIELD))
             .inner_margin(Margin::same(6))
             .show(ui, |ui| {
-                ui.add(egui::Image::new(&tex).max_height(max_h));
+                let image = egui::Image::new(&tex).max_height(max_h);
+                if clickable {
+                    clicked = ui
+                        .add(image.sense(egui::Sense::click()))
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text("Make editable")
+                        .clicked();
+                } else {
+                    ui.add(image);
+                }
             });
     }
+    clicked
 }
 
 /// Tallest a choice's thumbnail is drawn in the editor.
@@ -2443,26 +2631,64 @@ fn choice_picture_row(ui: &mut Ui, a: &mut Answer, at: ChoiceAt, pics: &mut PicC
         ui.add_space(22.0 + 6.0);
         ui.spacing_mut().item_spacing.x = 8.0;
         if let Some(img) = a.image.clone() {
-            picture_thumb(ui, pics.textures, &img, CHOICE_THUMB_H);
+            picture_thumb(ui, pics.textures, &img, CHOICE_THUMB_H, false);
         }
         ui.vertical(|ui| {
-            picture_buttons(ui, &mut a.image, &mut a.figure, pics.textures, key, Some(at), pics.fig_target);
+            picture_buttons(ui, &mut a.image, &mut a.figure, pics.textures, key, Some(at), pics.fig_target, &mut |_| {});
         });
     });
 }
 
 /// Attach / preview / remove image row.
+/// The question's own row adds what only its picture has: Make editable (also by clicking the picture),
+/// Make editable with AI, Adjust crop and Back to original. A picture attached, removed or replaced here
+/// is a new picture, so the crop an earlier "Make editable" kept as its original is forgotten.
 fn draw_image_row(
     ui: &mut Ui,
     draft: &mut Draft,
     textures: &mut HashMap<String, egui::TextureHandle>,
 ) {
-    picture_buttons(ui, &mut draft.image, &mut draft.figure, textures, media_status_key(), None, &mut draft.fig_target);
+    let before = draft.image.as_ref().map(|i| i.file.clone());
+    // The import review's editor has no figure picker to open (it never draws one).
+    let pickers = draft.bank_id != IMPORT_BANK;
+    let (editable, adjustable, restorable) = (pickers && draft.can_make_editable(), pickers && draft.can_adjust_crop(), draft.can_restore_original());
+    let mut back = false;
+    let mut extra = |ui: &mut Ui| {
+        if editable && kit::primary_button(ui, "Make editable").on_hover_text("Rebuild this picture as an editable figure").clicked() {
+            crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
+        }
+        if editable
+            && let Ok(kind) = crate::airedraw::ready(ui.ctx())
+            && ghost_button(ui, &crate::airedraw::button_label(kind, crate::airedraw::prices(ui.ctx()).0)).on_hover_text("Ask the AI to redraw this picture with a catalog figure (it can make mistakes)").clicked()
+        {
+            crate::airedraw::request(ui.ctx());
+        }
+        if adjustable && ghost_button(ui, "Adjust crop").on_hover_text("Move the crop's edges on the original page").clicked() {
+            crate::cropadjust::request(ui.ctx());
+        }
+        if restorable && ghost_button(ui, "Back to original").on_hover_text("Put the original picture back in place of the figure").clicked() {
+            back = true;
+        }
+    };
+    picture_buttons(ui, &mut draft.image, &mut draft.figure, textures, media_status_key(), None, &mut draft.fig_target, &mut extra);
+    if back {
+        draft.back_to_original();
+    } else if draft.image.as_ref().map(|i| i.file.clone()) != before {
+        draft.original_image = None;
+    }
+    // where to set up AI, while "Make editable with AI" is not offered for that reason
+    if editable && let Err(hint) = crate::airedraw::ready(ui.ctx()) {
+        ui.label(theme::muted(hint).size(11.0));
+    }
     if let Some(img) = draft.image.clone() {
         ui.add_space(4.0);
-        picture_thumb(ui, textures, &img, 110.0);
+        if picture_thumb(ui, textures, &img, 110.0, editable) {
+            crate::figuresui::request(ui.ctx(), crate::figuresui::REQ_MAKE_EDITABLE);
+        }
     }
 }
+/// `bank_id` of the drafts the import review edits (see `importui::edit_dialog`).
+const IMPORT_BANK: &str = "import";
 
 // ---------- tests ----------
 
@@ -2478,6 +2704,82 @@ mod tests {
 
     use super::*;
     use egui::Event;
+
+    fn pic(file: &str) -> ImageRef {
+        ImageRef { file: file.into(), width: 4, height: 3 }
+    }
+
+    fn spec() -> crate::model::FigureSpec {
+        crate::model::FigureSpec { id: "triangle".into(), params: Default::default() }
+    }
+
+    #[test]
+    fn make_editable_remembers_the_picture_and_back_to_original_restores_it() {
+        let mut d = Draft::new("b".into());
+        assert!(!d.can_make_editable(), "nothing to rebuild without a picture");
+        d.image = Some(pic("media/crop.webp"));
+        assert!(d.can_make_editable());
+        assert!(!d.can_restore_original());
+        d.replace_with_figure(pic("media/fig.webp"), Some(spec()));
+        assert_eq!(d.image.as_ref().unwrap().file, "media/fig.webp");
+        assert_eq!(d.figure, Some(spec()));
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp");
+        assert!(!d.can_make_editable(), "a figure is edited, not rebuilt");
+        assert!(d.can_restore_original());
+        d.back_to_original();
+        assert_eq!(d.image.as_ref().unwrap().file, "media/crop.webp");
+        assert_eq!(d.figure, None);
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp", "the original stays recorded");
+        assert!(d.can_make_editable() && !d.can_restore_original());
+        // making it editable again keeps the same original
+        d.replace_with_figure(pic("media/fig2.webp"), Some(spec()));
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop.webp");
+    }
+
+    #[test]
+    fn an_adjusted_crop_replaces_the_picture_or_the_original_and_moves_the_rectangle() {
+        let src = |crop: &str| crate::store::CropSource { page: pic("media/page.webp"), rect: [10, 10, 60, 60], crop: crop.into() };
+        let mut d = Draft::new("b".into());
+        d.image = Some(pic("media/crop.webp"));
+        assert!(!d.can_adjust_crop(), "no source: not offered");
+        d.crop_source = Some(src("media/crop.webp"));
+        assert!(d.can_adjust_crop());
+        d.apply_adjusted_crop(pic("media/crop2.webp"), [5, 10, 80, 60]);
+        assert_eq!(d.image.as_ref().unwrap().file, "media/crop2.webp");
+        assert_eq!(d.crop_source.as_ref().unwrap().rect, [5, 10, 80, 60]);
+        assert_eq!(d.crop_source.as_ref().unwrap().crop, "media/crop2.webp");
+        assert!(d.can_adjust_crop(), "the new crop can be adjusted again");
+        // made editable: the adjusted crop becomes the original, the figure stays
+        d.replace_with_figure(pic("media/fig.webp"), Some(spec()));
+        assert!(d.can_adjust_crop());
+        d.apply_adjusted_crop(pic("media/crop3.webp"), [0, 0, 90, 70]);
+        assert_eq!(d.image.as_ref().unwrap().file, "media/fig.webp");
+        assert_eq!(d.original_image.as_ref().unwrap().file, "media/crop3.webp");
+        d.back_to_original();
+        assert_eq!(d.image.as_ref().unwrap().file, "media/crop3.webp", "Back to original uses the adjusted crop");
+        // a picture attached since is not the crop: never offered
+        let mut e = Draft::new("b".into());
+        e.image = Some(pic("media/attached.webp"));
+        e.crop_source = Some(src("media/crop.webp"));
+        assert!(!e.can_adjust_crop());
+    }
+
+    #[test]
+    fn a_picture_without_a_figure_records_no_original_and_the_original_counts_as_a_change() {
+        let mut d = Draft::new("b".into());
+        d.image = Some(pic("media/crop.webp"));
+        d.baseline = Some(d.fingerprint());
+        // a generator that gave only a picture: nothing to go back from
+        d.replace_with_figure(pic("media/plain.webp"), None);
+        assert!(d.original_image.is_none() && d.figure.is_none());
+        assert_eq!(d.image.as_ref().unwrap().file, "media/plain.webp");
+        let mut e = Draft::new("b".into());
+        e.image = Some(pic("media/crop.webp"));
+        e.figure = Some(spec());
+        e.baseline = Some(e.fingerprint());
+        e.original_image = Some(pic("media/crop0.webp"));
+        assert!(e.is_dirty());
+    }
 
     #[test]
     fn the_keyless_marker_cannot_be_edited_away() {

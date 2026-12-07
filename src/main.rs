@@ -385,7 +385,7 @@ fn main() -> Result<(), eframe::Error> {
             reference.as_deref(),
             &mut figure_agent::ModelChat::new(&cfg),
             Some(&mut judge),
-            figure_agent::MAX_TRIES,
+            figure_agent::AgentBudget::current().tries,
         );
         if run.tries > 1 {
             eprintln!("took {} attempts", run.tries);
@@ -403,6 +403,67 @@ fn main() -> Result<(), eframe::Error> {
                 eprintln!("figure agent failed: {}", run.error.unwrap_or_default());
                 std::process::exit(1);
             }
+        }
+        return Ok(());
+    }
+    // Headless one-shot: VERSHION_REDRAW_ONE=<crop image> [VERSHION_REDRAW_STEM, VERSHION_REDRAW_LABEL,
+    // VERSHION_OUT=<file.png>] redraws one figure crop the way the import does and prints one JSON line.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(path) = vershion::env_var("VERSHION_REDRAW_ONE") {
+        let crop = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let stem = vershion::env_var("VERSHION_REDRAW_STEM").unwrap_or_default();
+        let label = vershion::env_var("VERSHION_REDRAW_LABEL").ok();
+        let settings: Settings = store::load_json("settings.json").unwrap_or_default();
+        let (run, leak, passed) = ai::redraw_one(crop, &stem, label.as_deref(), &ai::AiCfg::from(&settings));
+        if let (Some(png), Ok(out)) = (&run.png, vershion::env_var("VERSHION_OUT")) {
+            std::fs::write(out, png).expect("write");
+        }
+        println!("{}", serde_json::json!({"figure": run.spec, "png": run.png.is_some(), "declined": run.declined, "error": run.error,
+            "leak": leak, "tries": run.tries, "review": run.review.as_ref().map(|v| serde_json::json!({"matches": v.matches, "problems": v.problems})),
+            "import_accepts": passed, "steps": run.steps.len()}));
+        return Ok(());
+    }
+    // Headless one-shot: VERSHION_REDRAW_AI=<crop image> [VERSHION_REDRAW_STEM, VERSHION_REDRAW_LABEL, VERSHION_OUT=<file.png>,
+    // VERSHION_REDRAW_STRONG=1 for "Try a stronger model" on the account route]
+    // runs "Make editable with AI" exactly as the question editor does (catalog only, own AI settings) and
+    // prints its outcome as one JSON line.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(path) = vershion::env_var("VERSHION_REDRAW_AI") {
+        let crop = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let settings: Settings = store::load_json("settings.json").unwrap_or_default();
+        let route = vershion::airedraw::route_for(&settings).unwrap_or_else(|hint| panic!("{hint}"));
+        let req = vershion::airedraw::Request { crop, stem: vershion::env_var("VERSHION_REDRAW_STEM").unwrap_or_default(), label: vershion::env_var("VERSHION_REDRAW_LABEL").ok(), route, strong: vershion::env_var("VERSHION_REDRAW_STRONG").as_deref() == Ok("1"), question: vershion::env_var("VERSHION_REDRAW_QUESTION").ok(), report: None };
+        let started = std::time::Instant::now();
+        let (out, run) = vershion::airedraw::redraw(req, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let secs = started.elapsed().as_secs_f64();
+        // what the agent did, to see how it got there
+        let facts = run.observation.as_ref().and_then(|o| o.facts.as_ref());
+        let detail = serde_json::json!({"spec": run.spec.as_ref().map(|s| s.id.clone()), "declined": run.declined, "error": run.error, "tries": run.tries,
+            "steps": run.steps.iter().map(|s| format!("{}: {}", s.tool, s.summary)).collect::<Vec<_>>(),
+            "review": run.review.as_ref().map(|v| serde_json::json!({"matches": v.matches, "problems": v.problems})),
+            "topology": facts.map(|f| f["topology"]["status"].clone()), "structure": facts.map(|f| f["structure"].clone()),
+            "is_geometry": vershion::airedraw::is_geometry(facts)});
+        if let (Some(png), Ok(o)) = (&run.png, vershion::env_var("VERSHION_OUT")) { std::fs::write(o, png).expect("write"); }
+        match out {
+            vershion::airedraw::Outcome::Fit { spec, note, .. } => println!("{}", serde_json::json!({"outcome": "fit", "figure": spec, "note": note, "seconds": secs, "run": detail})),
+            vershion::airedraw::Outcome::NoFit { reason } => println!("{}", serde_json::json!({"outcome": "no_fit", "reason": reason, "seconds": secs, "run": detail})),
+            vershion::airedraw::Outcome::Failed { reason } => println!("{}", serde_json::json!({"outcome": "failed", "reason": reason, "seconds": secs, "run": detail})),
+            vershion::airedraw::Outcome::OutOfCredits { reason } => println!("{}", serde_json::json!({"outcome": "out_of_credits", "reason": reason, "seconds": secs})),
+        }
+        return Ok(());
+    }
+    // Headless one-shot: VERSHION_CROP_REPLAY=<raw reply file> VERSHION_CROP_PAGE=<page png> [VERSHION_CROP_PAGE_NO]
+    // VERSHION_OUT=<dir> writes the import's figure crops for that reply (<index>.png) with no model call.
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(path) = vershion::env_var("VERSHION_CROP_REPLAY") {
+        let reply = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
+        let page = std::fs::read(vershion::env_var("VERSHION_CROP_PAGE").expect("VERSHION_CROP_PAGE")).expect("page");
+        let page_no = vershion::env_var("VERSHION_CROP_PAGE_NO").ok().and_then(|n| n.parse().ok()).unwrap_or(1);
+        let dir = std::path::PathBuf::from(vershion::env_var("VERSHION_OUT").expect("VERSHION_OUT"));
+        std::fs::create_dir_all(&dir).expect("out dir");
+        for (i, label, png) in ditto::source_figure_previews(&reply, &page, page_no) {
+            std::fs::write(dir.join(format!("{i}.png")), &png).expect("write");
+            println!("{}", serde_json::json!({"index": i, "label": label}));
         }
         return Ok(());
     }
@@ -497,7 +558,7 @@ fn main() -> Result<(), eframe::Error> {
         let started=ai::begin_service(&ai::AiCfg::from(&settings),"import",1).unwrap_or_else(|e|panic!("cannot start conversion: {e}"));
         let cfg=started.cfg;
         let hint = vershion::env_var("VERSHION_HINT").unwrap_or_default();
-        let text = ai::transcribe_checked(&bytes, mime, &cfg, &ai::prompt_for(&hint))
+        let text = ai::transcribe_checked(&bytes, mime, &cfg.with_step("convert"), &ai::prompt_for(&hint))
             .map(|raw| ai::extract_import_text(&raw));
         match text {
             Ok(t) => println!("{t}"),
@@ -580,6 +641,10 @@ fn save_converted(converted: Vec<Result<ai::Converted, String>>, document: Optio
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let mut st = store::Store::load();
     let n = questions.len();
+    match store::keep_crop_sources(questions.iter().map(|q| &q.id)) {
+        Ok(k) => eprintln!("crop sources: {k} recorded"),
+        Err(e) => eprintln!("crop sources not saved: {e}"),
+    }
     st.banks.push(model::QuestionBank { id: model::new_id(), name: name.clone(), questions, created: now, modified: now, details: Default::default() });
     st.save_banks();
     if let Ok(path) = vershion::env_var("VERSHION_IMPORT_TRACE") {

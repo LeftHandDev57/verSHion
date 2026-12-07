@@ -225,6 +225,44 @@ fn compare_distance(out: &mut Check, feature: &str, source: &str, actual: Result
     }
 }
 
+/// What a plot-contract difference is, for "Make editable with AI" (catalog only), where the
+/// teacher reviews the figure's style and only a change of meaning blocks it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Weight {
+    /// How it is drawn: an arrowhead or plain end on an axis, an axis shaft running past the grid,
+    /// grid strokes spilling past the lattice. Waived in that mode.
+    Style,
+    /// What it says: an axis missing altogether, points present or absent, a point touching an
+    /// axis (a value on the axis), and any feature not classified here. Always blocks.
+    Meaning,
+}
+
+/// The weight of one issue: its feature (`axis_ends.x_positive`, ...) and the candidate's actual.
+pub(crate) fn weight(feature: &str, actual: &Value) -> Weight {
+    match feature.split('.').next().unwrap_or("") {
+        // an axis with no shaft at all is a missing axis, not a style of axis end
+        "axis_ends" if actual["kind"].as_str() == Some("none") => Weight::Meaning,
+        "axis_ends" | "axis_overhang" | "grid_spill" => Weight::Style,
+        _ => Weight::Meaning,
+    }
+}
+
+/// A recorded check (its JSON) with the style issues moved from `issues` to `waived_style`, so
+/// only meaning issues reject; the status says so. For "Make editable with AI" only.
+pub(crate) fn waive_style(check: &mut Value) {
+    let Some(issues) = check.get_mut("issues").and_then(Value::as_array_mut) else { return };
+    let (style, meaning): (Vec<Value>, Vec<Value>) = std::mem::take(issues).into_iter()
+        .partition(|i| weight(i["feature"].as_str().unwrap_or(""), &i["actual"]) == Weight::Style);
+    let waived = !style.is_empty();
+    check["issues"] = Value::Array(meaning);
+    if waived {
+        check["waived_style"] = Value::Array(style);
+        if check["status"] == "conflict" && check["issues"].as_array().is_some_and(Vec::is_empty) {
+            check["status"] = json!("style_differences_waived");
+        }
+    }
+}
+
 /// Compare only literal supported flags; neither parameters nor source assertions are changed.
 pub(super) fn check(source_plot: &Value, generator: &str, drawing: Option<&Value>) -> Check {
     let mut out = Check::new();
@@ -318,6 +356,33 @@ mod tests {
         "geometric_touch_or_overlap_groups":{"members":[[1]],"scope":"NOT visible ink groups"}
     }) }
     fn c(source: &Value, drawing: &Value) -> Check { check(source,"coordinate-grid",Some(drawing)) }
+    #[test]
+    fn style_differences_are_waived_and_meaning_differences_still_reject() {
+        let style = |f: &str| weight(f, &json!({"kind":"arrow"}));
+        // style: how axes and the grid are drawn
+        for f in ["axis_ends.x_positive", "axis_ends.y_negative", "axis_overhang.x_positive", "grid_spill.left", "grid_spill.top"] {
+            assert_eq!(style(f), Weight::Style, "{f}");
+        }
+        // meaning: a missing axis, the points, a point on an axis, and anything unknown
+        assert_eq!(weight("axis_ends.x_positive", &json!({"kind":"none"})), Weight::Meaning, "no axis at all");
+        for f in ["points_present", "point_axis_contact.x", "point_axis_contact.y", "plot", "application_check", "something_new.x"] {
+            assert_eq!(weight(f, &json!({})), Weight::Meaning, "{f}");
+        }
+        // a real check: an arrowhead and an overhang conflict are waived; the check then passes
+        let mut src=source();for(key,_,_)in DIRECTIONS{src["axis_overhang"][key]=json!("no");}
+        let mut v=serde_json::to_value(c(&src,&coordinate())).unwrap();
+        assert_eq!(v["issues"].as_array().unwrap().len(), 4, "the plain check rejects it: {v}");
+        waive_style(&mut v);
+        assert!(v["issues"].as_array().unwrap().is_empty(), "{v}");
+        assert_eq!(v["waived_style"].as_array().unwrap().len(), 4);
+        assert_eq!(v["status"], "style_differences_waived");
+        // missing points still reject after waiving
+        let mut v=json!({"status":"conflict","issues":[{"feature":"points_present","actual":{"emitted_authored_markers":0}},{"feature":"grid_spill.left","actual":{"state":"yes"}}]});
+        waive_style(&mut v);
+        assert_eq!(v["issues"].as_array().unwrap().len(), 1);
+        assert_eq!(v["issues"][0]["feature"], "points_present");
+        assert_eq!(v["status"], "conflict");
+    }
     fn s(source: &Value, drawing: &Value) -> Check { check(source,"scatterplot",Some(drawing)) }
     fn unsupported(r: &Check, feature: &str, reason: &str) -> bool { r.unsupported.iter().any(|u| u.feature == feature && u.reason == reason) }
     #[test]

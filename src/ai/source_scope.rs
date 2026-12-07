@@ -103,8 +103,22 @@ fn grid_box(f: &Value) -> Option<[f64; 4]> {
 }
 
 fn decisions(text: &str, ts: &[Target], proposal: bool) -> Result<Value, String> {
-    let v: Value =
-        serde_json::from_str(text).map_err(|_| "The scope reply was not a valid JSON object.")?;
+    decisions_with(text, ts, proposal, super::cheap::cheap_flag(super::cheap::TOLERANT_JSON))
+}
+
+/// [`decisions`] with the `CHEAPIMPORT_TOLERANT_JSON` flag passed in. Off, only one extra closer
+/// is repaired, as always; on, a fenced or prose-wrapped object is also read, and a reply that
+/// still fails is printed as a one-line marker.
+fn decisions_with(text: &str, ts: &[Target], proposal: bool, tolerant: bool) -> Result<Value, String> {
+    // A reply that only closes one bracket too many is read with that closer dropped; its shape is still validated.
+    let v: Value = serde_json::from_str(text)
+        .or_else(|e| crate::ditto::drop_unmatched_closers(text).and_then(|t| serde_json::from_str(&t).ok()).ok_or(e))
+        .or_else(|e| if tolerant { super::cheap::tolerant_object(text).ok_or(e) } else { Err(e) })
+        .map_err(|_| {
+            let error = "The scope reply was not a valid JSON object.";
+            if tolerant { super::cheap::report_parse_failure("scope", error, text); }
+            error
+        })?;
     vershion_ai_core::source_scope(proposal).validate(&v)?;
     let wanted: BTreeSet<_> = ts.iter().map(|t| t.key.as_str()).collect();
     let entries = v["figures"].as_array().expect("schema checked");
@@ -268,7 +282,7 @@ async fn check(
     };
     let schema = vershion_ai_core::source_scope(proposal);
     let instruction = format!(
-        "Check SOURCE FIGURE SCOPE only; do not solve questions, redraw figures or add answers. Image 1 is the COMPLETE ORIGINAL PAGE. {crop_image_instruction} Match each application key to its own source item and owner in the manifest below, independently of the tile order. Compare every crop against the full page: include the whole printed figure, every panel, every digit of every FIGURE label, markers, arrows, grid edges and ticks. Exclude neighboring question text and other problems' figures. A nonblank fragment is not complete. Never infer missing ink. In boundary_evidence first inventory axis ends on the FULL PAGE, then compare their actual ends against the current crop. For Cartesian axes report x_negative, x_positive, y_negative and y_positive once each, even when an end has no arrow. An axis arrow can extend beyond the last numbered tick and final grid line: the grid boundary is NOT the axis endpoint. For a polar grid report polar_positive. Use axes=none and no endpoints for figures without axes; use other only for explicitly described non-Cartesian axis ends. A single number line (a box plot, dot plot or number-line scale with no second axis) is not Cartesian: use axes=other and report only its two ends, as x_negative and x_positive. Check outer_ink separately: all figure-edge labels, leaders, marks, panels and their needed surrounding whitespace must be included. Do not blindly enlarge every crop; propose only the bounds supported by the full page. If a figure endpoint or required figure margin is clipped/uncertain, complete=false even when the grid itself is intact; keep a specific reason. Return exactly one decision for each key. complete=true means the CURRENT SHOWN CROP is complete and correctly owned, and problems must then be empty. Use complete=false and specific problems if uncertain. {}\n\nRead-only crop manifest:\n{}\nShown crop keys: {}\nMissing crop previews: {}\n\nRequired JSON schema:\n{}",
+        "Check SOURCE FIGURE SCOPE only; do not solve questions, redraw figures or add answers. Image 1 is the COMPLETE ORIGINAL PAGE. {crop_image_instruction} Match each application key to its own source item and owner in the manifest below, independently of the tile order. Compare every crop against the full page: include the whole printed figure, every panel, every digit of every FIGURE label, markers, arrows, grid edges and ticks. Exclude neighboring question text and other problems' figures. A nonblank fragment is not complete. Never infer missing ink. In boundary_evidence first inventory axis ends on the FULL PAGE, then compare their actual ends against the current crop. For Cartesian axes report x_negative, x_positive, y_negative and y_positive once each, even when an end has no arrow. A figure with only ONE drawn axis line (a number line, box plot, dot plot, number-line scale or normal curve with no vertical axis line; it is not Cartesian) is axes=other with just that line's two endpoints, x_negative and x_positive. An axis title or unit printed with no drawn axis line has no endpoint to report. An axis arrow can extend beyond the last numbered tick and final grid line: the grid boundary is NOT the axis endpoint. For a polar grid report polar_positive. Use axes=none and no endpoints for figures without axes; use other only for a single drawn axis line as above or explicitly described non-Cartesian axis ends. Check outer_ink separately: all figure-edge labels, leaders, marks, panels and their needed surrounding whitespace must be included. Do not blindly enlarge every crop; propose only the bounds supported by the full page. If a figure endpoint or required figure margin is clipped/uncertain, complete=false even when the grid itself is intact; keep a specific reason. Return exactly one decision for each key. complete=true means the CURRENT SHOWN CROP is complete and correctly owned, and problems must then be empty. Use complete=false and specific problems if uncertain. {}\n\nRead-only crop manifest:\n{}\nShown crop keys: {}\nMissing crop previews: {}\n\nRequired JSON schema:\n{}",
         if proposal {
             "For each key return box=[ymin,xmin,ymax,xmax] on a 0..1000 page grid. Propose better bounds if needed, use the same normalized bounds if correct, or null if reliable bounds cannot be found. Do not call proposed bounds complete unless the currently shown crop already has those bounds; the app will render changed proposals for a separate check."
         } else {
@@ -453,6 +467,7 @@ pub(super) async fn review_source_figure_boxes(
     cfg: &AiCfg,
     page_no: usize,
 ) -> (String, Option<SourceBoxReviewTrace>) {
+    let cfg = &cfg.with_step("scope");
     let (raw, first) = review_pass(raw, bytes, mime, cfg, page_no, None).await;
     let Some(mut trace) = first else { return (raw, None) };
     // Retry only a review that ran and whose replies were readable but not positive: never an
@@ -927,7 +942,7 @@ mod tests {
         let mut previews = crate::ditto::source_figure_previews(&original.to_string(), &bytes, 1);
         previews[0].1 = format!("{} [key figure0]", previews[0].1);
         let expected_sheet = super::super::source_review_contact_sheet(&previews).unwrap();
-        let (base, server) = stub_relay(vec![response(
+        let (base, server) = super::super::tests::stub_relay_heads(vec![response(
             json!({"figures":[proposal("figure0",json!([100,100,400,400]),true)]}),
         )]);
         let (_, trace) = block_on(review_source_figure_boxes(
@@ -939,6 +954,7 @@ mod tests {
         ));
         let requests = server.join().unwrap();
         assert_eq!(requests.len(), 1, "the guide adds no AI request");
+        assert_eq!(super::super::tests::sent_step(&requests[0].0).as_deref(), Some("scope"));
         let urls = image_urls(&requests[0].1);
         assert_eq!(urls.len(), 3);
         assert_eq!(
@@ -1671,9 +1687,10 @@ mod tests {
     fn each_application_key_is_required_once_and_no_other_body_fields_are_allowed() {
         let ts = targets(&original());
         assert!(
-            decisions(
+            decisions_with(
                 &format!("extra text {}", json!({"figures":[verify("figure0",true)]})),
                 &ts,
+                false,
                 false
             )
             .is_err()
@@ -1701,6 +1718,28 @@ mod tests {
             )
             .is_err()
         );
+    }
+    #[test]
+    fn tolerant_json_flag_reads_wrapped_scope_replies_and_off_keeps_todays_strictness() {
+        let ts = targets(&original());
+        let mut reply = json!({"figures":[verify("figure0",false)]});
+        reply["figures"][0]["problems"] = json!(["Label \"{x}\" is clipped } at the right"]);
+        for wrapped in [
+            format!("```json\n{reply}\n```"),
+            format!("```\n{reply}\n```"),
+            format!("Here are my decisions {{per key}}:\n{reply}\nDone."),
+        ] {
+            assert!(decisions_with(&wrapped, &ts, false, false).is_err(), "{wrapped}");
+            assert_eq!(decisions_with(&wrapped, &ts, false, true).unwrap(), reply, "{wrapped}");
+        }
+        // Today's one-extra-closer repair is kept with the flag off, and the shape is still checked on.
+        let extra = format!("{reply}}}");
+        for tolerant in [false, true] {
+            assert_eq!(decisions_with(&extra, &ts, false, tolerant).unwrap(), reply);
+            let unknown = format!("```json\n{}\n```", json!({"figures":[verify("figure13",true)]}));
+            assert!(decisions_with(&unknown, &ts, false, tolerant).is_err());
+            assert!(decisions_with("no decisions at all", &ts, false, tolerant).is_err());
+        }
     }
     #[test]
     fn partial_confirmation_keeps_other_source_crops_and_child_ownership() {

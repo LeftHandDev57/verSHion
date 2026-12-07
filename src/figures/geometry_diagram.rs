@@ -11,6 +11,7 @@ use super::{
 };
 mod semantics;
 pub use semantics::SemanticReport;
+pub mod friendly;
 
 type Pt = [f64; 2];
 fn black() -> String {
@@ -229,6 +230,9 @@ enum PathKind {
 #[serde(deny_unknown_fields)]
 struct DrawingPath {
     nodes: Vec<String>,
+    /// Optional area colour: the path is closed and filled beneath all line ink.
+    #[serde(default)]
+    fill: Option<String>,
     #[serde(default)]
     kind: PathKind,
     #[serde(default)]
@@ -262,9 +266,137 @@ struct Ellipse {
     color: String,
     #[serde(default = "one")]
     width: f64,
+    /// Optional area colour for a full ellipse, painted beneath all line ink.
+    #[serde(default)]
+    fill: Option<String>,
     /// Named points at explicitly authored parameter angles of this projected ellipse.
     #[serde(default)]
     ports: BTreeMap<String, f64>,
+}
+
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum TickSide {
+    #[default]
+    Right,
+    Left,
+    Up,
+    Down,
+}
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum ScaleLabels {
+    #[default]
+    TickEnd,
+    Opposite,
+    None,
+}
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum ScaleEnd {
+    #[default]
+    Start,
+    End,
+}
+#[derive(Clone, Copy, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+enum Meniscus {
+    #[default]
+    Flat,
+    Concave,
+    Convex,
+}
+fn minor_length() -> f64 {
+    8.0
+}
+fn medium_length() -> f64 {
+    13.0
+}
+fn major_length() -> f64 {
+    20.0
+}
+fn label_gap() -> f64 {
+    6.0
+}
+/// An evenly graduated scale between two nodes: node `from` carries value `start`, node `to`
+/// value `end`, and every tick, number and liquid level is placed from that one linear map, so
+/// the spacing cannot drift. Nothing is read or solved from it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Scale {
+    #[serde(default)]
+    id: Option<String>,
+    from: String,
+    to: String,
+    start: f64,
+    end: f64,
+    minor: f64,
+    #[serde(default)]
+    medium: f64,
+    major: f64,
+    #[serde(default)]
+    side: TickSide,
+    #[serde(default = "minor_length")]
+    minor_length: f64,
+    #[serde(default = "medium_length")]
+    medium_length: f64,
+    #[serde(default = "major_length")]
+    major_length: f64,
+    #[serde(default)]
+    labels: ScaleLabels,
+    #[serde(default)]
+    label_every: f64,
+    #[serde(default = "label_gap")]
+    label_gap: f64,
+    #[serde(default)]
+    label_shift: Pt,
+    #[serde(default = "font_size")]
+    label_size: f64,
+    #[serde(default)]
+    baseline: bool,
+    #[serde(default = "black")]
+    color: String,
+    #[serde(default = "one")]
+    width: f64,
+    #[serde(default)]
+    level: Option<f64>,
+    #[serde(default)]
+    fill: Option<String>,
+    #[serde(default)]
+    fill_toward: ScaleEnd,
+    #[serde(default)]
+    column_offset: f64,
+    #[serde(default)]
+    column_width: f64,
+    #[serde(default)]
+    meniscus: Meniscus,
+    #[serde(default)]
+    meniscus_depth: f64,
+}
+/// One graduation of a scale: its base point, tip, rank (0 minor, 1 medium, 2 major) and value.
+struct Tick {
+    base: (f64, f64),
+    tip: (f64, f64),
+    rank: u8,
+    value: f64,
+}
+fn multiple_of(v: f64, step: f64) -> bool {
+    step > 0.0 && {
+        let r = v / step;
+        (r - r.round()).abs() < 1e-6
+    }
+}
+/// The fewest decimal places (up to 4) that write `step` exactly.
+fn places(step: f64) -> usize {
+    (0..=4).find(|k| multiple_of(step * 10f64.powi(*k as i32), 1.0)).unwrap_or(4)
+}
+fn scale_number(v: f64, step: f64) -> String {
+    let t = format!("{:.*}", places(step), v);
+    let t = if t.trim_start_matches('-').chars().all(|c| c == '0' || c == '.') { t.trim_start_matches('-').to_string() } else { t };
+    match t.strip_prefix('-') {
+        Some(rest) => format!("\u{2212}{rest}"),
+        None => t,
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -288,6 +420,8 @@ struct Diagram {
     paths: Vec<DrawingPath>,
     #[serde(default)]
     ellipses: Vec<Ellipse>,
+    #[serde(default)]
+    scales: Vec<Scale>,
 }
 
 const EXAMPLE: &str = r##"{"nodes":{"A":[65,235],"B":[185,45],"C":[325,235]},"segments":[{"from":"A","to":"B"},{"from":"B","to":"C"},{"from":"C","to":"A"}],"labels":[{"node":"A","offset":[-12,18],"text":"A"},{"node":"B","offset":[0,-14],"text":"B"},{"node":"C","offset":[12,18],"text":"C"}]}"##;
@@ -306,7 +440,7 @@ fn params() -> Vec<ParamDef> {
     vec![
         ParamDef::float("width", "Canvas width", 100.0, 1600.0, 1.0, 390.0),
         ParamDef::float("height", "Canvas height", 100.0, 1600.0, 1.0, 285.0),
-        ParamDef::long("diagram", "Diagram JSON", EXAMPLE).hint("JSON object, or its JSON text. Coordinates are canvas pixels, x right, y down. nodes: {A:[x,y],B:[x,y]}. segments: [{from:'A',to:'B',arrows:'none|start|end|both',style:'solid|dashed|dotted',color:'#rrggbb',width:1.5,ticks:0,tick_color:'#rrggbb',parallel_marks:0,parallel_color:'#rrggbb',label:'',label_offset:-12}]. ticks and parallel_marks are independently the exact authored count 0..3; their optional colors default to the edge color. parallel_marks draws middle chevrons pointing from from toward to; it does not add endpoint arrows or infer that any other edge is parallel. Use arrows only for visibly arrowed endpoints. lines: [{id:'axis',through:'O',toward:'T',back:100,forward:100,arrows:'none|start|end|both',style:'solid|dashed|dotted',color:'#rrggbb',width:1.5}]. through/toward must be literal base nodes. back/forward are explicit pixel lengths in opposite directions; ports axis:back and axis:forward may be used as node names in angles/labels/segments. Lines sharing through:'O' are exactly concurrent. Use this primitive for source straight lines/opposite rays; never approximate a shared vertex with independent crossing endpoints. angles: [{vertex:'B',from:'A',to:'C',arcs:0,right:false,reflex:false,radius:18,color:'#rrggbb',label:'',label_color:'#rrggbb',label_radius:0,label_size:18}]; the minor sector is used unless reflex:true; arcs is independently the exact count 0..3 (0 draws no arc). Put plain angle text in label with arcs:0 and the actual two named boundary legs, rather than unbound absolute text. label_radius is a preferred minimum; the entire label is placed within that sector clear of its rays/canvas, or the tool returns an error. Right squares use the explicit from/to legs; no angle measure is inferred. Count source marks at each named corner individually; no polygon regularity fills omitted marks. labels: [{text:'x + 3',node:'A',offset:[dx,dy]}] or {text:'...',at:[x,y],color:'#rrggbb',size:18,rotate:0,weight:'normal|bold',style:'normal|italic'}. rotate turns the text that many degrees clockwise about its anchor: a printed y-axis title read bottom to top is rotate:-90, one continuous label, never letters stacked one per line. Match printed bold titles with weight:'bold' and italic variable letters with style:'italic'. halo:true draws a white backing behind a label that sits on a line. dimensions: [{from:'A',to:'B',label:'?',offset:25,ends:'arrows|ticks|arrows_and_ticks',color:'#0000ff',label_color:'#000000',label_offset:-12}]. points: [{node:'A',radius:3,color:'#rrggbb'}]. ellipses: [{center:'O',rx:80,ry:20,start:0,end:360,style:'solid|dashed|dotted',color:'#rrggbb',width:1.5}]; start/end are degrees y-up, full or partial ellipse. Optional id:'rim' exposes rim:center/right/top/left/bottom/start/end as exact node names. Optional ports:{tip:25} exposes rim:tip at that explicitly supplied projected-ellipse parameter angle (not a physical angle or a solved measure). Named ellipses need a literal base center node and ids distinct from line ids. Use these ports in segments only when the source visibly connects center/rim; no radius, dot, mark or attachment is drawn automatically, and existing independent endpoints are never snapped. paths: [{nodes:['A','control','B'],kind:'polyline|quadratic|cubic',arrows:'none|start|end|both',style:'solid|dashed|dotted',color:'#rrggbb',width:1.5}]; quadratic has 3 nodes, cubic 4. Projected solids use explicit visible/hidden edges, ellipses and colored source annotations; do not require a 3D solver. Draw only visible source marks and labels; nodes alone have no dot or name. Omit optional arrays. JSON requires double quotes. Unmarked angle-text example: {\"nodes\":{\"O\":[80,180],\"A\":[80,30],\"B\":[250,180]},\"segments\":[{\"from\":\"O\",\"to\":\"A\"},{\"from\":\"O\",\"to\":\"B\"}],\"angles\":[{\"vertex\":\"O\",\"from\":\"A\",\"to\":\"B\",\"label\":\"b\",\"arcs\":0}]}. This draws b in its named sector and NO arc; the lack of a source arc is not a reason to use free text. Source-first annotation check: enumerate every visible corner/edge mark and its count, each point joined to a guide, each leader target, and visible/hidden edge roles. Do not fill missing marks from a regular-looking shape or treat a nearby point as joined. A black edge with two red ticks is explicit: {\"from\":\"A\",\"to\":\"B\",\"color\":\"#000000\",\"ticks\":2,\"tick_color\":\"#ff0000\"}. A middle red parallel chevron is {\"from\":\"A\",\"to\":\"B\",\"parallel_marks\":1,\"parallel_color\":\"#ff0000\",\"arrows\":\"none\"}. Keep these distinct from endpoint arrows. Exact leader-target example: {\"nodes\":{\"A\":[60,70],\"M\":[140,110],\"B\":[220,150],\"S\":[240,230],\"C\":[120,210]},\"segments\":[{\"from\":\"A\",\"to\":\"M\"},{\"from\":\"M\",\"to\":\"B\"}],\"paths\":[{\"nodes\":[\"S\",\"C\",\"M\"],\"kind\":\"quadratic\",\"arrows\":\"end\"}]}. The explicit guide and leader share M; M alone draws no dot. Use the actual source target, not a nearby independent endpoint; no snapping or missing target is inferred. For a visibly joined T-junction, explicitly split the host at one shared node: nodes K:[20,80], B:[120,80], L:[220,80], C:[120,180], with segments K-to-B, B-to-L and B-to-C. Keep K/B/L collinear and reuse B; an independent B near an unsplit K-to-L segment does not declare a join. Apply this only when the source visibly joins; preserve intentional nonjoins. No node or coordinate is autogenerated."),
+        ParamDef::long("diagram", "Diagram JSON", EXAMPLE).hint("JSON object, or its JSON text. Coordinates are canvas pixels, x right, y down. nodes: {A:[x,y],B:[x,y]}. segments: [{from:'A',to:'B',arrows:'none|start|end|both',style:'solid|dashed|dotted',color:'#rrggbb',width:1.5,ticks:0,tick_color:'#rrggbb',parallel_marks:0,parallel_color:'#rrggbb',label:'',label_offset:-12}]. ticks and parallel_marks are independently the exact authored count 0..3; their optional colors default to the edge color. parallel_marks draws middle chevrons pointing from from toward to; it does not add endpoint arrows or infer that any other edge is parallel. Use arrows only for visibly arrowed endpoints. lines: [{id:'axis',through:'O',toward:'T',back:100,forward:100,arrows:'none|start|end|both',style:'solid|dashed|dotted',color:'#rrggbb',width:1.5}]. through/toward must be literal base nodes. back/forward are explicit pixel lengths in opposite directions; ports axis:back and axis:forward may be used as node names in angles/labels/segments. Lines sharing through:'O' are exactly concurrent. Use this primitive for source straight lines/opposite rays; never approximate a shared vertex with independent crossing endpoints. angles: [{vertex:'B',from:'A',to:'C',arcs:0,right:false,reflex:false,radius:18,color:'#rrggbb',label:'',label_color:'#rrggbb',label_radius:0,label_size:18}]; the minor sector is used unless reflex:true; arcs is independently the exact count 0..3 (0 draws no arc). Put plain angle text in label with arcs:0 and the actual two named boundary legs, rather than unbound absolute text. label_radius is a preferred minimum; the entire label is placed within that sector clear of its rays/canvas, or the tool returns an error. Right squares use the explicit from/to legs; no angle measure is inferred. Count source marks at each named corner individually; no polygon regularity fills omitted marks. labels: [{text:'x + 3',node:'A',offset:[dx,dy]}] or {text:'...',at:[x,y],color:'#rrggbb',size:18,rotate:0,weight:'normal|bold',style:'normal|italic'}. rotate turns the text that many degrees clockwise about its anchor: a printed y-axis title read bottom to top is rotate:-90, one continuous label, never letters stacked one per line. Match printed bold titles with weight:'bold' and italic variable letters with style:'italic'. halo:true draws a white backing behind a label that sits on a line. dimensions: [{from:'A',to:'B',label:'?',offset:25,ends:'arrows|ticks|arrows_and_ticks',color:'#0000ff',label_color:'#000000',label_offset:-12}]. points: [{node:'A',radius:3,color:'#rrggbb'}]. ellipses: [{center:'O',rx:80,ry:20,start:0,end:360,style:'solid|dashed|dotted',color:'#rrggbb',width:1.5}]; start/end are degrees y-up, full or partial ellipse. Optional id:'rim' exposes rim:center/right/top/left/bottom/start/end as exact node names. Optional ports:{tip:25} exposes rim:tip at that explicitly supplied projected-ellipse parameter angle (not a physical angle or a solved measure). Named ellipses need a literal base center node and ids distinct from line ids. Use these ports in segments only when the source visibly connects center/rim; no radius, dot, mark or attachment is drawn automatically, and existing independent endpoints are never snapped. paths: [{nodes:['A','control','B'],kind:'polyline|quadratic|cubic',arrows:'none|start|end|both',style:'solid|dashed|dotted',color:'#rrggbb',width:1.5}]; quadratic has 3 nodes, cubic 4. Projected solids use explicit visible/hidden edges, ellipses and colored source annotations; do not require a 3D solver. A measuring scale drawn by hand keeps every printed graduation line, including the one a meniscus, liquid level or pointer sits on: draw that line, then the meniscus or pointer at its measured place. Draw only visible source marks and labels; nodes alone have no dot or name. Omit optional arrays. JSON requires double quotes. Unmarked angle-text example: {\"nodes\":{\"O\":[80,180],\"A\":[80,30],\"B\":[250,180]},\"segments\":[{\"from\":\"O\",\"to\":\"A\"},{\"from\":\"O\",\"to\":\"B\"}],\"angles\":[{\"vertex\":\"O\",\"from\":\"A\",\"to\":\"B\",\"label\":\"b\",\"arcs\":0}]}. This draws b in its named sector and NO arc; the lack of a source arc is not a reason to use free text. Source-first annotation check: enumerate every visible corner/edge mark and its count, each point joined to a guide, each leader target, and visible/hidden edge roles. Do not fill missing marks from a regular-looking shape or treat a nearby point as joined. A black edge with two red ticks is explicit: {\"from\":\"A\",\"to\":\"B\",\"color\":\"#000000\",\"ticks\":2,\"tick_color\":\"#ff0000\"}. A middle red parallel chevron is {\"from\":\"A\",\"to\":\"B\",\"parallel_marks\":1,\"parallel_color\":\"#ff0000\",\"arrows\":\"none\"}. Keep these distinct from endpoint arrows. Exact leader-target example: {\"nodes\":{\"A\":[60,70],\"M\":[140,110],\"B\":[220,150],\"S\":[240,230],\"C\":[120,210]},\"segments\":[{\"from\":\"A\",\"to\":\"M\"},{\"from\":\"M\",\"to\":\"B\"}],\"paths\":[{\"nodes\":[\"S\",\"C\",\"M\"],\"kind\":\"quadratic\",\"arrows\":\"end\"}]}. The explicit guide and leader share M; M alone draws no dot. Use the actual source target, not a nearby independent endpoint; no snapping or missing target is inferred. For a visibly joined T-junction, explicitly split the host at one shared node: nodes K:[20,80], B:[120,80], L:[220,80], C:[120,180], with segments K-to-B, B-to-L and B-to-C. Keep K/B/L collinear and reuse B; an independent B near an unsplit K-to-L segment does not declare a join. Apply this only when the source visibly joins; preserve intentional nonjoins. No node or coordinate is autogenerated. scales: [{id:'s',from:'A',to:'B',start:11,end:7,minor:0.1,medium:0.5,major:1,side:'right|left|up|down',minor_length:8,medium_length:13,major_length:20,labels:'tick_end|opposite|none',label_every:0,label_gap:6,label_shift:[0,0],label_size:18,baseline:false,color:'#rrggbb',width:1.5,level:8.65,fill:'#rrggbb',fill_toward:'start|end',column_offset:0,column_width:60,meniscus:'flat|concave|convex',meniscus_depth:0.1}] draws an evenly graduated instrument scale: literal node from carries value start and node to value end, a tick at every multiple of minor (longer at medium and major multiples), each tick extending from the baseline toward screen side, and a number at every label_every (0 = every major) past the tick end or on the opposite side, plus label_shift pixels. With an id, the port 's:8.65' is the baseline point at that value, usable as a node anywhere (a pointer, rider, arrow or object edge). level with fill paints a liquid column from that value to the scale's start or end, across from column_offset to column_offset+column_width pixels on the tick side (negative offset for the other side), beneath all ink; meniscus_depth is in scale units (concave walls stand that far above the reading). Draw any evenly graduated cylinder, buret, thermometer, syringe or ruler scale (whole or a close-up strip) with one scale, never tick by tick, so every graduation and the reading sit exactly where their values put them. paths take optional fill:'#rrggbb' (closed and painted beneath all ink) and full ellipses take fill too."),
         ParamDef::choice("font", "Label font", &["Serif", "Sans"], "Serif"),
     ]
 }
@@ -350,6 +484,13 @@ impl Diagram {
             if let Some(e) = self.ellipses.iter().find(|e| e.id.as_deref() == Some(id)) {
                 return self.ellipse_port(e, port);
             }
+            if let Some(sc) = self.scales.iter().find(|sc| sc.id.as_deref() == Some(id)) {
+                let v: f64 = port.trim().parse().map_err(|_| format!("Unknown scale port {name:?}; use the scale id and a value, such as {id}:8.5"))?;
+                if !v.is_finite() || v.abs() > 1e6 {
+                    return Err(format!("Scale port {name:?} needs a finite value"));
+                }
+                return self.scale_point(sc, v);
+            }
         }
         Err(format!("Unknown node {name:?}"))
     }
@@ -387,6 +528,74 @@ impl Diagram {
             (o.0 + u.0 * line.forward, o.1 + u.1 * line.forward),
         ))
     }
+    /// The baseline point of a scale at value `v` (literal base nodes only, so ports never recurse).
+    fn scale_point(&self, sc: &Scale, v: f64) -> Result<(f64, f64), String> {
+        let raw = |n: &str| self.nodes.get(n).map(|p| (p[0], p[1])).ok_or_else(|| format!("Scale {:?} needs literal base node {n:?}", sc.id.as_deref().unwrap_or("")));
+        let (a, b) = (raw(&sc.from)?, raw(&sc.to)?);
+        let t = (v - sc.start) / (sc.end - sc.start);
+        Ok((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+    }
+    /// Unit vector along the baseline (from toward to) and the screen-side normal the ticks extend along.
+    fn scale_frame(&self, sc: &Scale) -> Result<((f64, f64), (f64, f64)), String> {
+        let (a, b) = (self.scale_point(sc, sc.start)?, self.scale_point(sc, sc.end)?);
+        if (a.0 - b.0).hypot(a.1 - b.1) < 1.0 {
+            return Err("A scale needs distinct from/to nodes".into());
+        }
+        let u = unit(a, b);
+        let want = match sc.side {
+            TickSide::Right => (1.0, 0.0),
+            TickSide::Left => (-1.0, 0.0),
+            TickSide::Up => (0.0, -1.0),
+            TickSide::Down => (0.0, 1.0),
+        };
+        let n = (-u.1, u.0);
+        let dot = n.0 * want.0 + n.1 * want.1;
+        if dot.abs() < 0.3 {
+            return Err("A scale's side must point across its baseline: left/right for an upright scale, up/down for a level one".into());
+        }
+        Ok((u, if dot > 0.0 { n } else { (-n.0, -n.1) }))
+    }
+    fn scale_ticks(&self, sc: &Scale) -> Result<Vec<Tick>, String> {
+        let (_, n) = self.scale_frame(sc)?;
+        let (lo, hi) = (sc.start.min(sc.end), sc.start.max(sc.end));
+        let (k0, k1) = (((lo / sc.minor) - 1e-6).ceil() as i64, ((hi / sc.minor) + 1e-6).floor() as i64);
+        let mut out = Vec::new();
+        for k in k0..=k1 {
+            let v = k as f64 * sc.minor;
+            let rank = if multiple_of(v, sc.major) { 2 } else if multiple_of(v, sc.medium) { 1 } else { 0 };
+            let len = [sc.minor_length, sc.medium_length, sc.major_length][rank as usize];
+            let base = self.scale_point(sc, v)?;
+            out.push(Tick { base, tip: (base.0 + n.0 * len, base.1 + n.1 * len), rank, value: v });
+        }
+        Ok(out)
+    }
+    /// The liquid column as a closed SVG path and its top edge (the meniscus) as a separate stroke.
+    fn scale_column(&self, sc: &Scale) -> Result<Option<(String, String)>, String> {
+        let (Some(level), Some(_)) = (sc.level, &sc.fill) else { return Ok(None) };
+        let (_, n) = self.scale_frame(sc)?;
+        let far = if sc.fill_toward == ScaleEnd::Start { sc.start } else { sc.end };
+        let (top, bottom) = (self.scale_point(sc, level)?, self.scale_point(sc, far)?);
+        let (o1, o2) = (sc.column_offset, sc.column_offset + sc.column_width);
+        let at = |q: (f64, f64), o: f64| (q.0 + n.0 * o, q.1 + n.1 * o);
+        // Concave: the walls stand above the reading (away from the liquid); convex: below it.
+        let away = if (top.0 - bottom.0).hypot(top.1 - bottom.1) < 1e-9 { (0.0, 0.0) } else { unit(bottom, top) };
+        let depth_px = sc.meniscus_depth.abs() * {
+            let (a, b) = (self.scale_point(sc, sc.start)?, self.scale_point(sc, sc.end)?);
+            (a.0 - b.0).hypot(a.1 - b.1) / (sc.end - sc.start).abs()
+        };
+        let lift = match sc.meniscus {
+            Meniscus::Flat => 0.0,
+            Meniscus::Concave => depth_px,
+            Meniscus::Convex => -depth_px,
+        };
+        let wall = |o: f64| { let q = at(top, o); (q.0 + away.0 * lift, q.1 + away.1 * lift) };
+        let (w1, w2, mid) = (wall(o1), wall(o2), at(top, (o1 + o2) / 2.0));
+        let ctrl = (2.0 * mid.0 - (w1.0 + w2.0) / 2.0, 2.0 * mid.1 - (w1.1 + w2.1) / 2.0);
+        let (b1, b2) = (at(bottom, o1), at(bottom, o2));
+        let curve = format!("M{:.2},{:.2} Q{:.2},{:.2} {:.2},{:.2}", w1.0, w1.1, ctrl.0, ctrl.1, w2.0, w2.1);
+        let area = format!("{curve} L{:.2},{:.2} L{:.2},{:.2} Z", b2.0, b2.1, b1.0, b1.1);
+        Ok(Some((area, curve)))
+    }
     fn validate(&self) -> Result<(), String> {
         if self.nodes.len() > 200
             || self.segments.len()
@@ -397,6 +606,7 @@ impl Diagram {
                 + self.paths.len()
                 + self.ellipses.len()
                 + self.lines.len()
+                + self.scales.len()
                 > 500
         {
             return Err("Diagram exceeds 200 nodes or 500 drawing items".into());
@@ -563,6 +773,71 @@ impl Diagram {
             {
                 return Err("Ellipse needs positive bounded radii/width and distinct finite start/end angles".into());
             }
+            if let Some(f) = &e.fill {
+                color(f)?;
+                if (e.end - e.start).abs() < 359.999 {
+                    return Err("Only a full ellipse (start 0, end 360) can take a fill".into());
+                }
+            }
+        }
+        for path in &self.paths {
+            if let Some(f) = &path.fill {
+                color(f)?;
+                if path.nodes.len() < 3 && !matches!(path.kind, PathKind::Quadratic | PathKind::Cubic) {
+                    return Err("A filled polyline path needs at least three nodes".into());
+                }
+            }
+        }
+        let mut ticks_total = 0usize;
+        for sc in &self.scales {
+            if let Some(id) = &sc.id {
+                if !valid_id(id) || !ids.insert(id) {
+                    return Err("Scales, named ellipses and constructive lines need unique alphanumeric ids (underscore/dash allowed)".into());
+                }
+                if self.nodes.keys().any(|k| k.starts_with(&format!("{id}:"))) {
+                    return Err("A base node cannot override a scale port".into());
+                }
+            }
+            for n in [&sc.from, &sc.to] {
+                if !self.nodes.contains_key(n) {
+                    return Err(format!("Scale needs literal base node {n:?}"));
+                }
+            }
+            let nums = [sc.start, sc.end, sc.minor, sc.medium, sc.major, sc.label_every];
+            if nums.iter().any(|v| !v.is_finite() || v.abs() > 1e6) || sc.start == sc.end {
+                return Err("A scale needs finite, distinct start and end values".into());
+            }
+            if sc.minor <= 0.0 || sc.major < sc.minor || !multiple_of(sc.major, sc.minor)
+                || sc.medium < 0.0 || (sc.medium > 0.0 && (!multiple_of(sc.medium, sc.minor) || !multiple_of(sc.major, sc.medium)))
+                || sc.label_every < 0.0 || (sc.label_every > 0.0 && !multiple_of(sc.label_every, sc.minor))
+            {
+                return Err("Scale steps must be positive, with major (and medium, label_every) whole multiples of minor and major a whole multiple of medium".into());
+            }
+            ticks_total += ((sc.end - sc.start).abs() / sc.minor) as usize + 1;
+            if ticks_total > 3000 {
+                return Err("Scales may draw at most 3000 graduations in all; use a larger minor step".into());
+            }
+            let lens = [sc.minor_length, sc.medium_length, sc.major_length, sc.label_gap, sc.column_width, sc.column_offset.abs()];
+            if lens.iter().any(|v| !v.is_finite() || *v < 0.0 || *v > 2000.0) || !finite(sc.label_shift)
+                || !(4.0..=80.0).contains(&sc.label_size) || !(0.2..=12.0).contains(&sc.width)
+            {
+                return Err("Scale tick/label lengths must be 0..2000 pixels, label size 4..80 and width 0.2..12".into());
+            }
+            color(&sc.color)?;
+            if let Some(f) = &sc.fill {
+                color(f)?;
+                let Some(level) = sc.level else { return Err("A scale fill needs a level value".into()) };
+                let (lo, hi) = (sc.start.min(sc.end), sc.start.max(sc.end));
+                if !level.is_finite() || level < lo - 1e-9 || level > hi + 1e-9 || sc.column_width <= 0.0 {
+                    return Err("A scale fill needs a level inside the scale's start..end and a positive column_width".into());
+                }
+            } else if sc.level.is_some() {
+                return Err("A scale level is drawn only as a fill: give fill:'#rrggbb' and column_width, or draw a pointer at the port id:value".into());
+            }
+            if !sc.meniscus_depth.is_finite() || sc.meniscus_depth < 0.0 || sc.meniscus_depth > (sc.end - sc.start).abs() {
+                return Err("Scale meniscus_depth is in scale units: 0 up to the scale's range".into());
+            }
+            self.scale_frame(sc)?;
         }
         Ok(())
     }
@@ -819,6 +1094,59 @@ fn arrow_tip(d: &mut Doc, tip: (f64, f64), back: (f64, f64), color: &str, width:
 fn attr(s: &str) -> String {
     svg::esc(s).replace('"', "&quot;")
 }
+fn path_command(kind: PathKind, pts: &[(f64, f64)]) -> String {
+    let mut cmd = format!("M{:.2},{:.2}", pts[0].0, pts[0].1);
+    match kind {
+        PathKind::Polyline => {
+            for q in &pts[1..] {
+                cmd.push_str(&format!(" L{:.2},{:.2}", q.0, q.1));
+            }
+        }
+        PathKind::Quadratic => cmd.push_str(&format!(
+            " Q{:.2},{:.2} {:.2},{:.2}",
+            pts[1].0, pts[1].1, pts[2].0, pts[2].1
+        )),
+        PathKind::Cubic => cmd.push_str(&format!(
+            " C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
+            pts[1].0, pts[1].1, pts[2].0, pts[2].1, pts[3].0, pts[3].1
+        )),
+    }
+    cmd
+}
+/// A scale's graduations, numbers and optional baseline (its liquid column is painted earlier).
+fn draw_scale(d: &mut Doc, p: &Params, g: &Diagram, sc: &Scale) {
+    let (Ok((_, n)), Ok(ticks)) = (g.scale_frame(sc), g.scale_ticks(sc)) else { return };
+    d.raw(&format!(r#"<g data-scale="{}" data-scale-start="{}" data-scale-end="{}">"#, attr(sc.id.as_deref().unwrap_or("")), sc.start, sc.end));
+    if let Some((_, curve)) = g.scale_column(sc).ok().flatten() {
+        if sc.meniscus != Meniscus::Flat {
+            d.path(&curve, "none", &sc.color, (sc.width * 0.8).max(0.6));
+        }
+    }
+    if sc.baseline {
+        let (a, b) = (g.scale_point(sc, sc.start).unwrap(), g.scale_point(sc, sc.end).unwrap());
+        segment(d, a, b, &sc.color, sc.width, LineStyle::Solid, Arrows::None);
+    }
+    let every = if sc.label_every > 0.0 { sc.label_every } else { sc.major };
+    for t in &ticks {
+        let w = if t.rank == 2 { sc.width * 1.4 } else { sc.width };
+        segment(d, t.base, t.tip, &sc.color, w, LineStyle::Solid, Arrows::None);
+        if sc.labels == ScaleLabels::None || !multiple_of(t.value, every) {
+            continue;
+        }
+        let text = scale_number(t.value, every);
+        let reach = sc.major_length.max((t.tip.0 - t.base.0).hypot(t.tip.1 - t.base.1));
+        let (from, dir) = match sc.labels {
+            ScaleLabels::Opposite => (t.base, (-n.0, -n.1)),
+            _ => ((t.base.0 + n.0 * reach, t.base.1 + n.1 * reach), n),
+        };
+        // Centre the number past its tick end: half its width across an upright scale, half its height across a level one.
+        let half_w = sc.label_size * 0.3 * text.chars().count() as f64;
+        let across = sc.label_gap + if dir.0.abs() > dir.1.abs() { half_w } else { sc.label_size * 0.5 };
+        let at = (from.0 + dir.0 * across + sc.label_shift[0], from.1 + dir.1 * across + sc.label_size * 0.35 + sc.label_shift[1]);
+        label(d, p, at, sc.label_size, &text, &sc.color);
+    }
+    d.raw("</g>");
+}
 fn render(p: &Params) -> String {
     let g = match parse(p) {
         Ok(g) => g,
@@ -826,6 +1154,24 @@ fn render(p: &Params) -> String {
     };
     let mut d = Doc::new(p.f("width"), p.f("height"));
     let edges = semantics::edges(&g);
+    // Areas first, so every line, tick and label stays on top of them.
+    for e in &g.ellipses {
+        if let Some(f) = &e.fill {
+            let c = g.node(&e.center).unwrap();
+            d.raw(&format!(r#"<ellipse data-fill="1" cx="{:.2}" cy="{:.2}" rx="{:.2}" ry="{:.2}" fill="{f}" stroke="none"/>"#, c.0, c.1, e.rx, e.ry));
+        }
+    }
+    for path in &g.paths {
+        if let Some(f) = &path.fill {
+            let pts: Vec<_> = path.nodes.iter().map(|n| g.node(n).unwrap()).collect();
+            d.raw(&format!(r#"<path data-fill="1" d="{} Z" fill="{f}" stroke="none"/>"#, path_command(path.kind, &pts)));
+        }
+    }
+    for sc in &g.scales {
+        if let (Some(f), Some((area, _))) = (&sc.fill, g.scale_column(sc).ok().flatten()) {
+            d.raw(&format!(r#"<path data-scale-fill="{}" d="{area}" fill="{f}" stroke="none"/>"#, sc.level.unwrap_or_default()));
+        }
+    }
     for l in &g.lines {
         let (o, back, forward) = g.line_points(l).unwrap();
         d.raw(&format!(
@@ -898,22 +1244,7 @@ fn render(p: &Params) -> String {
     }
     for path in &g.paths {
         let pts: Vec<_> = path.nodes.iter().map(|n| g.node(n).unwrap()).collect();
-        let mut cmd = format!("M{:.2},{:.2}", pts[0].0, pts[0].1);
-        match path.kind {
-            PathKind::Polyline => {
-                for q in &pts[1..] {
-                    cmd.push_str(&format!(" L{:.2},{:.2}", q.0, q.1));
-                }
-            }
-            PathKind::Quadratic => cmd.push_str(&format!(
-                " Q{:.2},{:.2} {:.2},{:.2}",
-                pts[1].0, pts[1].1, pts[2].0, pts[2].1
-            )),
-            PathKind::Cubic => cmd.push_str(&format!(
-                " C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
-                pts[1].0, pts[1].1, pts[2].0, pts[2].1, pts[3].0, pts[3].1
-            )),
-        }
+        let cmd = path_command(path.kind, &pts);
         d.raw(&format!(
             r#"<g data-explicit-path="1" stroke-dasharray="{}">"#,
             path.style.dash()
@@ -1070,6 +1401,9 @@ fn render(p: &Params) -> String {
         let q = g.node(&m.node).unwrap();
         d.circle(q.0, q.1, m.radius, &m.color, &m.color, 0.0);
     }
+    for sc in &g.scales {
+        draw_scale(&mut d, p, &g, sc);
+    }
     for l in &g.labels {
         let q = l
             .node
@@ -1126,6 +1460,43 @@ mod tests {
         let (p, _) = draw(serde_json::json!({"nodes":{"L":[0,200],"R":[380,200]},"segments":[{"from":"L","to":"R"}],"labels":[{"text":"3","at":[40.0,205.4]}]}));
         assert!(hidden_minus_signs(&p).unwrap().is_empty(), "no minus, nothing to hide");
     }
+
+    #[test]
+    fn a_scale_spaces_every_graduation_from_its_values_and_fills_to_the_level() {
+        let j = serde_json::json!({"nodes":{"T":[40,40],"B":[40,440],"WT":[200,40],"WB":[200,440]},
+            "segments":[{"from":"T","to":"B"},{"from":"WT","to":"WB"}],
+            "scales":[{"id":"s","from":"T","to":"B","start":11,"end":7,"minor":0.1,"medium":0.5,"major":1,"side":"right",
+                "major_length":160,"labels":"tick_end","label_shift":[0,-6],"level":8.65,"fill":"#9b6fc4","fill_toward":"end",
+                "column_width":160,"meniscus":"concave","meniscus_depth":0.1}],
+            "labels":[{"text":"pointer","node":"s:8.65","offset":[-20,0]}]});
+        let (p, svg) = draw(j.clone());
+        if let Ok(dir) = std::env::var("VERSHION_SCALE_SVG") { std::fs::write(format!("{dir}/cyl.svg"), &svg).unwrap(); }
+        assert!(validate(&p).is_ok(), "{:?}", validate(&p));
+        let g: Diagram = serde_json::from_value(j).unwrap();
+        let ticks = g.scale_ticks(&g.scales[0]).unwrap();
+        assert_eq!(ticks.len(), 41, "11 down to 7 by 0.1");
+        let gaps: Vec<f64> = ticks.windows(2).map(|w| (w[1].base.1 - w[0].base.1).abs()).collect();
+        assert!(gaps.iter().all(|g| (g - 10.0).abs() < 1e-9), "even spacing {gaps:?}");
+        assert_eq!(ticks.iter().filter(|t| t.rank == 2).count(), 5);
+        assert_eq!(ticks.iter().filter(|t| t.rank == 1).count(), 4);
+        assert_eq!(g.node("s:8.65").unwrap(), (40.0, 275.0));
+        for n in ["11", "10", "9", "8", "7"] { assert!(svg.contains(&format!(">{n}</text>")), "{n}"); }
+        let fill = svg.find("data-scale-fill").unwrap();
+        assert!(fill < svg.find("<line").unwrap(), "the liquid is painted beneath every tick");
+        let thermo = serde_json::json!({"nodes":{"T":[60,30],"B":[60,530]},
+            "scales":[{"from":"T","to":"B","start":25,"end":-25,"minor":1,"major":5,"label_every":10,"side":"left","labels":"tick_end"}]});
+        let (p2, svg2) = draw(thermo);
+        if let Ok(dir) = std::env::var("VERSHION_SCALE_SVG") { std::fs::write(format!("{dir}/thermo.svg"), &svg2).unwrap(); }
+        assert!(validate(&p2).is_ok());
+        for n in ["20", "10", "0", "\u{2212}10", "\u{2212}20"] { assert!(svg2.contains(&format!(">{n}</text>")), "{n}"); }
+        assert!(!svg2.contains(">\u{2212}0<") && !svg2.contains(">15<"), "numbers only every label_every");
+        let bad = |s: serde_json::Value| { let (p, _) = draw(serde_json::json!({"nodes":{"T":[60,30],"B":[60,530]},"scales":[s]})); validate(&p).is_err() };
+        assert!(bad(serde_json::json!({"from":"T","to":"B","start":0,"end":10,"minor":0.3,"major":1})), "major must be a multiple of minor");
+        assert!(bad(serde_json::json!({"from":"T","to":"B","start":0,"end":10,"minor":1,"major":5,"side":"up"})), "ticks must cross an upright baseline");
+        assert!(bad(serde_json::json!({"from":"T","to":"B","start":0,"end":10,"minor":1,"major":5,"level":3})), "a level is drawn only as a fill");
+        assert!(bad(serde_json::json!({"from":"T","to":"B","start":0,"end":10,"minor":1,"major":5,"level":30,"fill":"#ff0000","column_width":20})), "the level lies on the scale");
+    }
+
     #[test]
     fn separate_and_shared_triangles_keep_edges_and_literal_labels_without_solving() {
         let j = serde_json::json!({"nodes":{"A":[30,30],"B":[80,180],"C":[140,30],"D":[210,30],"E":[250,180],"F":[330,30],"P":[55,105],"Q":[110,105]},"segments":[{"from":"A","to":"B","label":"11x − 4"},{"from":"B","to":"C"},{"from":"C","to":"A"},{"from":"D","to":"E"},{"from":"E","to":"F"},{"from":"F","to":"D"},{"from":"P","to":"Q","label":"?"}]});
@@ -1257,6 +1628,29 @@ mod tests {
             let mut segment=serde_json::json!({"from":"A","to":"B"});for(k,v)in fields.as_object().unwrap(){segment[k]=v.clone();}
             let(p,_)=draw(serde_json::json!({"nodes":{"A":[50,80],"B":[270,80]},"segments":[segment]}));
             assert!(validate(&p).is_err());
+        }
+    }
+    /// Bad diagrams and the exact first error today's parser returns; the strict path must keep it.
+    pub(crate) fn golden_bad_diagrams() -> Vec<(serde_json::Value, &'static str)> {
+        use serde_json::json;
+        vec![
+            (json!({"nodes":{"A":[0,0],"B":[50,0]},"segments":[{"from":"A","to":"B","width":0}]}), "Segment width must be 0.2..12; ticks and parallel_marks must each be 0..3"),
+            (json!({"nodes":{"A":[0,0]},"segments":[{"from":"A","to":"missing"}]}), "Unknown node \"missing\""),
+            (json!({"nodes":{},"segements":[]}), "Invalid diagram JSON: unknown field `segements`, expected one of `nodes`, `segments`, `lines`, `angles`, `labels`, `dimensions`, `points`, `paths`, `ellipses`, `scales` at line 1 column 23"),
+            (json!({"nodes":{"A":[0,0],"B":"10,20"}}), "Invalid diagram JSON: invalid type: string \"10,20\", expected an array of length 2 at line 1 column 31"),
+            (json!({"nodes":{"A":[0,0],"B":[50,0]},"segments":[{"from":"A","to":"B","color":"red"}]}), "Color \"red\" must be #rrggbb"),
+            (json!({"nodes":{"A":[0,0],"B":[50,0],"C":[0,50]},"segments":[{"from":"A","to":"B"}],"points":[{"node":"A","radius":0}],"labels":[{"text":"x","node":"A","size":0}]}), "Invalid label position or size"),
+            (json!({"nodes":{"O":[385,280],"A":[388,280],"B":[385,283]},"angles":[{"vertex":"O","from":"A","to":"B","label":"a very long angle label"}]}), "Angle label \"a very long angle label\" at \"O\" cannot fit inside its declared sector and canvas without crossing a ray; adjust its radius/size/canvas or use an explicit source leader"),
+            (json!({"nodes":{"A":[0,0],"B":[50,0],"C":[0,50]},"paths":[{"nodes":["A","B"],"fill":"#ff0000"}]}), "A filled polyline path needs at least three nodes"),
+        ]
+    }
+    #[test]
+    fn todays_first_errors_are_unchanged() {
+        for (j, want) in golden_bad_diagrams() {
+            let (p, s) = draw(j.clone());
+            let e = validate(&p).unwrap_err();
+            assert_eq!(e, want, "{j}");
+            assert!(!s.contains("data-segment="));
         }
     }
     #[test]
@@ -1524,6 +1918,16 @@ mod tests {
         assert!(!s.contains("<path"));
         assert!(s.contains(">b</text>"));
         assert_eq!(semantic_report(&p).unwrap().angle_associations[0].arcs, 0);
+    }
+
+    #[test]
+    fn a_vertical_axis_title_is_one_turned_label() {
+        let (_, s) = draw(serde_json::json!({"nodes":{"O":[60,200],"Y":[60,20]},"segments":[{"from":"O","to":"Y"}],
+            "labels":[{"at":[30,110],"text":"Potential energy (kJ/mol)","size":14,"rotate":-90},{"at":[120,215],"text":"t","size":14}]}));
+        assert!(s.contains(r#"transform="rotate(-90.00 30.00 110.00)">Potential energy (kJ/mol)</text>"#), "{s}");
+        assert_eq!(s.matches("transform=\"rotate(").count(), 1, "an unturned label has no transform");
+        let (p, _) = draw(serde_json::json!({"nodes":{"O":[60,200]},"labels":[{"at":[30,110],"text":"y","rotate":400}]}));
+        assert!(parse(&p).is_err(), "a turn beyond one revolution is refused");
     }
 
     #[test]

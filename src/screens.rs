@@ -172,23 +172,6 @@ pub fn chip(ui: &mut egui::Ui, label: &str, color: Color32) {
 
 // ---------- drawn icons (no glyph-font dependency: every shape is painted) ----------
 
-/// A GitHub new-issue link prefilled with the report and the environment.
-fn issue_url(kind: usize, title: &str, desc: &str) -> String {
-    const KINDS: [&str; 3] = ["Bug", "Quirk", "Improvement"];
-    let title = format!("[{}] {}", KINDS[kind.min(2)], title.trim());
-    let desc: String = desc.trim().chars().take(1500).collect();
-    let body = format!(
-        "{desc}\n\n---\n{}\nFiled from verSHion {}.",
-        environment_line(),
-        env!("CARGO_PKG_VERSION")
-    );
-    format!(
-        "https://github.com/shuff57/verSHion/issues/new?title={}&body={}",
-        pct(&title),
-        pct(&body)
-    )
-}
-
 fn environment_line() -> String {
     #[cfg(target_arch = "wasm32")]
     {
@@ -203,17 +186,6 @@ fn environment_line() -> String {
     }
 }
 
-/// Percent-encode for a query string (RFC 3986 unreserved characters stay).
-fn pct(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
-            _ => out.push_str(&format!("%{b:02X}")),
-        }
-    }
-    out
-}
 
 /// Sidebar icons and small chrome glyphs, drawn as vector strokes.
 #[derive(Clone, Copy)]
@@ -780,8 +752,10 @@ pub const SETTINGS_STORAGE: usize = 1;
 pub const SETTINGS_AI: usize = 2;
 /// D.A.D.'s saved MyOpenMath login.
 pub const SETTINGS_MOM: usize = 3;
+/// The Reports section (the issues panel: everyone's reports, and the triage for admins).
+pub const SETTINGS_REPORTS: usize = 4;
 /// The help section's place in Settings' section list.
-pub const SETTINGS_HELP: usize = 4;
+pub const SETTINGS_HELP: usize = 5;
 
 impl crate::App {
     /// Draws the whole pass: the AI poll, the active screen, then the shell
@@ -2138,12 +2112,11 @@ impl crate::App {
         });
     }
 
-    /// Coffee, the issue list, the report form and the contact page. The report opens a prefilled
-    /// GitHub issue and Contact opens /contact/ in the browser; nothing is sent from the app itself.
-    fn draw_community(&mut self, ui: &mut egui::Ui, _ctx: &egui::Context) {
+    /// Contact, the Reports page (reports go to the verSHion server from the signed-in account, see
+    /// `share::issues`; reporting itself is the dock's Report item), the desktop app and coffee.
+    fn draw_community(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         use crate::kit;
         const COFFEE: &str = "https://www.buymeacoffee.com/shuff57";
-        const ISSUES: &str = "https://github.com/shuff57/verSHion/issues";
         kit::card().inner_margin(Margin::same(18)).show(ui, |ui| {
             ui.set_min_width(ui.available_width().max(0.0));
             ui.label(theme::serif("Help & community").size(18.0));
@@ -2160,8 +2133,8 @@ impl crate::App {
                 if crate::pageshell::primary(ui, &format!("{}  Contact us", egui_phosphor::regular::ENVELOPE_SIMPLE)).clicked() {
                     crate::platform::open_contact();
                 }
-                if crate::pageshell::outline(ui, &format!("{}  Known issues", egui_phosphor::regular::LIST_BULLETS)).clicked() {
-                    crate::platform::open_url(ISSUES);
+                if crate::pageshell::outline(ui, &crate::share::issues_ui::reports_link_label(&self.issues)).clicked() {
+                    self.open_reports(ctx);
                 }
                 if cfg!(target_arch = "wasm32") && crate::pageshell::outline(ui, &format!("{}  Desktop app", egui_phosphor::regular::DOWNLOAD_SIMPLE)).clicked() {
                     crate::platform::open_url(DESKTOP_RELEASES);
@@ -2200,80 +2173,118 @@ impl crate::App {
         self.draw_report_dialog(ctx);
     }
 
+    /// The "Report an issue" dialog (`share::issues_ui`): sent to the verSHion server from the signed-in
+    /// account, in seSHion's report style. "Take screenshot" hides it for a frame while the window is captured.
     fn draw_report_dialog(&mut self, ctx: &egui::Context) {
         let id_open = egui::Id::new("report_open");
-        let id_kind = egui::Id::new("report_kind");
-        let id_title = egui::Id::new("report_title");
-        let id_desc = egui::Id::new("report_desc");
-        let mut open: bool = ctx.data_mut(|d| d.get_temp(id_open)).unwrap_or(false);
+        let open: bool = ctx.data_mut(|d| d.get_temp(id_open)).unwrap_or(false);
         if !open {
+            self.issue_shot = 0;
             return;
         }
-        let mut kind: usize = ctx.data_mut(|d| d.get_temp(id_kind)).unwrap_or(0);
-        let mut title: String = ctx.data_mut(|d| d.get_temp(id_title)).unwrap_or_default();
-        let mut desc: String = ctx.data_mut(|d| d.get_temp(id_desc)).unwrap_or_default();
-        const KINDS: [(&str, &str); 3] = [
-            ("Bug", "doesn't work"),
-            ("Quirk", "works, but picky"),
-            ("Improve", "wish it had"),
-        ];
-        let mut close_now = false;
-        egui::Window::new("Report an issue")
-            .collapsible(false)
-            .resizable(false)
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
-            .show(ctx, |ui| {
-                ui.set_min_width(380.0);
-                ui.horizontal(|ui| {
-                    for (i, (label, hint)) in KINDS.iter().enumerate() {
-                        if ui.selectable_label(kind == i, *label).on_hover_text(*hint).clicked() {
-                            kind = i;
-                        }
-                    }
-                });
-                ui.add_space(6.0);
-                ui.label(theme::text("Title"));
-                ui.add(
-                    egui::TextEdit::singleline(&mut title)
-                        .desired_width(f32::INFINITY)
-                        .hint_text("One line: what went wrong?"),
-                );
-                ui.add_space(6.0);
-                ui.label(theme::text("What happened?"));
-                ui.add(
-                    egui::TextEdit::multiline(&mut desc)
-                        .desired_width(f32::INFINITY)
-                        .desired_rows(4)
-                        .hint_text("What did you try, and what happened instead?"),
-                );
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    let ready = !title.trim().is_empty() && !desc.trim().is_empty();
-                    if crate::pageshell::primary(ui, "Open a GitHub issue").clicked() && ready {
-                        crate::platform::open_url(&issue_url(kind, &title, &desc));
-                        close_now = true;
-                        title.clear();
-                        desc.clear();
-                    }
-                    if crate::pageshell::outline(ui, "Cancel").clicked() {
-                        close_now = true;
-                    }
-                });
-                ui.label(
-                    theme::muted("This opens a prefilled issue on GitHub; nothing is sent from verSHion.")
-                        .size(11.5),
-                );
-            });
-        if close_now {
-            open = false;
+        if self.issue_shot > 0 {
+            self.capture_issue_shot(ctx);
+            return;
         }
-        ctx.data_mut(|d| {
-            d.insert_temp(id_open, open);
-            d.insert_temp(id_kind, kind);
-            d.insert_temp(id_title, title);
-            d.insert_temp(id_desc, desc);
-        });
+        let out = crate::share::issues_ui::report_dialog(ctx, &mut self.issues);
+        if out.send {
+            let context = self.report_context();
+            if matches!(self.issues.draft.stage, crate::share::issues::Stage::Known(_)) {
+                self.issues.send_anyway();
+            } else {
+                self.issues.submit(context);
+            }
+        }
+        if out.take_shot {
+            self.issue_shot = 1;
+            self.issues.draft.error = None;
+            ctx.request_repaint();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if out.attach
+            && let Some(path) = crate::platform::pick_file("Images", &["png", "jpg", "jpeg", "gif", "webp"])
+        {
+            match crate::platform::read(&path).map_err(|e| e.to_string()).and_then(crate::share::issues_ui::shot_from_file) {
+                Ok(shot) => self.issues.draft.shot = Some(shot),
+                Err(e) => self.issues.draft.error = Some(e),
+            }
+        }
+        let mut close = out.close;
+        if out.open_account {
+            close = true;
+            self.account.open();
+            self.screen = crate::Screen::Account;
+        }
+        if out.open_reports {
+            close = true;
+            self.open_reports(ctx);
+        }
+        if close {
+            self.issues.reset_draft();
+            ctx.data_mut(|d| d.insert_temp(id_open, false));
+        }
+    }
+
+    /// The Reports page: Account, Reports (and the reader has seen their reports' news).
+    pub(crate) fn open_reports(&mut self, ctx: &egui::Context) {
+        crate::pageshell::select_section(ctx, "settings", SETTINGS_REPORTS);
+        self.screen = crate::Screen::Settings;
+        self.issues.open_page();
+    }
+
+    /// What a report carries without the teacher typing it: the screen, the bank and question open, the
+    /// app version and the computer (seSHion's `captureContext`). Only the admins see it.
+    fn report_context(&self) -> serde_json::Value {
+        let screen = match &self.screen {
+            crate::Screen::Welcome => "Get started",
+            crate::Screen::Home => "Home",
+            crate::Screen::Banks => "Banks",
+            crate::Screen::BankEdit(_) => "Bank",
+            crate::Screen::Exams => "Exams",
+            crate::Screen::ExamEdit(_) => "Exam",
+            crate::Screen::Imports => "Import",
+            crate::Screen::Figures => "Figures",
+            crate::Screen::Settings | crate::Screen::Account => "Account",
+            crate::Screen::Shared => "Shared",
+            crate::Screen::Grade => "Grade",
+            crate::Screen::Mom => "MyOpenMath questions",
+        };
+        let screen = if self.qedit.is_some() { "Edit question" } else { screen };
+        let bank = match &self.screen {
+            crate::Screen::BankEdit(id) => self.store.banks.iter().find(|b| &b.id == id).map(|b| b.name.clone()),
+            _ => None,
+        };
+        let question: Option<String> = self.qedit.as_ref().map(|d| d.stem.chars().take(160).collect());
+        serde_json::json!({ "screen": screen, "bank": bank, "question": question, "computer": environment_line(), "app_version": env!("CARGO_PKG_VERSION") })
+    }
+
+    /// "Take screenshot": the dialog stays hidden while the window is captured, then the frame becomes the
+    /// report's screenshot (a capture that never arrives gives up after a few seconds).
+    fn capture_issue_shot(&mut self, ctx: &egui::Context) {
+        // egui 0.37 hands the screenshot to a callback; it is picked up here on a later frame
+        let slot = egui::Id::new("issue_report_shot");
+        self.issue_shot += 1;
+        ctx.request_repaint();
+        // let the hidden dialog leave the screen before the frame is taken
+        if self.issue_shot == 3 {
+            let c = ctx.clone();
+            ctx.request_screenshot(move |img| {
+                c.data_mut(|d| d.insert_temp(slot, img));
+                c.request_repaint();
+            });
+            return;
+        }
+        let image = ctx.data_mut(|d| d.remove_temp::<std::sync::Arc<egui::ColorImage>>(slot));
+        if let Some(image) = image {
+            self.issue_shot = 0;
+            match crate::share::issues_ui::shot_from_image(&image) {
+                Some(shot) => self.issues.draft.shot = Some(shot),
+                None => self.issues.draft.error = Some("The screenshot could not be taken. You can still attach one.".into()),
+            }
+        } else if self.issue_shot > 240 {
+            self.issue_shot = 0;
+            self.issues.draft.error = Some("The screenshot could not be taken: this computer may not allow it. You can still attach one.".into());
+        }
     }
 
     fn draw_ai_key_ui(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
@@ -2462,6 +2473,7 @@ impl crate::App {
                     pageshell::NavItem { icon: crate::handicons::DOWNLOAD, label: "Backup & storage" },
                     pageshell::NavItem { icon: crate::handicons::SPARKLE, label: "AI" },
                     pageshell::NavItem { icon: egui_phosphor::regular::KEY, label: if cfg!(target_arch = "wasm32") { "MyOpenMath" } else { "MyOpenMath login" } },
+                    pageshell::NavItem { icon: crate::handicons::INFO, label: "Reports" },
                     pageshell::NavItem { icon: crate::handicons::HELP, label: "Help & community" },
                 ];
                 pageshell::sections_aside(ui, "settings", &items, &[SETTINGS_ACCOUNT], |_| {}, |ui, section| {
@@ -2776,6 +2788,20 @@ impl crate::App {
                         app.save_settings();
                     }
                 });
+                }
+                SETTINGS_REPORTS => {
+                    // coming back to the page reads the list again and clears the badge (seen)
+                    let pass = ui.ctx().cumulative_pass_nr();
+                    let id = egui::Id::new("reports_section_pass");
+                    let last: Option<u64> = ui.ctx().data(|d| d.get_temp(id));
+                    if last.is_none_or(|l| l + 1 < pass) {
+                        app.issues.open_page();
+                    }
+                    ui.ctx().data_mut(|d| d.insert_temp(id, pass));
+                    let out = pageshell::card(ui, |ui| crate::share::issues_ui::reports_page(ui, &mut app.issues));
+                    if out.open_account {
+                        pageshell::select_section(ui.ctx(), "settings", SETTINGS_ACCOUNT);
+                    }
                 }
                 SETTINGS_HELP => {
                     app.draw_community(ui, ctx);
@@ -4188,12 +4214,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn issue_links_are_percent_encoded() {
-        let u = issue_url(0, "Caret loss & tabs", "Line one\nLine two");
-        assert!(u.starts_with("https://github.com/shuff57/verSHion/issues/new?title="));
-        assert!(u.contains("%20") && u.contains("%0A") && !u.contains(' '));
-    }
 }
 /// Padlock glyph for the dock's "Saved on this computer" note.
 

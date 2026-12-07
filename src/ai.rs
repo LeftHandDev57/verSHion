@@ -19,10 +19,13 @@ use std::time::Duration;
 mod engine;
 mod chatgpt;
 mod operation;
+mod question_labels;
 mod source_scope;
 mod directions;
 mod figure_failure;
 pub(crate) mod figure_observation;
+pub(crate) mod figure_clock;
+pub(crate) mod cheap;
 pub use figure_failure::FigureFailure;
 pub use directions::DirectionReviewTrace;
 pub use source_scope::SourceBoxReviewTrace;
@@ -52,7 +55,6 @@ const TIMEOUT: Duration = Duration::from_secs(300);
 const OPENROUTER_KEY_ENV: &str = "OPENROUTER_API_KEY";
 const CUSTOM_KEY_ENV: &str = "VERSHION_AI_KEY";
 /// Ollama's hosted service: same OpenAI-compatible surface (`/v1`), keyed.
-#[cfg(not(target_arch = "wasm32"))]
 const OLLAMA_CLOUD_BASE: &str = "https://ollama.com/v1";
 /// Browsers cannot call ollama.com directly (it sends no CORS headers). The web build talks to
 /// the bundled relay instead, which forwards `/u/ollama.com/...` to `https://ollama.com/...`.
@@ -133,17 +135,31 @@ pub struct AiCfg {
     /// How much the model reasons before answering: "off", "on", "low", "medium" or "high". None leaves
     /// the model's own default (DeepSeek and Gemma think unless told not to).
     pub think: Option<String>,
+    /// Which import step a request belongs to ("convert", "scope", "agent", ...). The desktop
+    /// sends it as the [`STEP_HEADER`] header so a proxy can route each step to its own model;
+    /// with none, the request is exactly what it was before steps existed. Never persisted.
+    pub step: Option<&'static str>,
+    /// A figure redraw may use only a catalog generator; the freeform geometry-diagram only for a
+    /// real geometry figure ("Make editable with AI"). Never persisted.
+    pub catalog_only: bool,
 }
+
+/// The HTTP header that names a request's import step (see [`AiCfg::step`]).
+pub const STEP_HEADER: &str = "X-Vershion-Step";
 
 impl Default for AiCfg {
     fn default() -> Self {
-        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None, think: None }
+        Self { provider: "ollama".into(), base: OLLAMA_DEFAULT_BASE.into(), model: OLLAMA_DEFAULT_MODEL.into(), output_mode: OutputMode::Json, output: None, native_tools: false, operation: None, think: None, step: None, catalog_only: false }
     }
 }
 
 impl AiCfg {
     pub fn with_output(&self, output: OutputSchema) -> Self {
         Self { output: Some(output), ..self.clone() }
+    }
+    /// The same configuration with its requests labelled as `step`.
+    pub fn with_step(&self, step: &'static str) -> Self {
+        Self { step: Some(step), ..self.clone() }
     }
     pub fn from(s: &Settings) -> AiCfg {
         let provider = match s.ai_provider.trim().to_ascii_lowercase().as_str() {
@@ -197,7 +213,7 @@ impl AiCfg {
                 _ => OutputMode::Json,
             },
             native_tools: provider == "chatgpt" || s.ai_native_tools,
-            provider: provider.to_string(), base, model, output: None, operation: None, think: None,
+            provider: provider.to_string(), base, model, output: None, operation: None, think: None, step: None, catalog_only: false,
         }
     }
 
@@ -767,6 +783,14 @@ impl Ai {
         #[cfg(target_arch="wasm32")]
         wasm_bindgen_futures::spawn_local(work);
     }
+    /// Tests: the next `poll` answers `result`, as a finished background read would.
+    #[cfg(test)]
+    pub fn finish_for_test(&mut self, cfg: AiCfg, result: Result<Converted,String>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send((cfg, result));
+        self.job = Some(rx);
+    }
+
     pub fn poll(&mut self) -> Option<Result<Converted,String>> {
         let rx=self.job.as_ref()?;
         match rx.try_recv() {
@@ -775,7 +799,7 @@ impl Ai {
                 match (&result,self.reading.take()) {
                     (Ok(c),Some((key,page)))=> {
                         let before=match &self.context { Some((k,last,c0)) if *k==key && last+1==page => c0.clone(), _=>crate::ditto::DocContext{document:key.clone(),directions:Vec::new()} };
-                        self.context=Some((key,page,before.after_page(page,&c.items)));
+                        self.context=Some((key,page,before.after_page(page,&c.items).with_trailing(page,&c.raw_reply)));
                     },
                     // A page that failed leaves the document's earlier context where it was.
                     _=> {},
@@ -1356,9 +1380,18 @@ fn figure_request(stem: &str, rejected: &str) -> String {
 }
 
 fn figure_request_for_item(stem: &str, rejected: &str, printed_label: Option<&str>) -> String {
+    figure_request_for_item_with(stem, rejected, printed_label, cheap::cheap_flag(cheap::LABEL_CHECK))
+}
+
+/// [`figure_request_for_item`] with the `CHEAPIMPORT_LABEL_CHECK` flag passed in. On, the request
+/// also states the caption rule (`figure_agent::cheap_figure::CAPTION_RULE`); off, it is unchanged.
+fn figure_request_for_item_with(stem: &str, rejected: &str, printed_label: Option<&str>, label_check: bool) -> String {
     let mut request = figure_request(stem, rejected);
+    if label_check {
+        request.push_str(&format!("\n{}", crate::figure_agent::CAPTION_RULE));
+    }
     if let Some(marker) = source_item_marker(printed_label) {
-        request.push_str(&format!("\nApplication-owned source identification: {marker} is the external worksheet item number, not a diagram label. A padded crop or unverified source observation may include it; do not print that item marker in the recreated figure. Preserve actual dimensions, variables and point names."));
+        request.push_str(&format!("\nApplication-owned source identification: {marker} is the external worksheet item number, not a diagram label. A padded crop or unverified source observation may include it; do not print that item marker in the recreated figure. Exception: when the same number is printed inside the drawing beside one of its rows or parts (a numbered row of a ladder or table, a numbered leader), it is also that row's label: draw it there exactly as printed, like the other row numbers. Preserve actual dimensions, variables and point names."));
     }
     request.push_str("\nFor supplied scatter plots preserve marker size relative to grid spacing and visible mark-to-mark and mark-to-axis touching/overlap, as well as plotted positions. Do not move data points to compensate for marker sizes or frame proportions.");
     request.push_str("\nA padded crop can include, at its edges, ink that belongs to the page around this picture: a neighbouring option's axis letter or option label, a caption or prompt printed beside the figure (\"sec θ\", \"Find x\"), or question words. That is not part of this figure: draw only the ink of this picture's own figure. This picture's own labels stay, wherever they sit: its axis letters (an x or y at the end of its own axis), axis titles, tick labels, vertex and point names, and measures, even when they lie near the crop edge (holdout v18: answer graphs lost their own x labels).");
@@ -1405,14 +1438,31 @@ fn copied_source_item_marker(spec: &crate::model::FigureSpec, printed_label: Opt
     visit(&json!(spec.params), &marker).then(|| format!("a printed label {marker:?} copies the external worksheet item number rather than a figure given"))
 }
 
-fn plain(s: &str) -> String {
+pub(crate) fn plain(s: &str) -> String {
     s.chars().filter(|c| !c.is_whitespace() && *c != '$').map(|c| if c == '\u{2212}' || c == '\u{2013}' { '-' } else { c }).collect::<String>().to_lowercase()
+}
+
+/// The question's own lines in [`plain`] form, at least 3 characters each. The short heading lines
+/// stacked directly above a pipe table (its title, a spanning column header) are that table's printed
+/// text, not question text: a data table is kept both as the stem's table and as its figure, so the
+/// figure printing them copies nothing from the question. A sentence above a table is still question text.
+pub(crate) fn question_lines(stem: &str) -> Vec<String> {
+    let raw: Vec<&str> = stem.lines().collect();
+    let heading = |l: &str| { let t = l.trim(); !t.is_empty() && !t.contains(" | ") && t.chars().count() <= 40 && !t.ends_with(['.', '?', ':', '!']) };
+    let mut table_text = vec![false; raw.len()];
+    for (i, l) in raw.iter().enumerate() {
+        if l.contains(" | ") && (i == 0 || !raw[i - 1].contains(" | ")) {
+            let mut j = i;
+            while j > 0 && i - j < 3 && heading(raw[j - 1]) { j -= 1; table_text[j] = true; }
+        }
+    }
+    raw.iter().enumerate().filter(|(i, _)| !table_text[*i]).map(|(_, l)| plain(l)).filter(|l| l.chars().count() >= 3).collect()
 }
 
 /// A visible figure title or caption that repeats a line of the question's own text, which a crop that
 /// reached into the question produces. A legitimate printed title is unlikely to equal a stem line.
 pub(crate) fn copied_question_text(spec: &crate::model::FigureSpec, stem: &str) -> Option<String> {
-    let lines: Vec<String> = stem.lines().map(plain).filter(|l| l.chars().count() >= 3).collect();
+    let lines = question_lines(stem);
     for (key, value) in &spec.params {
         let lower = key.to_lowercase();
         if !(lower.contains("title") || lower.contains("caption")) || lower.ends_with("_mode") {
@@ -1437,6 +1487,171 @@ fn record_figure_execution(run: &mut crate::figure_agent::AgentRun, stem: &str, 
     rejection
 }
 
+/// One cropped picture for an on-demand redraw.
+struct FigureJob {
+    printed_label: Option<String>,
+    stem: String,
+    crop: Vec<u8>,
+}
+
+/// What one on-demand redraw produced ("Make editable with AI", the headless one-figure redraw).
+struct FigureDone {
+    run: crate::figure_agent::AgentRun,
+    executions: Vec<crate::figure_agent::ExecutionTrace>,
+    leak: Option<String>,
+    timed_out: bool,
+}
+
+impl FigureDone {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn failed(error: &str) -> Self {
+        FigureDone { run: crate::figure_agent::AgentRun { error: Some(error.into()), ..Default::default() }, executions: Vec::new(), leak: None, timed_out: false }
+    }
+    /// Whether this redraw replaces its crop (the same test the page applies).
+    fn passed(&self) -> bool { self.leak.is_none() && figure_import_verified(&self.run) }
+}
+
+/// One redraw: the figure agent, and one more try when its title copied the question text.
+async fn redraw_figure(job: &FigureJob, cfg: &AiCfg) -> FigureDone {
+    let request = figure_request_for_item(&job.stem, "", job.printed_label.as_deref());
+    let mut run = crate::figure_agent::run_model_for_question_async(&request, Some(&job.crop), cfg, &job.stem).await;
+    let mut executions = Vec::new();
+    let mut earlier_steps = Vec::new();
+    // A title that copies a line of the question text is how a crop that reached into the question
+    // used to look: ask once for the figure as printed, and do not accept it if the text stays.
+    let mut leak = record_figure_execution(&mut run, &job.stem, job.printed_label.as_deref(), &mut executions);
+    if let Some(problem) = leak.clone() {
+        earlier_steps = std::mem::take(&mut run.steps);
+        run = crate::figure_agent::run_model_for_question_async(&figure_request_for_item(&job.stem, &problem, job.printed_label.as_deref()), Some(&job.crop), cfg, &job.stem).await;
+        leak = record_figure_execution(&mut run, &job.stem, job.printed_label.as_deref(), &mut executions);
+    }
+    earlier_steps.append(&mut run.steps);
+    run.steps = earlier_steps;
+    FigureDone { run, executions, leak, timed_out: false }
+}
+
+/// One on-demand redraw of one figure crop, exactly as the import redraws it (source reading, figure
+/// agent, judge unless `CHEAPIMPORT_NO_JUDGE`, and the title-leak retry). Returns the run, the leak
+/// problem if one remained, and whether the import would have accepted it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn redraw_one(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg) -> (crate::figure_agent::AgentRun, Option<String>, bool) {
+    let job = FigureJob { printed_label: printed_label.map(str::to_string), stem: stem.to_string(), crop };
+    let done = redraw_guarded(|| block_on(redraw_figure(&job, cfg)));
+    let passed = done.passed();
+    (done.run, done.leak, passed)
+}
+
+/// One finished "Make editable with AI" redraw: the run, the leak problem if one remained, whether
+/// the import would have accepted it, and the account session it ran in (None on the own key).
+pub struct CatalogRedraw {
+    pub run: crate::figure_agent::AgentRun,
+    pub leak: Option<String>,
+    pub passed: bool,
+    pub session: Option<String>,
+    /// The operation, to report the outcome on (`report_redraw_outcome`).
+    cfg: AiCfg,
+}
+
+/// "Make editable with AI": one redraw of one crop, as the import redraws it, but limited to the
+/// catalog (`catalog_only`) and under a cancel flag that stops any further model request. `service`
+/// is `figure`, or `figure_strong` for "Try a stronger model" (the account server picks the model and
+/// the price by it); `crate::airedraw::decide` turns the result into a fit or no fit.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, question: Option<&str>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> CatalogRedraw {
+    redraw_catalog_only_reported(crop, stem, printed_label, cfg, service, question, cancel, None)
+}
+
+/// [`redraw_catalog_only`], handing the session's outcome report to `on_started` as soon as the session is open,
+/// so a run that dies (a panic, a lost thread) still has a way to tell the server it failed.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::too_many_arguments)]
+pub fn redraw_catalog_only_reported(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, question: Option<&str>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, on_started: Option<Box<dyn FnOnce(OutcomeReport) + Send>>) -> CatalogRedraw {
+    use sha2::Digest;
+    // the question and the crop's hash ride on the service start for the record only: whether a shipped figure
+    // request makes this redraw free the server decides from the picture itself (its own fingerprint, at the
+    // first chat turn), never from these
+    let crop_sha256: String = sha2::Sha256::digest(&crop).iter().map(|b| format!("{b:02x}")).collect();
+    let extra = serde_json::json!({ "question": question, "crop_sha256": crop_sha256 });
+    let mut cfg = cfg.clone();
+    cfg.catalog_only = true;
+    let job = FigureJob { printed_label: printed_label.map(str::to_string), stem: stem.to_string(), crop };
+    let service = service.to_string();
+    block_on(async move {
+        let started = match operation::start_controlled_with(&cfg, &service, 0, cancel, extra).await {
+            Ok(s) => s,
+            Err(e) => return CatalogRedraw { run: crate::figure_agent::AgentRun { error: Some(e), ..Default::default() }, leak: None, passed: false, session: None, cfg },
+        };
+        let session = started.cfg.operation.as_ref().and_then(|o| o.session.clone());
+        if let Some(f) = on_started {
+            f(OutcomeReport { session: session.clone(), cfg: started.cfg.clone() });
+        }
+        let done = redraw_figure(&job, &started.cfg).await;
+        let passed = done.passed();
+        // The import's trace keeping moved the source reading into the executions; the catalog-only
+        // check reads it (is this geometry?), so the final execution's reading goes back on the run.
+        let FigureDone { mut run, mut executions, leak, .. } = done;
+        if run.observation.is_none() {
+            run.observation = executions.pop().and_then(|e| e.observation);
+        }
+        CatalogRedraw { run, leak, passed, session, cfg: started.cfg }
+    })
+}
+
+/// Tells the account server how a redraw session ended (`POST /ai/outcome`): `fit` keeps the charge,
+/// `no_fit` or `failed` gives it back (the server limits refunds). Nothing to report on the own key.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn report_redraw_outcome(done: &CatalogRedraw, outcome: &str) -> Result<Option<Value>, String> {
+    done.report_handle().send(outcome)
+}
+
+/// Where a redraw's outcome is reported (its session on its server), kept apart from the run so the editor can
+/// decide the outcome later (a result it dropped is a failure, not a fit).
+#[derive(Clone, Debug)]
+pub struct OutcomeReport {
+    session: Option<String>,
+    cfg: AiCfg,
+}
+
+impl OutcomeReport {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn send(&self, outcome: &str) -> Result<Option<Value>, String> {
+        let Some(session) = &self.session else { return Ok(None) };
+        if !self.cfg.is_relay() {
+            return Ok(None);
+        }
+        let key = request_key(&self.cfg);
+        block_on(post_json_async(&format!("{}/outcome", self.cfg.base.trim_end_matches('/')), &json!({ "session": session, "outcome": outcome }), key.as_deref())).map(Some)
+    }
+}
+
+impl CatalogRedraw {
+    pub fn report_handle(&self) -> OutcomeReport {
+        OutcomeReport { session: self.session.clone(), cfg: self.cfg.clone() }
+    }
+}
+
+/// Text of a caught panic payload (`panic!` with a literal or a formatted message).
+#[cfg(not(target_arch = "wasm32"))]
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    payload.downcast_ref::<&str>().map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".into())
+}
+
+/// One redraw with its panic caught: a generator that panics fails that figure, which keeps its crop like
+/// any failed redraw, instead of taking down every other figure and the page with it.
+#[cfg(not(target_arch = "wasm32"))]
+fn redraw_guarded(f: impl FnOnce() -> FigureDone) -> FigureDone {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|p| FigureDone::failed(&format!("The figure redraw crashed ({}).", panic_text(&*p))))
+}
+
+/// Whether an import redraws its figure crops as editable figures. Never on the verSHion account
+/// server (owner, 2026-12-04: import is text plus crops; the redraw is "Make editable with AI",
+/// priced on its own), nor with `CHEAPIMPORT_NO_REDRAW`. Enforced here in the app only.
+pub fn redraws_on_import(cfg: &AiCfg) -> bool {
+    cfg.provider != "account" && !crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_REDRAW)
+}
+
 /// Parses one page's model reply into questions, crops its pictures and fits them to generators.
 async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize, context: Option<&crate::ditto::DocContext>, source_box_review: Option<SourceBoxReviewTrace>) -> Result<Converted, String> {
     let text = extract_import_text(raw);
@@ -1456,8 +1671,9 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
     enum Slot { Done(FigureImportTrace), Job(usize) }
     let mut slots: Vec<Slot> = Vec::new();
     let mut jobs: Vec<RedrawJob> = Vec::new();
+    let no_redraw = !redraws_on_import(cfg);
     for (i, q) in r.doc.questions.iter_mut().enumerate() {
-        if q.image.is_none() || q.figure.is_some() {
+        if no_redraw || q.image.is_none() || q.figure.is_some() {
             continue;
         }
         let printed_label = r.items.iter().find(|item| item.question_index == Some(i))
@@ -1478,9 +1694,11 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
             continue;
         }
         // Up to 3 attempts: a picture the first generator misses gets another generator.
-        match crate::figfit::fit_async_with_retries(&crop, &q.stem, cfg, 3).await {
+        match crate::figfit::fit_async_with_retries(&crop, &q.stem, &cfg.with_step("other_figfit"), 3).await {
             Ok(Some(f)) => match crate::store::put_image(&f.png) {
                 Ok(img) => {
+                    // the crop it replaces stays the original (Back to original, Adjust crop)
+                    if let Some(crop) = q.image.take() { crate::store::note_pending_original(&q.id, crop); }
                     q.image = Some(img);
                     q.figure = Some(f.spec);
                     redrawn += 1;
@@ -1493,7 +1711,7 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
     }
     // A choice that is a picture (four pie charts as options A-D) is redrawn like a question's
     // picture; its run is recorded with the choice it belongs to.
-    if cfg.native_tools {
+    if cfg.native_tools && !no_redraw {
         for (i, q) in r.doc.questions.iter().enumerate() {
             let printed_label = r.items.iter().find(|item| item.question_index == Some(i)).and_then(|item| item.label.clone());
             let label = printed_label.clone().unwrap_or_else(|| (i + 1).to_string());
@@ -1540,7 +1758,12 @@ async fn finish_page_async(raw: &str, bytes: &[u8], cfg: &AiCfg, page_no: usize,
                     Some((img, spec)) => {
                         let q = &mut r.doc.questions[job.question];
                         match job.choice {
-                            None => { q.image = Some(img); q.figure = Some(spec); }
+                            None => {
+                                // the crop it replaces stays the original (Back to original, Adjust crop)
+                                if let Some(crop) = q.image.take() { crate::store::note_pending_original(&q.id, crop); }
+                                q.image = Some(img);
+                                q.figure = Some(spec);
+                            }
                             Some(c) => if let Some(a) = choice_mut(&mut q.kind, c) { a.image = Some(img); a.figure = Some(spec); },
                         }
                         redrawn += 1;
@@ -1804,7 +2027,7 @@ pub struct ChoiceRef {
 /// trace's failure says why the source crop stays. The trace is recorded either way.
 async fn redraw_crop_async(crop: &[u8], stem: &str, printed_label: Option<&str>, question_index: usize, choice: Option<ChoiceRef>, cfg: &AiCfg) -> (Option<(crate::model::ImageRef, crate::model::FigureSpec)>, FigureImportTrace) {
     let request = figure_request_for_item(stem, "", printed_label);
-    let mut run = crate::figure_agent::run_model_async(&request, Some(crop), cfg).await;
+    let mut run = crate::figure_agent::run_model_for_question_async(&request, Some(crop), cfg, stem).await;
     let mut executions=Vec::new();
     let mut earlier_steps = Vec::new();
     // A title that copies a line of the question text is how a crop that reached into the question
@@ -1812,7 +2035,7 @@ async fn redraw_crop_async(crop: &[u8], stem: &str, printed_label: Option<&str>,
     let mut leak = record_figure_execution(&mut run, stem, printed_label, &mut executions);
     if let Some(problem) = leak.clone() {
         earlier_steps = std::mem::take(&mut run.steps);
-        run = crate::figure_agent::run_model_async(&figure_request_for_item(stem, &problem, printed_label), Some(crop), cfg).await;
+        run = crate::figure_agent::run_model_for_question_async(&figure_request_for_item(stem, &problem, printed_label), Some(crop), cfg, stem).await;
         leak = record_figure_execution(&mut run, stem, printed_label, &mut executions);
     }
     earlier_steps.append(&mut run.steps);
@@ -2033,11 +2256,21 @@ const REFUSED_RETRY_MS: u64 = 2000;
 /// One JSON POST, with the same error shapes for both providers; answers with the body.
 #[cfg(not(target_arch = "wasm32"))]
 fn post_json(url: &str, body: Value, key: Option<&str>) -> Result<Value, String> {
+    post_json_step(url, body, key, None)
+}
+
+/// [`post_json`] labelled with an import step: `Some` adds the [`STEP_HEADER`] header, `None`
+/// sends exactly what [`post_json`] always sent.
+#[cfg(not(target_arch = "wasm32"))]
+fn post_json_step(url: &str, body: Value, key: Option<&str>, step: Option<&str>) -> Result<Value, String> {
     let timeout = call_timeout()?;
     let send = || {
         let mut req = agent_within(timeout).post(url).header("Content-Type", "application/json");
         if let Some(k) = key {
             req = req.header("Authorization", &format!("Bearer {k}"));
+        }
+        if let Some(step) = step {
+            req = req.header(STEP_HEADER, step);
         }
         req.send(body.to_string())
     };
@@ -2074,6 +2307,19 @@ fn post_json(url: &str, _body: Value, _key: Option<&str>) -> Result<Value, Strin
 #[cfg(not(target_arch = "wasm32"))]
 async fn post_json_async(url: &str, body: &Value, key: Option<&str>) -> Result<Value, String> {
     post_json(url, body.clone(), key)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn post_json_step_async(url: &str, body: &Value, key: Option<&str>, step: Option<&str>) -> Result<Value, String> {
+    post_json_step(url, body.clone(), key, step)
+}
+
+/// The browser does not send the step header: a custom header makes the browser ask the server
+/// first (a CORS preflight), and Ollama and the account server do not list it, so every labelled
+/// request would be refused. Step routing is a desktop feature.
+#[cfg(target_arch = "wasm32")]
+async fn post_json_step_async(url: &str, body: &Value, key: Option<&str>, _step: Option<&str>) -> Result<Value, String> {
+    post_json_async(url, body, key).await
 }
 
 /// Browser transport: one JSON POST with CORS and a 300 s timeout.
@@ -2139,6 +2385,29 @@ pub async fn transcribe_checked_async(bytes: &[u8], mime: &str, cfg: &AiCfg, pro
     last
 }
 
+/// One repair turn for questions the parser would otherwise drop for their structure: the model re-reads the page
+/// with its previous reply and the reasons, and returns the whole page again. The repair is kept only when it is
+/// valid, keeps every question, and leaves fewer such problems; otherwise the first reply stands (and the parser
+/// reports the drops as before). No question is ever removed by this step.
+async fn repair_structure(raw: String, bytes: &[u8], mime: &str, cfg: &AiCfg, prompt: &str) -> String {
+    let problems = crate::ditto::structure_problems(&raw);
+    if problems.is_empty() { return raw; }
+    let list = problems.iter().map(|(_, label, why)| format!("- Question {label}: {why}")).collect::<Vec<_>>().join("\n");
+    let instruction = format!("{prompt}\n\nYour previous reply is below. These questions could not be saved:\n{list}\n\
+Look at each of them again on the page and return the COMPLETE JSON for the whole page, with those questions fixed by \
+the rules above (a matching question gives every left-column item as a pair, with right \"\" when no key is printed, \
+and every right-column item in `distractors`; a multipart gives its parts; a fill-in-the-blank has a ___ for each \
+blank). Keep every other question exactly as it was. No commentary.\n\nPrevious reply:\n{raw}");
+    let Ok(fixed) = transcribe_at_async(bytes, mime, &cfg.with_step("repair"), &instruction, 0.0).await else { return raw };
+    if crate::ditto::json_error(&fixed).is_some()
+        || crate::ditto::question_count(&fixed) < crate::ditto::question_count(&raw)
+        || crate::ditto::structure_problems(&fixed).len() >= problems.len()
+    {
+        return raw;
+    }
+    fixed
+}
+
 /// Shared conversion workflow; desktop calls this on a worker, browser awaits it.
 pub async fn convert_page_async(bytes: &[u8], mime: &str, hint: &str, cfg: &AiCfg, page_no: usize) -> Result<Converted, String> {
     let started;
@@ -2163,10 +2432,19 @@ pub async fn convert_page_in_async(bytes: &[u8], mime: &str, hint: &str, cfg: &A
     #[cfg(not(target_arch = "wasm32"))]
     let _deadline = CallDeadline::for_page(page_started);
     let prompt = page_prompt(hint, context, page_no);
-    let raw = crate::ditto::split_part_figures(&transcribe_checked_async(bytes, mime, cfg, &prompt).await?);
+    let raw = transcribe_checked_async(bytes, mime, &cfg.with_step("convert"), &prompt).await?;
+    let raw = repair_structure(raw, bytes, mime, cfg, &prompt).await;
+    let (raw, label_warning) = match question_labels::recover(&raw, bytes, mime, cfg).await {
+        Ok(repaired) => (repaired.unwrap_or(raw), None),
+        Err(error) => (raw, Some(format!("Printed question labels need review on source page {page_no}: {error}"))),
+    };
+    let raw = crate::ditto::split_part_figures(&raw);
     let (raw, direction_review) = directions::review(raw,bytes,mime,cfg,page_no,context).await;
     let (raw, review) = review_source_figure_boxes(raw, bytes, mime, cfg, page_no).await;
     let mut converted=finish_page_async(&raw, bytes, cfg, page_no, context, review).await?;
+    if let Some(warning) = label_warning {
+        converted.warnings.push(warning);
+    }
     if let Some(task)=direction_review.as_ref().and_then(|r|r.page_task_recovery.as_ref()).filter(|r|!r.blocked_indices.is_empty()) {
         let source=crate::ditto::json_object(&raw);
         let labels=task.blocked_indices.iter().map(|index|{
@@ -2190,7 +2468,7 @@ pub async fn convert_document_async(pages: &[Vec<u8>], hint: &str, cfg: &AiCfg, 
     for (i, png) in pages.iter().enumerate() {
         let r = convert_page_in_async(png, "image/png", hint, cfg, i + 1, Some(&context)).await;
         if let Ok(c) = &r {
-            context = context.after_page(i + 1, &c.items);
+            context = context.after_page(i + 1, &c.items).with_trailing(i + 1, &c.raw_reply);
         }
         out.push(r);
         progress(i + 1, pages.len());
@@ -2397,9 +2675,13 @@ pub fn convert_documents(documents: &[(String, Vec<Vec<u8>>)], hint: &str, cfg: 
             sc.spawn(|| loop {
                 let i = next.fetch_add(1, Ordering::SeqCst);
                 let Some((name, pages)) = documents.get(i) else { break };
-                let results = block_on(convert_document_async(pages, hint, cfg, name, &|_, _| {
+                // A panic while reading one document fails that document's pages, not the whole batch.
+                let results = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| block_on(convert_document_async(pages, hint, cfg, name, &|_, _| {
                     progress(done.fetch_add(1, Ordering::SeqCst) + 1, total);
-                }));
+                })))).unwrap_or_else(|p| {
+                    let e = format!("The page import crashed ({}).", panic_text(&*p));
+                    pages.iter().map(|_| Err(e.clone())).collect()
+                });
                 *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(results);
             });
         }
@@ -2802,6 +3084,22 @@ pub(crate) mod tests {
         assert!(err.contains("Can't reach") && started.elapsed() < std::time::Duration::from_secs(10), "{err}");
     }
     pub(crate) fn stub_relay(replies: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+        stub_relay_seen(replies, false)
+    }
+    /// [`stub_relay`] that records each request's whole head (request line and every header line,
+    /// as sent) instead of only its request line.
+    pub(crate) fn stub_relay_heads(replies: Vec<(u16, String)>) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
+        stub_relay_seen(replies, true)
+    }
+    /// The step a request head recorded by [`stub_relay_heads`] was labelled with, if any.
+    pub(crate) fn sent_step(head: &str) -> Option<String> {
+        let name = format!("{}:", STEP_HEADER.to_ascii_lowercase());
+        let mut steps = head.lines().filter(|l| l.to_ascii_lowercase().starts_with(&name)).map(|l| l[name.len()..].trim().to_string());
+        let step = steps.next();
+        assert!(steps.next().is_none(), "one step header at most: {head}");
+        step
+    }
+    fn stub_relay_seen(replies: Vec<(u16, String)>, heads: bool) -> (String, std::thread::JoinHandle<Vec<(String, String)>>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/ai", listener.local_addr().unwrap());
@@ -2824,7 +3122,7 @@ pub(crate) mod tests {
                     let n = sock.read(&mut chunk).unwrap();
                     buf.extend_from_slice(&chunk[..n]);
                 }
-                let line = String::from_utf8_lossy(&buf).lines().next().unwrap_or("").to_string();
+                let line = if heads { String::from_utf8_lossy(&buf[..head_end - 4]).to_string() } else { String::from_utf8_lossy(&buf).lines().next().unwrap_or("").to_string() };
                 seen.push((line, String::from_utf8_lossy(&buf[head_end..]).to_string()));
                 let reply = format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
                 sock.write_all(reply.as_bytes()).unwrap();
@@ -2836,6 +3134,74 @@ pub(crate) mod tests {
 
     fn relay_cfg(base: &str) -> AiCfg {
         AiCfg { provider: "workers".into(), base: base.into(), model: String::new(), ..AiCfg::default() }
+    }
+
+    /// Review finding 1: the import page's Buy credits notice showed only for the QA hook. A real refusal, as the
+    /// relay answers a service start and the import's poll receives it, now raises it.
+    #[test]
+    fn a_real_refusal_for_lack_of_credits_raises_the_import_buy_credits_notice() {
+        let refusal = json!({ "error": { "code": "insufficient_credits", "message": format!("{} This needs 1 credits; you have 0 first-month, 0 plan and 0 pack credits left.", vershion_ai_core::OUT_OF_CREDITS) }, "needed": 1, "missing": 1 });
+        let (base, server) = stub_relay(vec![(402, refusal.to_string())]);
+        let err = block_on(operation::start_controlled(&relay_cfg(&base), "import", 1, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap_err();
+        server.join().unwrap();
+        let tmp = std::env::temp_dir().join(format!("vs-credits-notice-{}", std::process::id()));
+        crate::store::init(Box::new(crate::store::FsBackend::new(tmp)));
+        let mut app = crate::App::new_from(&egui::Context::default());
+        let (line, notice) = crate::importui::fail_a_read_for_test(&mut app, err);
+        assert!(line.starts_with(vershion_ai_core::OUT_OF_CREDITS), "{line}");
+        assert!(notice, "the Buy credits notice shows");
+        // an ordinary failure keeps its wording and no notice
+        let (line, notice) = crate::importui::fail_a_read_for_test(&mut app, "The model timed out.".into());
+        assert_eq!((line.as_str(), notice), ("The AI couldn't read that: The model timed out.", false));
+        // wrapped by a page prefix, the refusal is still recognised
+        let (_, notice) = crate::importui::fail_a_read_for_test(&mut app, format!("Page 2: {} This needs 1 credits.", vershion_ai_core::OUT_OF_CREDITS));
+        assert!(notice);
+    }
+
+    #[test]
+    fn the_servers_refusal_for_lack_of_credits_reaches_the_app_by_its_prefix() {
+        let refusal = json!({ "error": { "code": "insufficient_credits", "message": format!("{} This needs 2 credits; you have 0 first-month, 0 plan and 0 pack credits left.", vershion_ai_core::OUT_OF_CREDITS) }, "needed": 2, "missing": 2 });
+        let (base, server) = stub_relay(vec![(402, refusal.to_string())]);
+        let err = block_on(operation::start_controlled(&relay_cfg(&base), "figure", 0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap_err();
+        server.join().unwrap();
+        assert!(err.starts_with(vershion_ai_core::OUT_OF_CREDITS), "{err}");
+        let run = crate::figure_agent::AgentRun { error: Some(err), ..Default::default() };
+        assert!(matches!(crate::airedraw::decide(&run, None, false), crate::airedraw::Outcome::OutOfCredits { .. }));
+    }
+
+    #[test]
+    fn an_account_import_keeps_its_crops_and_an_own_key_import_redraws_them() {
+        let account = AiCfg::from(&Settings { ai_provider: "account".into(), ..Default::default() });
+        assert!(!redraws_on_import(&account), "the account server's import is text plus crops");
+        if !crate::ai::cheap::cheap_flag(crate::ai::cheap::NO_REDRAW) {
+            assert!(redraws_on_import(&AiCfg::default()), "the own key still redraws");
+        }
+    }
+
+    #[test]
+    fn a_stronger_redraw_opens_figure_strong_and_reports_its_outcome_on_that_session() {
+        let session = "0123456789abcdef0123456789abcdef";
+        let (base, server) = stub_relay(vec![
+            (200, json!({ "session": session, "credits": 5, "paid": 5, "calls": 40 }).to_string()),
+            (200, json!({ "recorded": true, "refunded": true, "credits": 5 }).to_string()),
+        ]);
+        let cfg = relay_cfg(&base);
+        let started = block_on(operation::start_controlled(&cfg, "figure_strong", 0, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap();
+        let session_seen = started.cfg.operation.as_ref().and_then(|o| o.session.clone());
+        assert_eq!(session_seen.as_deref(), Some(session), "the session id comes back on the operation");
+        let done = CatalogRedraw { run: Default::default(), leak: None, passed: false, session: session_seen, cfg: started.cfg };
+        let reply = report_redraw_outcome(&done, "no_fit").unwrap().expect("reported on the relay");
+        assert_eq!(reply["refunded"], true);
+        let seen = server.join().unwrap();
+        assert!(seen[0].0.starts_with("POST /ai/service"), "{:?}", seen[0].0);
+        let opened: Value = serde_json::from_str(&seen[0].1).unwrap();
+        assert_eq!((opened["service"].as_str(), opened["pages"].as_i64()), (Some("figure_strong"), Some(0)));
+        assert!(seen[1].0.starts_with("POST /ai/outcome"), "{:?}", seen[1].0);
+        let told: Value = serde_json::from_str(&seen[1].1).unwrap();
+        assert_eq!(told, json!({ "session": session, "outcome": "no_fit" }));
+        // the own key has no session and reports nothing
+        let own = CatalogRedraw { run: Default::default(), leak: None, passed: false, session: None, cfg: AiCfg::default() };
+        assert_eq!(report_redraw_outcome(&own, "no_fit").unwrap(), None);
     }
 
     #[test]
@@ -3071,6 +3437,34 @@ pub(crate) mod tests {
         assert!(copied_question_text(&spec("y \u{2265} \u{2212}2x + 3", "None"), stem).is_none(), "a title that is switched off is not drawn");
         assert!(copied_question_text(&spec("Projectile height", "Text"), stem).is_none(), "an unrelated printed title is kept");
         assert!(copied_question_text(&spec("", "Text"), stem).is_none());
+        let table = "Twenty students reported their siblings.\nNumber of Siblings\nValue | Frequency\n1 | ___\nNumber of Siblings";
+        let only_title = "Number of Siblings\nValue | Frequency\n1 | ___";
+        assert!(copied_question_text(&spec("Number of Siblings", "Text"), only_title).is_none(), "a data table's printed title appears above its pipe table and in its figure");
+        assert!(copied_question_text(&spec("Number of Siblings", "Text"), table).is_some(), "the same words as an ordinary stem line still count as copied");
+        let two_way = "The two-way table shows whether 100 students have a job.\nPart-time Jobs\nHas a job\nClass | Yes | No\nJuniors | 36 | 24";
+        assert!(copied_question_text(&spec("Part-time Jobs", "Text"), two_way).is_none(), "a title above a spanning header is table text");
+        assert!(copied_question_text(&spec("The two-way table shows whether 100 students have a job.", "Text"), two_way).is_some(), "a sentence above a table is question text");
+    }
+
+    #[test]
+    fn label_check_flag_states_one_caption_rule_on_every_side_and_off_keeps_todays_request() {
+        let stem = "Water moves between these stages.\n(c) Fill in each blank stage.";
+        let caption = "(c) Fill in each blank stage.";
+        // Off: exactly today's request.
+        let today = figure_request_for_item_with(stem, "", Some("3"), false);
+        assert!(!today.contains(crate::figure_agent::CAPTION_RULE));
+        assert!(today.starts_with(&figure_request(stem, "")) && today.contains("do not print that item marker"));
+        // On: the maker is told to leave such a caption out ...
+        let on = figure_request_for_item_with(stem, "", Some("3"), true);
+        assert!(on.contains(crate::figure_agent::CAPTION_RULE));
+        assert_eq!(on.replacen(&format!("\n{}", crate::figure_agent::CAPTION_RULE), "", 1), today);
+        // ... the code text check does not require it, while a real printed title still is ...
+        let facts = json!({"structure": "A water cycle diagram.", "labels": [caption, "Ocean"]});
+        let ctx = crate::figure_agent::CheapContext::new(Some(&facts), &question_lines(stem), false, true);
+        assert_eq!(ctx.labels, Some(vec!["Ocean".to_string()]));
+        // ... and a figure title that repeats it is still rejected as copied question text.
+        let titled = crate::model::FigureSpec { id: "flowchart".into(), params: [("title".to_string(), json!(caption))].into() };
+        assert!(copied_question_text(&titled, stem).is_some());
     }
 
     #[test]
@@ -3473,6 +3867,16 @@ pub(crate) mod tests {
         assert_eq!(body["options"]["num_predict"], 8);
         assert_eq!(body.pointer("/messages/0/images").and_then(Value::as_array).map(Vec::len), Some(1));
         assert!(probe_png().starts_with(b"\x89PNG"));
+    }
+
+    #[test]
+    fn a_panicking_redraw_fails_only_its_figure() {
+        let done = super::redraw_guarded(|| panic!("index out of bounds: the len is 3 but the index is 3"));
+        let err = done.run.error.expect("a crash is a failed redraw");
+        assert!(err.contains("crashed") && err.contains("index out of bounds"), "{err}");
+        assert!(done.run.spec.is_none() && done.run.png.is_none() && !done.timed_out);
+        let ok = super::redraw_guarded(|| super::FigureDone { run: Default::default(), executions: Vec::new(), leak: None, timed_out: false });
+        assert!(ok.run.error.is_none());
     }
 }
 

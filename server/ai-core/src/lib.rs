@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 pub enum Task {
     Import,
     Figure,
+    FigureStrong,
     Handwriting,
     Alternatives,
     AnswerKey,
@@ -20,6 +21,7 @@ impl Task {
         Some(match id {
             "import" => Self::Import,
             "figure" => Self::Figure,
+            "figure_strong" => Self::FigureStrong,
             "handwriting" => Self::Handwriting,
             "alternatives" => Self::Alternatives,
             "answer_key" => Self::AnswerKey,
@@ -31,6 +33,9 @@ impl Task {
 }
 
 pub const VERSION: u32 = 1;
+/// How the account server's refusal for lack of credits begins (402 `insufficient_credits`); the app
+/// recognises it by this to show its out-of-credits view.
+pub const OUT_OF_CREDITS: &str = "You're out of credits for this month.";
 pub const MAX_SCHEMA_BYTES: usize = 64 * 1024;
 pub const MAX_TOOL_CALLS: usize = 8;
 pub const FIGURE_TOOLS: &[&str] = &[
@@ -181,7 +186,7 @@ pub fn figure_observation() -> OutputSchema {
         "source_figure_observation_v4",
         object(json!({
             "structure":{"type":"string"},"labels":array(json!({"type":"string"})),
-            "marks":array(object(json!({"kind":{"type":"string","enum":["angle_arcs","side_ticks","parallel_arrows","right_angle","point","other"]},"count":{"type":["integer","null"],"minimum":0,"maximum":128},"locations":{"type":"string"}}))),
+            "marks":array(object(json!({"kind":{"type":"string","enum":["angle_arcs","side_ticks","parallel_arrows","right_angle","point","other"]},"count":{"type":["integer","null"],"minimum":0,"maximum":1024},"locations":{"type":"string"}}))),
             "connections":array(json!({"type":"string"})),"uncertain":array(json!({"type":"string"})),
             "plot":plot,
             "focus_box_xyxy_1000":nullable(json!({"type":"array","items":{"type":"number","minimum":0,"maximum":1000},"minItems":4,"maxItems":4})),

@@ -169,8 +169,8 @@ fn topology_format_guide() -> &'static str {
     r#"FORMAT EXAMPLE ONLY, NOT FACTS ABOUT THE ATTACHED IMAGE. Return every top-level field and every topology field, including topology.status. Replace all example descriptions with your own literal source reading; never copy an example edge or position into the reading.
 {"structure":"Your literal source description","labels":[],"marks":[],"connections":["Your literal curved, ellipse, leader and other attachment/crossing observations"],"uncertain":[],"plot":null,"focus_box_xyxy_1000":null,"topology":{"status":"complete","reason":"Why the observed straight structural inventory is complete","nodes":[{"id":"a","position":"First observed straight structural endpoint"},{"id":"b","position":"Second observed straight structural endpoint"}],"edges":[{"id":"e1","from":"a","to":"b","stroke":"Observed straight stroke style"}],"crossings":[]}}
 topology.status is REQUIRED: choose complete only for a fully read straight structural inventory, not_applicable when there are no straight structural strokes (nodes/edges/crossings then all []), or uncertain for a genuinely unreadable essential endpoint/join. This is an explicit source decision, never a default inserted to satisfy JSON.
-topology.reason is REQUIRED, nonempty and at most 512 characters. Keep it concise; do not repeat the edge inventory in this explanation. Node position text is nonempty and at most 256 characters, stroke text at most 48, and crossing evidence at most 160. A confirmed T-junction uses the observed branch endpoint as a shared internal node: split the host straight edge into two collinear segments there and update every affected edge/crossing ID. This is inventory representation only; add no printed node, dot, label or physical stroke. Never split/snap a nonjoining crossing or invent a join to satisfy the contract.
-topology.edges contains ONLY straight structural segments; topology.crossings contains ONLY crossings between their inventoried edge IDs. A curve is not a straight chord between two extrema. Ellipse/arc/curved-path or leader intersections and attachments belong in connections, even when two curved strokes cross at multiple locations; preserve every such observed fact there. Do not invent an edge ID for a curve/leader or use a node ID as a crossing edge. Mixed straight/curved figures may still have a complete straight inventory while their curved relationships remain in connections. This representation does not waive genuine source uncertainty: retain uncertain and joins=null/status=uncertain whenever an essential join is unreadable."#
+topology.reason is REQUIRED, nonempty and at most 512 characters. Keep it concise; do not repeat the edge inventory in this explanation. Node position text is nonempty and at most 256 characters, stroke text at most 96, and crossing evidence at most 160. A confirmed T-junction uses the observed branch endpoint as a shared internal node: split the host straight edge into two collinear segments there and update every affected edge/crossing ID. This is inventory representation only; add no printed node, dot, label or physical stroke. Never split/snap a nonjoining crossing or invent a join to satisfy the contract.
+topology.edges contains ONLY straight structural segments; topology.crossings contains ONLY crossings between their inventoried edge IDs. A curve is not a straight chord between two extrema. Ellipse/arc/curved-path or leader intersections and attachments belong in connections, even when two curved strokes cross at multiple locations; preserve every such observed fact there. Do not invent an edge ID for a curve/leader or use a node ID as a crossing edge. Mixed straight/curved figures may still have a complete straight inventory while their curved relationships remain in connections. This representation does not waive genuine source uncertainty: retain uncertain and joins=null/status=uncertain whenever an essential join is unreadable. Fill texture is not structure: hatching, cross-hatching, mesh, stipple or speckle inside a closed outline (a shaded block, hatched ground, textured region) is shading. Inventory only the outline's own straight strokes and describe the texture in structure; never mark topology uncertain because texture strokes inside an outline are dense, jagged or irregular, or because a low-resolution outline is slightly rough when its corners can still be placed."#
 }
 
 fn pure_polar_grid_format_guide() -> &'static str {
@@ -224,13 +224,41 @@ fn read_description(
     text: &str,
     schema: &OutputSchema,
 ) -> Result<Value, (String, ObservationErrorStage)> {
-    // A lone backslash meant literally in prose is escaped; nothing else is repaired.
-    let (mut facts, _) = vershion_ai_core::parse_model_json(text).ok_or_else(|| {
-        (
-            "Source observations were not valid JSON.".to_string(),
-            ObservationErrorStage::DescriptionFormat,
-        )
-    })?;
+    read_description_with(text, schema, super::cheap::cheap_flag(super::cheap::TOLERANT_JSON))
+}
+
+/// [`read_description`] with the `CHEAPIMPORT_TOLERANT_JSON` flag passed in. Off, the reply must
+/// be exactly one JSON value, as always; on, a fenced or prose-wrapped object is also read, and a
+/// reply that still fails is printed as a one-line marker.
+fn read_description_with(
+    text: &str,
+    schema: &OutputSchema,
+    tolerant: bool,
+) -> Result<Value, (String, ObservationErrorStage)> {
+    read_description_full(text, schema, tolerant, false)
+}
+
+/// [`read_description_with`] with the `CHEAPIMPORT_PREFILL` flag passed in. Off, it is that
+/// function exactly. On, the optional `prefill` block is taken out before the rest is checked
+/// against the unchanged `schema` and structural contract, then read tolerantly (see
+/// `crate::figure_agent::prefill::SourcePrefill::read`) and put back in its canonical form; a
+/// missing or malformed block is dropped and never fails the observation.
+fn read_description_full(
+    text: &str,
+    schema: &OutputSchema,
+    tolerant: bool,
+    prefill: bool,
+) -> Result<Value, (String, ObservationErrorStage)> {
+    // A lone backslash meant literally in prose is escaped; nothing else is repaired (unless tolerant).
+    let mut facts = vershion_ai_core::parse_model_json(text)
+        .map(|(v, _)| v)
+        .or_else(|| if tolerant { super::cheap::tolerant_object(text) } else { None })
+        .ok_or_else(|| {
+            let error = "Source observations were not valid JSON.";
+            if tolerant { super::cheap::report_parse_failure("observe", error, text); }
+            (error.to_string(), ObservationErrorStage::DescriptionFormat)
+        })?;
+    let block = if prefill { facts.as_object_mut().and_then(|o| o.remove("prefill")) } else { None };
     other_mark_kinds(&mut facts, schema);
     schema
         .validate(&facts)
@@ -246,6 +274,9 @@ fn read_description(
         let reason: String = format!("Cartesian plot; the straight-stroke inventory was set aside because it broke the structural contract: {e}").chars().take(500).collect();
         facts["topology"] = json!({"status":"not_applicable","reason":reason,"nodes":[],"edges":[],"crossings":[]});
         validate_topology(&facts).map_err(|e| (e, ObservationErrorStage::StructuralContract))?;
+    }
+    if let Some(read) = block.as_ref().and_then(crate::figure_agent::prefill::SourcePrefill::read) {
+        facts["prefill"] = read.to_json();
     }
     Ok(facts)
 }
@@ -283,6 +314,13 @@ pub(crate) fn vision_reference(bytes: &[u8]) -> Result<Vec<u8>, String> {
     Ok(png)
 }
 pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObservation) {
+    observe_with(bytes, cfg, super::cheap::cheap_flag(super::cheap::PREFILL)).await
+}
+
+/// [`observe`] with the `CHEAPIMPORT_PREFILL` flag passed in. Off, the request, schema and
+/// parsing are exactly as before. On, the schema gains the optional `prefill` block and the
+/// prompt the rule for filling it (see `crate::figure_agent::prefill`).
+pub(crate) async fn observe_with(bytes: &[u8], cfg: &AiCfg, prefill: bool) -> (Vec<u8>, SourceObservation) {
     let (vision, image_error) = match vision_reference(bytes) {
         Ok(vision) => (vision, None),
         Err(error) => (bytes.to_vec(), Some(error)),
@@ -309,11 +347,12 @@ pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObserv
         trace.error_stage = Some(ObservationErrorStage::ImageInput);
         return (vision, trace);
     }
-    let schema = vershion_ai_core::figure_observation();
+    let base = vershion_ai_core::figure_observation();
+    let schema = if prefill { crate::figure_agent::prefill::observation_schema(&base) } else { base.clone() };
     trace.schema = Some(schema.clone());
-    let cfg = cfg.with_output(schema.clone());
+    let cfg = cfg.with_output(schema.clone()).with_step("observe");
     let prompt = format!(
-        "Read only this ORIGINAL PRINTED FIGURE. No candidate drawing exists yet. Do not design a replacement, solve the question, infer measurements, or infer marks from regular-looking shapes. Ignore handwritten work. Record literal labels, visible/hidden connections, exact endpoints and each small mark's actual location/legs. Count angle-arc groups, side-equality ticks, parallel-arrow marks and right-angle squares separately; for each distinct group describe its location and count only visible marks, not presumed polygon symmetry. A printed label does not imply an arc. Check full rim/center attachments, straight opposite rays and shared vertices rather than nearby-looking endpoints. Describe visible boundary strokes, colors and dash roles; do not assume hidden edges just because a solid normally has them. In topology inventory meaningful straight structural edges and ray endpoints only, including faint/hidden edges; exclude Cartesian grid intersections/lines and polar guide spokes, guide diameters and concentric rings, ticks, small angle marks, leaders and sampling segments. Use short local node/edge IDs as metadata, NEVER as invented printed labels. Each node has a literal positional description. Trace each continuous stroke through crossings. Split it into structural segments only at confirmed real junctions, then inventory each resulting segment ONCE: a straight hidden edge passing across a visible edge or near a front vertex does not create a connection there. Record apparent crossings explicitly with joins=false when strokes pass without joining; joined strokes must use an observed shared node. Do not add an extra edge from a rear junction to a front vertex to make a familiar solid. Do not snap nearby endpoints, split a nonjoining stroke into new edges, or infer connectivity from the prism/shape name. If the visible pixels cannot settle an essential endpoint/join, set topology.status=uncertain (or joins=null), state precisely why, and do not guess. For grids, curves, scatter plots or fields without structural straight edges use not_applicable with empty inventories and a reason; do not enumerate every sampled mark. Keep inventories compact within the stated limits; summarize connections rather than repeating the full edge inventory. If too dense to read completely, report uncertain rather than partial complete. Preserve labels as literal text including units and unsolved expressions. If unreadable say so in uncertain and use null for its count. Do not copy question/item identifiers outside the diagram, nearby instructions or page furniture into diagram labels. Return only the required JSON.\nSchema:\n{}",
+        "Read only this ORIGINAL PRINTED FIGURE. No candidate drawing exists yet. Do not design a replacement, solve the question, infer measurements, or infer marks from regular-looking shapes. Ignore handwritten work. Record literal labels, visible/hidden connections, exact endpoints and each small mark's actual location/legs. Count angle-arc groups, side-equality ticks, parallel-arrow marks and right-angle squares separately; for each distinct group describe its location and count only visible marks, not presumed polygon symmetry. A printed label does not imply an arc. Check full rim/center attachments, straight opposite rays and shared vertices rather than nearby-looking endpoints. Describe visible boundary strokes, colors and dash roles; do not assume hidden edges just because a solid normally has them. In topology inventory meaningful straight structural edges and ray endpoints only, including faint/hidden edges; exclude Cartesian grid intersections/lines and polar guide spokes, guide diameters and concentric rings, ticks, small angle marks, leaders and sampling segments. A drawing of a measuring instrument (ruler, caliper, micrometer, graduated cylinder, buret, pipet, syringe, thermometer, balance, spring scale, dial or meter) has no structural inventory: its outline and graduations are not geometry, so use topology.status=not_applicable with empty inventories. Its givens are the printed scale numbers and units, the graduation spacing and the meniscus, pointer, rider, needle or object-end position against the scale: record those literally in structure, labels and marks, and put only a genuinely unreadable reading in uncertain. Dense, small or blurry ticks alone are not a reason for topology uncertainty. Likewise a biology or data schematic built from repeated units (DNA, mRNA or tRNA strands with base stems or codon rows, a cladogram or phylogenetic tree, a pedigree, a food chain or food web, a flow chart, a ruled data table such as a frequency, two-way or ICE table) has no structural inventory: use topology.status=not_applicable with empty inventories, and record its givens literally in structure, labels and marks instead: every base or codon letter in order, the branching order and which labels hang from which branch or node, each individual's sex, shading and generation, each arrow's from and to, and every table cell by row and column. The number of stems or junctions is never a reason for uncertainty. Use short local node/edge IDs as metadata, NEVER as invented printed labels. Each node has a literal positional description. Trace each continuous stroke through crossings. Split it into structural segments only at confirmed real junctions, then inventory each resulting segment ONCE: a straight hidden edge passing across a visible edge or near a front vertex does not create a connection there. Record apparent crossings explicitly with joins=false when strokes pass without joining; joined strokes must use an observed shared node. Do not add an extra edge from a rear junction to a front vertex to make a familiar solid. Do not snap nearby endpoints, split a nonjoining stroke into new edges, or infer connectivity from the prism/shape name. If the visible pixels cannot settle an essential endpoint/join, set topology.status=uncertain (or joins=null), state precisely why, and do not guess. For grids, curves, scatter plots or fields without structural straight edges use not_applicable with empty inventories and a reason; do not enumerate every sampled mark. Keep inventories compact within the stated limits; summarize connections rather than repeating the full edge inventory. If too dense to read completely, report uncertain rather than partial complete. Preserve labels as literal text including units and unsolved expressions. If unreadable say so in uncertain and use null for its count. Do not copy question/item identifiers outside the diagram, nearby instructions or page furniture into diagram labels. Return only the required JSON.\nSchema:\n{}",
         schema.schema
     );
     let prompt = format!(
@@ -323,6 +362,7 @@ pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObserv
     let prompt = format!(
         "{prompt}\n\nRequired source-only plot contract: always include plot and focus_box_xyxy_1000; neither field may be omitted. For non-Cartesian figures (including geometry or polar plots) use plot=null. For a Cartesian grid/plot return every plot field from the schema, based only on visible supplied ink. These are unverified visual assertions, not numeric data or source truth. axis_ends describes finite endpoints of each present axis shaft, not whether it has a negative arm: arrow, line (visible shaft without endpoint marker), circle, uncertain or not_applicable. If plain horizontal and vertical shafts meet at a lower-left origin, the x_negative and y_negative endpoints there are line even when no shaft continues left or down. Use not_applicable for both ends only when that x/y axis is not applicable/present; it does not mean an absent negative continuation. The word none is not allowed. Do not map an old none assertion into a default: read each endpoint afresh and keep uncertain when its ink or marker cannot be settled. Curve/data endpoint marks are not axis ends. axis_overhang asks whether an axis SHAFT continues beyond the OUTER EXTENT OF GRID STROKES, not linecap thickness, the last numbered tick or only the last perpendicular lattice position; without a readable grid use not_applicable. grid_spill asks whether horizontal grid strokes extend beyond the first/last vertical lattice position, or vertical strokes below/above the first/last horizontal lattice position. Use not_applicable for a side supplied by/coincident with an axis, or where its perpendicular boundary does not apply; invent no gridline under an axis. points_present concerns independent supplied scatter-cloud point marks, never table values to be solved/plotted or curve-endpoint-only markers. For curve-endpoint-only or other non-cloud marker plots use points_present=not_applicable and point_axis_contact values not_applicable. point_axis_contact records whether at least one such mark visibly touches/overlaps the x/y axis ink; no supplied points or axis means not_applicable. Do not infer latent point counts or coordinates. Keep at most 12 concise literal evidence strings, each at most 256 characters. Mark genuinely unresolved applicable plot facts uncertain. focus_box_xyxy_1000 is null or [x0,y0,x1,y1] in 0..1000 of this FULL attached figure: a suggested small attention region for an unclear detail only, never geometry evidence or a confidence claim. Do not invent a focus box when no extra attention is needed."
     );
+    let prompt = if prefill { format!("{prompt}\n\n{}", crate::figure_agent::prefill::OBSERVATION_RULE) } else { prompt };
     trace.prompt = Some(prompt.clone());
     let mut instruction = prompt.clone();
     let mut attempt_kind = "initial";
@@ -351,7 +391,7 @@ pub(crate) async fn observe(bytes: &[u8], cfg: &AiCfg) -> (Vec<u8>, SourceObserv
                 let result = text
                     .as_ref()
                     .map_err(|e| (e.clone(), ObservationErrorStage::DescriptionFormat))
-                    .and_then(|s| read_description(s, &schema));
+                    .and_then(|s| read_description_full(s, &base, super::cheap::cheap_flag(super::cheap::TOLERANT_JSON), prefill));
                 trace.replies.push(json!({"attempt":attempt+1,"attempt_kind":attempt_kind,"instruction":instruction,"original_input_sha256":trace.original_sha256,"input_image_sha256":input_hashes,"input_image_bytes":input_lengths,"image_derivations":derivations,"image_detail_error":image_detail_error,"image_detail_selection":detail_mode,"requested_focus_box_xyxy_1000":requested_focus,"focus_detail_error":focus_detail_error,"provider_reply":provider_reply,"assistant_message":message,"raw_reply":text.as_ref().ok(),"result":result.as_ref().ok(),"error":result.as_ref().err().map(|(e,_)|e),"error_stage":result.as_ref().err().map(|(_,stage)|stage)}));
                 result
             }
@@ -536,6 +576,28 @@ mod tests {
         assert!(read_description(&facts.to_string(), &schema).is_err());
     }
 
+    #[test]
+    fn tolerant_json_flag_reads_wrapped_observations_and_off_keeps_todays_strictness() {
+        let schema = vershion_ai_core::figure_observation();
+        let mut facts = t_junction_facts(true);
+        facts["structure"] = json!("A stroke labelled \"{AB}\" with a stray } in its caption.");
+        read_description_with(&facts.to_string(), &schema, false).unwrap();
+        for wrapped in [
+            format!("```json\n{facts}\n```"),
+            format!("Here is the reading {{source only}}:\n{facts}\nThat is all."),
+        ] {
+            let (_, stage) = read_description_with(&wrapped, &schema, false).unwrap_err();
+            assert_eq!(stage, ObservationErrorStage::DescriptionFormat);
+            assert_eq!(read_description_with(&wrapped, &schema, true).unwrap(), facts);
+        }
+        // A wrapped reply is still held to the schema and the structural contract.
+        let mut stale = facts.clone();
+        stale["topology"]["crossings"][0]["first"] = json!("host");
+        let (_, stage) = read_description_with(&format!("```json\n{stale}\n```"), &schema, true).unwrap_err();
+        assert_eq!(stage, ObservationErrorStage::StructuralContract);
+        let (_, stage) = read_description_with("not a reading", &schema, true).unwrap_err();
+        assert_eq!(stage, ObservationErrorStage::DescriptionFormat);
+    }
     #[test]
     fn observed_t_junction_needs_split_host_and_updated_ids_without_guessing_joins() {
         let schema = vershion_ai_core::figure_observation();
@@ -1429,6 +1491,70 @@ mod tests {
         assert!(trace.error.as_deref().unwrap().contains("decoded"));
         assert_eq!(trace.error_stage, Some(ObservationErrorStage::ImageInput));
         assert!(trace.replies.is_empty());
+    }
+
+    /// The observation request and parsing with `CHEAPIMPORT_PREFILL` off: hashes taken from the
+    /// code before the flag existed, so the request body, schema and instruction stay byte-identical.
+    /// Re-taken at the merge onto main (2026-12-07), whose own instruction and schema changes they now
+    /// include; the flag itself still adds nothing when off.
+    #[test]
+    fn prefill_off_keeps_the_observation_request_byte_identical() {
+        unsafe { std::env::set_var("VERSHION_STORE_DIR", std::env::temp_dir().join(format!("vershion-observer-golden-{}", std::process::id()))); }
+        let mut source = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(30, 20)).write_to(&mut std::io::Cursor::new(&mut source), image::ImageFormat::Png).unwrap();
+        let facts = crossing_facts();
+        let reply = (200, json!({"choices":[{"message":{"content":facts.to_string()}}]}).to_string());
+        let (base, server) = super::super::tests::stub_relay(vec![reply]);
+        let cfg = AiCfg { provider: "custom".into(), base, model: "stub".into(), ..AiCfg::default() };
+        let (_, trace) = block_on(observe_with(&source, &cfg, false));
+        let seen = server.join().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert_eq!(trace.facts, Some(facts));
+        let body: Value = serde_json::from_str(&seen[0].1).unwrap();
+        let text = body["messages"][0]["content"][0]["text"].as_str().unwrap();
+        assert_eq!(digest(text.as_bytes()), "034f3ab9e8899949d079038f1667d5c73a498aa7805bccfa582bfddf126bf106", "{}", digest(text.as_bytes()));
+        assert_eq!(digest(serde_json::to_string(&trace.schema).unwrap().as_bytes()), "0b583e2579fc3da84be489ae1b5370188a02313ebc08c152dae6e7da13d9d112", "{}", digest(serde_json::to_string(&trace.schema).unwrap().as_bytes()));
+        let mut body = body;
+        body["messages"][0]["content"][0]["text"] = json!("");
+        assert_eq!(digest(body.to_string().as_bytes()), "1d6aadca81cf4324664b8a063a5dda06d414b4455e5a55072ae36787250382a2", "{}", digest(body.to_string().as_bytes()));
+    }
+
+    #[test]
+    fn prefill_asks_for_an_optional_block_and_never_fails_the_reading_over_it() {
+        let base = vershion_ai_core::figure_observation();
+        let facts = crossing_facts();
+        let with = |block: Value| { let mut f = facts.clone(); f["prefill"] = block; f.to_string() };
+        // Missing, null or malformed: the reading stands, without a block.
+        for text in [facts.to_string(), with(Value::Null), with(json!("garbage")), with(json!({"axes":5,"values":"x","readings":[{"unit":"mL"}]})), with(json!({"family":"other"}))] {
+            let read = read_description_full(&text, &base, false, true).unwrap_or_else(|e| panic!("{text}: {e:?}"));
+            assert_eq!(read, facts, "{text}");
+        }
+        // A usable block is kept in its canonical form; the rest is still held to the schema.
+        let read = read_description_full(&with(json!({"family":"syringe","axes":null,"values":null,"readings":[{"value":"37.5","unit":"cm3","edge":"gas-side face of the plunger"}],"extra":1})), &base, false, true).unwrap();
+        assert_eq!(read["prefill"], json!({"family":"syringe","axes":{"x":null,"y":null},"values":[],"readings":[{"value":37.5,"unit":"cm3","edge":"gas-side face of the plunger"}]}));
+        let mut broken = facts.clone();
+        broken.as_object_mut().unwrap().remove("labels");
+        broken["prefill"] = json!({"family":"syringe"});
+        assert_eq!(read_description_full(&broken.to_string(), &base, false, true).unwrap_err().1, ObservationErrorStage::DescriptionSchema);
+        // Off, a prefill key is an unknown field exactly as before.
+        assert_eq!(read_description_full(&with(Value::Null), &base, false, false).unwrap_err().1, ObservationErrorStage::DescriptionSchema);
+        // The request: the schema and the prompt carry the block and its rule; one call suffices.
+        unsafe { std::env::set_var("VERSHION_STORE_DIR", std::env::temp_dir().join(format!("vershion-observer-prefill-{}", std::process::id()))); }
+        let mut source = Vec::new();
+        image::DynamicImage::ImageRgb8(image::RgbImage::new(30, 20)).write_to(&mut std::io::Cursor::new(&mut source), image::ImageFormat::Png).unwrap();
+        let reply = (200, json!({"choices":[{"message":{"content":with(json!({"family":"syringe","readings":[{"value":40,"unit":"mL","edge":null}]}))}}]}).to_string());
+        let (url, server) = super::super::tests::stub_relay(vec![reply]);
+        let cfg = AiCfg { provider: "custom".into(), base: url, model: "stub".into(), ..AiCfg::default() };
+        let (_, trace) = block_on(observe_with(&source, &cfg, true));
+        let seen = server.join().unwrap();
+        assert_eq!(seen.len(), 1);
+        assert!(trace.error.is_none(), "{:?}", trace.error);
+        assert_eq!(trace.schema.as_ref().unwrap().name, "source_figure_observation_v4_prefill");
+        assert_eq!(trace.facts.as_ref().unwrap()["prefill"]["readings"][0]["value"], json!(40.0));
+        let body: Value = serde_json::from_str(&seen[0].1).unwrap();
+        let text = body["messages"][0]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(crate::figure_agent::prefill::OBSERVATION_RULE) && text.contains("\"prefill\"") && text.contains("graduated_cylinder_or_buret"));
+        assert!(trace.prompt.as_deref().unwrap().ends_with(crate::figure_agent::prefill::OBSERVATION_RULE), "a format repair or reinspection repeats the rule");
     }
 
     #[test]

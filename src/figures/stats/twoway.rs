@@ -898,7 +898,8 @@ fn render(p: &Params) -> String {
         ));
     };
     if !col_title.is_empty() && !l.split {
-        let (a, b) = (cell_x(0), cell_x(nc));
+        // The column variable spans the data columns: up to the Total column when there is one, else the table's edge.
+        let (a, b) = (cell_x(0), l.xs[0] + l.first_w + l.col_w[..nc].iter().sum::<f64>());
         chart::text(&mut d, (a + b) / 2.0, l.top_pad + l.span_h * 0.7, fs * 1.05, "middle", col_title);
     }
     let total_y = l.row_top(nr + 1);

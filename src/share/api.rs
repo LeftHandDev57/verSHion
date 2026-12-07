@@ -384,7 +384,83 @@ pub enum Status {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Credits {
     Unlimited,
-    Counted { purchased: i64, left: i64, allowance: i64 },
+    Counted {
+        purchased: i64,
+        left: i64,
+        allowance: i64,
+        /// The monthly free tier (import pages, AI redraws), when the server sends it.
+        free: Option<FreeMonth>,
+        /// Credits a page of import costs, from the server's price list.
+        import_per_page: Option<i64>,
+        /// What "Make editable with AI" and "Try a stronger model" cost, from the price list.
+        figure_credits: Option<i64>,
+        strong_credits: Option<i64>,
+        /// The buckets a current server sends (first month, plan, packs) and the plans it offers.
+        detail: Option<Balance>,
+    },
+}
+
+/// Every bucket of a current server's balance (`GET /ai/credits`), in spending order after the
+/// monthly free tier.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Balance {
+    /// First-month credits: left, granted, and when they expire (ms).
+    pub trial: Option<(i64, i64, i64)>,
+    pub plan: Option<PlanState>,
+    /// Pack credits (never expire; negative after a refund took back spent credits).
+    pub packs: i64,
+    /// Everything spendable now.
+    pub total: i64,
+    /// The monthly plans on offer: id, dollars a month, credits a month.
+    pub plans: Vec<(String, i64, i64)>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct PlanState {
+    pub id: Option<String>,
+    pub credits: i64,
+    pub left: i64,
+    pub period_end: Option<i64>,
+    pub status: Option<String>,
+    pub cancel_at_period_end: bool,
+    pub payment_failed: bool,
+}
+
+impl Balance {
+    fn parse(v: &Value) -> Option<Balance> {
+        let total = v.get("total")?.as_i64()?;
+        let t = &v["trial"];
+        let trial = (|| Some((t["left"].as_i64()?, t["credits"].as_i64()?, t["expires_at"].as_i64()?)))();
+        let p = &v["plan"];
+        let plan = p.is_object().then(|| PlanState {
+            id: p["id"].as_str().map(str::to_string),
+            credits: p["credits"].as_i64().unwrap_or(0),
+            left: p["left"].as_i64().unwrap_or(0),
+            period_end: p["period_end"].as_i64(),
+            status: p["status"].as_str().map(str::to_string),
+            cancel_at_period_end: p["cancel_at_period_end"].as_bool().unwrap_or(false),
+            payment_failed: p["payment_failed"].as_bool().unwrap_or(false),
+        });
+        let plans = v["plans"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| Some((x["id"].as_str()?.to_string(), x["usd"].as_i64()?, x["credits"].as_i64()?))).collect())
+            .unwrap_or_default();
+        Some(Balance { trial, plan, packs: v["packs"].as_i64().unwrap_or(0), total, plans })
+    }
+
+    /// The account has a plan Stripe still bills (manage it, rather than subscribe again).
+    pub fn subscribed(&self) -> bool {
+        self.plan.as_ref().and_then(|p| p.status.as_deref()).is_some_and(|s| matches!(s, "active" | "trialing" | "past_due" | "incomplete"))
+    }
+}
+
+/// What is left of the month's free import pages and AI redraws (`free_month` of `GET /ai/credits`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FreeMonth {
+    pub import_pages_left: i64,
+    pub import_pages: i64,
+    pub redraws_left: i64,
+    pub redraws: i64,
 }
 
 impl Credits {
@@ -393,7 +469,34 @@ impl Credits {
             return Some(Credits::Unlimited);
         }
         let n = |k: &str| v.get(k).and_then(Value::as_i64);
-        Some(Credits::Counted { purchased: n("purchased")?, left: n("left")?, allowance: n("allowance")? })
+        let f = &v["free_month"];
+        let free = (|| {
+            Some(FreeMonth {
+                import_pages_left: f["import_pages"]["left"].as_i64()?,
+                import_pages: f["import_pages"]["allowance"].as_i64()?,
+                redraws_left: f["redraws"]["left"].as_i64()?,
+                redraws: f["redraws"]["allowance"].as_i64()?,
+            })
+        })();
+        let price = |s: &str| v["services"][s]["credits"].as_i64();
+        Some(Credits::Counted {
+            purchased: n("purchased")?,
+            left: n("left")?,
+            allowance: n("allowance")?,
+            free,
+            import_per_page: price("import"),
+            figure_credits: price("figure"),
+            strong_credits: price("figure_strong"),
+            detail: Balance::parse(v),
+        })
+    }
+
+    /// Free import pages left this month (None: unlimited, or the server sends no free tier).
+    pub fn free_pages_left(&self) -> Option<i64> {
+        match self {
+            Credits::Counted { free: Some(f), .. } => Some(f.import_pages_left),
+            _ => None,
+        }
     }
 }
 

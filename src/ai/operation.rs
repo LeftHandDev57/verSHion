@@ -57,6 +57,18 @@ pub(super) async fn start_controlled(
     pages: usize,
     cancelled: Arc<AtomicBool>,
 ) -> Result<Started, String> {
+    start_controlled_with(cfg, service, pages, cancelled, Value::Null).await
+}
+
+/// [`start_controlled`] with more fields on the service start: the figure redraw names its question and
+/// crop (`question`, `crop_sha256`), so a shipped figure request redraws free (server `shipped_request_entitles`).
+pub(super) async fn start_controlled_with(
+    cfg: &AiCfg,
+    service: &str,
+    pages: usize,
+    cancelled: Arc<AtomicBool>,
+    extra: Value,
+) -> Result<Started, String> {
     if vershion_ai_core::Task::parse(service).is_none() {
         return Err("Unknown AI service.".into());
     }
@@ -97,7 +109,12 @@ pub(super) async fn start_controlled(
     let mut session = None;
     if cfg.is_relay() {
         account_signed_in_check(&cfg)?;
-        let body = json!({"service":service,"pages":pages,"operation":id,"protocol_version":vershion_ai_core::VERSION});
+        let mut body = json!({"service":service,"pages":pages,"operation":id,"protocol_version":vershion_ai_core::VERSION});
+        if let (Some(b), Value::Object(more)) = (body.as_object_mut(), extra) {
+            for (k, v) in more {
+                b.entry(k).or_insert(v);
+            }
+        }
         // Do not retry blindly: old relays may not support idempotency.
         let reply = post_json_async(
             &format!("{}/service", cfg.base.trim_end_matches('/')),

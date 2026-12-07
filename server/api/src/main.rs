@@ -8,6 +8,7 @@ mod blobs;
 mod body;
 mod config;
 mod db;
+mod issues;
 mod pool;
 mod ratelimit;
 
@@ -28,9 +29,17 @@ pub fn router() -> Router {
 }
 
 /// Everything the server serves so far: its own health check and the AI relay.
-fn app(ai: Arc<AiState<HttpTransport>>, billing: Arc<BillingState<HttpStripe>>, auth: Option<Arc<auth::router::AuthState>>, pool: Option<Arc<pool::routes::PoolState>>) -> Router {
+fn app(ai: Arc<AiState<HttpTransport>>, billing: Arc<BillingState<HttpStripe>>, auth: Option<Arc<auth::router::AuthState>>, pool: Option<Arc<pool::routes::PoolState>>, issues: Option<Arc<issues::IssuesState>>) -> Router {
     let origins = Arc::new(ai.allowed_origins.clone());
     let mut r = router().merge(ai::routes::router(ai)).merge(billing::router(billing));
+    if let Some(i) = issues {
+        // the web app calls these from the site's own origin, with the pool's CORS
+        let o = origins.clone();
+        r = r.merge(issues::router(i).layer(axum::middleware::from_fn(move |req: axum::extract::Request, next: axum::middleware::Next| {
+            let o = o.clone();
+            async move { pool::routes::cors_for(&o, req, next).await }
+        })));
+    }
     match pool {
         Some(p) => r = r.merge(pool::routes::router(p)),
         // As the Worker without a hash key: the pool refuses, never hashing unkeyed (with the pool's CORS, so a browser reads the 503).
@@ -143,6 +152,21 @@ fn authenticator(cfg: &config::Config) -> Box<dyn ai::routes::Authenticator> {
     }
 }
 
+/// The issue reports (`issues`): their own connection, the sessions to know who is signed in, the admin screens'
+/// guard (admin trust on a known device) when `AUTH_SECRET` is valid, the blob directory for screenshots, and
+/// SMTP for the notices (`ADMIN_EMAIL` gets new reports, `MAIL_FROM` sends them).
+fn issues_state(cfg: &config::Config, conn: rusqlite::Connection) -> Arc<issues::IssuesState> {
+    let admin: Option<Box<dyn pool::routes::PoolAdminGuard>> = match (&cfg.auth_secret, db::open(&cfg.db)) {
+        (Some(secret), Ok(c)) => auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone())
+            .ok()
+            .map(|a| Box::new(pool::authbridge::AuthBridge::new(c, Arc::new(a), Box::new(auth::router::system_now))) as Box<dyn pool::routes::PoolAdminGuard>),
+        _ => None,
+    };
+    let mail = auth::smtp::MailEnv::from_lookup(|k| std::env::var(k).ok()).map_err(|e| tracing::warn!("issues: mail is off ({e})")).ok();
+    let blobs = blobs::BlobStore::new(&cfg.blobs).map_err(|e| tracing::error!("issues: no blob directory, screenshots are off ({e})")).ok();
+    Arc::new(issues::IssuesState::new(conn, authenticator(cfg), admin, blobs, issues::smtp_deliver(mail), system_clock()))
+}
+
 /// The billing state for one database file: its own connection (WAL lets both write), Stripe settings from the config.
 fn billing_state(cfg: &config::Config, conn: rusqlite::Connection) -> BillingState<HttpStripe> {
     let mut b = BillingState::new(conn, HttpStripe::new(), authenticator(cfg), system_clock());
@@ -150,6 +174,9 @@ fn billing_state(cfg: &config::Config, conn: rusqlite::Connection) -> BillingSta
     b.stripe_key = cfg.stripe_key.clone();
     b.webhook_secret = cfg.stripe_webhook_secret.clone();
     b.publishable_key = cfg.stripe_publishable_key.clone();
+    b.plans = cfg.plans.clone();
+    b.return_url = cfg.billing_return_url.clone();
+    b.portal_configuration = cfg.stripe_portal_configuration.clone();
     b
 }
 
@@ -176,6 +203,11 @@ async fn main() {
         tracing::warn!("BILLING_ENABLED is set but STRIPE_WEBHOOK_SECRET is not: /billing/webhook answers 503, so a payment would never be credited");
     }
     let billing = Arc::new(billing_state(&cfg, db::open(&cfg.db).expect("open the billing connection")));
+    let issues = issues_state(&cfg, db::open(&cfg.db).expect("open the issues connection"));
+    let filled = issues.backfill_fingerprints();
+    if filled > 0 {
+        tracing::info!(filled, "issues: shipped figure requests fingerprinted");
+    }
     let auth = auth_state(&cfg, db::open(&cfg.db).expect("open the auth connection"));
     let pool = pool_state(&cfg, db::open(&cfg.db).expect("open the pool connection"), db::open(&cfg.db).expect("open the pool auth connection"));
     if pool.is_none() {
@@ -212,6 +244,7 @@ async fn main() {
         conn: Mutex::new(conn),
         limits: cfg.limits,
         upstream: cfg.upstream,
+        models: cfg.models,
         transport: HttpTransport::new(),
         auth: ai_auth,
         relay_key: cfg.relay_key,
@@ -240,7 +273,7 @@ async fn main() {
     if let Some(a) = &auth {
         tokio::spawn(auth::cron::run(a.clone()));
     }
-    axum::serve(listener, app(state, billing, auth, pool))
+    axum::serve(listener, app(state, billing, auth, pool, Some(issues)))
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })
@@ -284,10 +317,12 @@ mod tests {
         let mut conn = db::open(&cfg.db).unwrap();
         assert!(db::migrate(&mut conn, &cfg.migrations).unwrap().len() >= 26);
         let billing = Arc::new(billing_state(&cfg, db::open(&cfg.db).unwrap()));
+        let issues = issues_state(&cfg, db::open(&cfg.db).unwrap());
         let state = Arc::new(AiState {
             conn: Mutex::new(conn),
             limits: cfg.limits,
             upstream: cfg.upstream,
+            models: cfg.models,
             transport: HttpTransport::new(),
             auth: Box::new(NoAuth),
             relay_key: cfg.relay_key,
@@ -298,25 +333,35 @@ mod tests {
             spawn: tokio_spawn(),
         });
         let get = |p: &str| Request::get(p).body(Body::empty()).unwrap();
-        let ai_health = app(state.clone(), billing.clone(), None, None).oneshot(get("/ai/health")).await.unwrap();
+        let ai_health = app(state.clone(), billing.clone(), None, None, None).oneshot(get("/ai/health")).await.unwrap();
         let body: Value = serde_json::from_slice(&ai_health.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(body, json!({ "ok": true, "model": null, "ai": false, "upstream": "openrouter" }));
-        assert_eq!(app(state.clone(), billing.clone(), None, None).oneshot(get("/health")).await.unwrap().status(), 200);
-        let credits = app(state.clone(), billing.clone(), None, None).oneshot(get("/ai/credits")).await.unwrap();
+        assert_eq!(app(state.clone(), billing.clone(), None, None, None).oneshot(get("/health")).await.unwrap().status(), 200);
+        let credits = app(state.clone(), billing.clone(), None, None, None).oneshot(get("/ai/credits")).await.unwrap();
         let body: Value = serde_json::from_slice(&credits.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(body["unlimited"], true, "the keyless native app is not on credits");
         // Billing is off by default: buying is a 404, and the webhook says it is not configured.
-        assert_eq!(app(state.clone(), billing.clone(), None, None).oneshot(get("/billing/packs")).await.unwrap().status(), 404);
+        assert_eq!(app(state.clone(), billing.clone(), None, None, None).oneshot(get("/billing/packs")).await.unwrap().status(), 404);
         let hook = Request::post("/billing/webhook").body(Body::empty()).unwrap();
-        assert_eq!(app(state.clone(), billing.clone(), None, None).oneshot(hook).await.unwrap().status(), 503);
+        assert_eq!(app(state.clone(), billing.clone(), None, None, None).oneshot(hook).await.unwrap().status(), 503);
         // No hash key: the pool answers 503 pool_not_configured on its paths, as the Worker did.
         // ... and a browser can read that 503, and the preflight before it.
         let cross = Request::get("/items").header("origin", "https://app.example").body(Body::empty()).unwrap();
-        let off = app(state.clone(), billing.clone(), None, None).oneshot(cross).await.unwrap();
+        let off = app(state.clone(), billing.clone(), None, None, None).oneshot(cross).await.unwrap();
         assert_eq!(off.headers()["access-control-allow-origin"], "https://app.example");
         let pre = Request::options("/circles").header("origin", "https://app.example").body(Body::empty()).unwrap();
-        assert_eq!(app(state.clone(), billing.clone(), None, None).oneshot(pre).await.unwrap().status(), 204);
-        let off = app(state, billing, None, None).oneshot(get("/items")).await.unwrap();
+        assert_eq!(app(state.clone(), billing.clone(), None, None, None).oneshot(pre).await.unwrap().status(), 204);
+        // The issue reports as main mounts them (their CORS too): a stranger gets 401, a browser reads it and its preflight.
+        let cross = Request::get("/issues").header("origin", "https://app.example").body(Body::empty()).unwrap();
+        let res = app(state.clone(), billing.clone(), None, None, Some(issues.clone())).oneshot(cross).await.unwrap();
+        assert_eq!(res.status(), 401);
+        assert_eq!(res.headers()["access-control-allow-origin"], "https://app.example");
+        let pre = Request::options("/issues/3/vote").header("origin", "https://app.example").header("access-control-request-method", "POST").body(Body::empty()).unwrap();
+        let res = app(state.clone(), billing.clone(), None, None, Some(issues.clone())).oneshot(pre).await.unwrap();
+        assert!(res.status().is_success(), "{}", res.status());
+        assert_eq!(res.headers()["access-control-allow-origin"], "https://app.example");
+        assert_eq!(app(state.clone(), billing.clone(), None, None, Some(issues)).oneshot(get("/health")).await.unwrap().status(), 200, "no route overlaps");
+        let off = app(state, billing, None, None, None).oneshot(get("/items")).await.unwrap();
         assert_eq!(off.status(), 503);
         let body: Value = serde_json::from_slice(&off.into_body().collect().await.unwrap().to_bytes()).unwrap();
         assert_eq!(body, json!({ "error": "pool_not_configured" }));
@@ -348,6 +393,7 @@ mod tests {
             conn: Mutex::new(conn),
             limits: cfg.limits,
             upstream: None,
+            models: crate::ai::upstream::ServiceModels::none(),
             transport: HttpTransport::new(),
             auth: Box::new(NoAuth),
             relay_key: None,
@@ -358,7 +404,7 @@ mod tests {
             spawn: tokio_spawn(),
         });
         let get = |p: &str| Request::get(p).header("x-forwarded-for", "203.0.113.9").body(Body::empty()).unwrap();
-        let a = app(state, billing, None, Some(pool));
+        let a = app(state, billing, None, Some(pool), None);
         assert_eq!(a.clone().oneshot(get("/items")).await.unwrap().status(), 401);
         assert_eq!(a.clone().oneshot(get("/admin/pool/reports")).await.unwrap().status(), 401);
         assert_eq!(a.oneshot(get("/circles")).await.unwrap().status(), 401);

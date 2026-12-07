@@ -127,8 +127,21 @@ pub struct App {
     pub import_name: String,
     /// Figures screen + insert-figure modal state.
     pub figs: figuresui::FigUi,
+    /// The question editor's Adjust crop modal (`cropadjust`), while open.
+    pub crop_adjust: Option<crate::cropadjust::CropAdjust>,
+    /// The question editor's "Make editable with AI" modal (`airedraw`).
+    pub ai_redraw: crate::airedraw::AiRedrawUi,
+    /// Editor drafts set aside while the teacher went to buy credits: each opens again, unsaved edits
+    /// and all, the next time its bank is on screen. Kept in the store too (`parked`), so quitting loses none.
+    pub parked_drafts: Vec<qedit::Draft>,
     /// Shared-pool Account window (`share`). Closed until opened; until then it does no I/O.
     pub account: crate::share::AccountUi,
+    /// The issues panel (`share::issues`): the report dialog, the Reports page, the triage, figure requests.
+    pub issues: crate::share::issues::IssuesModel,
+    /// "Take screenshot" in the report dialog: frames since the dialog hid for the capture (0: none asked).
+    pub issue_shot: u32,
+    /// QA hook (`VERSHION_ISSUES_FIXTURE`): the issues panel's stand-in server.
+    pub issues_fixture: Option<std::sync::Arc<dyn crate::share::issues::IssuesBackend>>,
     /// Shared-pool "Share to pool…" window. Closed until a bank or exam asks for it (`share::publish_ui`).
     pub publish: crate::share::PublishUi,
     /// Shared-pool browser, import and update checks. Closed until asked for (`share::browse_ui`).
@@ -281,7 +294,13 @@ impl App {
             ai_hint: String::new(),
             import_name: String::new(),
             figs: Default::default(),
+            crop_adjust: None,
+            parked_drafts: crate::parked::load(),
+            ai_redraw: crate::airedraw::AiRedrawUi { runner: crate::airedraw::canned_runner_from_env(), route_override: crate::airedraw::route_override_from_env(), ..Default::default() },
             account: crate::share::AccountUi::in_page(),
+            issues: crate::share::issues::IssuesModel::new(crate::share::model::Runner::Background, std::sync::Arc::new(crate::share::issues::StoreQueue)),
+            issue_shot: 0,
+            issues_fixture: None,
             shared: Default::default(),
             publish: Default::default(),
             browse: Default::default(),
@@ -410,7 +429,8 @@ impl App {
                     }
                     Screen::Banks
                 }
-                // The Account screen (QA entry).
+                // The Account screen (QA entry). VERSHION_CREDITS_FIXTURE (a GET /ai/credits answer) stands in
+                // for the balance on any screen.
                 "account" => {
                     app.account.open();
                     Screen::Account
@@ -418,14 +438,10 @@ impl App {
                 // The same, drawn as a signed-in teacher's with no server (the initials on the rail).
                 "account:signed-in" => {
                     app.account.open();
-                    app.account.model.me = Some(crate::share::api::Me {
-                        email: "jordan.lee@school.org".into(),
-                        display_name: "Jordan Lee".into(),
-                        school: "Chico High".into(),
-                        status: crate::share::api::Status::Approved,
-                        trust: "teacher".into(),
-                    });
-                    app.account.model.page = crate::share::model::Page::Status;
+                    qa_signed_in(&mut app);
+                    if let Some(c) = credits_fixture() {
+                        app.account.model.credits = Some(c);
+                    }
                     Screen::Account
                 }
                 "bank" => app
@@ -440,6 +456,29 @@ impl App {
                     .first()
                     .map(|e| Screen::ExamEdit(e.id.clone()))
                     .unwrap_or(app.screen),
+                // "qedit:B:Q" opens bank B's question Q in the question editor; a last ":make" also asks for
+                // the Make editable picker, ":adjust" for the Adjust crop modal, ":ai" for Make editable with AI
+                // (VERSHION_AI_REDRAW_CANNED=fit|nofit[:ms] stands in for the model) (screenshot/QA hook).
+                s if s.starts_with("qedit:") => {
+                    let parts: Vec<&str> = s["qedit:".len()..].split(':').collect();
+                    let num = |k: usize| parts.get(k).and_then(|n| n.parse::<usize>().ok());
+                    match num(0).and_then(|b| app.store.banks.get(b)).map(|b| (b.id.clone(), num(1).and_then(|q| b.questions.get(q)).cloned())) {
+                        Some((bank_id, q)) => {
+                            if let Some(q) = q {
+                                app.qedit = Some(crate::qedit::Draft::from_question(bank_id.clone(), &q));
+                                if parts.get(2) == Some(&"make") {
+                                    crate::figuresui::request(ctx, crate::figuresui::REQ_MAKE_EDITABLE);
+                                } else if parts.get(2) == Some(&"adjust") {
+                                    crate::cropadjust::request(ctx);
+                                } else if parts.get(2) == Some(&"ai") {
+                                    crate::airedraw::request(ctx);
+                                }
+                            }
+                            Screen::BankEdit(bank_id)
+                        }
+                        None => app.screen,
+                    }
+                }
                 // "exam:N" opens the exam at index N of the store.
                 s if s.starts_with("exam:") => s[5..]
                     .parse::<usize>()
@@ -450,9 +489,79 @@ impl App {
                 _ => app.screen,
             };
         }
+        if let Some(c) = credits_fixture() {
+            app.account.model.credits = Some(c);
+        }
+        // QA hook: VERSHION_ISSUES_FIXTURE=<file> stands in for the issues server (signed in, no server):
+        // VERSHION_SCREEN=report | report:filled | report:known opens the report dialog, reports | reports:mine | reports:triage
+        // the Reports page (VERSHION_ISSUES_OPEN=<id,id> opens those triage cards).
+        if let Ok(path) = crate::env_var("VERSHION_ISSUES_FIXTURE") {
+            if let Some(f) = crate::share::issues::FixtureBackend::load(&path) {
+                app.issues_fixture = Some(std::sync::Arc::new(f));
+                app.issues = crate::share::issues::IssuesModel::new(crate::share::model::Runner::Inline, std::sync::Arc::new(crate::share::issues::StoreQueue));
+                app.account.open();
+                qa_signed_in(&mut app);
+                // stay on the screen asked for (opening the account would ask for the Account page)
+                let _ = app.account.take_wants_page();
+            }
+            let screen = crate::env_var("VERSHION_SCREEN").unwrap_or_default();
+            if screen.starts_with("report") && !screen.starts_with("reports") {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("report_open"), true));
+                if screen != "report" {
+                    app.issues.draft.kind = 0;
+                    app.issues.draft.title = "Import stops after page 2".into();
+                    app.issues.draft.message = "I imported a three page worksheet PDF. Only the first two pages came in; page 3's questions are missing.".into();
+                }
+                if screen == "report:known" {
+                    app.issues.draft.stage = crate::share::issues::Stage::Known(crate::share::issues::Known {
+                        id: 12,
+                        title: "Multi-page import drops the last page".into(),
+                        outcome: "in-progress".into(),
+                        detail: Some("Found it: the page break was read as the end of the file. A fix is on the way.".into()),
+                        mine: false,
+                    });
+                }
+            }
+            if screen.starts_with("reports") {
+                crate::pageshell::select_section(ctx, "settings", crate::screens::SETTINGS_REPORTS);
+                app.screen = Screen::Settings;
+                if screen == "reports:mine" {
+                    app.issues.only_mine = true;
+                }
+                if screen == "reports:triage" {
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::new("issues_view"), crate::share::issues_ui::View::Triage));
+                    for id in crate::env_var("VERSHION_ISSUES_OPEN").unwrap_or_default().split(',').filter_map(|n| n.trim().parse().ok()) {
+                        app.issues.triage.open.insert(id);
+                    }
+                }
+            }
+        }
+        // QA hook: VERSHION_SIGNED_IN_FIXTURE=1 draws any screen as a signed-in teacher's (no server).
+        if crate::env_var("VERSHION_SIGNED_IN_FIXTURE").as_deref() == Ok("1") {
+            app.account.open();
+            qa_signed_in(&mut app);
+        }
         app
     }
 
+}
+
+/// A signed-in teacher with no server, for screenshots.
+fn qa_signed_in(app: &mut App) {
+    app.account.model.me = Some(crate::share::api::Me {
+        email: "jordan.lee@school.org".into(),
+        display_name: "Jordan Lee".into(),
+        school: "Chico High".into(),
+        status: crate::share::api::Status::Approved,
+        trust: "teacher".into(),
+    });
+    app.account.model.page = crate::share::model::Page::Status;
+}
+
+/// QA hook: VERSHION_CREDITS_FIXTURE=<file> holds a GET /ai/credits answer to show as the balance.
+fn credits_fixture() -> Option<crate::share::api::Credits> {
+    let t = std::fs::read_to_string(crate::env_var("VERSHION_CREDITS_FIXTURE").ok()?).ok()?;
+    crate::share::api::Credits::parse(&serde_json::from_str(&t).ok()?)
 }
 
 impl App {
@@ -675,6 +784,20 @@ impl App {
         }
         self.mine.show(&ctx, &mut self.account, &self.store.banks);
         self.account.show(&ctx);
+        if crate::share::issues_ui::take_triage_request(&ctx) {
+            self.open_reports(&ctx);
+        }
+        // The issues panel follows whoever is signed in: the badge's first read, queued figure requests sent.
+        {
+            let who = self.account.model.me.as_ref().map(|m| m.email.clone());
+            let backend = self.issues_fixture.clone().or_else(|| self.account.model.client().cloned().map(|c| c as std::sync::Arc<dyn crate::share::issues::IssuesBackend>));
+            if !self.issues.has_repaint() {
+                let c = ctx.clone();
+                self.issues.set_repaint(std::sync::Arc::new(move || c.request_repaint()));
+            }
+            self.issues.frame(backend.filter(|_| who.is_some()), who.as_deref());
+            crate::alphanote::set_badge(&ctx, self.issues.badge());
+        }
         // The hosted AI is charged to the signed-in account: hand it the server and a way to get a fresh token. Choosing it
         // restores a saved sign-in in the background, so an Import started before anyone opened Account still finds it.
         if self.settings.ai_provider == "account" {

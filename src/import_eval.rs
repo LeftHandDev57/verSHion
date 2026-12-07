@@ -345,7 +345,7 @@ pub fn convert_pdf(pdf: &[u8], hint: &str, cfg: &crate::ai::AiCfg, cache: Option
         let raw = match &cached[i] {
             Some(r) => r.clone(),
             None => {
-                let r = crate::ai::transcribe_checked(png, "image/png", cfg, &prompt).map_err(|e| format!("page {}: {e}", i + 1))?;
+                let r = crate::ai::transcribe_checked(png, "image/png", &cfg.with_step("convert"), &prompt).map_err(|e| format!("page {}: {e}", i + 1))?;
                 if let Some(f) = &files[i] {
                     let tmp = f.with_extension(format!("{}.tmp", crate::model::new_id()));
                     std::fs::write(&tmp, &r).and_then(|_| std::fs::rename(&tmp, f))
