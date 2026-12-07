@@ -829,3 +829,31 @@ fn a_redraw_past_its_time_limit_is_reported_failed() {
     }
     assert_eq!(*reports.lock().unwrap(), ["failed"]);
 }
+
+/// Review 2, finding 9: a run that panics after its session opened still reports "failed" (the report is handed to
+/// the editor's slot as soon as the session opens, so a crash cannot leave the charge standing).
+#[test]
+fn a_redraw_that_crashes_is_reported_failed() {
+    use crate::airedraw::{Job, Outcome, Request, Route, Runner, outcome_report};
+    use std::sync::{Arc, Mutex};
+    let reports: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    let heard = reports.clone();
+    let runner: Runner = Arc::new(move |req: Request, _cancel| {
+        let heard = heard.clone();
+        req.report.as_ref().unwrap().offer(Box::new(move |said| heard.lock().unwrap().push(said)));
+        panic!("the figure engine fell over");
+    });
+    let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::Account(crate::ai::AiCfg::default()), strong: false, question: None, report: None };
+    let job = Job::start(req, runner, None, String::new(), &egui::Context::default());
+    let out = loop {
+        if let Some(o) = job.poll(std::time::Duration::from_secs(30)) { break o; }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    };
+    assert!(matches!(out, Outcome::Failed { .. }));
+    job.settle(outcome_report(&out, true));
+    for _ in 0..500 {
+        if !reports.lock().unwrap().is_empty() { break; }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(*reports.lock().unwrap(), ["failed"]);
+}

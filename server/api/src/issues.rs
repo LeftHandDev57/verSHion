@@ -883,8 +883,10 @@ impl IssuesState {
             )?;
             // the figure shipped: its reporter redraws it free from now on (it stays granted if the status moves again)
             if old.kind == "figure_request" && status == "fixed" {
+                // a request marked fixed again (or shipped before fingerprints existed) gets its fingerprint now
                 tx.execute(
-                    "INSERT OR IGNORE INTO figure_entitlements (principal, report, question_id, crop_sha256, crop_fingerprint, granted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    "INSERT INTO figure_entitlements (principal, report, question_id, crop_sha256, crop_fingerprint, granted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT (principal, report) DO UPDATE SET crop_fingerprint = COALESCE(crop_fingerprint, excluded.crop_fingerprint)",
                     params![old.reporter, id, old.question_id, old.image_sha256, fingerprint, now],
                 )?;
             }
@@ -902,7 +904,13 @@ impl IssuesState {
                 t.push_str(&format!("\nReply: {n}\n"));
             }
             if old.kind == "figure_request" && status == "fixed" {
-                t.push_str("\nThe figure is in the catalog now: Make editable with AI redraws this picture for you free, up to 3 times.\n");
+                if fingerprint.is_some() {
+                    t.push_str("\nThe figure is in the catalog now: Make editable with AI redraws this picture for you free, up to 3 times.\n");
+                } else {
+                    // no fingerprint of its crop, so no free redraw can be matched: say only that it shipped
+                    tracing::warn!("issues: figure request #{id} shipped without a fingerprintable crop, no free redraws");
+                    t.push_str("\nThe figure is in the catalog now.\n");
+                }
             }
             t.push_str("\nSee all your reports in verSHion: Account, Reports.\n");
             (self.deliver)(vec![Mail { to: Some(to), subject: format!("Your verSHion report #{id}: {}", status_label(&status)), text: t, attachment: None }]);
@@ -939,6 +947,34 @@ impl IssuesState {
             Ok(_) => ok(200, json!({ "ok": true, "id": id, "shared": shared })),
             Err(_) => unavailable(),
         }
+    }
+
+    /// Fingerprints the crops of shipped figure requests that have none yet (shipped before fingerprints existed,
+    /// or whose crop could not be read then), from their screenshot blobs. Run once at start: the chat turn that
+    /// matches a free redraw reads only the database, so the fingerprints must be there beforehand. Idempotent.
+    /// Returns how many were filled.
+    pub fn backfill_fingerprints(&self) -> usize {
+        let Some(blobs) = &self.blobs else { return 0 };
+        let todo = self.with_conn(|c| -> rusqlite::Result<Vec<(String, i64, String)>> {
+            c.prepare(
+                "SELECT e.principal, e.report, r.screenshot_key FROM figure_entitlements e JOIN issue_reports r ON r.id = e.report
+                 WHERE e.crop_fingerprint IS NULL AND r.screenshot_key IS NOT NULL",
+            )?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .collect()
+        });
+        let mut filled = 0;
+        for (principal, report, key) in todo.unwrap_or_default() {
+            match blobs.get(&key).ok().flatten().and_then(|b| crate::ai::fingerprint::fingerprint(&b)) {
+                Some(f) => {
+                    if self.with_conn(|c| c.execute("UPDATE figure_entitlements SET crop_fingerprint = ?3 WHERE principal = ?1 AND report = ?2 AND crop_fingerprint IS NULL", params![principal, report, f])).is_ok_and(|n| n == 1) {
+                        filled += 1;
+                    }
+                }
+                None => tracing::warn!("issues: figure request #{report}'s crop cannot be fingerprinted, its free redraws cannot be matched"),
+            }
+        }
+        filled
     }
 
     // ---- DELETE /issues/{id} (admins) ----------------------------------------------------------

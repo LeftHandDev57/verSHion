@@ -337,21 +337,27 @@ pub fn redraw(req: Request, cancel: Arc<AtomicBool>) -> (Outcome, crate::figure_
         Route::OwnKey(cfg) => (cfg, "figure"),
         Route::Account(cfg) => (cfg, if req.strong { "figure_strong" } else { "figure" }),
     };
-    let done = crate::ai::redraw_catalog_only(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, req.question.as_deref(), cancel.clone());
-    let out = decide(&done.run, done.leak.as_deref(), done.passed);
-    // the account server charges only a fit: tell it how this one ended. A cancelled run (Cancel, the time
-    // limit, the editor dropping it) is a failure whatever it produced; the editor settles the rest.
-    if matches!(req.route, Route::Account(_)) {
-        let handle = done.report_handle();
-        let reporter: Reporter = Box::new(move |said| {
+    let reporter_of = |handle: crate::ai::OutcomeReport| -> Reporter {
+        Box::new(move |said| {
             if let Err(e) = handle.send(said) {
                 eprintln!("redraw outcome not reported: {e}");
             }
-        });
-        match &req.report {
-            Some(slot) => slot.offer(reporter),
-            None => reporter(if cancel.load(Ordering::Relaxed) { "failed" } else { outcome_report(&out, true) }),
+        })
+    };
+    // the account server charges only a fit. With the editor, the report goes to its slot the moment the session
+    // opens: the editor settles it (a cancel, the time limit, a dropped result or a crash are failures), so even a
+    // run that dies on the way still reports. Headless, the run reports when it ends.
+    let on_started: Option<Box<dyn FnOnce(crate::ai::OutcomeReport) + Send>> = match (&req.route, &req.report) {
+        (Route::Account(_), Some(slot)) => {
+            let slot = slot.clone();
+            Some(Box::new(move |h| slot.offer(reporter_of(h))))
         }
+        _ => None,
+    };
+    let done = crate::ai::redraw_catalog_only_reported(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, req.question.as_deref(), cancel.clone(), on_started);
+    let out = decide(&done.run, done.leak.as_deref(), done.passed);
+    if matches!(req.route, Route::Account(_)) && req.report.is_none() {
+        reporter_of(done.report_handle())(if cancel.load(Ordering::Relaxed) { "failed" } else { outcome_report(&out, true) });
     }
     (out, done.run)
 }

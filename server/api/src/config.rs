@@ -31,6 +31,8 @@ pub struct Config {
     /// Where Stripe Checkout and the customer portal send the teacher back (BILLING_RETURN_URL, else
     /// APP_URL + /account/credits.html).
     pub billing_return_url: Option<String>,
+    /// `STRIPE_PORTAL_CONFIGURATION`: the customer-portal configuration (`bpc_...`) whose plan changes invoice at once.
+    pub stripe_portal_configuration: Option<String>,
     /// 32+ characters. Without it nobody can sign in: the AI relay and billing see only the relay key and the native app.
     pub auth_secret: Option<String>,
     /// 32+ characters (POOL_HASH_KEY). Without it the pool is not mounted: it never hashes unkeyed.
@@ -197,6 +199,7 @@ impl Config {
             stripe_webhook_secret: nonempty(get("STRIPE_WEBHOOK_SECRET")),
             stripe_publishable_key: nonempty(get("STRIPE_PUBLISHABLE_KEY")),
             plans,
+            stripe_portal_configuration: nonempty(get("STRIPE_PORTAL_CONFIGURATION")),
             billing_return_url: nonempty(get("BILLING_RETURN_URL")).or_else(|| nonempty(get("APP_URL")).map(|u| format!("{}/account/credits.html", u.trim_end_matches('/')))),
             auth_secret: nonempty(get("AUTH_SECRET")),
             pool_hash_key: nonempty(get("POOL_HASH_KEY")),

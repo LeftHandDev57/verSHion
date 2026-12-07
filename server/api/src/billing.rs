@@ -133,6 +133,11 @@ pub struct BillingState<S: StripeTransport> {
     pub plans: Vec<Plan>,
     /// Where Checkout and the portal send the teacher back.
     pub return_url: Option<String>,
+    /// The Stripe customer-portal configuration the portal opens with (`STRIPE_PORTAL_CONFIGURATION`, `bpc_...`).
+    /// It must make plan changes invoice at once (`features.subscription_update.proration_behavior =
+    /// always_invoice`): an upgrade's credits are granted only when that proration invoice is paid. None: the
+    /// account's default portal configuration, which then needs that setting in the Stripe dashboard.
+    pub portal_configuration: Option<String>,
 }
 
 impl<S: StripeTransport> BillingState<S> {
@@ -153,6 +158,7 @@ impl<S: StripeTransport> BillingState<S> {
             custom_max_usd: 200,
             plans: default_plans(),
             return_url: None,
+            portal_configuration: None,
         }
     }
 
@@ -373,7 +379,10 @@ impl<S: StripeTransport> BillingState<S> {
         };
         let Some(customer) = customer else { return err(404, "no_subscription", "There is no plan to manage yet.") };
         let key = self.stripe_key.clone().unwrap_or_default();
-        let form = vec![("customer".to_string(), customer), ("return_url".to_string(), back)];
+        let mut form = vec![("customer".to_string(), customer), ("return_url".to_string(), back)];
+        if let Some(c) = &self.portal_configuration {
+            form.push(("configuration".to_string(), c.clone()));
+        }
         match self.transport.post(StripePost { url: format!("{STRIPE_API}/billing_portal/sessions"), key, form }).await {
             Ok((status, v)) if (200..300).contains(&status) && v.get("url").and_then(Value::as_str).is_some() => {
                 respond(Outcome::json(200, json!({ "url": v["url"] })))
@@ -414,15 +423,11 @@ impl<S: StripeTransport> BillingState<S> {
         self.with_conn(|c| AiStore::new(c).save_subscription(user, &s, now))
     }
 
-    /// `customer.subscription.created|updated|deleted`: the plan, its status, its period end and
-    /// whether it cancels at the period end. A plan change shows here, and an upgrade within the period is
-    /// granted here too (prorated from `at`, when the change was made), whatever the portal's proration setting:
-    /// with Stripe's default `create_prorations` the upgrade's charge lands on the renewal invoice, which grants
-    /// only the next period, so waiting for an invoice would give no credits until then. Recommended portal
-    /// setting all the same: "Prorate charges and credits" with "Invoice immediately" (`always_invoice`), so the
-    /// difference is paid at once; that invoice then grants nothing more (`plan_paid` sees the period's plan is
-    /// already the new one) and only takes the grant's payment for a later refund.
-    fn subscription_changed(&self, o: &Value, deleted: bool, at: Option<i64>) -> rusqlite::Result<()> {
+    /// `customer.subscription.created|updated|deleted`: the plan, its status, its period end and whether it
+    /// cancels at the period end, as bookkeeping only. A plan change grants nothing here (review, 2026-12-07): an
+    /// upgrade's credits come only from its paid proration invoice (`plan_paid`), so nothing is given before a
+    /// payment, or kept when a change is undone before paying.
+    fn subscription_changed(&self, o: &Value, deleted: bool) -> rusqlite::Result<()> {
         let (customer, id) = (o.get("customer").and_then(Value::as_str), o.get("id").and_then(Value::as_str));
         let Some(user) = self.subscriber_of(o.get("metadata"), customer, id)? else { return Ok(()) };
         let item = o.pointer("/items/data/0");
@@ -440,27 +445,7 @@ impl<S: StripeTransport> BillingState<S> {
             period_end,
             cancel_at_period_end: !deleted && o.get("cancel_at_period_end").and_then(Value::as_bool).unwrap_or(false),
         };
-        let upgrade = (!deleted && s.status.as_deref() == Some("active")).then(|| price.and_then(|p| self.plan_for_price(p)).cloned()).flatten();
-        let plans = self.plans.clone();
-        self.with_conn(|c| {
-            let mut store = AiStore::new(c);
-            store.save_subscription(&user, &s, now)?;
-            let (Some(plan), Some(end)) = (upgrade, period_end) else { return Ok(()) };
-            if store.account_deleted(&user)? {
-                return Ok(());
-            }
-            let at = at.unwrap_or(now);
-            // the period paying now has a smaller plan: the difference for the rest of the period, once (the
-            // reference names the subscription, the plan and the period, so a redelivered event grants nothing)
-            let Some(a) = store.active_plan(&user, at)?.filter(|a| a.expires_at == end) else { return Ok(()) };
-            let had = a.plan.as_deref().and_then(|p| plans.iter().find(|x| x.id == p)).map(|p| p.credits).unwrap_or(a.credits);
-            let begun = store.period_start(&user, end)?.unwrap_or(a.starts_at);
-            if let Some(credits) = upgrade_credits(had, plan.credits, a.left, begun, at, end) {
-                let reference = format!("upgrade:{}:{}:{end}", id.unwrap_or("sub"), plan.id);
-                store.grant_plan_funded(&user, &reference, &plan.id, credits, credits - a.left, at.max(a.starts_at), end, None)?;
-            }
-            Ok(())
-        })
+        self.with_conn(|c| AiStore::new(c).save_subscription(&user, &s, now))
     }
 
     /// `invoice.paid`: the period's plan credits, once per invoice, for the plan its line bills.
@@ -487,6 +472,7 @@ impl<S: StripeTransport> BillingState<S> {
         let now = self.now();
         let start = line.pointer("/period/start").and_then(Value::as_i64).map(|s| s * 1000).unwrap_or(now);
         let end = line.pointer("/period/end").and_then(Value::as_i64).map(|s| s * 1000).filter(|e| *e > start).unwrap_or(start + 31 * 86_400_000);
+        let billing_reason = inv.get("billing_reason").and_then(Value::as_str);
         let payment = inv.get("payment_intent").and_then(Value::as_str).or_else(|| inv.pointer("/payments/data/0/payment/payment_intent").and_then(Value::as_str));
         let plans = self.plans.clone();
         self.with_conn(|c| {
@@ -498,23 +484,24 @@ impl<S: StripeTransport> BillingState<S> {
             if !s.plan_granted(id)? {
                 // a change within the period paying now (the same period end) or a new period
                 let paying = s.active_plan(&user, now.max(start))?.filter(|a| a.expires_at == end);
-                // (credits, what this invoice funded): a new period funds all; an upgrade only its prorated difference
+                // (credits, what this invoice funded): a new period funds all; a change within the period only its
+                // prorated difference, and only from the change's own proration invoice (`billing_reason` =
+                // `subscription_update`, which the portal's `always_invoice` setting sends at once): proration lines
+                // that ride on a renewal or any other invoice grant nothing within the period, and a downgrade nothing
                 let credits = match &paying {
                     None => Some((plan.credits, plan.credits)),
+                    Some(_) if billing_reason != Some("subscription_update") => {
+                        tracing::warn!("billing: invoice {id} bills a plan change within the period but is not its proration invoice, nothing granted");
+                        None
+                    }
                     Some(a) => {
                         let had = a.plan.as_deref().and_then(|p| plans.iter().find(|x| x.id == p)).map(|p| p.credits).unwrap_or(a.credits);
                         let begun = s.period_start(&user, end)?.unwrap_or(a.starts_at);
                         upgrade_credits(had, plan.credits, a.left, begun, start, end).map(|c| (c, c - a.left))
                     }
                 };
-                match (credits, &paying) {
-                    (Some((credits, funded)), _) => {
-                        s.grant_plan_funded(&user, id, &plan.id, credits, funded, start, end, payment)?;
-                    }
-                    // the upgrade was granted already when the subscription changed (an immediate proration
-                    // invoice under `always_invoice`): this invoice paid it, so a refund of it reaches that grant
-                    (None, Some(a)) if a.plan.as_deref() == Some(plan.id.as_str()) => s.attach_payment(&a.id, id, payment)?,
-                    (None, _) => {}
+                if let Some((credits, funded)) = credits {
+                    s.grant_plan_funded(&user, id, &plan.id, credits, funded, start, end, payment)?;
                 }
             }
             let sub = Subscription {
@@ -637,8 +624,8 @@ impl<S: StripeTransport> BillingState<S> {
                 .reverse(pi_id, o.get("amount").and_then(Value::as_i64), &format!("dispute:{}", o.get("id").and_then(Value::as_str).unwrap_or("undefined")))
                 .and_then(|_| self.revoke_plan(pi_id, Taken::Dispute)),
             Some("checkout.session.completed") => self.checkout_done(&o),
-            Some("customer.subscription.created" | "customer.subscription.updated") => self.subscription_changed(&o, false, event.get("created").and_then(Value::as_i64).map(|s| s * 1000)),
-            Some("customer.subscription.deleted") => self.subscription_changed(&o, true, None),
+            Some("customer.subscription.created" | "customer.subscription.updated") => self.subscription_changed(&o, false),
+            Some("customer.subscription.deleted") => self.subscription_changed(&o, true),
             Some("invoice.paid") => self.plan_paid(&o),
             Some("invoice.payment_failed") => self.plan_payment_failed(&o),
             _ => Ok(()),
@@ -1106,53 +1093,82 @@ mod tests {
         assert_eq!(w.plan_left("u2", NOW + 1), None);
     }
 
+    /// A plan change's own proration invoice (`billing_reason: subscription_update`, as the portal's
+    /// `always_invoice` setting sends it at once).
+    fn change(id: &str, price: &str, start: i64, end: i64) -> Value {
+        let mut inv = invoice(id, Some("u1"), price, start, end);
+        inv["billing_reason"] = json!("subscription_update");
+        inv
+    }
+
+    /// Review 2, finding 3: a plan change shows at once (bookkeeping) but grants nothing until its proration invoice
+    /// is paid; that invoice grants the prorated difference once, and a refund of it takes back only that.
     #[tokio::test]
-    async fn a_plan_change_shows_at_once_and_the_new_plans_invoice_replaces_the_credits() {
+    async fn a_plan_change_shows_at_once_and_grants_only_when_its_proration_invoice_is_paid() {
         let w = world(planned);
         w.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
         let upgraded = json!({ "id": "sub_1", "customer": "cus_1", "status": "active", "cancel_at_period_end": false, "metadata": { "user_id": "u1" },
             "items": { "data": [{ "price": { "id": "price_b" }, "current_period_end": P0 + MONTH_S }] } });
-        // the change, a day into the period: granted at once (a day into a 30-day period: A's 125 left plus 225 x 29/30 = 217.5, rounded down)
-        assert_eq!(w.hook_at("customer.subscription.updated", upgraded.clone(), P0 + 86_400).await.0, 200);
-        assert_eq!(w.sub("u1").unwrap().plan.as_deref(), Some("b"));
-        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)), "an upgrade is prorated from the change");
-        w.hook_at("customer.subscription.updated", upgraded, P0 + 86_400).await;
-        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1).unwrap().1, 125 + 217, "a redelivered change grants nothing more");
-        // `always_invoice`: the upgrade's proration invoice (a credit line for plan A's unused time, a charge line for plan B)
-        // grants nothing more, and takes the grant's payment for a later refund
-        let mut inv = invoice("in_up", Some("u1"), "price_b", P0 + 86_400, P0 + MONTH_S);
+        assert_eq!(w.hook_at("customer.subscription.updated", upgraded, P0 + 86_400).await.0, 200);
+        assert_eq!(w.sub("u1").unwrap().plan.as_deref(), Some("b"), "the plan shows at once");
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("a".into()), 125)), "nothing granted before a payment");
+        // the proration invoice (a credit line for plan A's unused time, a charge line for plan B), paid a day in:
+        // A's 125 left plus 225 x 29/30 = 217.5, rounded down; once per invoice
+        let mut inv = change("in_up", "price_b", P0 + 86_400, P0 + MONTH_S);
         inv["lines"]["data"].as_array_mut().unwrap().insert(0, json!({ "amount": -400, "period": { "start": P0 + 86_400, "end": P0 + MONTH_S }, "pricing": { "price_details": { "price": "price_a" } } }));
+        w.hook("invoice.paid", inv.clone()).await;
         w.hook("invoice.paid", inv).await;
-        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)), "no double grant");
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)));
         // refunding that invoice in full takes back only the 217 it funded
         w.hook("charge.refunded", json!({ "id": "ch_up", "payment_intent": "pi_in_up", "amount": 700, "amount_refunded": 700 })).await;
         assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 2).unwrap().1, 125, "plan A's credits stay");
     }
 
-    /// Review finding 6: with Stripe's default `create_prorations`, no invoice comes mid-period; the upgrade's credits
-    /// are granted at the subscription change, and the renewal invoice (carrying the proration lines) grants only the
-    /// next period. A downgrade or a renewal shown by the same event grants nothing.
+    /// Review 2, finding 3: no mid-period credits from anything but a paid proration invoice. With Stripe's default
+    /// `create_prorations` the change's charge rides on the renewal invoice, which grants only the next period;
+    /// a downgrade's proration invoice grants nothing; a cancel or a change undone before paying keeps nothing.
     #[tokio::test]
-    async fn an_upgrade_is_granted_at_the_change_when_its_charge_waits_for_the_renewal() {
+    async fn no_upgrade_credits_without_their_paid_proration_invoice() {
         let w = world(planned);
         w.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
-        let sub = |price: &str, end: i64| json!({ "id": "sub_1", "customer": "cus_1", "status": "active", "cancel_at_period_end": false, "metadata": { "user_id": "u1" },
+        let sub = |price: &str, end: i64, cancel: bool| json!({ "id": "sub_1", "customer": "cus_1", "status": "active", "cancel_at_period_end": cancel, "metadata": { "user_id": "u1" },
             "items": { "data": [{ "price": { "id": price }, "current_period_end": end }] } });
-        // halfway through: 125 + 225 / 2 = 237
         let half = P0 + MONTH_S / 2;
-        w.hook_at("customer.subscription.updated", sub("price_b", P0 + MONTH_S), half).await;
-        assert_eq!(w.plan_left("u1", half * 1000 + 1), Some((Some("b".into()), 125 + 112)));
-        // down again at 75%: nothing taken, nothing added
-        w.hook_at("customer.subscription.updated", sub("price_a", P0 + MONTH_S), P0 + MONTH_S * 3 / 4).await;
-        assert_eq!(w.plan_left("u1", half * 1000 + 2).unwrap().1, 237);
+        // up, down and up again, never paid: nothing
+        for price in ["price_b", "price_a", "price_b"] {
+            w.hook_at("customer.subscription.updated", sub(price, P0 + MONTH_S, false), half).await;
+        }
+        w.hook_at("customer.subscription.updated", sub("price_b", P0 + MONTH_S, true), half).await;
+        assert_eq!(w.plan_left("u1", half * 1000 + 1), Some((Some("a".into()), 125)));
+        // an invoice within the period that is not the change's own (a manual one billing plan B): nothing
+        let mut manual = invoice("in_m", Some("u1"), "price_b", half, P0 + MONTH_S);
+        manual["billing_reason"] = json!("manual");
+        w.hook("invoice.paid", manual).await;
+        assert_eq!(w.plan_left("u1", half * 1000 + 2).unwrap().1, 125);
         // the renewal invoice: the next period's plan line plus last period's proration lines; the next period only
         let mut renewal = invoice("in_2", Some("u1"), "price_a", P0 + MONTH_S, P0 + 2 * MONTH_S);
+        renewal["billing_reason"] = json!("subscription_cycle");
         renewal["lines"]["data"].as_array_mut().unwrap().push(json!({ "amount": 350, "period": { "start": half, "end": P0 + MONTH_S }, "pricing": { "price_details": { "price": "price_b" } } }));
         w.hook("invoice.paid", renewal).await;
         assert_eq!(w.plan_left("u1", (P0 + MONTH_S) * 1000 + 1), Some((Some("a".into()), 125)));
-        // the subscription event of the renewal itself (a new period end) grants nothing
-        w.hook_at("customer.subscription.updated", sub("price_a", P0 + 2 * MONTH_S), P0 + MONTH_S).await;
-        assert_eq!(w.plan_left("u1", (P0 + MONTH_S) * 1000 + 2).unwrap().1, 125);
+        // a downgrade's proration invoice in the new period grants nothing
+        let p1 = P0 + MONTH_S;
+        w.hook("invoice.paid", change("in_down", "price_a", p1 + 86_400, p1 + MONTH_S)).await;
+        assert_eq!(w.plan_left("u1", (p1 + 86_400) * 1000 + 1), Some((Some("a".into()), 125)));
+    }
+
+    /// Review 2, finding 3: the portal opens with the configured portal configuration (whose plan changes invoice at once).
+    #[tokio::test]
+    async fn the_portal_opens_with_the_configured_portal_configuration() {
+        let w = world(|st| {
+            planned(st);
+            st.portal_configuration = Some("bpc_123".into());
+        });
+        w.hook("checkout.session.completed", json!({ "mode": "subscription", "client_reference_id": "u1", "customer": "cus_9", "subscription": "sub_9" })).await;
+        w.st.transport.script.lock().unwrap().push_back(Ok((200, json!({ "url": "https://billing.stripe.com/p/session_x" }))));
+        assert_eq!(w.post(PORTAL_PATH, json!({}), "u1").await.0, 200);
+        let sent = w.st.transport.sent.lock().unwrap();
+        assert!(sent[0].form.contains(&("configuration".to_string(), "bpc_123".to_string())), "{:?}", sent[0].form);
     }
 
     #[tokio::test]
@@ -1231,16 +1247,16 @@ mod tests {
         spend_plan(&w, "u1", 25, NOW + 1);
         // halfway: 100 left + 225 x 1/2 = 212
         let half = P0 + MONTH_S / 2;
-        w.hook("invoice.paid", invoice("in_up", Some("u1"), "price_b", half, P0 + MONTH_S)).await;
-        w.hook("invoice.paid", invoice("in_up", Some("u1"), "price_b", half, P0 + MONTH_S)).await;
+        w.hook("invoice.paid", change("in_up", "price_b", half, P0 + MONTH_S)).await;
+        w.hook("invoice.paid", change("in_up", "price_b", half, P0 + MONTH_S)).await;
         assert_eq!(w.plan_left("u1", half * 1000 + 1), Some((Some("b".into()), 212)), "once per invoice");
         // a downgrade at 75% adds nothing: B's credits stay to the period's end
         let late = P0 + MONTH_S * 3 / 4;
-        w.hook("invoice.paid", invoice("in_down", Some("u1"), "price_a", late, P0 + MONTH_S)).await;
+        w.hook("invoice.paid", change("in_down", "price_a", late, P0 + MONTH_S)).await;
         assert_eq!(w.plan_left("u1", late * 1000 + 1), Some((Some("b".into()), 212)));
         // and up to B again at 90%: still nothing, the period's plan is already B
         let later = P0 + MONTH_S * 9 / 10;
-        w.hook("invoice.paid", invoice("in_up2", Some("u1"), "price_b", later, P0 + MONTH_S)).await;
+        w.hook("invoice.paid", change("in_up2", "price_b", later, P0 + MONTH_S)).await;
         assert_eq!(w.plan_left("u1", later * 1000 + 1), Some((Some("b".into()), 212)), "switching never adds credits");
         // the next renewal grants the plan it bills
         w.hook("invoice.paid", invoice("in_2", Some("u1"), "price_a", P0 + MONTH_S, P0 + 2 * MONTH_S)).await;
@@ -1248,7 +1264,7 @@ mod tests {
         // at 90% of a fresh period: 125 + 22
         let f = world(planned);
         f.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
-        f.hook("invoice.paid", invoice("in_up", Some("u1"), "price_b", later, P0 + MONTH_S)).await;
+        f.hook("invoice.paid", change("in_up", "price_b", later, P0 + MONTH_S)).await;
         assert_eq!(f.plan_left("u1", later * 1000 + 1), Some((Some("b".into()), 125 + 22)));
     }
 

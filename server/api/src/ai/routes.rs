@@ -5,7 +5,8 @@ use super::jobs;
 use super::policy::{self, Caller, CallerInput, Limits, Outcome};
 use crate::blobs::BlobStore;
 use super::request::{self, MAX_BODY_BYTES};
-use super::store::{AiStore, Usage};
+use super::fingerprint;
+use super::store::{AiStore, Turn, Usage};
 use super::upstream::{self, ModelOut, Upstream, Transport};
 use axum::{
     Router,
@@ -193,27 +194,31 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
         Ok(m) => m,
         Err(e) => return err(400, "bad_request", &e),
     };
-    // A signed-in account must be inside a service session it paid for; the session's call budget replaces the hourly cap.
+    let mut max_tokens = request::clamp_max_tokens(body.get("max_tokens"), st.limits.max_out_tokens);
+    // A signed-in account must be inside a service session it paid for; the session's call budget replaces the hourly
+    // cap. The call, an import's token reservation and a figure session's free-redraw check (by the server's own
+    // fingerprints of the turn's pictures) are one step, so parallel turns cannot slip between them.
     let mut session: Option<String> = None;
+    let mut reserved = 0;
     if who.credited && st.credits {
         let now = st.now();
-        match st.store(|s| policy::take_session(s, &who.user_id, body.get("session"), now)) {
-            Ok(id) => session = Some(id),
-            Err(o) => return respond(o),
-        }
-        // a figure session that may be a shipped request's free redraw: the server looks at the picture itself
-        if let Some(id) = &session {
-            let messages = body.get("messages").cloned().unwrap_or(Value::Null);
-            if let Err(o) = st.store(|s| policy::check_free_redraw(s, &who.user_id, id, &messages, now)) {
-                return respond(o);
+        let turn = Turn { fingerprints: fingerprint::of_turn(&messages), input_tokens: fingerprint::estimate_input_tokens(&messages), max_tokens };
+        match st.store(|s| policy::take_turn(s, &who.user_id, body.get("session"), &turn, now)) {
+            Ok((id, taken)) => {
+                session = Some(id);
+                reserved = taken.reserved;
+                max_tokens = taken.max_tokens;
             }
+            Err(o) => return respond(o),
         }
     }
     let now = st.now();
     if let Some(over) = st.store(|s| policy::check_quota(s, &st.limits, &who.user_id, session.is_some(), now)) {
+        if let Some(id) = &session {
+            st.store(|s| s.call_failed(id, reserved).ok());
+        }
         return respond(over);
     }
-    let max_tokens = request::clamp_max_tokens(body.get("max_tokens"), st.limits.max_out_tokens);
     let temperature = request::clamp_temperature(body.get("temperature"));
 
     // A priced session runs on its service's model (import, figure, figure_strong); anything else on the upstream's own.
@@ -222,13 +227,23 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
     let out = upstream::call_model_routed(&st.transport, or, model, &messages, max_tokens, temperature, &options).await;
     let reply = match out {
         ModelOut::Ok(r) => r,
-        ModelOut::Failed => return err(502, "model_failed", "The model call failed. Try again."),
-        ModelOut::Empty => return err(502, "model_failed", "The model returned no text."),
+        failed => {
+            // no answer: the turn's token reservation goes back
+            if let Some(id) = &session {
+                st.store(|s| s.call_failed(id, reserved).ok());
+            }
+            return match failed {
+                ModelOut::Empty => err(502, "model_failed", "The model returned no text."),
+                _ => err(502, "model_failed", "The model call failed. Try again."),
+            };
+        }
     };
     // A usage row that fails to write must not cost the caller an answer they already paid for.
     let booked = st.store(|s| -> rusqlite::Result<()> {
         if let Some(id) = &session {
-            s.call_answered_with(id, (reply.in_tokens + reply.out_tokens).ceil() as i64)?;
+            // what the reply used replaces the reservation; with no usage block, the reservation stands
+            let used = if reply.usage_reported { (reply.in_tokens + reply.out_tokens).ceil() as i64 } else { reserved };
+            s.call_answered_with(id, used, reserved)?;
         }
         s.record(&who.user_id, &Usage { kind: "chat", in_tokens: reply.in_tokens, out_tokens: reply.out_tokens, cost_usd: reply.cost_usd, session: session.as_deref() }, st.now())
     });

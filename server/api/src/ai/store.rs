@@ -73,19 +73,46 @@ const COUNTS: &str = "refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at <
 /// Free redraws one shipped figure request gives its reporter (owner, 2026-12-07).
 pub const FREE_REDRAWS_PER_REQUEST: i64 = 3;
 
-/// What `settle_entitlement` decided for a figure session.
+/// A figure session's free-redraw state (`ai_sessions.entitle_state`).
+pub const ENTITLE_NONE: i64 = 0;
+/// Charged when it opened; its first turn decides (given back on a match).
+pub const ENTITLE_CHARGED_UNDECIDED: i64 = 1;
+/// Opened unpaid on a live entitlement; its first turn must match.
+pub const ENTITLE_UNPAID_UNDECIDED: i64 = 2;
+/// Free: the first turn showed a shipped crop; every later turn must show it again.
+pub const ENTITLE_FREE: i64 = 3;
+/// Charged for good.
+pub const ENTITLE_CHARGED: i64 = 4;
+/// Unpaid and refused: every turn is refused.
+pub const ENTITLE_REFUSED: i64 = 5;
+
+/// What a chat turn brings for the session's checks (`take_turn`).
+#[derive(Debug, Default, Clone)]
+pub struct Turn {
+    /// The server's fingerprints of the turn's image parts.
+    pub fingerprints: Vec<String>,
+    /// The input's estimated tokens.
+    pub input_tokens: i64,
+    /// The reply's ceiling the client asked for (already clamped to the server's cap).
+    pub max_tokens: i64,
+}
+
+/// A turn let through: the tokens reserved for it and the reply's ceiling, clamped to the token budget left.
 #[derive(Debug, PartialEq)]
-pub enum Entitled {
-    /// Not a session that checks (no live entitlement when it opened, or already decided).
-    NotApplicable,
-    /// The picture is a shipped request's crop: free, the charge given back.
-    Free { report: i64 },
-    /// Not a shipped crop (or none with redraws left): the session keeps its charge.
-    Charged,
-    /// Opened unpaid on the promise, and the picture did not match: the session ends, the turn is refused.
-    Refused,
-    /// No picture in this turn yet.
-    Undecided,
+pub struct TurnTaken {
+    pub reserved: i64,
+    pub max_tokens: i64,
+}
+
+/// Why a turn was refused.
+#[derive(Debug, PartialEq)]
+pub enum TurnRefused {
+    /// Not this principal's session, expired, or its calls are used up.
+    Exhausted,
+    /// A live import session's calls or tokens are used up.
+    ImportBudget,
+    /// A free-redraw session whose picture is not (or no longer) the shipped crop, or an unpaid one refused.
+    NotShipped,
 }
 
 /// How a plan payment is being taken back (`revoke_plan_payment`).
@@ -104,6 +131,8 @@ pub enum Reported {
     Refused,
     /// Recorded; nothing given back (a fit, or a no fit over the refund limit).
     Kept,
+    /// Recorded for a free redraw of a shipped request: nothing was charged, so nothing to give back.
+    Free,
     /// Recorded and given back: every part of the charge (the first-month, plan and pack credits) and the
     /// free units. `credits` is the whole charge given back; the parts say where each went.
     Refunded { credits: i64, trial: i64, plan: i64, paid: i64, free_units: i64 },
@@ -270,15 +299,6 @@ impl<'a> AiStore<'a> {
         Ok(n == 1)
     }
 
-    /// An upgrade granted when the subscription changed gets the payment of the invoice that later paid it (an
-    /// immediate proration invoice), so a refund of that invoice reaches it. Only a grant with no payment yet.
-    pub fn attach_payment(&self, grant: &str, invoice: &str, payment: Option<&str>) -> rusqlite::Result<()> {
-        let Some(payment) = payment else { return Ok(()) };
-        self.conn.execute("UPDATE credit_grants SET payment = ?2 WHERE id = ?1 AND payment IS NULL AND ref LIKE 'upgrade:%'", params![grant, payment])?;
-        tracing::debug!("billing: invoice {invoice} paid an upgrade granted at the subscription change");
-        Ok(())
-    }
-
     /// True when the invoice was granted already (a redelivered `invoice.paid`).
     pub fn plan_granted(&self, reference: &str) -> rusqlite::Result<bool> {
         Ok(self.conn.query_row("SELECT 1 FROM credit_grants WHERE kind = 'plan' AND ref = ?1", [reference], |_| Ok(())).optional()?.is_some())
@@ -309,7 +329,12 @@ impl<'a> AiStore<'a> {
         let Some((grant, principal, period, credits, funded, revoked, starts_at)) = g else { return Ok(None) };
         // a payment's credits cannot be taken back before its grant starts
         let now = now.max(starts_at);
-        let funded = funded.unwrap_or(credits + revoked);
+        // fixed when granted (or by migration 0127 for older grants), never derived from columns that move
+        let Some(funded) = funded else {
+            tracing::error!("billing: plan grant {grant} has no funded amount, nothing taken back");
+            let _ = (credits, revoked);
+            return Ok(Some(0));
+        };
         let target = match taken {
             Taken::Dispute => funded,
             Taken::Refund { refunded, amount } => match amount.filter(|a| *a > 0) {
@@ -342,55 +367,6 @@ impl<'a> AiStore<'a> {
             .query_row("SELECT 1 FROM figure_entitlements WHERE principal = ?1 AND crop_fingerprint IS NOT NULL AND uses < ?2 LIMIT 1", params![principal, FREE_REDRAWS_PER_REQUEST], |_| Ok(()))
             .optional()?
             .is_some())
-    }
-
-    /// A figure session's picture checked against the account's shipped figure requests (`fingerprints`: the
-    /// server's own, of the images in a chat turn). On a match one free redraw of that request is used (at most
-    /// [`FREE_REDRAWS_PER_REQUEST`] each) and the session's whole charge is given back, outside the refund limit;
-    /// on none the session stays charged, or, opened unpaid on the promise, ends. A turn without a picture
-    /// decides nothing for a charged session. Only the first decision counts.
-    pub fn settle_entitlement(&mut self, session: &str, principal: &str, fingerprints: &[String], now: i64) -> rusqlite::Result<Entitled> {
-        let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        let state: Option<i64> = tx.query_row("SELECT entitle_state FROM ai_sessions WHERE id = ?1 AND principal = ?2", params![session, principal], |r| r.get(0)).optional()?;
-        let result = match state {
-            Some(s @ (1 | 2)) => {
-                let rows: Vec<(i64, String)> = tx
-                    .prepare("SELECT report, crop_fingerprint FROM figure_entitlements WHERE principal = ?1 AND crop_fingerprint IS NOT NULL AND uses < ?2 ORDER BY granted_at")?
-                    .query_map(params![principal, FREE_REDRAWS_PER_REQUEST], |r| Ok((r.get(0)?, r.get(1)?)))?
-                    .collect::<Result<_, _>>()?;
-                let hit = rows.iter().find(|(_, f)| fingerprints.iter().any(|g| super::fingerprint::same(f, g))).map(|(r, _)| *r);
-                match hit {
-                    Some(report) => {
-                        tx.execute("UPDATE figure_entitlements SET uses = uses + 1 WHERE principal = ?1 AND report = ?2 AND uses < ?3", params![principal, report, FREE_REDRAWS_PER_REQUEST])?;
-                        let paid: i64 = tx.query_row("SELECT paid_credits FROM ai_sessions WHERE id = ?1", [session], |r| r.get(0))?;
-                        if paid > 0 {
-                            tx.execute(
-                                "INSERT OR IGNORE INTO credit_ledger (id, principal, delta, kind, ref, at) VALUES (lower(hex(randomblob(16))), ?1, ?2, 'refund', ?3, ?4)",
-                                params![principal, paid, session, now],
-                            )?;
-                        }
-                        tx.execute(
-                            "UPDATE ai_sessions SET credits = 0, paid_credits = 0, trial_credits = 0, plan_credits = 0, free_units = 0, entitle_state = 3, entitlement_report = ?2 WHERE id = ?1",
-                            params![session, report],
-                        )?;
-                        Entitled::Free { report }
-                    }
-                    None if fingerprints.is_empty() && s == 1 => Entitled::Undecided,
-                    None if s == 1 => {
-                        tx.execute("UPDATE ai_sessions SET entitle_state = 4 WHERE id = ?1", [session])?;
-                        Entitled::Charged
-                    }
-                    None => {
-                        // opened unpaid on the promise of a free redraw, and the picture is not the shipped one
-                        tx.execute("UPDATE ai_sessions SET entitle_state = 4, calls_allowed = calls_used WHERE id = ?1", [session])?;
-                        Entitled::Refused
-                    }
-                }
-            }
-            _ => Entitled::NotApplicable,
-        };
-        tx.commit()?;
-        Ok(result)
     }
 
     /// The free redraws a shipped figure request has used.
@@ -461,15 +437,19 @@ impl<'a> AiStore<'a> {
     pub fn report_outcome(&mut self, id: &str, principal: &str, outcome: &str, give_back: bool, now: i64, window_ms: i64) -> rusqlite::Result<Reported> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let n = tx.execute(
-            "UPDATE ai_sessions SET outcome = ?3, calls_allowed = calls_used, refunded_at = CASE WHEN ?4 THEN ?5 ELSE NULL END
+            "UPDATE ai_sessions SET outcome = ?3, calls_allowed = calls_used, refunded_at = CASE WHEN ?4 AND entitle_state != ?7 THEN ?5 ELSE NULL END
              WHERE id = ?1 AND principal = ?2 AND outcome IS NULL AND service IN ('figure', 'figure_strong') AND created_at + ?6 >= ?5",
-            params![id, principal, outcome, give_back, now, window_ms],
+            params![id, principal, outcome, give_back, now, window_ms, ENTITLE_FREE],
         )?;
         if n != 1 {
             tx.commit()?;
             return Ok(Reported::Refused);
         }
-        let result = if give_back {
+        // a free redraw of a shipped request was never charged: recorded, nothing given back, no refund slot used
+        let free: bool = tx.query_row("SELECT entitle_state = ?2 FROM ai_sessions WHERE id = ?1", params![id, ENTITLE_FREE], |r| r.get(0))?;
+        let result = if free {
+            Reported::Free
+        } else if give_back {
             let (paid, trial, plan, free_units): (i64, i64, i64, i64) =
                 tx.query_row("SELECT paid_credits, trial_credits, plan_credits, free_units FROM ai_sessions WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
             if paid > 0 {
@@ -564,47 +544,152 @@ impl<'a> AiStore<'a> {
     /// Only pricing/session metadata is read; prompts and model replies are never persisted.
     pub fn operation_session(&self, id: &str, principal: &str) -> rusqlite::Result<Option<serde_json::Value>> {
         self.conn.query_row(
-            "SELECT service,pages,credits,paid_credits,calls_allowed,expires_at,free_units FROM ai_sessions WHERE id=?1 AND principal=?2",
-            params![id,principal], |r| Ok(serde_json::json!({"service":r.get::<_,String>(0)?,"pages":r.get::<_,i64>(1)?,"credits":r.get::<_,i64>(2)?,"paid":r.get::<_,i64>(3)?,"calls":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"free_units":r.get::<_,i64>(6)?}))
+            "SELECT service,pages,credits,paid_credits,calls_allowed,expires_at,free_units,tokens_allowed,entitle_state,trial_credits,plan_credits FROM ai_sessions WHERE id=?1 AND principal=?2",
+            params![id,principal], |r| Ok(serde_json::json!({"service":r.get::<_,String>(0)?,"pages":r.get::<_,i64>(1)?,"credits":r.get::<_,i64>(2)?,"paid":r.get::<_,i64>(3)?,"calls":r.get::<_,i64>(4)?,"expires_at":r.get::<_,i64>(5)?,"free_units":r.get::<_,i64>(6)?,
+                "tokens":r.get::<_,Option<i64>>(7)?,"free_redraw_pending":r.get::<_,i64>(8)? == ENTITLE_UNPAID_UNDECIDED,"trial":r.get::<_,i64>(9)?,"plan":r.get::<_,i64>(10)?}))
         ).optional()
     }
 
-    /// Takes one model call from the session's budget; false when it is not this principal's, expired or used up.
-    /// Takes one model call from the session's budget; false when it is not this principal's, expired, or its
-    /// calls or tokens are used up.
-    pub fn take_call(&self, id: &str, principal: &str, now: i64) -> rusqlite::Result<bool> {
-        let n = self.conn.execute(
-            "UPDATE ai_sessions SET calls_used = calls_used + 1 WHERE id = ?1 AND principal = ?2 AND expires_at > ?3 AND calls_used < calls_allowed
-               AND (tokens_allowed IS NULL OR tokens_used < tokens_allowed)",
-            params![id, principal, now],
-        )?;
-        Ok(n == 1)
+    /// Takes one model call from the session's budget (no picture to check, no tokens to reserve); false when it
+    /// is not this principal's, expired, or its calls or tokens are used up, or it refuses this turn.
+    pub fn take_call(&mut self, id: &str, principal: &str, now: i64) -> rusqlite::Result<bool> {
+        Ok(self.take_turn(id, principal, &Turn::default(), now)?.is_ok())
+    }
+
+    /// One chat turn of a session, decided in ONE transaction (so parallel turns cannot slip between a check and
+    /// the call): the call budget; an import's token budget, reserving `turn.input_tokens` plus the reply's
+    /// `max_tokens` clamped to what is left; and a figure session's free redraw of a shipped request, by the
+    /// server's fingerprints of the turn's real image parts.
+    ///
+    /// The free redraw (owner, 2026-12-07; review 2): the FIRST turn decides. It is free only if it has a
+    /// picture and every picture matches one shipped request's crop with redraws left; a charged session whose
+    /// first turn does not match stays charged for good (a later match never refunds it), and an unpaid one ends
+    /// and refuses every later turn. Every later turn of a free session must show the shipped crop again (the
+    /// figure agent always sends its source: the conversation so far, or the judge's reference); a turn that
+    /// does not is refused. (Every picture of a later turn cannot be required to match: the agent's later turns
+    /// carry renders of its own candidates and zoomed panels beside the source.)
+    #[allow(clippy::type_complexity)]
+    pub fn take_turn(&mut self, id: &str, principal: &str, turn: &Turn, now: i64) -> rusqlite::Result<Result<TurnTaken, TurnRefused>> {
+        let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let row: Option<(String, i64, i64, i64, Option<i64>, i64, i64, Option<i64>, Option<String>, Option<i64>)> = tx
+            .query_row(
+                "SELECT service, expires_at, calls_used, calls_allowed, tokens_allowed, tokens_used, entitle_state, entitlement_report, outcome, refunded_at
+                 FROM ai_sessions WHERE id = ?1 AND principal = ?2",
+                params![id, principal],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?)),
+            )
+            .optional()?;
+        let Some((service, expires_at, calls_used, calls_allowed, tokens_allowed, tokens_used, state, report, outcome, refunded_at)) = row else {
+            return Ok(Err(TurnRefused::Exhausted));
+        };
+        let live = expires_at > now && outcome.is_none() && refunded_at.is_none();
+        if expires_at <= now {
+            return Ok(Err(TurnRefused::Exhausted));
+        }
+        if state == ENTITLE_REFUSED {
+            return Ok(Err(TurnRefused::NotShipped));
+        }
+        let over_budget = |used: i64| service == "import" && live && (calls_used >= calls_allowed || tokens_allowed.is_some_and(|t| used >= t));
+        if calls_used >= calls_allowed {
+            return Ok(Err(if over_budget(tokens_used) { TurnRefused::ImportBudget } else { TurnRefused::Exhausted }));
+        }
+        // the token budget: the input as estimated plus the reply's ceiling, the ceiling clamped to what is left
+        let (reserve, max_tokens) = match tokens_allowed {
+            None => (0, turn.max_tokens),
+            Some(allowed) => {
+                let left = allowed - tokens_used;
+                if left <= turn.input_tokens {
+                    return Ok(Err(if service == "import" { TurnRefused::ImportBudget } else { TurnRefused::Exhausted }));
+                }
+                let out = turn.max_tokens.min(left - turn.input_tokens).max(1);
+                (turn.input_tokens + out, out)
+            }
+        };
+        // the free redraw of a shipped figure request
+        let shipped = |tx: &Transaction| -> rusqlite::Result<Vec<(i64, String)>> {
+            tx.prepare("SELECT report, crop_fingerprint FROM figure_entitlements WHERE principal = ?1 AND crop_fingerprint IS NOT NULL AND uses < ?2 ORDER BY granted_at")?
+                .query_map(params![principal, FREE_REDRAWS_PER_REQUEST], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        };
+        let all_match = |f: &str| !turn.fingerprints.is_empty() && turn.fingerprints.iter().all(|g| super::fingerprint::same(f, g));
+        let mut free_now: Option<i64> = None;
+        match state {
+            ENTITLE_CHARGED_UNDECIDED | ENTITLE_UNPAID_UNDECIDED if live => {
+                let hit = shipped(&tx)?.into_iter().find(|(_, f)| all_match(f)).map(|(r, _)| r);
+                match hit {
+                    Some(r) => free_now = Some(r),
+                    None if state == ENTITLE_CHARGED_UNDECIDED => {
+                        tx.execute("UPDATE ai_sessions SET entitle_state = ?2 WHERE id = ?1", params![id, ENTITLE_CHARGED])?;
+                    }
+                    None => {
+                        // opened unpaid on the promise of a free redraw, and its first turn is not the shipped crop
+                        tx.execute("UPDATE ai_sessions SET entitle_state = ?2, calls_allowed = calls_used WHERE id = ?1", params![id, ENTITLE_REFUSED])?;
+                        tx.commit()?;
+                        return Ok(Err(TurnRefused::NotShipped));
+                    }
+                }
+            }
+            ENTITLE_UNPAID_UNDECIDED => {
+                // an unpaid session already closed (an outcome reported): nothing more
+                tx.commit()?;
+                return Ok(Err(TurnRefused::NotShipped));
+            }
+            ENTITLE_FREE => {
+                let crop: Option<String> = match report {
+                    Some(r) => tx.query_row("SELECT crop_fingerprint FROM figure_entitlements WHERE principal = ?1 AND report = ?2", params![principal, r], |q| q.get(0)).optional()?.flatten(),
+                    None => None,
+                };
+                let shows_crop = crop.is_some_and(|f| turn.fingerprints.iter().any(|g| super::fingerprint::same(&f, g)));
+                if !shows_crop {
+                    return Ok(Err(TurnRefused::NotShipped));
+                }
+            }
+            _ => {}
+        }
+        if let Some(r) = free_now {
+            let used = tx.execute("UPDATE figure_entitlements SET uses = uses + 1 WHERE principal = ?1 AND report = ?2 AND uses < ?3", params![principal, r, FREE_REDRAWS_PER_REQUEST])?;
+            if used == 1 {
+                let paid: i64 = tx.query_row("SELECT paid_credits FROM ai_sessions WHERE id = ?1", [id], |q| q.get(0))?;
+                if paid > 0 {
+                    tx.execute(
+                        "INSERT OR IGNORE INTO credit_ledger (id, principal, delta, kind, ref, at) VALUES (lower(hex(randomblob(16))), ?1, ?2, 'refund', ?3, ?4)",
+                        params![principal, paid, id, now],
+                    )?;
+                }
+                tx.execute(
+                    "UPDATE ai_sessions SET credits = 0, paid_credits = 0, trial_credits = 0, plan_credits = 0, free_units = 0, entitle_state = ?2, entitlement_report = ?3 WHERE id = ?1",
+                    params![id, ENTITLE_FREE, r],
+                )?;
+            } else if state == ENTITLE_UNPAID_UNDECIDED {
+                tx.execute("UPDATE ai_sessions SET entitle_state = ?2, calls_allowed = calls_used WHERE id = ?1", params![id, ENTITLE_REFUSED])?;
+                tx.commit()?;
+                return Ok(Err(TurnRefused::NotShipped));
+            } else {
+                tx.execute("UPDATE ai_sessions SET entitle_state = ?2 WHERE id = ?1", params![id, ENTITLE_CHARGED])?;
+            }
+        }
+        tx.execute("UPDATE ai_sessions SET calls_used = calls_used + 1, tokens_used = tokens_used + ?2 WHERE id = ?1", params![id, reserve])?;
+        tx.commit()?;
+        Ok(Ok(TurnTaken { reserved: reserve, max_tokens }))
     }
 
     pub fn call_answered(&self, id: &str) -> rusqlite::Result<()> {
-        self.call_answered_with(id, 0)
+        self.call_answered_with(id, 0, 0)
     }
 
-    /// An answered call, with the tokens (in + out) it used counted against the session's token budget.
-    pub fn call_answered_with(&self, id: &str, tokens: i64) -> rusqlite::Result<()> {
-        self.conn.execute("UPDATE ai_sessions SET calls_ok = calls_ok + 1, tokens_used = tokens_used + ?2 WHERE id = ?1", params![id, tokens.max(0)])?;
+    /// An answered call: the tokens it used (in + out) replace what its turn reserved. A reply with no usage
+    /// block counts as the reservation (pass `used = reserved`).
+    pub fn call_answered_with(&self, id: &str, used: i64, reserved: i64) -> rusqlite::Result<()> {
+        self.conn.execute("UPDATE ai_sessions SET calls_ok = calls_ok + 1, tokens_used = MAX(0, tokens_used - ?3 + ?2) WHERE id = ?1", params![id, used.max(0), reserved.max(0)])?;
         Ok(())
     }
 
-    /// True when this principal's live import session refused a call because its calls or tokens are used up
-    /// (not because it expired or is someone else's): the "budget used up" answer.
-    pub fn import_budget_spent(&self, id: &str, principal: &str, now: i64) -> rusqlite::Result<bool> {
-        Ok(self
-            .conn
-            .query_row(
-                "SELECT 1 FROM ai_sessions WHERE id = ?1 AND principal = ?2 AND service = 'import' AND expires_at > ?3 AND outcome IS NULL
-                   AND (calls_used >= calls_allowed OR (tokens_allowed IS NOT NULL AND tokens_used >= tokens_allowed))",
-                params![id, principal, now],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some())
+    /// A call that got no answer gives its token reservation back.
+    pub fn call_failed(&self, id: &str, reserved: i64) -> rusqlite::Result<()> {
+        self.conn.execute("UPDATE ai_sessions SET tokens_used = MAX(0, tokens_used - ?2) WHERE id = ?1", params![id, reserved.max(0)])?;
+        Ok(())
     }
+
     pub fn jobs_since(&self, principal: &str, since: i64) -> rusqlite::Result<i64> {
         self.conn.query_row("SELECT COUNT(*) FROM ai_jobs WHERE principal = ?1 AND created_at >= ?2", params![principal, since], |r| r.get(0))
     }
@@ -807,6 +892,46 @@ mod tests {
         assert_eq!(t.revoke_plan_payment("pi_a", Taken::Dispute, MON + 13).unwrap(), Some(125));
         assert_eq!(t.active_plan("u5", MON + 14).unwrap().unwrap().left, 0);
         assert_eq!(t.revoke_plan_payment("pi_a", Taken::Dispute, MON + 15).unwrap(), Some(0));
+    }
+
+    /// Review 2, finding 6: plan grants made before `funded` existed get it fixed by migration 0127 (their credits
+    /// plus anything already taken back, at that time); a refund never derives it from columns that move, so it
+    /// can never take more than the payment funded.
+    #[test]
+    fn legacy_plan_grants_get_a_fixed_funded_amount_and_refunds_stay_within_it() {
+        let all = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations");
+        let dir = tempfile::tempdir().unwrap();
+        let copy = |upto: &str| {
+            for e in std::fs::read_dir(&all).unwrap().flatten() {
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.ends_with(".sql") && name.as_str() <= upto {
+                    std::fs::copy(e.path(), dir.path().join(&name)).unwrap();
+                }
+            }
+        };
+        copy("0126_~");
+        let mut c = Connection::open_in_memory().unwrap();
+        db::migrate(&mut c, dir.path()).unwrap();
+        let end = MON + 30 * 86_400_000;
+        // a legacy grant: 125 paid, 25 already taken by an older refund (which lowered `credits` itself), no `funded`
+        c.execute(
+            "INSERT INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan, period, payment) VALUES ('g1', 'u6', 'plan', 100, ?1, ?2, 'in_old', 'a', ?2, 'pi_old')",
+            params![MON, end],
+        )
+        .unwrap();
+        copy("0127_~");
+        db::migrate(&mut c, dir.path()).unwrap();
+        let funded: Option<i64> = c.query_row("SELECT funded FROM credit_grants WHERE id = 'g1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(funded, Some(100), "fixed at migration time");
+        let mut s = AiStore::new(&mut c);
+        // half refunded: half of the 100 it is now known to fund
+        assert_eq!(s.revoke_plan_payment("pi_old", Taken::Refund { refunded: 250, amount: Some(500) }, MON + 1).unwrap(), Some(50));
+        // `credits` moved, `funded` did not: a full refund takes the other 50, never more
+        assert_eq!(s.revoke_plan_payment("pi_old", Taken::Refund { refunded: 500, amount: Some(500) }, MON + 2).unwrap(), Some(50));
+        assert_eq!(s.revoke_plan_payment("pi_old", Taken::Dispute, MON + 3).unwrap(), Some(0));
+        // a grant with no funded amount at all takes nothing (never derived)
+        s.exec_for_test(&format!("INSERT INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan, period, payment) VALUES ('g2', 'u7', 'plan', 80, {MON}, {end}, 'in_x', 'a', {end}, 'pi_x')"));
+        assert_eq!(s.revoke_plan_payment("pi_x", Taken::Dispute, MON + 4).unwrap(), Some(0));
     }
 
     #[test]

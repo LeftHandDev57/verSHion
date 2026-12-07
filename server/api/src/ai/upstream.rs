@@ -174,6 +174,8 @@ pub struct Reply {
     pub in_tokens: f64,
     pub out_tokens: f64,
     pub cost_usd: f64,
+    /// The upstream reported its token use (a reply without a `usage` block counts as its reservation).
+    pub usage_reported: bool,
 }
 
 /// The app-facing reply: the upstream body with reasoning and `usage.cost` dropped. Hidden reasoning can be
@@ -196,7 +198,9 @@ pub fn shape_reply(raw: &Value) -> Option<Reply> {
     let billed = raw.pointer("/billing/billed_cost_usd").and_then(Value::as_str).and_then(|c| c.parse::<f64>().ok()).filter(|x| x.is_finite());
     let (in_tokens, out_tokens) = (n("/usage/prompt_tokens"), n("/usage/completion_tokens"));
     let finish = choice?.get("finish_reason").and_then(Value::as_str).unwrap_or("stop");
+    let usage_reported = raw.pointer("/usage/prompt_tokens").or_else(|| raw.pointer("/usage/total_tokens")).is_some_and(Value::is_number);
     Some(Reply {
+        usage_reported,
         text: content.to_string(),
         in_tokens,
         out_tokens,
@@ -441,6 +445,14 @@ mod tests {
         assert_eq!(t.models(), ["google/test-model", "second/model", "second/model"]);
         let t = Fake::new(vec![Err("Timeout".into()), Err("Timeout".into()), status(502)]);
         assert_eq!(call_model(&t, &or(Some("second/model")), &msgs(), 10, 0.0).await, ModelOut::Failed);
+    }
+
+    /// Review 2, finding 4: a reply with no usage block says so, so its turn counts its whole reservation.
+    #[test]
+    fn a_reply_says_whether_it_reported_its_usage() {
+        let with = shape_reply(&json!({ "choices": [{ "message": { "content": "x" } }], "usage": { "prompt_tokens": 10, "completion_tokens": 2 } })).unwrap();
+        let without = shape_reply(&json!({ "choices": [{ "message": { "content": "x" } }] })).unwrap();
+        assert!(with.usage_reported && !without.usage_reported);
     }
 
     #[test]

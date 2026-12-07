@@ -176,6 +176,7 @@ fn billing_state(cfg: &config::Config, conn: rusqlite::Connection) -> BillingSta
     b.publishable_key = cfg.stripe_publishable_key.clone();
     b.plans = cfg.plans.clone();
     b.return_url = cfg.billing_return_url.clone();
+    b.portal_configuration = cfg.stripe_portal_configuration.clone();
     b
 }
 
@@ -203,6 +204,10 @@ async fn main() {
     }
     let billing = Arc::new(billing_state(&cfg, db::open(&cfg.db).expect("open the billing connection")));
     let issues = issues_state(&cfg, db::open(&cfg.db).expect("open the issues connection"));
+    let filled = issues.backfill_fingerprints();
+    if filled > 0 {
+        tracing::info!(filled, "issues: shipped figure requests fingerprinted");
+    }
     let auth = auth_state(&cfg, db::open(&cfg.db).expect("open the auth connection"));
     let pool = pool_state(&cfg, db::open(&cfg.db).expect("open the pool connection"), db::open(&cfg.db).expect("open the pool auth connection"));
     if pool.is_none() {

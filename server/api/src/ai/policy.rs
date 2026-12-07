@@ -3,7 +3,7 @@
 //! `Outcome` (status, body, headers) that the route layer turns into a response, so the rules are tested alone.
 use super::credits::{DAY_MS, FreeKind, HOUR_MS, Plan, Service, default_plans, describe_services, utc_day_start, utc_month_start, utc_next_month_start};
 use super::request::error_body;
-use super::store::{AiStore, Entitled, NewSession, Reported};
+use super::store::{AiStore, ENTITLE_CHARGED_UNDECIDED, ENTITLE_NONE, ENTITLE_UNPAID_UNDECIDED, NewSession, Reported, Turn, TurnRefused, TurnTaken};
 use serde_json::{Value, json};
 
 pub struct Limits {
@@ -89,20 +89,10 @@ pub const OUTCOME_WINDOW_MS: i64 = 45 * 60_000;
 /// A teacher whose "Request this figure" shipped (an admin marked it fixed) redraws that figure free, at most
 /// `FREE_REDRAWS_PER_REQUEST` times (owner, 2026-12-07). Nothing the client says decides it: the figure session is
 /// charged as usual when it opens (or, with no credits left but a live entitlement, opened unpaid on the promise),
-/// and its first chat turn's picture is fingerprinted by the server (`fingerprint`) and compared with the
-/// fingerprint taken of the request's own crop when it was marked fixed. A match gives the charge back and uses one
-/// free redraw; no match keeps the charge (or ends an unpaid session with the out-of-credits answer).
-pub fn check_free_redraw(store: &mut AiStore, user: &str, session: &str, messages: &Value, now: i64) -> Result<(), Outcome> {
-    let fingerprints = super::fingerprint::of_messages(messages);
-    match store.settle_entitlement(session, user, &fingerprints, now) {
-        Ok(Entitled::Refused) => Err(Outcome::err(402, "insufficient_credits", &format!("{} This picture is not one of your shipped figure requests, so its redraw needs credits.", vershion_ai_core::OUT_OF_CREDITS))),
-        Ok(_) => Ok(()),
-        Err(_) => {
-            tracing::error!("ai: could not check a free redraw");
-            Err(Outcome::not_ready())
-        }
-    }
-}
+/// and each chat turn's pictures are fingerprinted by the server (`fingerprint`) and checked in the same step as
+/// the call is taken (`AiStore::take_turn`): the first turn decides, a free session must keep showing the crop.
+const NOT_SHIPPED: &str = "This picture is not one of your shipped figure requests, so its redraw needs credits.";
+const IMPORT_BUDGET_USED: &str = "This import's AI budget for these pages is used up. Convert any pages left in a new import.";
 
 #[derive(Debug, PartialEq)]
 pub struct Outcome {
@@ -318,6 +308,7 @@ pub fn report_outcome(store: &mut AiStore, lim: &Limits, body: &Value, who: &Cal
         Ok(match store.report_outcome(id, &who.user_id, outcome, give_back, now, OUTCOME_WINDOW_MS)? {
             Reported::Refused => Outcome::err(409, "outcome_refused", "This session's outcome was already reported, has expired, or is not a redraw."),
             Reported::Kept => Outcome::json(200, json!({ "recorded": true, "refunded": false, "limited": outcome != "fit" })),
+            Reported::Free => Outcome::json(200, json!({ "recorded": true, "refunded": false, "free": true, "credits": 0 })),
             Reported::Refunded { credits, trial, plan, paid, free_units } => Outcome::json(
                 200,
                 json!({ "recorded": true, "refunded": true, "credits": credits, "trial": trial, "plan": plan, "paid": paid, "free_units": free_units, "purchased": store.purchased_balance(&who.user_id)? }),
@@ -409,7 +400,7 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
                 let expires_at = now + service.ttl_ms();
                 let s = NewSession {
                     id: &id, principal: &who.user_id, service: service.id(), credits: 0, paid: 0, trial: 0, plan: 0, plan_grant: None, calls_allowed: calls, tokens_allowed: tokens, pages, now, expires_at,
-                    free_units: 0, month_start, free_cap, entitle_state: 2,
+                    free_units: 0, month_start, free_cap, entitle_state: ENTITLE_UNPAID_UNDECIDED,
                 };
                 if store.start_session(&s)? {
                     return Ok(Outcome::json(
@@ -435,13 +426,13 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             let grant = b.plan.as_ref().filter(|_| plan > 0).map(|g| g.id.clone());
             let s = NewSession {
                 id: &id, principal: &who.user_id, service: service.id(), credits, paid, trial, plan, plan_grant: grant.as_deref(), calls_allowed: calls, tokens_allowed: tokens, pages, now, expires_at,
-                free_units, month_start, free_cap, entitle_state: if promised { 1 } else { 0 },
+                free_units, month_start, free_cap, entitle_state: if promised { ENTITLE_CHARGED_UNDECIDED } else { ENTITLE_NONE },
             };
             if store.start_session(&s)? {
                 return Ok(Outcome::json(
                     200,
                     json!({ "session": id, "credits": credits, "paid": paid, "trial": trial, "plan": plan, "left": b.total() - credits, "purchased": purchased - paid, "calls": calls, "tokens": tokens, "expires_at": expires_at,
-                            "free_units": free_units, "free_month_left": month_left - free_units, "refund_on_no_fit": service.reports_outcome() }),
+                            "free_units": free_units, "free_month_left": month_left - free_units, "refund_on_no_fit": service.reports_outcome(), "free_redraw_pending": false }),
                 ));
             }
         }
@@ -453,20 +444,23 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
     })
 }
 
-/// The session a signed-in chat turn runs in: a 32-hex id from the body, with a call taken from its budget.
+/// The session a signed-in chat turn runs in: a 32-hex id from the body, with a call taken from its budget
+/// (a turn with no picture and nothing to reserve; see [`take_turn`]).
 pub fn take_session(store: &mut AiStore, user: &str, given: Option<&Value>, now: i64) -> Result<String, Outcome> {
+    take_turn(store, user, given, &Turn::default(), now).map(|(id, _)| id)
+}
+
+/// One chat turn: the session's call, its import token reservation and its free-redraw check, in one step.
+pub fn take_turn(store: &mut AiStore, user: &str, given: Option<&Value>, turn: &Turn, now: i64) -> Result<(String, TurnTaken), Outcome> {
     let id = given.and_then(Value::as_str).filter(|s| s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
     let Some(id) = id else {
         return Err(Outcome::err(402, "session_required", "Start the service from the app first (credits)."));
     };
-    match store.take_call(id, user, now) {
-        Ok(true) => Ok(id.to_string()),
-        Ok(false) if store.import_budget_spent(id, user, now).unwrap_or(false) => Err(Outcome::err(
-            402,
-            "import_budget_used",
-            "This import's AI budget for these pages is used up. Convert any pages left in a new import.",
-        )),
-        Ok(false) => Err(Outcome::err(402, "session_exhausted", "This AI session has ended or used its calls. Start the service again.")),
+    match store.take_turn(id, user, turn, now) {
+        Ok(Ok(taken)) => Ok((id.to_string(), taken)),
+        Ok(Err(TurnRefused::ImportBudget)) => Err(Outcome::err(402, "import_budget_used", IMPORT_BUDGET_USED)),
+        Ok(Err(TurnRefused::NotShipped)) => Err(Outcome::err(402, "insufficient_credits", &format!("{} {NOT_SHIPPED}", vershion_ai_core::OUT_OF_CREDITS))),
+        Ok(Err(TurnRefused::Exhausted)) => Err(Outcome::err(402, "session_exhausted", "This AI session has ended or used its calls. Start the service again.")),
         Err(_) => {
             tracing::error!("ai: session store unavailable");
             Err(Outcome::not_ready())
@@ -581,88 +575,137 @@ mod tests {
         assert_eq!(s.purchased_balance("u1").unwrap(), 3);
     }
 
-    /// Review finding 2. A shipped figure request gives at most 3 free redraws, matched by the server's
-    /// fingerprint of the picture in the redraw's chat turn: the client's question id or hash count for nothing;
-    /// a match gives the charge back (outside the refund limit), a different picture stays charged, and an unpaid
-    /// session opened on the promise ends when its picture is not the shipped one.
-    #[test]
-    fn a_shipped_request_gives_three_free_redraws_matched_by_the_servers_fingerprint() {
-        use crate::ai::fingerprint::{fingerprint, tests::{crop, png}};
-        let mut c = conn();
-        let mut s = AiStore::new(&mut c);
-        let w = teacher(&mut s, "u1", MON - 60 * DAY_MS); // no first-month credits left
-        let shipped = png(&crop(0));
-        s.exec_for_test(&format!("INSERT INTO figure_entitlements (principal, report, crop_fingerprint, granted_at) VALUES ('u1', 7, '{}', {T})", fingerprint(&shipped).unwrap()));
-        let b64 = |bytes: &[u8]| {
-            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            let mut out = String::new();
-            for c in bytes.chunks(3) {
-                let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-                for i in 0..4 {
-                    out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-                }
-            }
-            out
-        };
-        // the redraw's first turn shows the crop enlarged x3, as the app sends it
+    fn turn_of(pictures: &[&image::RgbImage]) -> Turn {
+        use crate::ai::fingerprint::{fingerprint, tests::png};
+        // as the app sends a crop: enlarged x3 with nearest-neighbour sampling, re-encoded
         let big = |img: &image::RgbImage| png(&image::imageops::resize(img, img.width() * 3, img.height() * 3, image::imageops::FilterType::Nearest));
-        let turn = |bytes: &[u8]| json!([{ "role": "user", "content": [{ "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{}", b64(bytes)) } }] }]);
-        let (same, other) = (turn(&big(&crop(0))), turn(&big(&crop(1))));
-        let start = |s: &mut AiStore, body: Value, at: i64| start_service(s, &lim(), &body, &w, true, at);
-        // use up the month's free redraws so each redraw costs 2
-        for _ in 0..lim().free_month(FreeKind::Redraws) {
-            assert_eq!(start(&mut s, json!({ "service": "figure" }), T).body["free_units"], 1);
-        }
+        Turn { fingerprints: pictures.iter().map(|p| fingerprint(&big(p)).unwrap_or_else(|| "none".into())).collect(), input_tokens: 2000, max_tokens: 1000 }
+    }
 
-        // no credits: opened unpaid on the promise; the shipped picture makes it free and uses one redraw
-        let o = start(&mut s, json!({ "service": "figure", "question": "anything", "crop_sha256": "0".repeat(64) }), T + 1);
+    fn shipped_world(c: &mut Connection) -> AiStore<'_> {
+        use crate::ai::fingerprint::{fingerprint, tests::{crop, png}};
+        let mut s = AiStore::new(c);
+        teacher(&mut s, "u1", MON - 60 * DAY_MS); // no first-month credits left
+        s.exec_for_test(&format!("INSERT INTO figure_entitlements (principal, report, crop_fingerprint, granted_at) VALUES ('u1', 7, '{}', {T})", fingerprint(&png(&crop(0))).unwrap()));
+        // the month's free redraws used, so a redraw costs 2
+        for _ in 0..lim().free_month(FreeKind::Redraws) {
+            assert_eq!(svc(&mut s, &u("u1"), json!({ "service": "figure" }), T).body["free_units"], 1);
+        }
+        s
+    }
+
+    fn turn(s: &mut AiStore, id: &Value, t: &Turn, at: i64) -> Result<(String, TurnTaken), Outcome> {
+        take_turn(s, "u1", Some(id), t, at)
+    }
+
+    /// Review 1 finding 2 and review 2 findings 1, 2 and 8. A shipped figure request gives at most 3 free redraws,
+    /// matched by the server's fingerprints of the turn's pictures, decided by the FIRST turn: every picture of it
+    /// must be the shipped crop. A free session must show the crop on every later turn; a charged one whose first
+    /// turn does not match stays charged for good; an unpaid one refuses every turn after a mismatch.
+    #[test]
+    fn a_shipped_request_gives_three_free_redraws_decided_by_the_first_turns_pictures() {
+        use crate::ai::fingerprint::tests::crop;
+        let (shipped, other, render) = (crop(0), crop(1), crop(1));
+        let mut c = conn();
+        let mut s = shipped_world(&mut c);
+        let w = u("u1");
+
+        // no credits: opened unpaid on the promise; a first turn showing only the shipped crop makes it free
+        let o = svc(&mut s, &w, json!({ "service": "figure", "question": "anything", "crop_sha256": "0".repeat(64) }), T + 1);
         assert_eq!((o.status, &o.body["free_redraw_pending"], &o.body["credits"]), (200, &json!(true), &json!(0)), "{}", o.body);
-        let id = o.body["session"].as_str().unwrap().to_string();
-        assert!(check_free_redraw(&mut s, "u1", &id, &same, T + 2).is_ok());
+        let id = o.body["session"].clone();
+        assert!(turn(&mut s, &id, &turn_of(&[&shipped]), T + 2).is_ok());
         assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1));
-        assert!(check_free_redraw(&mut s, "u1", &id, &other, T + 3).is_ok(), "decided once: later turns pass");
-        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1));
-        // unpaid, and another picture: ended with the out-of-credits answer
-        let o = start(&mut s, json!({ "service": "figure" }), T + 4);
-        let id = o.body["session"].as_str().unwrap().to_string();
-        let refused = check_free_redraw(&mut s, "u1", &id, &other, T + 5).unwrap_err();
-        assert_eq!(refused.status, 402);
+        // later turns: the crop again beside the agent's own render passes; a turn without the crop is refused
+        assert!(turn(&mut s, &id, &turn_of(&[&shipped, &render]), T + 3).is_ok());
+        let refused = turn(&mut s, &id, &turn_of(&[&render]), T + 4).unwrap_err();
         assert!(refused.body["error"]["message"].as_str().unwrap().starts_with(vershion_ai_core::OUT_OF_CREDITS));
-        assert_eq!(take_session(&mut s, "u1", Some(&json!(id)), T + 6).unwrap_err().body["error"]["code"], "session_exhausted", "the session ended");
-        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1), "a refused picture uses nothing");
+        assert!(turn(&mut s, &id, &Turn::default(), T + 4).is_err(), "nor a turn with no picture");
+        // a free redraw's outcome records without a refund or a refund slot (review 2, finding 8)
+        let r = report(&mut s, &w, &id, "no_fit", T + 5);
+        assert_eq!((&r.body["free"], &r.body["refunded"]), (&json!(true), &json!(false)));
+        assert_eq!(s.refunds_since("u1", MON).unwrap(), 0);
+        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1));
 
-        // with credits: charged when it opens, given back on the shipped picture (not a refund under the limit)
+        // unpaid, and the first turn bundles the crop with another picture: refused, and every later turn too
+        let o = svc(&mut s, &w, json!({ "service": "figure" }), T + 6);
+        let id = o.body["session"].clone();
+        assert_eq!(turn(&mut s, &id, &turn_of(&[&shipped, &other]), T + 7).unwrap_err().status, 402, "every picture must match");
+        assert!(turn(&mut s, &id, &turn_of(&[&shipped]), T + 8).is_err(), "refused for good");
+        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1), "a refused session uses nothing");
+
+        // with credits: a first turn without a picture makes it charged for good; a later match refunds nothing
         buy(&mut s, "u1", 10);
-        let o = start(&mut s, json!({ "service": "figure" }), T + 7);
-        assert_eq!(o.body["paid"], 2);
-        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
-        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &same, T + 8).is_ok());
-        assert_eq!(s.purchased_balance("u1").unwrap(), 10, "the charge came back");
-        assert_eq!(s.refunds_since("u1", MON).unwrap(), 0, "outside the refund limit");
-        // a fit reported afterwards keeps nothing, a no fit gives back nothing more
-        let r = report(&mut s, &w, &o.body["session"], "no_fit", T + 9);
-        assert_eq!(r.body["credits"], 0);
-        assert_eq!(s.purchased_balance("u1").unwrap(), 10);
-        // another picture with credits: charged as usual
-        let o = start(&mut s, json!({ "service": "figure" }), T + 10);
-        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &other, T + 11).is_ok());
-        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
-        // the third and last free redraw, then the shipped picture is charged normally
-        let o = start(&mut s, json!({ "service": "figure" }), T + 12);
-        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &same, T + 13).is_ok());
+        let o = svc(&mut s, &w, json!({ "service": "figure" }), T + 9);
+        assert_eq!((&o.body["paid"], &o.body["free_redraw_pending"]), (&json!(2), &json!(false)));
+        assert!(turn(&mut s, &o.body["session"], &Turn::default(), T + 10).is_ok());
+        assert!(turn(&mut s, &o.body["session"], &turn_of(&[&shipped]), T + 11).is_ok());
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8, "charged for good");
+        // a charged session whose first turn is the shipped crop: given back, outside the refund limit
+        let o = svc(&mut s, &w, json!({ "service": "figure" }), T + 12);
+        assert!(turn(&mut s, &o.body["session"], &turn_of(&[&shipped]), T + 13).is_ok());
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8, "the second charge came back");
+        assert_eq!(s.refunds_since("u1", MON).unwrap(), 0);
+        // the third and last free redraw, then the shipped crop is charged normally
+        let o = svc(&mut s, &w, json!({ "service": "figure" }), T + 14);
+        assert!(turn(&mut s, &o.body["session"], &turn_of(&[&shipped]), T + 15).is_ok());
         assert_eq!((s.entitlement_uses("u1", 7).unwrap(), s.purchased_balance("u1").unwrap()), (Some(3), 8));
-        let o = start(&mut s, json!({ "service": "figure" }), T + 14);
-        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &same, T + 15).is_ok());
+        let o = svc(&mut s, &w, json!({ "service": "figure" }), T + 16);
+        assert!(turn(&mut s, &o.body["session"], &turn_of(&[&shipped]), T + 17).is_ok());
         assert_eq!((s.entitlement_uses("u1", 7).unwrap(), s.purchased_balance("u1").unwrap()), (Some(3), 6), "after 3 uses, charged");
-        // with no credits and no redraws left, no promise either: the usual refusal
-        let poor = teacher(&mut s, "u2", MON - 60 * DAY_MS);
-        s.exec_for_test(&format!("INSERT INTO figure_entitlements (principal, report, crop_fingerprint, granted_at, uses) VALUES ('u2', 8, '{}', {T}, 3)", fingerprint(&shipped).unwrap()));
-        for _ in 0..lim().free_month(FreeKind::Redraws) {
-            start_service(&mut s, &lim(), &json!({ "service": "figure" }), &poor, true, T);
+        assert!(!s.live_entitlement("u1").unwrap());
+    }
+
+    /// Review 2, finding 1: parallel turns of an unpaid session cannot slip a model call past the picture check.
+    /// Many turns race on one session from their own connections; only a turn whose pictures were verified passes.
+    #[test]
+    fn parallel_turns_of_an_unpaid_session_never_pass_unverified() {
+        use crate::ai::fingerprint::tests::crop;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let mut c = db::open(&path).unwrap();
+        db::migrate(&mut c, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations")).unwrap();
+        let mut s = shipped_world(&mut c);
+        for round in 0..6 {
+            let o = svc(&mut s, &u("u1"), json!({ "service": "figure" }), T + round);
+            assert_eq!(o.body["free_redraw_pending"], true, "{}", o.body);
+            let id = o.body["session"].as_str().unwrap().to_string();
+            let (good, bad) = (turn_of(&[&crop(0)]), turn_of(&[&crop(1)]));
+            let handles: Vec<_> = (0..8)
+                .map(|i| {
+                    let (path, id) = (path.clone(), id.clone());
+                    let t = if i == 3 { good.clone() } else { bad.clone() };
+                    std::thread::spawn(move || {
+                        let mut c = db::open(&path).unwrap();
+                        let mut s = AiStore::new(&mut c);
+                        (i == 3, take_turn(&mut s, "u1", Some(&json!(id)), &t, T + round + 1).is_ok())
+                    })
+                })
+                .collect();
+            for (verified, passed) in handles.into_iter().map(|h| h.join().unwrap()) {
+                assert!(!passed || verified, "an unverified turn of an unpaid session called the model");
+            }
+            // whichever turn went first decided: after it, an unverified turn is refused whatever the state
+            assert!(take_turn(&mut s, "u1", Some(&json!(id)), &turn_of(&[&crop(1)]), T + round + 2).is_err());
         }
-        assert_eq!(start_service(&mut s, &lim(), &json!({ "service": "figure" }), &poor, true, T + 1).status, 402);
-        // the stronger model is never on the promise
-        assert!(!s.live_entitlement("u2").unwrap());
+    }
+
+    /// Review 2, finding 10: replaying an idempotent service start answers what the start answered.
+    #[test]
+    fn a_replayed_start_answers_the_same_tokens_and_promise() {
+        let mut c = conn();
+        let mut s = shipped_world(&mut c);
+        let w = u("u1");
+        let op = "ab".repeat(16);
+        let first = svc(&mut s, &w, json!({ "service": "figure", "operation": op }), T + 1);
+        let again = svc(&mut s, &w, json!({ "service": "figure", "operation": op }), T + 2);
+        for k in ["session", "credits", "paid", "trial", "plan", "calls", "tokens", "free_redraw_pending", "expires_at", "free_units"] {
+            assert_eq!(first.body[k], again.body[k], "{k}: {} / {}", first.body, again.body);
+        }
+        assert_eq!(again.body["free_redraw_pending"], true);
+        let imp = svc(&mut s, &w, json!({ "service": "import", "pages": 2, "operation": "cd".repeat(16) }), T + 1);
+        let imp2 = svc(&mut s, &w, json!({ "service": "import", "pages": 2, "operation": "cd".repeat(16) }), T + 2);
+        assert_eq!((&imp.body["tokens"], &imp2.body["tokens"]), (&json!(300_000), &json!(300_000)));
     }
 
     /// Deploy blocker 2: an import session's calls and tokens are capped on the server, sized to a crop-only page
@@ -675,35 +718,67 @@ mod tests {
         let w = teacher(&mut s, "u1", T);
         let o = svc(&mut s, &w, json!({ "service": "import", "pages": 2 }), T);
         assert_eq!((&o.body["calls"], &o.body["tokens"]), (&json!(2 * 8 + 2), &json!(2 * 150_000)), "{}", o.body);
+        let imp = |s: &mut AiStore| svc(s, &w, json!({ "service": "import", "pages": 1 }), T).body["session"].clone();
         // a heavy one-page worksheet with many figures: 6 calls of 15-21k, about 120k tokens, finishes
-        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T);
-        let id = o.body["session"].as_str().unwrap().to_string();
+        let id = imp(&mut s);
         for used in [21_000, 20_000, 19_000, 21_000, 18_000, 21_000] {
-            assert_eq!(take_session(&mut s, "u1", Some(&json!(id)), T + 1).unwrap(), id);
-            s.call_answered_with(&id, used).unwrap();
+            let (sid, taken) = take_turn(&mut s, "u1", Some(&id), &Turn { input_tokens: used - 2_000, max_tokens: 4_000, ..Default::default() }, T + 1).unwrap();
+            s.call_answered_with(&sid, used, taken.reserved).unwrap();
         }
-        // a full figure redraw's long turns (600k-1M tokens a page) run the tokens out well before the calls
-        assert!(take_session(&mut s, "u1", Some(&json!(id)), T + 2).is_ok());
-        s.call_answered_with(&id, 600_000).unwrap();
-        let refused = take_session(&mut s, "u1", Some(&json!(id)), T + 3).unwrap_err();
+        // one huge call (a figure redraw's turns run 600k-1M tokens a page) is refused before it runs
+        let refused = take_turn(&mut s, "u1", Some(&id), &Turn { input_tokens: 600_000, max_tokens: 8_000, ..Default::default() }, T + 2).unwrap_err();
         assert_eq!((refused.status, refused.body["error"]["code"].as_str()), (402, Some("import_budget_used")));
         assert_eq!(refused.body["error"]["message"], "This import's AI budget for these pages is used up. Convert any pages left in a new import.");
+        // the reply's ceiling is clamped to what is left: 30k left, a 25k input gets at most 5k out
+        let (_, taken) = take_turn(&mut s, "u1", Some(&id), &Turn { input_tokens: 25_000, max_tokens: 8_000, ..Default::default() }, T + 3).unwrap();
+        assert_eq!((taken.reserved, taken.max_tokens), (30_000, 5_000));
+        // a reply with no usage block counts as its reservation: nothing is left
+        s.call_answered_with(id.as_str().unwrap(), taken.reserved, taken.reserved).unwrap();
+        assert_eq!(take_turn(&mut s, "u1", Some(&id), &Turn { input_tokens: 10, max_tokens: 10, ..Default::default() }, T + 4).unwrap_err().body["error"]["code"], "import_budget_used");
+        // a call that failed gives its reservation back
+        let id = imp(&mut s);
+        let (sid, taken) = take_turn(&mut s, "u1", Some(&id), &Turn { input_tokens: 100_000, max_tokens: 8_000, ..Default::default() }, T + 5).unwrap();
+        s.call_failed(&sid, taken.reserved).unwrap();
+        assert!(take_turn(&mut s, "u1", Some(&id), &Turn { input_tokens: 100_000, max_tokens: 8_000, ..Default::default() }, T + 6).is_ok());
         // and the calls: a 1-page import gets 8 + 2
-        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T);
-        let one = o.body["session"].as_str().unwrap().to_string();
+        let one = imp(&mut s);
         for _ in 0..10 {
-            assert!(take_session(&mut s, "u1", Some(&json!(one)), T + 4).is_ok());
-            s.call_answered_with(&one, 100).unwrap();
+            assert!(take_session(&mut s, "u1", Some(&one), T + 4).is_ok());
         }
-        assert_eq!(take_session(&mut s, "u1", Some(&json!(one)), T + 5).unwrap_err().body["error"]["code"], "import_budget_used");
+        assert_eq!(take_session(&mut s, "u1", Some(&one), T + 5).unwrap_err().body["error"]["code"], "import_budget_used");
         // an expired import says so as before; a redraw has no token budget
-        assert_eq!(take_session(&mut s, "u1", Some(&json!(one)), T + Service::Import.ttl_ms() + 1).unwrap_err().body["error"]["code"], "session_exhausted");
+        assert_eq!(take_session(&mut s, "u1", Some(&one), T + Service::Import.ttl_ms() + 1).unwrap_err().body["error"]["code"], "session_exhausted");
         let fig = svc(&mut s, &w, json!({ "service": "figure" }), T);
         assert_eq!((&fig.body["calls"], &fig.body["tokens"]), (&json!(40), &Value::Null));
-        let f = fig.body["session"].as_str().unwrap().to_string();
-        assert!(take_session(&mut s, "u1", Some(&json!(f)), T + 6).is_ok());
-        s.call_answered_with(&f, 1_000_000).unwrap();
-        assert!(take_session(&mut s, "u1", Some(&json!(f)), T + 7).is_ok(), "no token cap on a redraw");
+        let (f, t) = take_turn(&mut s, "u1", Some(&fig.body["session"]), &Turn { input_tokens: 900_000, max_tokens: 8_000, ..Default::default() }, T + 6).unwrap();
+        assert_eq!((t.reserved, t.max_tokens), (0, 8_000), "no token cap on a redraw");
+        s.call_answered_with(&f, 1_000_000, 0).unwrap();
+    }
+
+    /// Review 2, finding 4: parallel calls cannot overrun a 1-page import's token budget: each reserves its input
+    /// estimate and its reply's ceiling in the same step as the call is taken.
+    #[test]
+    fn parallel_calls_cannot_overrun_an_import_token_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let mut c = db::open(&path).unwrap();
+        db::migrate(&mut c, &Path::new(env!("CARGO_MANIFEST_DIR")).join("../worker/migrations")).unwrap();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "u1", T);
+        let id = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T).body["session"].as_str().unwrap().to_string();
+        let handles: Vec<_> = (0..10)
+            .map(|_| {
+                let (path, id) = (path.clone(), id.clone());
+                std::thread::spawn(move || {
+                    let mut c = db::open(&path).unwrap();
+                    let mut s = AiStore::new(&mut c);
+                    take_turn(&mut s, "u1", Some(&json!(id)), &Turn { input_tokens: 30_000, max_tokens: 8_000, ..Default::default() }, T + 1).ok().map(|(_, t)| t.reserved)
+                })
+            })
+            .collect();
+        let reserved: Vec<i64> = handles.into_iter().filter_map(|h| h.join().unwrap()).collect();
+        assert!(reserved.iter().sum::<i64>() <= 150_000, "{reserved:?}");
+        assert_eq!(reserved.len(), 4, "38k, 38k, 38k, then 36k with its reply clamped; the rest refused: {reserved:?}");
     }
 
     #[test]

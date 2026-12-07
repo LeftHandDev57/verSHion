@@ -412,6 +412,36 @@ pub struct Draft {
     armed: bool,
 }
 
+/// A [`Draft`] as the store keeps it (`Draft::to_saved`).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct SavedDraft {
+    pub bank_id: Id,
+    pub qid: Option<Id>,
+    pub stem: String,
+    pub kind: Kind,
+    pub points: Option<f64>,
+    pub difficulty: Option<Difficulty>,
+    #[serde(default)]
+    pub topics: Vec<String>,
+    #[serde(default)]
+    pub image: Option<ImageRef>,
+    #[serde(default)]
+    pub explanation: Option<String>,
+    #[serde(default)]
+    pub figure: Option<crate::model::FigureSpec>,
+    #[serde(default)]
+    pub original_image: Option<ImageRef>,
+    #[serde(default)]
+    pub crop_source: Option<crate::store::CropSource>,
+    #[serde(default)]
+    pub keyless: bool,
+    #[serde(default)]
+    pub tf_keyed: Vec<Option<usize>>,
+    /// The content the editor opened with (its fingerprint): a draft that differs has unsaved changes.
+    #[serde(default)]
+    pub baseline: Option<String>,
+}
+
 /// A question the footer asks before it acts.
 #[derive(Clone, Debug, PartialEq)]
 enum Confirm {
@@ -506,6 +536,51 @@ impl Draft {
         }
     }
 
+    /// The draft as the store keeps it while it waits (`parked`): everything it holds, its True/False keying
+    /// and the baseline that tells whether it has unsaved changes, so it comes back exactly as it was left.
+    pub fn to_saved(&self) -> SavedDraft {
+        SavedDraft {
+            bank_id: self.bank_id.clone(),
+            qid: self.qid.clone(),
+            stem: self.stem.clone(),
+            kind: self.kind.clone(),
+            points: self.points,
+            difficulty: self.difficulty,
+            topics: self.topics.clone(),
+            image: self.image.clone(),
+            explanation: self.explanation.clone(),
+            figure: self.figure.clone(),
+            original_image: self.original_image.clone(),
+            crop_source: self.crop_source.clone(),
+            keyless: self.keyless,
+            tf_keyed: self.tf_keyed.clone(),
+            baseline: self.baseline.clone(),
+        }
+    }
+
+    /// A draft back from the store as it was left: an edited one still asks before Esc or Cancel discards it.
+    pub fn from_saved(s: SavedDraft) -> Draft {
+        Draft {
+            bank_id: s.bank_id,
+            qid: s.qid,
+            stem: s.stem,
+            kind: s.kind,
+            points: s.points,
+            difficulty: s.difficulty,
+            topics: s.topics,
+            image: s.image,
+            explanation: s.explanation,
+            figure: s.figure,
+            original_image: s.original_image,
+            crop_source: s.crop_source,
+            keyless: s.keyless,
+            tf_keyed: s.tf_keyed,
+            baseline: s.baseline,
+            confirm: None,
+            armed: false,
+        }
+    }
+
     pub fn is_edit(&self) -> bool {
         self.qid.is_some()
     }
@@ -588,6 +663,12 @@ impl Draft {
                 &self.crop_source,
             )
         )
+    }
+
+    /// Tests: the baseline as the editor takes it after its first frame.
+    #[cfg(test)]
+    pub fn set_baseline_for_test(&mut self) {
+        self.baseline = Some(self.fingerprint());
     }
 
     /// True when the content differs from what the editor opened with.

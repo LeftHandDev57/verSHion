@@ -327,7 +327,8 @@ async fn the_reporter_is_mailed_on_a_change_when_they_opted_in_and_always_for_fi
     w.call("POST", &format!("/issues/{fig}/status"), Some(json!({ "status": "fixed" })), "boss").await;
     let m = w.mails();
     assert_eq!(m[0].to.as_deref(), Some("t3@school.test"));
-    assert!(m[0].text.contains("redraws this picture for you free"), "{}", m[0].text);
+    // its crop (test bytes, not a picture) could not be fingerprinted, so no free redraw is promised (review 2, finding 5)
+    assert!(m[0].text.contains("The figure is in the catalog now.") && !m[0].text.contains("free"), "{}", m[0].text);
 }
 
 /// Review finding 2: marking a figure request fixed records the server's own fingerprint of its crop (not the
@@ -356,6 +357,32 @@ async fn fixing_a_figure_request_records_the_servers_fingerprint_of_its_crop() {
     assert_eq!((s, b["screenshotDeleted"].as_bool()), (200, Some(true)));
     assert!(row(&w).is_some());
     assert_eq!(w.raw("GET", &format!("/issues/{fig}/screenshot"), None, Some("t1"), false).await.0, 404);
+}
+
+/// Review 2, finding 5: a request shipped without a fingerprint (before fingerprints existed, or marked fixed again)
+/// gets one: at start from its screenshot blob, or when it is marked fixed again; and a fingerprinted crop's email
+/// promises the free redraws.
+#[tokio::test]
+async fn shipped_requests_without_a_fingerprint_get_one_and_only_then_promise_free_redraws() {
+    let w = world();
+    let real = crate::ai::fingerprint::tests::png(&crate::ai::fingerprint::tests::crop(0));
+    let (_, b) = w.file("t1", json!({ "kind": "figure_request", "title": "Figure request", "message": "", "screenshot": b64(&real) })).await;
+    let fig = b["id"].as_i64().unwrap();
+    w.mails();
+    w.call("POST", &format!("/issues/{fig}/status"), Some(json!({ "status": "fixed" })), "boss").await;
+    assert!(w.mails()[0].text.contains("free, up to 3 times"));
+    let fp = |w: &World| w.st.with_conn(|c| c.query_row("SELECT crop_fingerprint FROM figure_entitlements WHERE report = ?1", [fig], |r| r.get::<_, Option<String>>(0)).unwrap());
+    let want = crate::ai::fingerprint::fingerprint(&real);
+    // an old row with no fingerprint: the start-up backfill fills it from the blob
+    w.st.with_conn(|c| c.execute("UPDATE figure_entitlements SET crop_fingerprint = NULL", []).unwrap());
+    assert_eq!(w.st.backfill_fingerprints(), 1);
+    assert_eq!(fp(&w), want);
+    assert_eq!(w.st.backfill_fingerprints(), 0, "idempotent");
+    // marked fixed again: the fingerprint is filled if missing, never replaced
+    w.st.with_conn(|c| c.execute("UPDATE figure_entitlements SET crop_fingerprint = NULL", []).unwrap());
+    w.call("POST", &format!("/issues/{fig}/status"), Some(json!({ "status": "in-progress" })), "boss").await;
+    w.call("POST", &format!("/issues/{fig}/status"), Some(json!({ "status": "fixed" })), "boss").await;
+    assert_eq!(fp(&w), want);
 }
 
 #[tokio::test]

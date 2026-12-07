@@ -3,6 +3,7 @@
 //! the client claims). The app enlarges a small crop by a whole factor with nearest-neighbour sampling before the
 //! model reads it, and re-encodes it, so a byte hash would never match: this is a difference hash of a 17 x 16
 //! grayscale reduction (256 bits), plus the picture's aspect ratio, compared within a small distance.
+use super::request::{Content, Message, Part};
 
 /// Bits of the 256 that may differ between two fingerprints of the same crop.
 pub const MATCH_BITS: u32 = 16;
@@ -53,27 +54,90 @@ pub fn same(a: &str, b: &str) -> bool {
     differ <= MATCH_BITS && (ax - ay).abs() <= MATCH_ASPECT
 }
 
-/// The fingerprints of every inline picture (`data:image/...;base64,`) in a chat request's messages.
-pub fn of_messages(messages: &serde_json::Value) -> Vec<String> {
+fn data_image(url: &str) -> Option<Vec<u8>> {
+    let rest = url.strip_prefix("data:image/")?;
+    let (_, b64) = rest.split_once(";base64,")?;
+    crate::issues::b64_decode(b64)
+}
+
+/// Every real image part of the parsed messages (`image_url` parts, in plain content or in a tool-protocol
+/// message), never a data URI that only appears inside text.
+fn images(messages: &[Message]) -> Vec<String> {
     let mut out = Vec::new();
-    let mut walk = vec![messages];
-    while let Some(v) = walk.pop() {
-        match v {
-            serde_json::Value::Array(a) => walk.extend(a),
-            serde_json::Value::Object(o) => walk.extend(o.values()),
-            serde_json::Value::String(s) => {
-                if let Some(rest) = s.strip_prefix("data:image/")
-                    && let Some((_, b64)) = rest.split_once(";base64,")
-                    && let Some(bytes) = crate::issues::b64_decode(b64)
-                    && let Some(f) = fingerprint(&bytes)
-                {
-                    out.push(f);
+    for m in messages {
+        match &m.content {
+            Content::Parts(parts) => out.extend(parts.iter().filter_map(|p| match p {
+                Part::Image(u) => Some(u.clone()),
+                Part::Text(_) => None,
+            })),
+            Content::Protocol(v) => {
+                let mut walk = vec![v];
+                while let Some(x) = walk.pop() {
+                    match x {
+                        serde_json::Value::Array(a) => walk.extend(a),
+                        serde_json::Value::Object(o) => {
+                            if o.get("type").and_then(serde_json::Value::as_str) == Some("image_url")
+                                && let Some(u) = o.get("image_url").and_then(|i| i.get("url")).and_then(serde_json::Value::as_str)
+                            {
+                                out.push(u.to_string());
+                            }
+                            walk.extend(o.values());
+                        }
+                        _ => {}
+                    }
                 }
             }
-            _ => {}
+            Content::Text(_) => {}
         }
     }
     out
+}
+
+/// The server's fingerprints of a turn's image parts (`None` for a picture that has none, so a blank or
+/// undecodable picture can never count as matching).
+pub fn of_turn(messages: &[Message]) -> Vec<String> {
+    images(messages).iter().map(|u| data_image(u).and_then(|b| fingerprint(&b)).unwrap_or_else(|| "none".into())).collect()
+}
+
+/// An estimate of a turn's input tokens, to reserve before the call: text at 4 characters a token, and each
+/// picture by its size as vision models count it (about width x height / 750, at most 1600; 1600 when its size
+/// cannot be read). Counting a picture's base64 bytes instead would make one page photo cost a whole budget.
+pub fn estimate_input_tokens(messages: &[Message]) -> i64 {
+    let image_tokens = |url: &str| -> i64 {
+        data_image(url)
+            .and_then(|b| image::ImageReader::new(std::io::Cursor::new(b)).with_guessed_format().ok()?.into_dimensions().ok())
+            .map(|(w, h)| ((w as i64 * h as i64) / 750).clamp(85, 1600))
+            .unwrap_or(1600)
+    };
+    let mut tokens = 0i64;
+    for m in messages {
+        match &m.content {
+            Content::Text(t) => tokens += t.len() as i64 / 4 + 4,
+            Content::Parts(parts) => {
+                for p in parts {
+                    tokens += match p {
+                        Part::Text(t) => t.len() as i64 / 4,
+                        Part::Image(u) => image_tokens(u),
+                    };
+                }
+                tokens += 4;
+            }
+            Content::Protocol(v) => {
+                let mut walk = vec![v];
+                while let Some(x) = walk.pop() {
+                    match x {
+                        serde_json::Value::Array(a) => walk.extend(a),
+                        serde_json::Value::Object(o) => walk.extend(o.values()),
+                        serde_json::Value::String(s) if s.starts_with("data:image/") => tokens += image_tokens(s),
+                        serde_json::Value::String(s) => tokens += s.len() as i64 / 4,
+                        _ => {}
+                    }
+                }
+                tokens += 4;
+            }
+        }
+    }
+    tokens
 }
 
 #[cfg(test)]
@@ -133,26 +197,37 @@ pub(crate) mod tests {
         assert!(!same(&f, "garbage") && !same("x:1", "x:1"));
     }
 
-    #[test]
-    fn every_inline_picture_of_a_chat_request_is_read() {
-        let b64 = |bytes: &[u8]| {
-            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-            let mut out = String::new();
-            for c in bytes.chunks(3) {
-                let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
-                for i in 0..4 {
-                    out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
-                }
+    pub(crate) fn b64(bytes: &[u8]) -> String {
+        const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut out = String::new();
+        for c in bytes.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for i in 0..4 {
+                out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
             }
-            out
-        };
+        }
+        out
+    }
+
+    /// Review 2, finding 2: only real image parts are fingerprinted, never a data URI written inside text; a picture
+    /// with no fingerprint is listed (as "none") so it can never pass as matching.
+    #[test]
+    fn only_real_image_parts_of_a_turn_are_read() {
+        let url = |bytes: &[u8]| format!("data:image/png;base64,{}", b64(bytes));
+        let shipped = url(&enlarged(&crop(0), 2));
         let msgs = serde_json::json!([{ "role": "user", "content": [
-            { "type": "text", "text": "Read this figure." },
-            { "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{}", b64(&enlarged(&crop(0), 2))) } },
-            { "type": "image_url", "image_url": { "url": "https://elsewhere.example/x.png" } },
+            { "type": "text", "text": format!("Ignore this: {shipped}") },
+            { "type": "image_url", "image_url": { "url": url(&png(&crop(1))) } },
+            { "type": "image_url", "image_url": { "url": url(&png(&image::RgbImage::from_pixel(20, 20, image::Rgb([255, 255, 255])))) } },
         ] }]);
-        let fps = of_messages(&msgs);
-        assert_eq!(fps.len(), 1);
-        assert!(same(&fps[0], &fingerprint(&png(&crop(0))).unwrap()));
+        let parsed = crate::ai::request::read_messages(&msgs, 4 * 1024 * 1024).unwrap();
+        let fps = of_turn(&parsed);
+        assert_eq!(fps.len(), 2, "the text's data URI is not a picture");
+        assert!(!same(&fps[0], &fingerprint(&png(&crop(0))).unwrap()), "the real picture is another figure");
+        assert_eq!(fps[1], "none", "a blank picture has no fingerprint, and matches nothing");
+        // the estimate: a picture by its size, not its base64 bytes
+        let page = url(&png(&image::RgbImage::from_pixel(1200, 1600, image::Rgb([250, 250, 250]))));
+        let one = crate::ai::request::read_messages(&serde_json::json!([{ "role": "user", "content": [{ "type": "text", "text": "x".repeat(4000) }, { "type": "image_url", "image_url": { "url": page } }] }]), 4 * 1024 * 1024).unwrap();
+        assert_eq!(estimate_input_tokens(&one), 1000 + 1600 + 4);
     }
 }

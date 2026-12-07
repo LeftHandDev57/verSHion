@@ -1401,6 +1401,14 @@ pub struct CatalogRedraw {
 /// the price by it); `crate::airedraw::decide` turns the result into a fit or no fit.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, question: Option<&str>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> CatalogRedraw {
+    redraw_catalog_only_reported(crop, stem, printed_label, cfg, service, question, cancel, None)
+}
+
+/// [`redraw_catalog_only`], handing the session's outcome report to `on_started` as soon as the session is open,
+/// so a run that dies (a panic, a lost thread) still has a way to tell the server it failed.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::too_many_arguments)]
+pub fn redraw_catalog_only_reported(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, question: Option<&str>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>, on_started: Option<Box<dyn FnOnce(OutcomeReport) + Send>>) -> CatalogRedraw {
     use sha2::Digest;
     // the question and the crop's hash ride on the service start for the record only: whether a shipped figure
     // request makes this redraw free the server decides from the picture itself (its own fingerprint, at the
@@ -1417,6 +1425,9 @@ pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str
             Err(e) => return CatalogRedraw { run: crate::figure_agent::AgentRun { error: Some(e), ..Default::default() }, leak: None, passed: false, session: None, cfg },
         };
         let session = started.cfg.operation.as_ref().and_then(|o| o.session.clone());
+        if let Some(f) = on_started {
+            f(OutcomeReport { session: session.clone(), cfg: started.cfg.clone() });
+        }
         let done = redraw_figure(&job, &started.cfg).await;
         let passed = done.passed();
         // The import's trace keeping moved the source reading into the executions; the catalog-only
