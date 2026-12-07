@@ -257,6 +257,7 @@ Nothing below has been run. Every step that touches live data, DNS, Stripe or a 
 | `ALLOWED_ORIGINS` | the Worker's var | Exact origins, comma separated. |
 | `AI_RELAY_KEY`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_FALLBACK_MODEL`, `OPENROUTER_PRIVACY` | Worker secrets and vars | Workers AI is gone; the fallback is a second OpenRouter model. |
 | `AI_CHAT_PER_HOUR`, `AI_IMPORT_PER_DAY`, `AI_WEEKLY_CREDITS`, `AI_MAX_PAGES`, `AI_DAILY_USD`, `AI_JOB_TTL_HOURS` | Worker vars | Only if you set them there. |
+| `AI_IMPORT_TOKENS_PER_PAGE` (150000), `AI_IMPORT_CALLS_PER_PAGE` (8), `AI_IMPORT_CALLS_EXTRA` (2) | New (Rust server only) | An import session's server-side budget, scaled by its pages: tokens (in + out) and model calls a page, plus calls per session. Sized to a heavy crop-only page (about 120k tokens); a figure redraw (600k-1M a page) runs out. |
 | `BILLING_ENABLED`, `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe dashboard | See 6. The webhook secret of the NEW endpoint is a different value. |
 | `SMTP_HOSTNAME`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_SECURE`, `SMTP_FROM_NAME`, `MAIL_FROM`, `APP_URL`, `ADMIN_EMAIL`, `ESCALATION_EMAIL` | Worker mail settings | Mail path is SMTP (decided). Never set `MAIL_MODE=log` in production: it prints live tokens and refuses to start unless `APP_URL` is local. |
 | `APPROVAL_DIGEST` | Worker var | `1` for the daily digest even when nothing is overdue. |

@@ -238,12 +238,12 @@ mod tests {
         let c = cfg(&[("AI_FREE_IMPORT_PAGES_MONTH", "0"), ("AI_FREE_REDRAWS_MONTH", "5"), ("AI_REFUNDS_PER_DAY", "x"), ("AI_TRIAL_CREDITS", "0"), ("AI_TRIAL_DAYS", "14")]);
         assert_eq!((c.limits.free_import_pages_month, c.limits.free_redraws_month, c.limits.refunds_per_day, c.limits.trial_credits, c.limits.trial_days), (0, 5, 5, 0, 14));
         // the import budget: crop-only defaults, set by the environment, never zero calls or tokens a page
-        assert_eq!((d.limits.import_calls_per_page, d.limits.import_calls_extra, d.limits.import_tokens_per_page), (6, 2, 90_000));
-        assert_eq!(d.limits.import_budget(3), (20, 270_000));
-        let b = cfg(&[("AI_IMPORT_CALLS_PER_PAGE", "8"), ("AI_IMPORT_CALLS_EXTRA", "0"), ("AI_IMPORT_TOKENS_PER_PAGE", "120000")]);
-        assert_eq!(b.limits.import_budget(2), (16, 240_000));
+        assert_eq!((d.limits.import_calls_per_page, d.limits.import_calls_extra, d.limits.import_tokens_per_page), (8, 2, 150_000));
+        assert_eq!(d.limits.import_budget(3), (26, 450_000));
+        let b = cfg(&[("AI_IMPORT_CALLS_PER_PAGE", "5"), ("AI_IMPORT_CALLS_EXTRA", "0"), ("AI_IMPORT_TOKENS_PER_PAGE", "120000")]);
+        assert_eq!(b.limits.import_budget(2), (10, 240_000));
         let z = cfg(&[("AI_IMPORT_CALLS_PER_PAGE", "0"), ("AI_IMPORT_TOKENS_PER_PAGE", "-5")]);
-        assert_eq!((z.limits.import_calls_per_page, z.limits.import_tokens_per_page), (6, 90_000), "0 or nonsense keeps the default");
+        assert_eq!((z.limits.import_calls_per_page, z.limits.import_tokens_per_page), (8, 150_000), "0 or nonsense keeps the default");
     }
 
     #[test]

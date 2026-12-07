@@ -35,13 +35,14 @@ pub struct Limits {
     pub import_tokens_per_page: i64,
 }
 
-/// The defaults (2026-12-07), from the measured Haiku crop-only import runs: a page takes about 1 convert call,
-/// 1 directions call, up to about 3 scope or box-review calls and an occasional repair, about 4 calls and 70k
-/// tokens on average. 6 calls covers the worst ordinary page (1 + 1 + 3 + 1), 2 more per session cover one retry,
-/// and 90k tokens is about 30% over the average. A full figure redraw needs far more on both, so it runs out.
-pub const IMPORT_CALLS_PER_PAGE: i64 = 6;
+/// The defaults (2026-12-07), from the measured Haiku crop-only import runs. A page averages about 4 calls and
+/// 59-62k tokens, but a single convert or scope call reaches about 21k, and a one-page worksheet with many figures
+/// can need 5-6 calls of 15-21k, about 120k: 8 calls and 150k tokens a page let that page finish, with 2 calls
+/// more per session for one retry. Still safe: a full figure redraw costs about 600k-1M tokens a page, so it runs
+/// out, and 150k Haiku tokens at list price is about 1.5-2 cents, under the 4 cents a page is charged.
+pub const IMPORT_CALLS_PER_PAGE: i64 = 8;
 pub const IMPORT_CALLS_EXTRA: i64 = 2;
-pub const IMPORT_TOKENS_PER_PAGE: i64 = 90_000;
+pub const IMPORT_TOKENS_PER_PAGE: i64 = 150_000;
 
 impl Limits {
     /// (model calls, tokens) an import session of `pages` pages may use.
@@ -673,23 +674,24 @@ mod tests {
         let mut s = AiStore::new(&mut c);
         let w = teacher(&mut s, "u1", T);
         let o = svc(&mut s, &w, json!({ "service": "import", "pages": 2 }), T);
-        assert_eq!((&o.body["calls"], &o.body["tokens"]), (&json!(2 * 6 + 2), &json!(2 * 90_000)), "{}", o.body);
+        assert_eq!((&o.body["calls"], &o.body["tokens"]), (&json!(2 * 8 + 2), &json!(2 * 150_000)), "{}", o.body);
+        // a heavy one-page worksheet with many figures: 6 calls of 15-21k, about 120k tokens, finishes
+        let o = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T);
         let id = o.body["session"].as_str().unwrap().to_string();
-        // a crop-only page: a convert, directions and three box reviews, about 70k tokens
-        for _ in 0..5 {
+        for used in [21_000, 20_000, 19_000, 21_000, 18_000, 21_000] {
             assert_eq!(take_session(&mut s, "u1", Some(&json!(id)), T + 1).unwrap(), id);
-            s.call_answered_with(&id, 14_000).unwrap();
+            s.call_answered_with(&id, used).unwrap();
         }
-        // a full figure redraw's long turns run the tokens out well before the calls
+        // a full figure redraw's long turns (600k-1M tokens a page) run the tokens out well before the calls
         assert!(take_session(&mut s, "u1", Some(&json!(id)), T + 2).is_ok());
-        s.call_answered_with(&id, 120_000).unwrap();
+        s.call_answered_with(&id, 600_000).unwrap();
         let refused = take_session(&mut s, "u1", Some(&json!(id)), T + 3).unwrap_err();
         assert_eq!((refused.status, refused.body["error"]["code"].as_str()), (402, Some("import_budget_used")));
         assert_eq!(refused.body["error"]["message"], "This import's AI budget for these pages is used up. Convert any pages left in a new import.");
-        // and the calls: a 1-page import gets 8
+        // and the calls: a 1-page import gets 8 + 2
         let o = svc(&mut s, &w, json!({ "service": "import", "pages": 1 }), T);
         let one = o.body["session"].as_str().unwrap().to_string();
-        for _ in 0..8 {
+        for _ in 0..10 {
             assert!(take_session(&mut s, "u1", Some(&json!(one)), T + 4).is_ok());
             s.call_answered_with(&one, 100).unwrap();
         }
