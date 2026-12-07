@@ -19,7 +19,7 @@
 use crate::ai::credits::{Plan, default_plans};
 use crate::ai::policy::{Outcome, same_secret};
 use crate::ai::routes::Authenticator;
-use crate::ai::store::{AiStore, Subscription};
+use crate::ai::store::{AiStore, Subscription, Taken};
 use crate::body::read_bounded;
 use crate::ratelimit::{self, Rule};
 use axum::{
@@ -415,8 +415,14 @@ impl<S: StripeTransport> BillingState<S> {
     }
 
     /// `customer.subscription.created|updated|deleted`: the plan, its status, its period end and
-    /// whether it cancels at the period end. A plan change shows here; its credits come with its invoice.
-    fn subscription_changed(&self, o: &Value, deleted: bool) -> rusqlite::Result<()> {
+    /// whether it cancels at the period end. A plan change shows here, and an upgrade within the period is
+    /// granted here too (prorated from `at`, when the change was made), whatever the portal's proration setting:
+    /// with Stripe's default `create_prorations` the upgrade's charge lands on the renewal invoice, which grants
+    /// only the next period, so waiting for an invoice would give no credits until then. Recommended portal
+    /// setting all the same: "Prorate charges and credits" with "Invoice immediately" (`always_invoice`), so the
+    /// difference is paid at once; that invoice then grants nothing more (`plan_paid` sees the period's plan is
+    /// already the new one) and only takes the grant's payment for a later refund.
+    fn subscription_changed(&self, o: &Value, deleted: bool, at: Option<i64>) -> rusqlite::Result<()> {
         let (customer, id) = (o.get("customer").and_then(Value::as_str), o.get("id").and_then(Value::as_str));
         let Some(user) = self.subscriber_of(o.get("metadata"), customer, id)? else { return Ok(()) };
         let item = o.pointer("/items/data/0");
@@ -434,7 +440,27 @@ impl<S: StripeTransport> BillingState<S> {
             period_end,
             cancel_at_period_end: !deleted && o.get("cancel_at_period_end").and_then(Value::as_bool).unwrap_or(false),
         };
-        self.with_conn(|c| AiStore::new(c).save_subscription(&user, &s, now))
+        let upgrade = (!deleted && s.status.as_deref() == Some("active")).then(|| price.and_then(|p| self.plan_for_price(p)).cloned()).flatten();
+        let plans = self.plans.clone();
+        self.with_conn(|c| {
+            let mut store = AiStore::new(c);
+            store.save_subscription(&user, &s, now)?;
+            let (Some(plan), Some(end)) = (upgrade, period_end) else { return Ok(()) };
+            if store.account_deleted(&user)? {
+                return Ok(());
+            }
+            let at = at.unwrap_or(now);
+            // the period paying now has a smaller plan: the difference for the rest of the period, once (the
+            // reference names the subscription, the plan and the period, so a redelivered event grants nothing)
+            let Some(a) = store.active_plan(&user, at)?.filter(|a| a.expires_at == end) else { return Ok(()) };
+            let had = a.plan.as_deref().and_then(|p| plans.iter().find(|x| x.id == p)).map(|p| p.credits).unwrap_or(a.credits);
+            let begun = store.period_start(&user, end)?.unwrap_or(a.starts_at);
+            if let Some(credits) = upgrade_credits(had, plan.credits, a.left, begun, at, end) {
+                let reference = format!("upgrade:{}:{}:{end}", id.unwrap_or("sub"), plan.id);
+                store.grant_plan_funded(&user, &reference, &plan.id, credits, credits - a.left, at.max(a.starts_at), end, None)?;
+            }
+            Ok(())
+        })
     }
 
     /// `invoice.paid`: the period's plan credits, once per invoice, for the plan its line bills.
@@ -472,16 +498,23 @@ impl<S: StripeTransport> BillingState<S> {
             if !s.plan_granted(id)? {
                 // a change within the period paying now (the same period end) or a new period
                 let paying = s.active_plan(&user, now.max(start))?.filter(|a| a.expires_at == end);
-                let credits = match paying {
-                    None => Some(plan.credits),
+                // (credits, what this invoice funded): a new period funds all; an upgrade only its prorated difference
+                let credits = match &paying {
+                    None => Some((plan.credits, plan.credits)),
                     Some(a) => {
                         let had = a.plan.as_deref().and_then(|p| plans.iter().find(|x| x.id == p)).map(|p| p.credits).unwrap_or(a.credits);
                         let begun = s.period_start(&user, end)?.unwrap_or(a.starts_at);
-                        upgrade_credits(had, plan.credits, a.left, begun, start, end)
+                        upgrade_credits(had, plan.credits, a.left, begun, start, end).map(|c| (c, c - a.left))
                     }
                 };
-                if let Some(credits) = credits {
-                    s.grant_plan(&user, id, &plan.id, credits, start, end, payment)?;
+                match (credits, &paying) {
+                    (Some((credits, funded)), _) => {
+                        s.grant_plan_funded(&user, id, &plan.id, credits, funded, start, end, payment)?;
+                    }
+                    // the upgrade was granted already when the subscription changed (an immediate proration
+                    // invoice under `always_invoice`): this invoice paid it, so a refund of it reaches that grant
+                    (None, Some(a)) if a.plan.as_deref() == Some(plan.id.as_str()) => s.attach_payment(&a.id, id, payment)?,
+                    (None, _) => {}
                 }
             }
             let sub = Subscription {
@@ -563,13 +596,14 @@ impl<S: StripeTransport> BillingState<S> {
         })
     }
 
-    /// A refunded or disputed plan payment: what is still unspent of its period goes (idempotent).
-    fn revoke_plan(&self, pi: &str) -> rusqlite::Result<()> {
+    /// A refunded or disputed plan payment: its share of the credits that payment funded, up to what is unspent
+    /// (see `AiStore::revoke_plan_payment`; idempotent, cumulative refunds counted once).
+    fn revoke_plan(&self, pi: &str, taken: Taken) -> rusqlite::Result<()> {
         if pi.is_empty() {
             return Ok(());
         }
         let now = self.now();
-        self.with_conn(|c| AiStore::new(c).revoke_plan_payment(pi, now)).map(|_| ())
+        self.with_conn(|c| AiStore::new(c).revoke_plan_payment(pi, taken, now)).map(|_| ())
     }
 
     async fn webhook(&self, method: &Method, headers: &HeaderMap, body: Body) -> Response {
@@ -592,14 +626,19 @@ impl<S: StripeTransport> BillingState<S> {
             Some("payment_intent.succeeded") => self.fulfil(&o),
             Some("charge.refunded") => {
                 let n = o.get("amount_refunded").and_then(Value::as_i64);
-                self.reverse(pi_id, n, &format!("refund:{}", n.map_or("NaN".to_string(), |n| n.to_string()))).and_then(|_| self.revoke_plan(pi_id))
+                // a charge carries its amount and the cumulative amount refunded; without them, a full refund
+                let taken = match n {
+                    Some(n) => Taken::Refund { refunded: n, amount: o.get("amount").and_then(Value::as_i64) },
+                    None => Taken::Refund { refunded: i64::MAX, amount: None },
+                };
+                self.reverse(pi_id, n, &format!("refund:{}", n.map_or("NaN".to_string(), |n| n.to_string()))).and_then(|_| self.revoke_plan(pi_id, taken))
             }
             Some("charge.dispute.created") => self
                 .reverse(pi_id, o.get("amount").and_then(Value::as_i64), &format!("dispute:{}", o.get("id").and_then(Value::as_str).unwrap_or("undefined")))
-                .and_then(|_| self.revoke_plan(pi_id)),
+                .and_then(|_| self.revoke_plan(pi_id, Taken::Dispute)),
             Some("checkout.session.completed") => self.checkout_done(&o),
-            Some("customer.subscription.created" | "customer.subscription.updated") => self.subscription_changed(&o, false),
-            Some("customer.subscription.deleted") => self.subscription_changed(&o, true),
+            Some("customer.subscription.created" | "customer.subscription.updated") => self.subscription_changed(&o, false, event.get("created").and_then(Value::as_i64).map(|s| s * 1000)),
+            Some("customer.subscription.deleted") => self.subscription_changed(&o, true, None),
             Some("invoice.paid") => self.plan_paid(&o),
             Some("invoice.payment_failed") => self.plan_payment_failed(&o),
             _ => Ok(()),
@@ -739,6 +778,14 @@ mod tests {
         /// A webhook as Stripe sends it: the raw body, signed with the endpoint secret.
         async fn hook(&self, kind: &str, object: Value) -> (u16, Value) {
             self.hook_with(kind, object, SECRET, NOW / 1000).await
+        }
+        /// An event Stripe created at `created` (seconds).
+        async fn hook_at(&self, kind: &str, object: Value, created: i64) -> (u16, Value) {
+            let payload = json!({ "id": "evt_1", "type": kind, "created": created, "data": { "object": object } }).to_string();
+            let t = NOW / 1000;
+            let sig = format!("t={t},v1={}", stripe_signature(SECRET, t, payload.as_bytes()));
+            let (s, b, _) = self.call("POST", WEBHOOK_PATH, Some(payload.clone()), &[("stripe-signature", sig), ("content-length", payload.len().to_string())]).await;
+            (s, b)
         }
         async fn hook_with(&self, kind: &str, object: Value, secret: &str, t: i64) -> (u16, Value) {
             let payload = json!({ "id": "evt_1", "type": kind, "data": { "object": object } }).to_string();
@@ -1065,14 +1112,47 @@ mod tests {
         w.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
         let upgraded = json!({ "id": "sub_1", "customer": "cus_1", "status": "active", "cancel_at_period_end": false, "metadata": { "user_id": "u1" },
             "items": { "data": [{ "price": { "id": "price_b" }, "current_period_end": P0 + MONTH_S }] } });
-        assert_eq!(w.hook("customer.subscription.updated", upgraded).await.0, 200);
+        // the change, a day into the period: granted at once (a day into a 30-day period: A's 125 left plus 225 x 29/30 = 217.5, rounded down)
+        assert_eq!(w.hook_at("customer.subscription.updated", upgraded.clone(), P0 + 86_400).await.0, 200);
         assert_eq!(w.sub("u1").unwrap().plan.as_deref(), Some("b"));
-        // the upgrade's proration invoice: a credit line for plan A's unused time, a charge line for plan B
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)), "an upgrade is prorated from the change");
+        w.hook_at("customer.subscription.updated", upgraded, P0 + 86_400).await;
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1).unwrap().1, 125 + 217, "a redelivered change grants nothing more");
+        // `always_invoice`: the upgrade's proration invoice (a credit line for plan A's unused time, a charge line for plan B)
+        // grants nothing more, and takes the grant's payment for a later refund
         let mut inv = invoice("in_up", Some("u1"), "price_b", P0 + 86_400, P0 + MONTH_S);
         inv["lines"]["data"].as_array_mut().unwrap().insert(0, json!({ "amount": -400, "period": { "start": P0 + 86_400, "end": P0 + MONTH_S }, "pricing": { "price_details": { "price": "price_a" } } }));
         w.hook("invoice.paid", inv).await;
-        // a day into a 30-day period: A's 125 left plus 225 x 29/30 = 217.5, rounded down
-        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)), "an upgrade is prorated like its payment");
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 1), Some((Some("b".into()), 125 + 217)), "no double grant");
+        // refunding that invoice in full takes back only the 217 it funded
+        w.hook("charge.refunded", json!({ "id": "ch_up", "payment_intent": "pi_in_up", "amount": 700, "amount_refunded": 700 })).await;
+        assert_eq!(w.plan_left("u1", NOW + 86_400_000 + 2).unwrap().1, 125, "plan A's credits stay");
+    }
+
+    /// Review finding 6: with Stripe's default `create_prorations`, no invoice comes mid-period; the upgrade's credits
+    /// are granted at the subscription change, and the renewal invoice (carrying the proration lines) grants only the
+    /// next period. A downgrade or a renewal shown by the same event grants nothing.
+    #[tokio::test]
+    async fn an_upgrade_is_granted_at_the_change_when_its_charge_waits_for_the_renewal() {
+        let w = world(planned);
+        w.hook("invoice.paid", invoice("in_1", Some("u1"), "price_a", P0, P0 + MONTH_S)).await;
+        let sub = |price: &str, end: i64| json!({ "id": "sub_1", "customer": "cus_1", "status": "active", "cancel_at_period_end": false, "metadata": { "user_id": "u1" },
+            "items": { "data": [{ "price": { "id": price }, "current_period_end": end }] } });
+        // halfway through: 125 + 225 / 2 = 237
+        let half = P0 + MONTH_S / 2;
+        w.hook_at("customer.subscription.updated", sub("price_b", P0 + MONTH_S), half).await;
+        assert_eq!(w.plan_left("u1", half * 1000 + 1), Some((Some("b".into()), 125 + 112)));
+        // down again at 75%: nothing taken, nothing added
+        w.hook_at("customer.subscription.updated", sub("price_a", P0 + MONTH_S), P0 + MONTH_S * 3 / 4).await;
+        assert_eq!(w.plan_left("u1", half * 1000 + 2).unwrap().1, 237);
+        // the renewal invoice: the next period's plan line plus last period's proration lines; the next period only
+        let mut renewal = invoice("in_2", Some("u1"), "price_a", P0 + MONTH_S, P0 + 2 * MONTH_S);
+        renewal["lines"]["data"].as_array_mut().unwrap().push(json!({ "amount": 350, "period": { "start": half, "end": P0 + MONTH_S }, "pricing": { "price_details": { "price": "price_b" } } }));
+        w.hook("invoice.paid", renewal).await;
+        assert_eq!(w.plan_left("u1", (P0 + MONTH_S) * 1000 + 1), Some((Some("a".into()), 125)));
+        // the subscription event of the renewal itself (a new period end) grants nothing
+        w.hook_at("customer.subscription.updated", sub("price_a", P0 + 2 * MONTH_S), P0 + MONTH_S).await;
+        assert_eq!(w.plan_left("u1", (P0 + MONTH_S) * 1000 + 2).unwrap().1, 125);
     }
 
     #[tokio::test]
@@ -1138,7 +1218,7 @@ mod tests {
             let mut s = AiStore::new(c);
             let g = s.active_plan(user, at).unwrap().unwrap();
             let id = s.new_id().unwrap();
-            let sess = crate::ai::store::NewSession { id: &id, principal: user, service: "handwriting", credits: n, paid: 0, trial: 0, plan: n, plan_grant: Some(&g.id), calls_allowed: 1, pages: 1, now: at, expires_at: at + 1, free_units: 0, month_start: 0, free_cap: 0 };
+            let sess = crate::ai::store::NewSession { id: &id, principal: user, service: "handwriting", credits: n, paid: 0, trial: 0, plan: n, plan_grant: Some(&g.id), calls_allowed: 1, pages: 1, now: at, expires_at: at + 1, free_units: 0, month_start: 0, free_cap: 0, entitle_state: 0 };
             assert!(s.start_session(&sess).unwrap());
             s.call_answered(&id).unwrap();
         });
@@ -1190,5 +1270,12 @@ mod tests {
         assert_eq!(d.hook("charge.dispute.created", json!({ "id": "dp_1", "payment_intent": "pi_in_1", "amount": 1200 })).await.0, 200);
         assert_eq!(d.plan_left("u1", NOW + 1).unwrap().1, 0);
         assert_eq!(d.hook("charge.dispute.created", json!({ "id": "dp_1", "payment_intent": "pi_in_1", "amount": 1200 })).await.0, 200);
+        // partial refunds of a $12 plan B charge, as Stripe reports them (the amount refunded so far)
+        let p = world(planned);
+        p.hook("invoice.paid", invoice("in_1", Some("u1"), "price_b", P0, P0 + MONTH_S)).await;
+        p.hook("charge.refunded", json!({ "id": "ch_1", "payment_intent": "pi_in_1", "amount": 1200, "amount_refunded": 300 })).await;
+        assert_eq!(p.plan_left("u1", NOW + 1).unwrap().1, 350 - 88, "a quarter back: a quarter of 350, rounded up");
+        p.hook("charge.refunded", json!({ "id": "ch_1", "payment_intent": "pi_in_1", "amount": 1200, "amount_refunded": 600 })).await;
+        assert_eq!(p.plan_left("u1", NOW + 2).unwrap().1, 175, "half in all, the first quarter counted once");
     }
 }

@@ -682,10 +682,150 @@ fn out_of_credits_offers_credits_or_the_hand_and_the_prices_come_from_the_server
     }
     assert!(matches!(h.state().screen, crate::Screen::Account), "the Account panel");
     assert!(h.state().ai_redraw.flow.is_none());
-    assert!(h.state().qedit.is_none() && h.state().parked_draft.as_ref().is_some_and(|d| d.stem == "An unsaved edit of the stem."), "the question is set aside, not dropped");
+    assert!(h.state().qedit.is_none() && h.state().parked_drafts.iter().any(|d| d.stem == "An unsaved edit of the stem."), "the question is set aside, not dropped");
     // the teacher goes back to the bank
     h.state_mut().screen = crate::Screen::BankEdit("b".into());
     settle(&mut h);
-    assert!(h.state().parked_draft.is_none(), "the draft came back with its bank");
+    assert!(h.state().parked_drafts.is_empty(), "the draft came back with its bank");
     assert_eq!(h.state().qedit.as_ref().map(|d| d.stem.as_str()), Some("An unsaved edit of the stem."), "unsaved edits kept");
+}
+
+/// Review findings 3 and 7. On the account route the server hears "fit" only for a fit the editor shows;
+/// a run cancelled, or dropped because the question changed under it, is reported "failed" whatever it
+/// made. And "Try again" after the stronger model failed runs the stronger model again.
+#[test]
+fn the_server_hears_fit_only_for_a_fit_shown_and_try_again_keeps_the_stronger_model() {
+    use crate::airedraw::{Flow, Outcome, Request, RouteKind, Runner};
+    use std::sync::{Arc, Mutex, mpsc};
+    let mut h = bank_with_crop_open(0);
+    let (tx, rx) = mpsc::channel::<Outcome>();
+    let rx = Arc::new(Mutex::new(rx));
+    let asked: Arc<Mutex<Vec<bool>>> = Arc::default();
+    let reports: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    let (seen, heard) = (asked.clone(), reports.clone());
+    // as the real runner does: the outcome, then its report handed to the slot before returning
+    let runner: Runner = Arc::new(move |req: Request, _cancel| {
+        seen.lock().unwrap().push(req.strong);
+        let out = rx.lock().unwrap().recv().unwrap_or(Outcome::NoFit { reason: "closed".into() });
+        if let Some(slot) = &req.report {
+            let heard = heard.clone();
+            slot.offer(Box::new(move |said| heard.lock().unwrap().push(said)));
+        }
+        out
+    });
+    h.state_mut().ai_redraw.runner = Some(runner);
+    h.state_mut().ai_redraw.route_override = Some(RouteKind::Account);
+    settle(&mut h);
+    let modal = egui::LayerId::new(egui::Order::Foreground, UiId::new(crate::airedraw::MODAL_ID));
+    let stage = |h: &Harness<'_, crate::App>| match &h.state().ai_redraw.flow {
+        None => "none",
+        Some(Flow::Confirm) => "confirm",
+        Some(Flow::Running(_)) => "running",
+        Some(Flow::Fit { .. }) => "fit",
+        Some(Flow::NoFit { .. }) => "nofit",
+        Some(Flow::Failed { .. }) => "failed",
+        Some(_) => "other",
+    };
+    let press = |h: &mut Harness<'_, crate::App>, label: &str| {
+        let area = h.ctx.memory(|m| m.area_rect(modal.id)).expect("the modal is open");
+        let at = h.query_all_by_role_and_label(Role::Button, label).map(|n| n.rect()).filter(|r| area.contains_rect(*r)).last()
+            .unwrap_or_else(|| panic!("no {label} button in the modal")).center();
+        click_at(h, at);
+    };
+    let wait = |h: &mut Harness<'_, crate::App>, want: &str| {
+        for _ in 0..300 {
+            h.step();
+            if stage(h) == want { settle(h); return; }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("never reached {want}, at {}", stage(h));
+    };
+    let heard_now = |n: usize| {
+        for _ in 0..500 {
+            if reports.lock().unwrap().len() >= n { return reports.lock().unwrap().clone(); }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("only {:?} reported", reports.lock().unwrap());
+    };
+    let start = |h: &mut Harness<'_, crate::App>| {
+        let at = h.get_by_role_and_label(Role::Button, "Make editable with AI · 2 credits").rect().center();
+        click_at(h, at);
+        press(h, "Continue · 2 credits");
+        assert_eq!(stage(h), "running");
+    };
+    let (spec, png) = crate::figure_agent::render_png("scatterplot", &serde_json::json!({})).unwrap();
+
+    // a fit the editor shows: "fit"
+    start(&mut h);
+    tx.send(Outcome::Fit { spec: spec.clone(), png: png.clone(), note: String::new() }).unwrap();
+    wait(&mut h, "fit");
+    assert_eq!(heard_now(1), ["fit"]);
+    press(&mut h, "Discard");
+    press(&mut h, "Close");
+
+    // Cancel while it runs: whatever it then makes is "failed"
+    start(&mut h);
+    press(&mut h, "Cancel");
+    assert_eq!(stage(&h), "none");
+    tx.send(Outcome::Fit { spec: spec.clone(), png: png.clone(), note: String::new() }).unwrap();
+    assert_eq!(heard_now(2), ["fit", "failed"], "a cancelled fit is not charged");
+
+    // the stronger model fails; Try again runs the stronger model again
+    start(&mut h);
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait(&mut h, "nofit");
+    assert_eq!(heard_now(3)[2], "no_fit");
+    press(&mut h, &crate::airedraw::strong_label(5));
+    tx.send(Outcome::Failed { reason: "The AI answered 502".into() }).unwrap();
+    wait(&mut h, "failed");
+    press(&mut h, "Try again");
+    assert_eq!(stage(&h), "running");
+    assert!(h.state().ai_redraw.strong, "still the stronger model");
+    tx.send(Outcome::NoFit { reason: "No figure in the catalog fits this picture.".into() }).unwrap();
+    wait(&mut h, "nofit");
+    let runs = asked.lock().unwrap().clone();
+    assert_eq!(runs[runs.len() - 2..], [true, true], "the retry was the strong service");
+    press(&mut h, "Close");
+    let before = heard_now(5).len();
+    assert_eq!(reports.lock().unwrap()[3..], ["failed", "no_fit"], "a failure to finish is not charged");
+
+    // the question changes under a running redraw (a new picture): the run is stopped and its fit is "failed"
+    start(&mut h);
+    let crop = h.state().qedit.as_ref().unwrap().image.clone();
+    h.state_mut().qedit.as_mut().unwrap().image = Some(crate::model::ImageRef { file: "media/another.png".into(), width: 10, height: 10 });
+    h.step();
+    tx.send(Outcome::Fit { spec, png, note: String::new() }).unwrap();
+    for _ in 0..300 {
+        h.step();
+        if stage(&h) == "none" { break; }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(stage(&h), "none", "the result for the old picture is dropped");
+    assert_eq!(heard_now(before + 1)[before], "failed", "and not charged");
+    h.state_mut().qedit.as_mut().unwrap().image = crop;
+}
+
+/// Review finding 3: the time limit stops a run, and its report is "failed" even when the run finishes later with a fit.
+#[test]
+fn a_redraw_past_its_time_limit_is_reported_failed() {
+    use crate::airedraw::{Job, Outcome, Request, Route, Runner};
+    use std::sync::{Arc, Mutex};
+    let reports: Arc<Mutex<Vec<&'static str>>> = Arc::default();
+    let heard = reports.clone();
+    let runner: Runner = Arc::new(move |req: Request, _cancel| {
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        let heard = heard.clone();
+        req.report.as_ref().unwrap().offer(Box::new(move |said| heard.lock().unwrap().push(said)));
+        let (spec, png) = crate::figure_agent::render_png("scatterplot", &serde_json::json!({})).unwrap();
+        Outcome::Fit { spec, png, note: String::new() }
+    });
+    let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::Account(crate::ai::AiCfg::default()), strong: false, question: None, report: None };
+    let job = Job::start(req, runner, None, String::new(), &egui::Context::default());
+    assert!(matches!(job.poll(std::time::Duration::ZERO), Some(Outcome::Failed { .. })), "past the limit");
+    drop(job);
+    for _ in 0..500 {
+        if !reports.lock().unwrap().is_empty() { break; }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    assert_eq!(*reports.lock().unwrap(), ["failed"]);
 }

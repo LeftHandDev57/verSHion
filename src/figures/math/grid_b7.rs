@@ -924,8 +924,9 @@ mod tests {
             let defs = params();
             let d = defs.iter().find(|p| p.key == end).unwrap();
             assert_eq!(d.default, Value::S("Automatic".into()));
+            // the wording since d16fc557: a filled (possibly swept back) head, or an unfilled V of two strokes
             assert!(d.hint.contains("filled triangle"));
-            assert!(d.hint.contains("open two-stroke chevron"));
+            assert!(d.hint.contains("Line arrow is an unfilled V of two separate strokes"));
         }
         let base = vec![s("equations", ""), f("xmin", -5.0), f("xmax", 5.0), f("ymin", -5.0), f("ymax", 5.0)];
         let p = with(&base);

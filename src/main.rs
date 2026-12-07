@@ -318,7 +318,7 @@ fn main() -> Result<(), eframe::Error> {
         let crop = std::fs::read(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
         let settings: Settings = store::load_json("settings.json").unwrap_or_default();
         let route = vershion::airedraw::route_for(&settings).unwrap_or_else(|hint| panic!("{hint}"));
-        let req = vershion::airedraw::Request { crop, stem: vershion::env_var("VERSHION_REDRAW_STEM").unwrap_or_default(), label: vershion::env_var("VERSHION_REDRAW_LABEL").ok(), route, strong: vershion::env_var("VERSHION_REDRAW_STRONG").as_deref() == Ok("1"), question: vershion::env_var("VERSHION_REDRAW_QUESTION").ok() };
+        let req = vershion::airedraw::Request { crop, stem: vershion::env_var("VERSHION_REDRAW_STEM").unwrap_or_default(), label: vershion::env_var("VERSHION_REDRAW_LABEL").ok(), route, strong: vershion::env_var("VERSHION_REDRAW_STRONG").as_deref() == Ok("1"), question: vershion::env_var("VERSHION_REDRAW_QUESTION").ok(), report: None };
         let started = std::time::Instant::now();
         let (out, run) = vershion::airedraw::redraw(req, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
         let secs = started.elapsed().as_secs_f64();

@@ -25,8 +25,8 @@
 //! Privacy: public rows are built by naming each allowed field (never by spreading a row). A figure
 //! request shows only its kind, title, status and votes to anyone but its reporter and admins: never the
 //! crop, the stem, the description or the reply (which can quote the stem). A figure request marked fixed
-//! records an entitlement: its reporter redraws that figure free (`ai::policy::shipped_request_entitles`),
-//! matched by the question id or the crop's SHA-256 so it holds on another device.
+//! records an entitlement: its reporter redraws that figure free up to 3 times (`ai::policy::check_free_redraw`),
+//! matched by a fingerprint the server takes of the request's own crop here and of each redraw's picture there.
 // A refusal is the finished response, built once where it is decided (as billing's handlers do).
 #![allow(clippy::result_large_err)]
 use crate::ai::policy::Outcome;
@@ -868,6 +868,11 @@ impl IssuesState {
         };
         let now = self.now();
         let new_note = if has_note { note.clone() } else { old.resolution_note.clone() };
+        // the server's own fingerprint of the request's crop, for its free redraws (never the client's claim)
+        let fingerprint = (old.kind == "figure_request" && status == "fixed")
+            .then(|| old.screenshot_key.as_ref().and_then(|k| self.blobs.as_ref().and_then(|b| b.get(k).ok().flatten())))
+            .flatten()
+            .and_then(|bytes| crate::ai::fingerprint::fingerprint(&bytes));
         let moved = old.status != status || old.resolution_note != new_note;
         let done = self.with_conn(|c| -> rusqlite::Result<Option<String>> {
             let tx = c.transaction()?;
@@ -879,8 +884,8 @@ impl IssuesState {
             // the figure shipped: its reporter redraws it free from now on (it stays granted if the status moves again)
             if old.kind == "figure_request" && status == "fixed" {
                 tx.execute(
-                    "INSERT OR IGNORE INTO figure_entitlements (principal, report, question_id, crop_sha256, granted_at) VALUES (?1, ?2, ?3, ?4, ?5)",
-                    params![old.reporter, id, old.question_id, old.image_sha256, now],
+                    "INSERT OR IGNORE INTO figure_entitlements (principal, report, question_id, crop_sha256, crop_fingerprint, granted_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![old.reporter, id, old.question_id, old.image_sha256, fingerprint, now],
                 )?;
             }
             tx.commit()?;
@@ -897,7 +902,7 @@ impl IssuesState {
                 t.push_str(&format!("\nReply: {n}\n"));
             }
             if old.kind == "figure_request" && status == "fixed" {
-                t.push_str("\nThe figure is in the catalog now: Make editable with AI redraws this picture for you free.\n");
+                t.push_str("\nThe figure is in the catalog now: Make editable with AI redraws this picture for you free, up to 3 times.\n");
             }
             t.push_str("\nSee all your reports in verSHion: Account, Reports.\n");
             (self.deliver)(vec![Mail { to: Some(to), subject: format!("Your verSHion report #{id}: {}", status_label(&status)), text: t, attachment: None }]);

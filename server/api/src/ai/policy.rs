@@ -3,7 +3,7 @@
 //! `Outcome` (status, body, headers) that the route layer turns into a response, so the rules are tested alone.
 use super::credits::{DAY_MS, FreeKind, HOUR_MS, Plan, Service, default_plans, describe_services, utc_day_start, utc_month_start, utc_next_month_start};
 use super::request::error_body;
-use super::store::{AiStore, NewSession, Reported};
+use super::store::{AiStore, Entitled, NewSession, Reported};
 use serde_json::{Value, json};
 
 pub struct Limits {
@@ -51,13 +51,22 @@ impl Limits {
 /// little for the app to send it).
 pub const OUTCOME_WINDOW_MS: i64 = 45 * 60_000;
 
-/// A teacher whose "Request this figure" shipped (an admin marked it fixed) redraws that figure free,
-/// outside the monthly count. The app sends the question's id and the crop's SHA-256 with the
-/// `figure` service; either one matching the request is enough (see `issues`).
-pub fn shipped_request_entitles(store: &mut AiStore, user: &str, body: &Value) -> bool {
-    let q = body.get("question").and_then(Value::as_str).filter(|s| !s.is_empty() && s.len() <= 128);
-    let sha = body.get("crop_sha256").and_then(Value::as_str).filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()));
-    store.figure_entitled(user, q, sha).unwrap_or(false)
+/// A teacher whose "Request this figure" shipped (an admin marked it fixed) redraws that figure free, at most
+/// `FREE_REDRAWS_PER_REQUEST` times (owner, 2026-12-07). Nothing the client says decides it: the figure session is
+/// charged as usual when it opens (or, with no credits left but a live entitlement, opened unpaid on the promise),
+/// and its first chat turn's picture is fingerprinted by the server (`fingerprint`) and compared with the
+/// fingerprint taken of the request's own crop when it was marked fixed. A match gives the charge back and uses one
+/// free redraw; no match keeps the charge (or ends an unpaid session with the out-of-credits answer).
+pub fn check_free_redraw(store: &mut AiStore, user: &str, session: &str, messages: &Value, now: i64) -> Result<(), Outcome> {
+    let fingerprints = super::fingerprint::of_messages(messages);
+    match store.settle_entitlement(session, user, &fingerprints, now) {
+        Ok(Entitled::Refused) => Err(Outcome::err(402, "insufficient_credits", &format!("{} This picture is not one of your shipped figure requests, so its redraw needs credits.", vershion_ai_core::OUT_OF_CREDITS))),
+        Ok(_) => Ok(()),
+        Err(_) => {
+            tracing::error!("ai: could not check a free redraw");
+            Err(Outcome::not_ready())
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -274,7 +283,10 @@ pub fn report_outcome(store: &mut AiStore, lim: &Limits, body: &Value, who: &Cal
         Ok(match store.report_outcome(id, &who.user_id, outcome, give_back, now, OUTCOME_WINDOW_MS)? {
             Reported::Refused => Outcome::err(409, "outcome_refused", "This session's outcome was already reported, has expired, or is not a redraw."),
             Reported::Kept => Outcome::json(200, json!({ "recorded": true, "refunded": false, "limited": outcome != "fit" })),
-            Reported::Refunded { credits } => Outcome::json(200, json!({ "recorded": true, "refunded": true, "credits": credits, "purchased": store.purchased_balance(&who.user_id)? })),
+            Reported::Refunded { credits, trial, plan, paid, free_units } => Outcome::json(
+                200,
+                json!({ "recorded": true, "refunded": true, "credits": credits, "trial": trial, "plan": plan, "paid": paid, "free_units": free_units, "purchased": store.purchased_balance(&who.user_id)? }),
+            ),
         })
     })();
     run.unwrap_or_else(|_| {
@@ -318,8 +330,9 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
     };
     let month_start = utc_month_start(now);
     let free_cap = service.free_kind().map(|k| lim.free_month(k)).unwrap_or(0);
-    // A shipped figure request (an admin marked it fixed in the issues panel) redraws free, outside the monthly count.
-    let entitled = service == Service::Figure && shipped_request_entitles(store, &who.user_id, body);
+    // A shipped figure request (an admin marked it fixed in the issues panel) may make this redraw free: decided by
+    // the server from the picture at the first chat turn (`check_free_redraw`), never from the request body.
+    let promised = service == Service::Figure && store.live_entitlement(&who.user_id).unwrap_or(false);
     let run = (|| -> rusqlite::Result<Outcome> {
         if let Some(id)=&operation {
             if let Some(mut existing)=store.operation_session(id,&who.user_id)? {
@@ -348,11 +361,28 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             let b = buckets(store, &who.user_id, now)?;
             let purchased = b.packs.max(0);
             let month_left = if free_cap > 0 { (free_cap - store.free_units_used(&who.user_id, service.id(), month_start, now)?).max(0) } else { 0 };
-            let free_units = if entitled { 0 } else { service.free_units_wanted(pages).min(month_left) };
-            let credits = if entitled { 0 } else { service.credits_after_free(pages, free_units) };
+            let free_units = service.free_units_wanted(pages).min(month_left);
+            let credits = service.credits_after_free(pages, free_units);
             let trial = credits.min(b.trial_left());
             let plan = (credits - trial).min(b.plan_left());
             let paid = credits - trial - plan;
+            // no credits for it, but a shipped figure request with free redraws left: open it unpaid on that promise
+            // (its picture must be the shipped crop, or the first chat turn ends it)
+            if paid > purchased && promised {
+                let id = match &operation { Some(id) => id.clone(), None => store.new_id()? };
+                let expires_at = now + service.ttl_ms();
+                let s = NewSession {
+                    id: &id, principal: &who.user_id, service: service.id(), credits: 0, paid: 0, trial: 0, plan: 0, plan_grant: None, calls_allowed: service.calls(pages), pages, now, expires_at,
+                    free_units: 0, month_start, free_cap, entitle_state: 2,
+                };
+                if store.start_session(&s)? {
+                    return Ok(Outcome::json(
+                        200,
+                        json!({ "session": id, "credits": 0, "paid": 0, "trial": 0, "plan": 0, "left": b.total(), "purchased": purchased, "calls": service.calls(pages), "expires_at": expires_at,
+                                "free_units": 0, "free_month_left": month_left, "refund_on_no_fit": service.reports_outcome(), "free_redraw_pending": true }),
+                    ));
+                }
+            }
             if paid > purchased {
                 let (t, p) = (b.trial_left(), b.plan_left());
                 return Ok(Outcome::json(
@@ -369,7 +399,7 @@ pub fn start_service(store: &mut AiStore, lim: &Limits, body: &Value, who: &Call
             let grant = b.plan.as_ref().filter(|_| plan > 0).map(|g| g.id.clone());
             let s = NewSession {
                 id: &id, principal: &who.user_id, service: service.id(), credits, paid, trial, plan, plan_grant: grant.as_deref(), calls_allowed: service.calls(pages), pages, now, expires_at,
-                free_units, month_start, free_cap,
+                free_units, month_start, free_cap, entitle_state: if promised { 1 } else { 0 },
             };
             if store.start_session(&s)? {
                 return Ok(Outcome::json(
@@ -490,6 +520,108 @@ mod tests {
         let o = svc(&mut s, &w, json!({ "service": "figure" }), T);
         assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["purchased"]), (&json!(2), &json!(2), &json!(3)));
         assert_eq!(balance(&mut s, &lim(), &w, T).body["packs"], 3);
+    }
+
+    /// Review finding 8: a refunded redraw paid partly from the first-month credits and partly from packs says the
+    /// whole charge came back, and each part.
+    #[test]
+    fn a_refund_reports_every_part_of_the_charge() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "u1", MON);
+        // spend the first-month credits down to 2, then a 5-credit stronger redraw takes 2 of them and 3 pack credits
+        buy(&mut s, "u1", 3);
+        s.exec_for_test(&format!("INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, created_at, expires_at, trial_credits, calls_ok) VALUES ('{}', 'u1', 'import', 38, 0, 1, {T}, {}, 38, 1)", "a".repeat(32), T + HOUR_MS));
+        let o = svc(&mut s, &w, json!({ "service": "figure_strong" }), T);
+        assert_eq!((&o.body["trial"], &o.body["paid"]), (&json!(2), &json!(3)), "{}", o.body);
+        let r = report(&mut s, &w, &o.body["session"], "no_fit", T + 1);
+        assert_eq!((&r.body["credits"], &r.body["trial"], &r.body["plan"], &r.body["paid"]), (&json!(5), &json!(2), &json!(0), &json!(3)), "{}", r.body);
+        assert_eq!(s.trial("u1", T + 2).unwrap().unwrap().left, 2, "the first-month part is back too");
+        assert_eq!(s.purchased_balance("u1").unwrap(), 3);
+    }
+
+    /// Review finding 2. A shipped figure request gives at most 3 free redraws, matched by the server's
+    /// fingerprint of the picture in the redraw's chat turn: the client's question id or hash count for nothing;
+    /// a match gives the charge back (outside the refund limit), a different picture stays charged, and an unpaid
+    /// session opened on the promise ends when its picture is not the shipped one.
+    #[test]
+    fn a_shipped_request_gives_three_free_redraws_matched_by_the_servers_fingerprint() {
+        use crate::ai::fingerprint::{fingerprint, tests::{crop, png}};
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "u1", MON - 60 * DAY_MS); // no first-month credits left
+        let shipped = png(&crop(0));
+        s.exec_for_test(&format!("INSERT INTO figure_entitlements (principal, report, crop_fingerprint, granted_at) VALUES ('u1', 7, '{}', {T})", fingerprint(&shipped).unwrap()));
+        let b64 = |bytes: &[u8]| {
+            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut out = String::new();
+            for c in bytes.chunks(3) {
+                let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+                for i in 0..4 {
+                    out.push(if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+                }
+            }
+            out
+        };
+        // the redraw's first turn shows the crop enlarged x3, as the app sends it
+        let big = |img: &image::RgbImage| png(&image::imageops::resize(img, img.width() * 3, img.height() * 3, image::imageops::FilterType::Nearest));
+        let turn = |bytes: &[u8]| json!([{ "role": "user", "content": [{ "type": "image_url", "image_url": { "url": format!("data:image/png;base64,{}", b64(bytes)) } }] }]);
+        let (same, other) = (turn(&big(&crop(0))), turn(&big(&crop(1))));
+        let start = |s: &mut AiStore, body: Value, at: i64| start_service(s, &lim(), &body, &w, true, at);
+        // use up the month's free redraws so each redraw costs 2
+        for _ in 0..lim().free_month(FreeKind::Redraws) {
+            assert_eq!(start(&mut s, json!({ "service": "figure" }), T).body["free_units"], 1);
+        }
+
+        // no credits: opened unpaid on the promise; the shipped picture makes it free and uses one redraw
+        let o = start(&mut s, json!({ "service": "figure", "question": "anything", "crop_sha256": "0".repeat(64) }), T + 1);
+        assert_eq!((o.status, &o.body["free_redraw_pending"], &o.body["credits"]), (200, &json!(true), &json!(0)), "{}", o.body);
+        let id = o.body["session"].as_str().unwrap().to_string();
+        assert!(check_free_redraw(&mut s, "u1", &id, &same, T + 2).is_ok());
+        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1));
+        assert!(check_free_redraw(&mut s, "u1", &id, &other, T + 3).is_ok(), "decided once: later turns pass");
+        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1));
+        // unpaid, and another picture: ended with the out-of-credits answer
+        let o = start(&mut s, json!({ "service": "figure" }), T + 4);
+        let id = o.body["session"].as_str().unwrap().to_string();
+        let refused = check_free_redraw(&mut s, "u1", &id, &other, T + 5).unwrap_err();
+        assert_eq!(refused.status, 402);
+        assert!(refused.body["error"]["message"].as_str().unwrap().starts_with(vershion_ai_core::OUT_OF_CREDITS));
+        assert_eq!(take_session(&mut s, "u1", Some(&json!(id)), T + 6).unwrap_err().body["error"]["code"], "session_exhausted", "the session ended");
+        assert_eq!(s.entitlement_uses("u1", 7).unwrap(), Some(1), "a refused picture uses nothing");
+
+        // with credits: charged when it opens, given back on the shipped picture (not a refund under the limit)
+        buy(&mut s, "u1", 10);
+        let o = start(&mut s, json!({ "service": "figure" }), T + 7);
+        assert_eq!(o.body["paid"], 2);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
+        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &same, T + 8).is_ok());
+        assert_eq!(s.purchased_balance("u1").unwrap(), 10, "the charge came back");
+        assert_eq!(s.refunds_since("u1", MON).unwrap(), 0, "outside the refund limit");
+        // a fit reported afterwards keeps nothing, a no fit gives back nothing more
+        let r = report(&mut s, &w, &o.body["session"], "no_fit", T + 9);
+        assert_eq!(r.body["credits"], 0);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 10);
+        // another picture with credits: charged as usual
+        let o = start(&mut s, json!({ "service": "figure" }), T + 10);
+        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &other, T + 11).is_ok());
+        assert_eq!(s.purchased_balance("u1").unwrap(), 8);
+        // the third and last free redraw, then the shipped picture is charged normally
+        let o = start(&mut s, json!({ "service": "figure" }), T + 12);
+        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &same, T + 13).is_ok());
+        assert_eq!((s.entitlement_uses("u1", 7).unwrap(), s.purchased_balance("u1").unwrap()), (Some(3), 8));
+        let o = start(&mut s, json!({ "service": "figure" }), T + 14);
+        assert!(check_free_redraw(&mut s, "u1", o.body["session"].as_str().unwrap(), &same, T + 15).is_ok());
+        assert_eq!((s.entitlement_uses("u1", 7).unwrap(), s.purchased_balance("u1").unwrap()), (Some(3), 6), "after 3 uses, charged");
+        // with no credits and no redraws left, no promise either: the usual refusal
+        let poor = teacher(&mut s, "u2", MON - 60 * DAY_MS);
+        s.exec_for_test(&format!("INSERT INTO figure_entitlements (principal, report, crop_fingerprint, granted_at, uses) VALUES ('u2', 8, '{}', {T}, 3)", fingerprint(&shipped).unwrap()));
+        for _ in 0..lim().free_month(FreeKind::Redraws) {
+            start_service(&mut s, &lim(), &json!({ "service": "figure" }), &poor, true, T);
+        }
+        assert_eq!(start_service(&mut s, &lim(), &json!({ "service": "figure" }), &poor, true, T + 1).status, 402);
+        // the stronger model is never on the promise
+        assert!(!s.live_entitlement("u2").unwrap());
     }
 
     #[test]

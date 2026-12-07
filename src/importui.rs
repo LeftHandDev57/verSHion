@@ -68,6 +68,8 @@ struct Source {
     page: Option<Vec<u8>>,
     /// Conversion warnings remain readable in the source details, beyond the toast.
     notes: Vec<String>,
+    /// The verSHion server refused the last AI read for lack of credits (the Buy credits notice shows).
+    out_of_credits: bool,
 }
 
 /// The "Add a picture" dialog for one question of the import preview.
@@ -316,6 +318,7 @@ impl State {
             tex: None,
             page: None,
             notes: Vec::new(),
+            out_of_credits: false,
         });
     }
 
@@ -336,6 +339,7 @@ impl State {
             tex: None,
             page: None,
             notes: Vec::new(),
+            out_of_credits: false,
         });
     }
 }
@@ -495,6 +499,42 @@ fn provider_label(s: &crate::Settings) -> (String, bool) {
     (d.detail, d.leaves)
 }
 
+/// What a failed AI read leaves on its source: the line shown, and whether the verSHion server refused it for
+/// lack of credits (an explicit flag, so the Buy credits notice does not depend on how the line is worded).
+fn ai_failure(raw: &str) -> (String, bool) {
+    match raw.find(vershion_ai_core::OUT_OF_CREDITS) {
+        Some(at) => (raw[at..].to_string(), true),
+        None => (format!("The AI couldn't read that: {raw}"), false),
+    }
+}
+
+/// The server refused a page for lack of credits (the notice above Convert with AI).
+fn credits_refused(st: &State) -> bool {
+    st.sources.iter().any(|s| s.out_of_credits && matches!(s.status, Status::NeedsAi(_)))
+}
+
+/// Tests: one photo being converted, the AI read finishing with `err`, through `poll_ai` as the app runs it.
+/// Returns the source's line and whether the Buy credits notice shows.
+#[cfg(test)]
+pub(crate) fn fail_a_read_for_test(app: &mut crate::App, err: String) -> (String, bool) {
+    with_state(|st| {
+        st.sources.clear();
+        st.push_photo("page 1", "Photo", "image/png", vec![0x89, b'P', b'N', b'G']);
+        st.sources[0].status = Status::Converting;
+    });
+    app.import_file = Some(ImportFile { name: "page 1".into(), mime: "image/png".into(), bytes: vec![] });
+    app.ai_busy = true;
+    app.ai.finish_for_test(crate::ai::AiCfg::default(), Err(err));
+    app.poll_ai();
+    with_state(|st| {
+        let line = match &st.sources[0].status {
+            Status::NeedsAi(Some(e)) => e.clone(),
+            _ => String::new(),
+        };
+        (line, credits_refused(st))
+    })
+}
+
 impl crate::App {
     /// Kicks off the AI conversion of the staged file (background thread in ai.rs).
     pub fn begin_ai_convert(&mut self, ctx: &egui::Context) {
@@ -527,7 +567,7 @@ impl crate::App {
                 }
                 if c.doc.questions.is_empty() { Err("The AI found no questions in it.".to_string()) } else { Ok(c.doc) }
             }
-            Err(e) => Err(format!("The AI couldn't read that: {e}")),
+            Err(e) => Err(e),
         };
         let mut err = None;
         with_state(|st| {
@@ -547,9 +587,11 @@ impl crate::App {
                     s.page = s.image.take().map(|f| f.bytes);
                     s.tex = None;
                 }
-                Err(e) => {
+                Err(raw) => {
+                    let (e, credits) = ai_failure(&raw);
                     s.notes = notes.clone();
                     s.status = Status::NeedsAi(Some(e.clone()));
+                    s.out_of_credits = credits;
                     st.ai_all = false;
                     err = Some(e);
                 }
@@ -581,6 +623,7 @@ fn start_next_ai(app: &mut crate::App, st: &mut State, ctx: &egui::Context) {
         return;
     }
     s.status = Status::Converting;
+    s.out_of_credits = false;
     app.import_file = s.image.clone();
     app.import_name = s.name.clone();
     app.begin_ai_convert(ctx);
@@ -637,7 +680,9 @@ impl crate::App {
             if let Ok(m) = crate::env_var("VERSHION_IMPORT_FAIL") {
                 for s in &mut st.sources {
                     if matches!(s.status, Status::NeedsAi(_)) {
-                        s.status = Status::NeedsAi(Some(m.clone()));
+                        let (line, credits) = ai_failure(&m);
+                        s.status = Status::NeedsAi(Some(line));
+                        s.out_of_credits = credits;
                     }
                 }
             }
@@ -1749,7 +1794,7 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
             app.account.model.want_credits();
             let credits = app.account.model.credits.clone();
             // the server refused the last page for lack of credits: say so, and what is still free
-            if st.sources.iter().any(|s| matches!(&s.status, Status::NeedsAi(Some(e)) if e.starts_with(vershion_ai_core::OUT_OF_CREDITS))) {
+            if credits_refused(st) {
                 let (left, of) = match &credits {
                     Some(crate::share::api::Credits::Counted { free: Some(f), .. }) => (Some(f.import_pages_left), Some(f.import_pages)),
                     _ => (None, None),

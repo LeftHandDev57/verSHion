@@ -37,6 +37,9 @@ pub struct NewSession<'a> {
     pub free_units: i64,
     pub month_start: i64,
     pub free_cap: i64,
+    /// The free-redraw check of a figure session (`entitle_state`): 0 none, 1 charged (given back on a match),
+    /// 2 opened unpaid on a live entitlement (must match).
+    pub entitle_state: i64,
 }
 
 /// A credit grant that expires, as the balance shows it.
@@ -65,6 +68,33 @@ pub struct Subscription {
 /// A session counts against its buckets unless it was given back or expired with no answered call.
 const COUNTS: &str = "refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?NOW)";
 
+/// Free redraws one shipped figure request gives its reporter (owner, 2026-12-07).
+pub const FREE_REDRAWS_PER_REQUEST: i64 = 3;
+
+/// What `settle_entitlement` decided for a figure session.
+#[derive(Debug, PartialEq)]
+pub enum Entitled {
+    /// Not a session that checks (no live entitlement when it opened, or already decided).
+    NotApplicable,
+    /// The picture is a shipped request's crop: free, the charge given back.
+    Free { report: i64 },
+    /// Not a shipped crop (or none with redraws left): the session keeps its charge.
+    Charged,
+    /// Opened unpaid on the promise, and the picture did not match: the session ends, the turn is refused.
+    Refused,
+    /// No picture in this turn yet.
+    Undecided,
+}
+
+/// How a plan payment is being taken back (`revoke_plan_payment`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Taken {
+    /// A refund: `refunded` cents so far of the charge's `amount` (Stripe's cumulative `amount_refunded`).
+    Refund { refunded: i64, amount: Option<i64> },
+    /// A dispute: all the payment's unspent funded credits.
+    Dispute,
+}
+
 /// What a redraw's outcome report did (`report_outcome`).
 #[derive(Debug, PartialEq)]
 pub enum Reported {
@@ -72,8 +102,9 @@ pub enum Reported {
     Refused,
     /// Recorded; nothing given back (a fit, or a no fit over the refund limit).
     Kept,
-    /// Recorded and given back: the purchased part refunded, the free units returned.
-    Refunded { credits: i64 },
+    /// Recorded and given back: every part of the charge (the first-month, plan and pack credits) and the
+    /// free units. `credits` is the whole charge given back; the parts say where each went.
+    Refunded { credits: i64, trial: i64, plan: i64, paid: i64, free_units: i64 },
 }
 
 #[derive(Debug, PartialEq)]
@@ -214,10 +245,18 @@ impl<'a> AiStore<'a> {
     /// roll over. `payment` is the invoice's PaymentIntent (for a later refund or dispute). False when
     /// the invoice was granted already.
     pub fn grant_plan(&mut self, principal: &str, reference: &str, plan: &str, credits: i64, starts_at: i64, expires_at: i64, payment: Option<&str>) -> rusqlite::Result<bool> {
+        self.grant_plan_funded(principal, reference, plan, credits, credits, starts_at, expires_at, payment)
+    }
+
+    /// [`grant_plan`](Self::grant_plan) where the payment funded only `funded` of the `credits` (an upgrade carries
+    /// the earlier plan's remainder; its invoice pays only the prorated difference). A refund of `payment` reaches
+    /// only what it funded.
+    #[allow(clippy::too_many_arguments)]
+    pub fn grant_plan_funded(&mut self, principal: &str, reference: &str, plan: &str, credits: i64, funded: i64, starts_at: i64, expires_at: i64, payment: Option<&str>) -> rusqlite::Result<bool> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let n = tx.execute(
-            "INSERT OR IGNORE INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan, period, payment) VALUES (lower(hex(randomblob(16))), ?1, 'plan', ?2, ?3, ?4, ?5, ?6, ?4, ?7)",
-            params![principal, credits.max(0), starts_at, expires_at, reference, plan, payment],
+            "INSERT OR IGNORE INTO credit_grants (id, principal, kind, credits, starts_at, expires_at, ref, plan, period, payment, funded) VALUES (lower(hex(randomblob(16))), ?1, 'plan', ?2, ?3, ?4, ?5, ?6, ?4, ?7, ?8)",
+            params![principal, credits.max(0), starts_at, expires_at, reference, plan, payment, funded.clamp(0, credits.max(0))],
         )?;
         if n == 1 {
             tx.execute(
@@ -227,6 +266,15 @@ impl<'a> AiStore<'a> {
         }
         tx.commit()?;
         Ok(n == 1)
+    }
+
+    /// An upgrade granted when the subscription changed gets the payment of the invoice that later paid it (an
+    /// immediate proration invoice), so a refund of that invoice reaches it. Only a grant with no payment yet.
+    pub fn attach_payment(&self, grant: &str, invoice: &str, payment: Option<&str>) -> rusqlite::Result<()> {
+        let Some(payment) = payment else { return Ok(()) };
+        self.conn.execute("UPDATE credit_grants SET payment = ?2 WHERE id = ?1 AND payment IS NULL AND ref LIKE 'upgrade:%'", params![grant, payment])?;
+        tracing::debug!("billing: invoice {invoice} paid an upgrade granted at the subscription change");
+        Ok(())
     }
 
     /// True when the invoice was granted already (a redelivered `invoice.paid`).
@@ -239,41 +287,114 @@ impl<'a> AiStore<'a> {
         self.conn.query_row("SELECT MIN(starts_at) FROM credit_grants WHERE principal = ?1 AND kind = 'plan' AND period = ?2", params![principal, period], |r| r.get(0))
     }
 
-    /// A refund or dispute of a plan payment (`payment`, its PaymentIntent): takes back what is still
-    /// unspent of that billing period, never what was spent (so never below zero). Idempotent: once
-    /// nothing is left, a second event takes nothing. Returns the credits taken, None when `payment`
-    /// paid no plan.
-    pub fn revoke_plan_payment(&mut self, payment: &str, now: i64) -> rusqlite::Result<Option<i64>> {
-        let g: Option<(String, i64)> = self
+    /// A refund or dispute of a plan payment (`payment`, its PaymentIntent), proportional (owner, 2026-12-07): a
+    /// refund takes back `refunded / amount` of the credits that payment funded (all of them for a full refund, or
+    /// when the amount is not known), a dispute all of them; never more than is still unspent of the period, never
+    /// what was spent (so never below zero). What earlier events of the same payment took is counted (`revoked`),
+    /// so cumulative partial refunds and redeliveries never take twice. An upgrade's invoice funded only its
+    /// prorated difference, so refunding it leaves the earlier plan's credits. Returns the credits taken now, None
+    /// when `payment` paid no plan.
+    #[allow(clippy::type_complexity)]
+    pub fn revoke_plan_payment(&mut self, payment: &str, taken: Taken, now: i64) -> rusqlite::Result<Option<i64>> {
+        let g: Option<(String, String, i64, i64, Option<i64>, i64, i64)> = self
             .conn
-            .query_row("SELECT principal, period FROM credit_grants WHERE kind = 'plan' AND payment = ?1", [payment], |r| Ok((r.get(0)?, r.get(1)?)))
+            .query_row(
+                "SELECT id, principal, period, credits, funded, revoked, starts_at FROM credit_grants WHERE kind = 'plan' AND payment = ?1 ORDER BY starts_at LIMIT 1",
+                [payment],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            )
             .optional()?;
-        let Some((principal, period)) = g else { return Ok(None) };
+        let Some((grant, principal, period, credits, funded, revoked, starts_at)) = g else { return Ok(None) };
+        // a payment's credits cannot be taken back before its grant starts
+        let now = now.max(starts_at);
+        let funded = funded.unwrap_or(credits + revoked);
+        let target = match taken {
+            Taken::Dispute => funded,
+            Taken::Refund { refunded, amount } => match amount.filter(|a| *a > 0) {
+                Some(a) if refunded < a => ((funded as i128 * refunded.max(0) as i128 + a as i128 - 1) / a as i128) as i64,
+                _ => funded,
+            },
+        };
+        let owed = (target.min(funded) - revoked).max(0);
+        if owed == 0 {
+            return Ok(Some(0));
+        }
         // the period's grant paying now (an upgrade's grant carries the period's remainder)
         let Some(active) = self.active_plan(&principal, now)? else { return Ok(Some(0)) };
         let same: bool = self.conn.query_row("SELECT period = ?2 FROM credit_grants WHERE id = ?1", params![active.id, period], |r| r.get(0))?;
-        if !same || active.left == 0 {
-            return Ok(Some(0));
+        let take = if same { owed.min(active.left) } else { 0 };
+        if take > 0 {
+            let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+            tx.execute("UPDATE credit_grants SET credits = credits - ?2 WHERE id = ?1", params![active.id, take])?;
+            tx.execute("UPDATE credit_grants SET revoked = revoked + ?2 WHERE id = ?1", params![grant, take])?;
+            tx.commit()?;
         }
-        self.conn.execute("UPDATE credit_grants SET credits = credits - ?2 WHERE id = ?1", params![active.id, active.left])?;
-        Ok(Some(active.left))
+        Ok(Some(take))
     }
 
-    /// A shipped figure request entitles this account to redraw that figure free: matched by the
-    /// question's id or the crop's SHA-256 (the same picture on another device).
-    pub fn figure_entitled(&self, principal: &str, question: Option<&str>, crop_sha256: Option<&str>) -> rusqlite::Result<bool> {
-        if question.is_none() && crop_sha256.is_none() {
-            return Ok(false);
-        }
+    /// The account has a shipped figure request with free redraws left (a fingerprint and fewer than
+    /// [`FREE_REDRAWS_PER_REQUEST`] uses).
+    pub fn live_entitlement(&self, principal: &str) -> rusqlite::Result<bool> {
         Ok(self
             .conn
-            .query_row(
-                "SELECT 1 FROM figure_entitlements WHERE principal = ?1 AND ((?2 IS NOT NULL AND question_id = ?2) OR (?3 IS NOT NULL AND crop_sha256 = ?3)) LIMIT 1",
-                params![principal, question, crop_sha256],
-                |_| Ok(()),
-            )
+            .query_row("SELECT 1 FROM figure_entitlements WHERE principal = ?1 AND crop_fingerprint IS NOT NULL AND uses < ?2 LIMIT 1", params![principal, FREE_REDRAWS_PER_REQUEST], |_| Ok(()))
             .optional()?
             .is_some())
+    }
+
+    /// A figure session's picture checked against the account's shipped figure requests (`fingerprints`: the
+    /// server's own, of the images in a chat turn). On a match one free redraw of that request is used (at most
+    /// [`FREE_REDRAWS_PER_REQUEST`] each) and the session's whole charge is given back, outside the refund limit;
+    /// on none the session stays charged, or, opened unpaid on the promise, ends. A turn without a picture
+    /// decides nothing for a charged session. Only the first decision counts.
+    pub fn settle_entitlement(&mut self, session: &str, principal: &str, fingerprints: &[String], now: i64) -> rusqlite::Result<Entitled> {
+        let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let state: Option<i64> = tx.query_row("SELECT entitle_state FROM ai_sessions WHERE id = ?1 AND principal = ?2", params![session, principal], |r| r.get(0)).optional()?;
+        let result = match state {
+            Some(s @ (1 | 2)) => {
+                let rows: Vec<(i64, String)> = tx
+                    .prepare("SELECT report, crop_fingerprint FROM figure_entitlements WHERE principal = ?1 AND crop_fingerprint IS NOT NULL AND uses < ?2 ORDER BY granted_at")?
+                    .query_map(params![principal, FREE_REDRAWS_PER_REQUEST], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect::<Result<_, _>>()?;
+                let hit = rows.iter().find(|(_, f)| fingerprints.iter().any(|g| super::fingerprint::same(f, g))).map(|(r, _)| *r);
+                match hit {
+                    Some(report) => {
+                        tx.execute("UPDATE figure_entitlements SET uses = uses + 1 WHERE principal = ?1 AND report = ?2 AND uses < ?3", params![principal, report, FREE_REDRAWS_PER_REQUEST])?;
+                        let paid: i64 = tx.query_row("SELECT paid_credits FROM ai_sessions WHERE id = ?1", [session], |r| r.get(0))?;
+                        if paid > 0 {
+                            tx.execute(
+                                "INSERT OR IGNORE INTO credit_ledger (id, principal, delta, kind, ref, at) VALUES (lower(hex(randomblob(16))), ?1, ?2, 'refund', ?3, ?4)",
+                                params![principal, paid, session, now],
+                            )?;
+                        }
+                        tx.execute(
+                            "UPDATE ai_sessions SET credits = 0, paid_credits = 0, trial_credits = 0, plan_credits = 0, free_units = 0, entitle_state = 3, entitlement_report = ?2 WHERE id = ?1",
+                            params![session, report],
+                        )?;
+                        Entitled::Free { report }
+                    }
+                    None if fingerprints.is_empty() && s == 1 => Entitled::Undecided,
+                    None if s == 1 => {
+                        tx.execute("UPDATE ai_sessions SET entitle_state = 4 WHERE id = ?1", [session])?;
+                        Entitled::Charged
+                    }
+                    None => {
+                        // opened unpaid on the promise of a free redraw, and the picture is not the shipped one
+                        tx.execute("UPDATE ai_sessions SET entitle_state = 4, calls_allowed = calls_used WHERE id = ?1", [session])?;
+                        Entitled::Refused
+                    }
+                }
+            }
+            _ => Entitled::NotApplicable,
+        };
+        tx.commit()?;
+        Ok(result)
+    }
+
+    /// The free redraws a shipped figure request has used.
+    #[cfg(test)]
+    pub fn entitlement_uses(&self, principal: &str, report: i64) -> rusqlite::Result<Option<i64>> {
+        self.conn.query_row("SELECT uses FROM figure_entitlements WHERE principal = ?1 AND report = ?2", params![principal, report], |r| r.get(0)).optional()
     }
 
     pub fn subscription(&self, principal: &str) -> rusqlite::Result<Option<Subscription>> {
@@ -347,14 +468,16 @@ impl<'a> AiStore<'a> {
             return Ok(Reported::Refused);
         }
         let result = if give_back {
-            let paid: i64 = tx.query_row("SELECT paid_credits FROM ai_sessions WHERE id = ?1", [id], |r| r.get(0))?;
+            let (paid, trial, plan, free_units): (i64, i64, i64, i64) =
+                tx.query_row("SELECT paid_credits, trial_credits, plan_credits, free_units FROM ai_sessions WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?;
             if paid > 0 {
                 tx.execute(
                     "INSERT OR IGNORE INTO credit_ledger (id, principal, delta, kind, ref, at) VALUES (lower(hex(randomblob(16))), ?1, ?2, 'refund', ?3, ?4)",
                     params![principal, paid, id, now],
                 )?;
             }
-            Reported::Refunded { credits: paid }
+            // `refunded_at` above takes the first-month and plan parts and the free units out of their counts
+            Reported::Refunded { credits: paid + trial + plan, trial, plan, paid, free_units }
         } else {
             Reported::Kept
         };
@@ -416,15 +539,15 @@ impl<'a> AiStore<'a> {
     pub fn start_session(&mut self, s: &NewSession) -> rusqlite::Result<bool> {
         let tx: Transaction = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let inserted = tx.execute(
-            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units, trial_credits, plan_credits, plan_grant)
-             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12, ?9, ?10, ?15
+            "INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, calls_used, calls_ok, pages, created_at, expires_at, free_units, trial_credits, plan_credits, plan_grant, entitle_state)
+             SELECT ?1, ?2, ?3, ?4, ?11, ?5, 0, 0, ?6, ?7, ?8, ?12, ?9, ?10, ?15, ?16
              WHERE (?11 = 0 OR (SELECT COALESCE(SUM(delta), 0) FROM credit_ledger WHERE principal = ?2) >= ?11)
                AND (?12 = 0 OR (SELECT COALESCE(SUM(free_units), 0) FROM ai_sessions WHERE principal = ?2 AND service = ?3 AND created_at >= ?13 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) + ?12 <= ?14)
                AND (?9 = 0 OR COALESCE((SELECT credits FROM credit_grants WHERE principal = ?2 AND kind = 'trial' AND starts_at <= ?7 AND expires_at > ?7), 0)
                      - (SELECT COALESCE(SUM(trial_credits), 0) FROM ai_sessions WHERE principal = ?2 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) >= ?9)
                AND (?10 = 0 OR COALESCE((SELECT credits FROM credit_grants WHERE id = ?15 AND principal = ?2 AND kind = 'plan' AND starts_at <= ?7 AND expires_at > ?7), 0)
                      - (SELECT COALESCE(SUM(plan_credits), 0) FROM ai_sessions WHERE plan_grant = ?15 AND refunded_at IS NULL AND NOT (calls_ok = 0 AND expires_at < ?7)) >= ?10)",
-            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.trial, s.plan, s.paid, s.free_units, s.month_start, s.free_cap, s.plan_grant],
+            params![s.id, s.principal, s.service, s.credits, s.calls_allowed, s.pages, s.now, s.expires_at, s.trial, s.plan, s.paid, s.free_units, s.month_start, s.free_cap, s.plan_grant, s.entitle_state],
         )?;
         tx.execute(
             "INSERT INTO credit_ledger (id, principal, delta, kind, ref, at)
@@ -536,7 +659,7 @@ mod tests {
 
     /// `paid` from the packs; the rest from the first-month credits.
     fn session<'a>(id: &'a str, credits: i64, paid: i64, now: i64) -> NewSession<'a> {
-        NewSession { id, principal: "u1", service: "import", credits, paid, trial: credits - paid, plan: 0, plan_grant: None, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, free_units: 0, month_start: MON, free_cap: 0 }
+        NewSession { id, principal: "u1", service: "import", credits, paid, trial: credits - paid, plan: 0, plan_grant: None, calls_allowed: 3, pages: 1, now, expires_at: now + 3_600_000, free_units: 0, month_start: MON, free_cap: 0, entitle_state: 0 }
     }
 
     #[test]
@@ -611,15 +734,54 @@ mod tests {
         assert!(s.start_session(&sess).unwrap());
         s.call_answered("x1").unwrap();
         s.ledger("u3", 50, "purchase", "pi_pack", MON, Some(200)).unwrap();
-        assert_eq!(s.revoke_plan_payment("pi_a", MON + 2).unwrap(), Some(25), "the 25 unspent, not the 100 spent");
+        assert_eq!(s.revoke_plan_payment("pi_a", Taken::Refund { refunded: 500, amount: None }, MON + 2).unwrap(), Some(25), "the 25 unspent, not the 100 spent");
         assert_eq!(s.active_plan("u3", MON + 3).unwrap().unwrap().left, 0);
-        assert_eq!(s.revoke_plan_payment("pi_a", MON + 4).unwrap(), Some(0), "a second event takes nothing");
+        assert_eq!(s.revoke_plan_payment("pi_a", Taken::Refund { refunded: 500, amount: None }, MON + 4).unwrap(), Some(0), "a second event takes nothing");
         assert_eq!(s.purchased_balance("u3").unwrap(), 50, "packs untouched, nothing negative");
-        assert_eq!(s.revoke_plan_payment("pi_other", MON + 4).unwrap(), None, "not a plan payment");
+        assert_eq!(s.revoke_plan_payment("pi_other", Taken::Dispute, MON + 4).unwrap(), None, "not a plan payment");
         // a later period is not touched by a refund of an earlier one
         s.grant_plan("u3", "in_b", "a", 125, end, end + 30 * 86_400_000, Some("pi_b")).unwrap();
-        assert_eq!(s.revoke_plan_payment("pi_a", end + 1).unwrap(), Some(0));
+        assert_eq!(s.revoke_plan_payment("pi_a", Taken::Dispute, end + 1).unwrap(), Some(0));
         assert_eq!(s.active_plan("u3", end + 1).unwrap().unwrap().left, 125);
+    }
+
+    /// Review finding 4: a partial refund takes its share of what the payment funded (up to what is unspent),
+    /// cumulative partial refunds of the same charge never count twice, a full refund then takes the rest of the
+    /// unspent, a dispute takes all of it, and refunding an upgrade's proration invoice touches only the credits
+    /// that invoice added.
+    #[test]
+    fn plan_refunds_are_proportional_cumulative_and_reach_only_what_their_payment_funded() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let end = MON + 30 * 86_400_000;
+        let refund = |n: i64| Taken::Refund { refunded: n, amount: Some(1200) };
+        s.grant_plan("u4", "in_a", "b", 350, MON, end, Some("pi_b")).unwrap();
+        // a quarter of $12 back: a quarter of 350, rounded up
+        assert_eq!(s.revoke_plan_payment("pi_b", refund(300), MON + 1).unwrap(), Some(88));
+        assert_eq!(s.active_plan("u4", MON + 1).unwrap().unwrap().left, 262);
+        // the same charge, a second partial refund: $6 in all is half, 175, of which 88 were taken already
+        assert_eq!(s.revoke_plan_payment("pi_b", refund(600), MON + 2).unwrap(), Some(87));
+        assert_eq!(s.revoke_plan_payment("pi_b", refund(600), MON + 3).unwrap(), Some(0), "a redelivery takes nothing");
+        // some spent, then a full refund takes only the unspent rest
+        let g = s.active_plan("u4", MON + 4).unwrap().unwrap();
+        assert!(s.start_session(&NewSession { principal: "u4", trial: 0, plan: 100, plan_grant: Some(&g.id), ..session("y1", 100, 0, MON + 4) }).unwrap());
+        s.call_answered("y1").unwrap();
+        assert_eq!(s.active_plan("u4", MON + 5).unwrap().unwrap().left, 75);
+        assert_eq!(s.revoke_plan_payment("pi_b", refund(1200), MON + 5).unwrap(), Some(75));
+        assert_eq!(s.active_plan("u4", MON + 6).unwrap().unwrap().left, 0);
+
+        // an upgrade: plan A (125) paid by pi_a, then B's proration invoice pi_up adds 200 on top of A's 125 left
+        let mut c2 = conn();
+        let mut t = AiStore::new(&mut c2);
+        t.grant_plan("u5", "in_a", "a", 125, MON, end, Some("pi_a")).unwrap();
+        t.grant_plan_funded("u5", "in_up", "b", 325, 200, MON + 10, end, Some("pi_up")).unwrap();
+        // refunding the proration invoice in full takes its 200, never A's 125
+        assert_eq!(t.revoke_plan_payment("pi_up", Taken::Refund { refunded: 700, amount: Some(700) }, MON + 11).unwrap(), Some(200));
+        assert_eq!(t.active_plan("u5", MON + 12).unwrap().unwrap().left, 125, "the earlier plan's credits stay");
+        // a dispute of A's payment takes its funded 125, now carried by the upgrade's grant
+        assert_eq!(t.revoke_plan_payment("pi_a", Taken::Dispute, MON + 13).unwrap(), Some(125));
+        assert_eq!(t.active_plan("u5", MON + 14).unwrap().unwrap().left, 0);
+        assert_eq!(t.revoke_plan_payment("pi_a", Taken::Dispute, MON + 15).unwrap(), Some(0));
     }
 
     #[test]
@@ -681,7 +843,7 @@ mod tests {
         assert_eq!(s.free_units_used("u1", "figure", MON, MON).unwrap(), 3);
         assert_eq!(s.free_units_used("u1", "import", MON, MON).unwrap(), 0, "per service");
         // a no fit gives the free redraw back, once; the session is closed
-        assert_eq!(s.report_outcome("a", "u1", "no_fit", true, MON + 5, 3_600_000).unwrap(), Reported::Refunded { credits: 0 });
+        assert_eq!(s.report_outcome("a", "u1", "no_fit", true, MON + 5, 3_600_000).unwrap(), Reported::Refunded { credits: 0, trial: 0, plan: 0, paid: 0, free_units: 1 });
         assert_eq!(s.report_outcome("a", "u1", "no_fit", true, MON + 6, 3_600_000).unwrap(), Reported::Refused, "once");
         assert!(!s.take_call("a", "u1", MON + 7).unwrap(), "a reported session makes no more calls");
         assert_eq!(s.free_units_used("u1", "figure", MON, MON + 7).unwrap(), 2);
@@ -697,7 +859,7 @@ mod tests {
         assert_eq!(s.purchased_balance("u1").unwrap(), 8);
         assert_eq!(s.report_outcome("p", "u2", "no_fit", true, MON + 1, 3_600_000).unwrap(), Reported::Refused, "not u2's");
         assert_eq!(s.report_outcome("p", "u1", "no_fit", true, MON + 3_600_001, 3_600_000).unwrap(), Reported::Refused, "past the window");
-        assert_eq!(s.report_outcome("p", "u1", "failed", true, MON + 2, 3_600_000).unwrap(), Reported::Refunded { credits: 2 });
+        assert_eq!(s.report_outcome("p", "u1", "failed", true, MON + 2, 3_600_000).unwrap(), Reported::Refunded { credits: 2, trial: 0, plan: 0, paid: 2, free_units: 0 });
         assert_eq!(s.purchased_balance("u1").unwrap(), 10);
         // the expiry refund does not pay it back a second time
         s.refund_expired("u1", MON + 2 * 3_600_000).unwrap();

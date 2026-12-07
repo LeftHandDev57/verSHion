@@ -664,6 +664,14 @@ impl Ai {
         #[cfg(target_arch="wasm32")]
         wasm_bindgen_futures::spawn_local(work);
     }
+    /// Tests: the next `poll` answers `result`, as a finished background read would.
+    #[cfg(test)]
+    pub fn finish_for_test(&mut self, cfg: AiCfg, result: Result<Converted,String>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let _ = tx.send((cfg, result));
+        self.job = Some(rx);
+    }
+
     pub fn poll(&mut self) -> Option<Result<Converted,String>> {
         let rx=self.job.as_ref()?;
         match rx.try_recv() {
@@ -1394,7 +1402,9 @@ pub struct CatalogRedraw {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str>, cfg: &AiCfg, service: &str, question: Option<&str>, cancel: std::sync::Arc<std::sync::atomic::AtomicBool>) -> CatalogRedraw {
     use sha2::Digest;
-    // the question and the crop's hash ride on the service start: a figure request an admin marked fixed redraws free
+    // the question and the crop's hash ride on the service start for the record only: whether a shipped figure
+    // request makes this redraw free the server decides from the picture itself (its own fingerprint, at the
+    // first chat turn), never from these
     let crop_sha256: String = sha2::Sha256::digest(&crop).iter().map(|b| format!("{b:02x}")).collect();
     let extra = serde_json::json!({ "question": question, "crop_sha256": crop_sha256 });
     let mut cfg = cfg.clone();
@@ -1423,12 +1433,33 @@ pub fn redraw_catalog_only(crop: Vec<u8>, stem: &str, printed_label: Option<&str
 /// `no_fit` or `failed` gives it back (the server limits refunds). Nothing to report on the own key.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn report_redraw_outcome(done: &CatalogRedraw, outcome: &str) -> Result<Option<Value>, String> {
-    let Some(session) = &done.session else { return Ok(None) };
-    if !done.cfg.is_relay() {
-        return Ok(None);
+    done.report_handle().send(outcome)
+}
+
+/// Where a redraw's outcome is reported (its session on its server), kept apart from the run so the editor can
+/// decide the outcome later (a result it dropped is a failure, not a fit).
+#[derive(Clone, Debug)]
+pub struct OutcomeReport {
+    session: Option<String>,
+    cfg: AiCfg,
+}
+
+impl OutcomeReport {
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn send(&self, outcome: &str) -> Result<Option<Value>, String> {
+        let Some(session) = &self.session else { return Ok(None) };
+        if !self.cfg.is_relay() {
+            return Ok(None);
+        }
+        let key = request_key(&self.cfg);
+        block_on(post_json_async(&format!("{}/outcome", self.cfg.base.trim_end_matches('/')), &json!({ "session": session, "outcome": outcome }), key.as_deref())).map(Some)
     }
-    let key = request_key(&done.cfg);
-    block_on(post_json_async(&format!("{}/outcome", done.cfg.base.trim_end_matches('/')), &json!({ "session": session, "outcome": outcome }), key.as_deref())).map(Some)
+}
+
+impl CatalogRedraw {
+    pub fn report_handle(&self) -> OutcomeReport {
+        OutcomeReport { session: self.session.clone(), cfg: self.cfg.clone() }
+    }
 }
 
 /// Text of a caught panic payload (`panic!` with a literal or a formatted message).
@@ -2202,6 +2233,28 @@ pub(crate) mod tests {
 
     fn relay_cfg(base: &str) -> AiCfg {
         AiCfg { provider: "workers".into(), base: base.into(), model: String::new(), ..AiCfg::default() }
+    }
+
+    /// Review finding 1: the import page's Buy credits notice showed only for the QA hook. A real refusal, as the
+    /// relay answers a service start and the import's poll receives it, now raises it.
+    #[test]
+    fn a_real_refusal_for_lack_of_credits_raises_the_import_buy_credits_notice() {
+        let refusal = json!({ "error": { "code": "insufficient_credits", "message": format!("{} This needs 1 credits; you have 0 first-month, 0 plan and 0 pack credits left.", vershion_ai_core::OUT_OF_CREDITS) }, "needed": 1, "missing": 1 });
+        let (base, server) = stub_relay(vec![(402, refusal.to_string())]);
+        let err = block_on(operation::start_controlled(&relay_cfg(&base), "import", 1, std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)))).unwrap_err();
+        server.join().unwrap();
+        let tmp = std::env::temp_dir().join(format!("vs-credits-notice-{}", std::process::id()));
+        crate::store::init(Box::new(crate::store::FsBackend::new(tmp)));
+        let mut app = crate::App::new_from(&egui::Context::default());
+        let (line, notice) = crate::importui::fail_a_read_for_test(&mut app, err);
+        assert!(line.starts_with(vershion_ai_core::OUT_OF_CREDITS), "{line}");
+        assert!(notice, "the Buy credits notice shows");
+        // an ordinary failure keeps its wording and no notice
+        let (line, notice) = crate::importui::fail_a_read_for_test(&mut app, "The model timed out.".into());
+        assert_eq!((line.as_str(), notice), ("The AI couldn't read that: The model timed out.", false));
+        // wrapped by a page prefix, the refusal is still recognised
+        let (_, notice) = crate::importui::fail_a_read_for_test(&mut app, format!("Page 2: {} This needs 1 credits.", vershion_ai_core::OUT_OF_CREDITS));
+        assert!(notice);
     }
 
     #[test]

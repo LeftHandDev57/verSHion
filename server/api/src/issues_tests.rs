@@ -3,6 +3,7 @@
 use super::*;
 use crate::ai::store::AiStore;
 use crate::db;
+use rusqlite::OptionalExtension;
 use crate::pool::ctx::PoolError;
 use axum::http::Request;
 use http_body_util::BodyExt;
@@ -329,27 +330,31 @@ async fn the_reporter_is_mailed_on_a_change_when_they_opted_in_and_always_for_fi
     assert!(m[0].text.contains("redraws this picture for you free"), "{}", m[0].text);
 }
 
+/// Review finding 2: marking a figure request fixed records the server's own fingerprint of its crop (not the
+/// client's question id or hash), which the free redraws are later matched against (`ai::policy` tests).
 #[tokio::test]
-async fn fixing_a_figure_request_entitles_its_reporter_for_that_question_or_crop() {
+async fn fixing_a_figure_request_records_the_servers_fingerprint_of_its_crop() {
     let w = world();
-    let fig = w.figure("t1").await;
-    let sha = hex(&Sha256::digest(PNG));
-    let entitled = |user: &str, body: Value| w.st.with_conn(|c| crate::ai::policy::shipped_request_entitles(&mut AiStore::new(c), user, &body));
-    assert!(!entitled("t1", json!({ "question": "q-123" })));
+    let real = crate::ai::fingerprint::tests::png(&crate::ai::fingerprint::tests::crop(0));
+    let (s, b) = w.file("t1", json!({ "kind": "figure_request", "title": "Figure request", "message": "", "screenshot": b64(&real), "question_id": "q-123", "image_sha256": "0".repeat(64) })).await;
+    assert_eq!(s, 201, "{b}");
+    let fig = b["id"].as_i64().unwrap();
+    let row = |w: &World| w.st.with_conn(|c| c.query_row("SELECT crop_fingerprint, uses FROM figure_entitlements WHERE report = ?1", [fig], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?))).optional().unwrap());
     w.call("POST", &format!("/issues/{fig}/status"), Some(json!({ "status": "in-progress" })), "boss").await;
-    assert!(!entitled("t1", json!({ "question": "q-123" })), "in progress is not shipped");
+    assert_eq!(row(&w), None, "in progress is not shipped");
     w.call("POST", &format!("/issues/{fig}/status"), Some(json!({ "status": "fixed", "note": "In the catalog now." })), "boss").await;
-    assert!(entitled("t1", json!({ "question": "q-123" })));
-    assert!(entitled("t1", json!({ "question": "other-device-id", "crop_sha256": sha })), "the crop's hash holds on another device");
-    assert!(!entitled("t1", json!({ "question": "q-999" })), "another question is not covered");
-    assert!(!entitled("t2", json!({ "question": "q-123", "crop_sha256": sha })), "only the reporter");
+    let (fingerprint, uses) = row(&w).unwrap();
+    assert_eq!(fingerprint, crate::ai::fingerprint::fingerprint(&real), "the server's fingerprint of the crop it holds");
+    assert_eq!(uses, 0);
+    assert!(w.st.with_conn(|c| AiStore::new(c).live_entitlement("t1").unwrap()));
+    assert!(!w.st.with_conn(|c| AiStore::new(c).live_entitlement("t2").unwrap()), "only the reporter");
     // a bug marked fixed entitles nothing; a deleted report keeps the shipped figure's entitlement
-    let b = w.bug("t2", "Not a figure").await;
-    w.call("POST", &format!("/issues/{b}/status"), Some(json!({ "status": "fixed" })), "boss").await;
+    let bug = w.bug("t2", "Not a figure").await;
+    w.call("POST", &format!("/issues/{bug}/status"), Some(json!({ "status": "fixed" })), "boss").await;
     assert_eq!(w.st.with_conn(|c| c.query_row("SELECT COUNT(*) FROM figure_entitlements", [], |r| r.get::<_, i64>(0)).unwrap()), 1);
     let (s, b) = w.call("DELETE", &format!("/issues/{fig}"), None, "boss").await;
     assert_eq!((s, b["screenshotDeleted"].as_bool()), (200, Some(true)));
-    assert!(entitled("t1", json!({ "question": "q-123" })));
+    assert!(row(&w).is_some());
     assert_eq!(w.raw("GET", &format!("/issues/{fig}/screenshot"), None, Some("t1"), false).await.0, 404);
 }
 

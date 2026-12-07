@@ -126,9 +126,9 @@ pub struct App {
     pub crop_adjust: Option<crate::cropadjust::CropAdjust>,
     /// The question editor's "Make editable with AI" modal (`airedraw`).
     pub ai_redraw: crate::airedraw::AiRedrawUi,
-    /// An editor draft set aside while the teacher went to buy credits: it opens again, unsaved
-    /// edits and all, the next time its bank is on screen.
-    pub parked_draft: Option<qedit::Draft>,
+    /// Editor drafts set aside while the teacher went to buy credits: each opens again, unsaved edits
+    /// and all, the next time its bank is on screen. Kept in the store too (`parked`), so quitting loses none.
+    pub parked_drafts: Vec<qedit::Draft>,
     /// Shared-pool Account window (`share`). Closed until opened; until then it does no I/O.
     pub account: crate::share::AccountUi,
     /// The issues panel (`share::issues`): the report dialog, the Reports page, the triage, figure requests.
@@ -223,7 +223,7 @@ impl App {
             import_name: String::new(),
             figs: Default::default(),
             crop_adjust: None,
-            parked_draft: None,
+            parked_drafts: crate::parked::load(),
             ai_redraw: crate::airedraw::AiRedrawUi { runner: crate::airedraw::canned_runner_from_env(), route_override: crate::airedraw::route_override_from_env(), ..Default::default() },
             account: crate::share::AccountUi::in_page(),
             issues: crate::share::issues::IssuesModel::new(crate::share::model::Runner::Background, std::sync::Arc::new(crate::share::issues::StoreQueue)),

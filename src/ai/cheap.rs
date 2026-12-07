@@ -49,10 +49,11 @@ pub const RETRY_FAILED: &str = "CHEAPIMPORT_RETRY_FAILED";
 /// for the redraw judges it. Off: the judge and its retries run as before.
 pub const NO_JUDGE: &str = "CHEAPIMPORT_NO_JUDGE";
 
-/// Characters of a failed reply kept in the diagnostic marker.
 /// Import converts text and crops figures only: no figure is redrawn or fitted (the teacher makes figures editable
 /// later, by hand in the Figures tab or with the AI). Crops stay as the question pictures.
 pub const NO_REDRAW: &str = "CHEAPIMPORT_NO_REDRAW";
+
+/// Characters of a failed reply kept in the diagnostic marker.
 pub const RAW_EXCERPT_CHARS: usize = 2000;
 
 /// True only when the variable is set to exactly "1".
@@ -140,6 +141,18 @@ pub fn report_parse_failure(step: &str, error: &str, raw: &str) {
 
 #[cfg(test)]
 mod tests {
+
+    /// Each constant carries its own doc comment (review: one sat between another's comment and its constant).
+    #[test]
+    fn each_flag_constant_sits_under_its_own_doc_comment() {
+        let src = include_str!("cheap.rs");
+        let above = |name: &str| {
+            let at = src.find(&format!("pub const {name}:")).unwrap();
+            src[..at].trim_end().lines().last().unwrap_or("").to_string()
+        };
+        assert_eq!(above("RAW_EXCERPT_CHARS"), "/// Characters of a failed reply kept in the diagnostic marker.");
+        assert!(above("NO_REDRAW").starts_with("/// later, by hand in the Figures tab"), "{}", above("NO_REDRAW"));
+    }
     use super::*;
     use serde_json::json;
 

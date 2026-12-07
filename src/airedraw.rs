@@ -254,6 +254,75 @@ pub struct Request {
     pub strong: bool,
     /// The question it was asked from, sent with the crop's hash so a shipped figure request redraws free.
     pub question: Option<Id>,
+    /// Where the run leaves its outcome report for the editor to settle (None: the run reports by itself, as
+    /// the headless `VERSHION_REDRAW_AI` does).
+    pub report: Option<ReportSlot>,
+}
+
+/// Sends how a redraw ended to the account server (`fit`, `no_fit` or `failed`).
+pub type Reporter = Box<dyn FnOnce(&'static str) + Send>;
+
+/// The account server's outcome report for one redraw, waiting until the editor knows whether it kept the
+/// result. Exactly one report goes: the editor's (`settle`), or `failed` once the run was cancelled (Cancel,
+/// the time limit, the modal closing, the question changing), whichever side comes second sends it.
+#[derive(Clone, Default)]
+pub struct ReportSlot(Arc<std::sync::Mutex<SlotState>>);
+
+#[derive(Default)]
+struct SlotState {
+    reporter: Option<Reporter>,
+    cancelled: bool,
+}
+
+impl ReportSlot {
+    fn lock(&self) -> std::sync::MutexGuard<'_, SlotState> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner())
+    }
+    /// The run's side: hands over its reporter, or reports `failed` at once when the run was cancelled.
+    pub fn offer(&self, r: Reporter) {
+        let mut g = self.lock();
+        if g.cancelled {
+            drop(g);
+            send_report(r, "failed");
+        } else {
+            g.reporter = Some(r);
+        }
+    }
+    /// The editor's side: reports `said` if a report is waiting (once).
+    pub fn settle(&self, said: &'static str) {
+        let r = self.lock().reporter.take();
+        if let Some(r) = r {
+            send_report(r, said);
+        }
+    }
+    /// The run was stopped: whatever comes of it is a failure.
+    pub fn cancel(&self) {
+        let r = {
+            let mut g = self.lock();
+            g.cancelled = true;
+            g.reporter.take()
+        };
+        if let Some(r) = r {
+            send_report(r, "failed");
+        }
+    }
+}
+
+/// A report is a network call: off the UI thread.
+fn send_report(r: Reporter, said: &'static str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::spawn(move || r(said));
+    #[cfg(target_arch = "wasm32")]
+    r(said);
+}
+
+/// What the editor reports for an outcome it is about to show (`kept`: the result is for the question open).
+pub fn outcome_report(out: &Outcome, kept: bool) -> &'static str {
+    match out {
+        Outcome::Fit { .. } if kept => "fit",
+        Outcome::NoFit { reason } if kept && reason != "Cancelled." => "no_fit",
+        _ => "failed",
+    }
 }
 
 /// What does the redraw: the model ([`model_runner`]) or, in tests and screenshots, a stand-in. It
@@ -268,17 +337,20 @@ pub fn redraw(req: Request, cancel: Arc<AtomicBool>) -> (Outcome, crate::figure_
         Route::OwnKey(cfg) => (cfg, "figure"),
         Route::Account(cfg) => (cfg, if req.strong { "figure_strong" } else { "figure" }),
     };
-    let done = crate::ai::redraw_catalog_only(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, req.question.as_deref(), cancel);
+    let done = crate::ai::redraw_catalog_only(req.crop.clone(), &req.stem, req.label.as_deref(), cfg, service, req.question.as_deref(), cancel.clone());
     let out = decide(&done.run, done.leak.as_deref(), done.passed);
-    // the account server charges only a fit: tell it how this one ended (a cancel is a failure)
+    // the account server charges only a fit: tell it how this one ended. A cancelled run (Cancel, the time
+    // limit, the editor dropping it) is a failure whatever it produced; the editor settles the rest.
     if matches!(req.route, Route::Account(_)) {
-        let said = match &out {
-            Outcome::Fit { .. } => "fit",
-            Outcome::NoFit { reason } if reason != "Cancelled." => "no_fit",
-            _ => "failed",
-        };
-        if let Err(e) = crate::ai::report_redraw_outcome(&done, said) {
-            eprintln!("redraw outcome not reported: {e}");
+        let handle = done.report_handle();
+        let reporter: Reporter = Box::new(move |said| {
+            if let Err(e) = handle.send(said) {
+                eprintln!("redraw outcome not reported: {e}");
+            }
+        });
+        match &req.report {
+            Some(slot) => slot.offer(reporter),
+            None => reporter(if cancel.load(Ordering::Relaxed) { "failed" } else { outcome_report(&out, true) }),
         }
     }
     (out, done.run)
@@ -298,12 +370,15 @@ pub struct Job {
     /// The question and crop it was started for: a result for anything else is dropped.
     pub qid: Option<Id>,
     pub crop_file: String,
+    /// Its outcome report, settled by the editor (or `failed` once cancelled).
+    pub report: ReportSlot,
 }
 
 impl Job {
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn start(req: Request, runner: Runner, qid: Option<Id>, crop_file: String, ctx: &egui::Context) -> Job {
+    pub fn start(mut req: Request, runner: Runner, qid: Option<Id>, crop_file: String, ctx: &egui::Context) -> Job {
         let (tx, rx) = std::sync::mpsc::channel();
+        let report = req.report.get_or_insert_with(ReportSlot::default).clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let flag = cancel.clone();
         let ctx = ctx.clone();
@@ -313,12 +388,19 @@ impl Job {
             let _ = tx.send(out);
             ctx.request_repaint();
         });
-        Job { rx, cancel, started: web_time::Instant::now(), qid, crop_file }
+        Job { rx, cancel, started: web_time::Instant::now(), qid, crop_file, report }
     }
 
-    /// Stops it: no further model request is made, and its result, if one still comes, is dropped.
+    /// Stops it: no further model request is made, its result, if one still comes, is dropped, and the
+    /// account server hears it failed.
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
+        self.report.cancel();
+    }
+
+    /// The editor's word on the outcome it got (see [`outcome_report`]).
+    pub fn settle(&self, said: &'static str) {
+        self.report.settle(said);
     }
 
     /// The outcome once there is one. A job that ended without one, or ran past `limit`, is no fit.
@@ -412,6 +494,8 @@ pub fn canned_runner_from_env() -> Option<Runner> {
 enum Step {
     None,
     Continue,
+    /// "Try again" after a failure: the same model as the run that failed.
+    Retry,
     Stronger,
     Cancel,
     Use,
@@ -482,6 +566,13 @@ impl crate::App {
         }
         let Some(mut flow) = self.ai_redraw.flow.take() else { return };
 
+        // the question changed under a running redraw (another question, a new picture): stop it now, so
+        // nothing it makes is charged
+        if let Flow::Running(job) = &flow
+            && !self.qedit.as_ref().is_some_and(|d| d.qid == job.qid && d.figure.is_none() && d.image.as_ref().is_some_and(|i| i.file == job.crop_file))
+        {
+            job.cancel();
+        }
         // a finished run becomes its result (for the question and crop it was started for only)
         if let Flow::Running(job) = &flow
             && let Some(out) = job.poll(Self::ai_redraw_limit())
@@ -491,6 +582,8 @@ impl crate::App {
                 self.account.model.refresh_credits();
             }
             let same = self.qedit.as_ref().is_some_and(|d| d.qid == job.qid && d.figure.is_none() && d.image.as_ref().is_some_and(|i| i.file == job.crop_file));
+            // the account server hears the outcome as shown: a result dropped for another question is a failure
+            job.settle(outcome_report(&out, same));
             flow = match (same, out) {
                 (false, _) => {
                     self.toast("The question changed while the AI worked; its figure was dropped.");
@@ -629,7 +722,7 @@ impl crate::App {
                     });
                     ui.add_space(10.0);
                     ui.horizontal(|ui| right_buttons(ui, |ui| {
-                        if crate::kit::primary_button(ui, "Try again").clicked() { step = Step::Continue; }
+                        if crate::kit::primary_button(ui, "Try again").clicked() { step = Step::Retry; }
                         if crate::kit::ghost_button(ui, "Close").clicked() { step = Step::Close; }
                     }));
                 }
@@ -683,7 +776,7 @@ impl crate::App {
                         Some(crate::share::issues::FigureSend::Sending) => ("Sending your request…".to_string(), "The picture stays as it is.".to_string()),
                         Some(crate::share::issues::FigureSend::Sent(n)) => (
                             "Request sent.".to_string(),
-                            format!("It is report #{n} on your Reports page (Account, Reports). You get an email when the figure is in the catalog, and then Make editable with AI redraws this picture for you free."),
+                            format!("It is report #{n} on your Reports page (Account, Reports). You get an email when the figure is in the catalog, and then Make editable with AI redraws this picture for you free, up to 3 times."),
                         ),
                         Some(crate::share::issues::FigureSend::Kept(why)) => ("Request saved on this computer.".to_string(), format!("It is sent the next time you are signed in. The picture stays as it is. ({why})")),
                         None => ("Request saved on this computer.".to_string(), "It is sent the next time you are signed in. The picture stays as it is.".to_string()),
@@ -703,6 +796,10 @@ impl crate::App {
         let closing = m.should_close();
         match m.inner {
             Step::Continue => flow = self.start_ai_redraw(ctx, false).unwrap_or_else(|reason| Flow::Failed { reason }),
+            Step::Retry => {
+                let strong = self.ai_redraw.strong;
+                flow = self.start_ai_redraw(ctx, strong).unwrap_or_else(|reason| Flow::Failed { reason });
+            }
             Step::Stronger => flow = self.start_ai_redraw(ctx, true).unwrap_or_else(|reason| Flow::Failed { reason }),
             Step::Use => {
                 if let Flow::Fit { spec, png, .. } = &flow {
@@ -724,7 +821,9 @@ impl crate::App {
                 // the Account panel (plans and packs); the open question is set aside, unsaved edits and
                 // all, and opens again the next time its bank is on screen
                 self.ai_redraw.strong = false;
-                self.parked_draft = self.qedit.take();
+                if let Some(d) = self.qedit.take() {
+                    crate::parked::park(&mut self.parked_drafts, d);
+                }
                 self.account.open();
                 self.screen = crate::Screen::Account;
                 self.toast("Your question is kept: open its bank again to finish it.");
@@ -789,7 +888,7 @@ impl crate::App {
         let d = self.qedit.as_ref().ok_or("The question is closed.")?;
         let img = d.image.clone().ok_or("The question has no picture.")?;
         let crop = crate::store::read_media(&img.file).ok_or("The picture is missing from the store.")?;
-        let req = Request { crop, stem: d.stem.clone(), label: None, route, strong, question: d.qid.clone() };
+        let req = Request { crop, stem: d.stem.clone(), label: None, route, strong, question: d.qid.clone(), report: None };
         #[cfg(not(target_arch = "wasm32"))]
         {
             let runner = self.ai_redraw.runner.clone().unwrap_or_else(model_runner);
@@ -910,7 +1009,7 @@ mod tests {
     #[test]
     fn a_job_reports_its_outcome_and_its_time_limit_cancels_the_runner() {
         let ctx = egui::Context::default();
-        let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::OwnKey(crate::ai::AiCfg::default()), strong: false, question: None };
+        let req = Request { crop: vec![], stem: String::new(), label: None, route: Route::OwnKey(crate::ai::AiCfg::default()), strong: false, question: None, report: None };
         let quick: Runner = Arc::new(|_, _| Outcome::NoFit { reason: "none".into() });
         let job = Job::start(req.clone(), quick, None, "f".into(), &ctx);
         let mut out = None;

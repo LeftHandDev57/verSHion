@@ -201,6 +201,13 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
             Ok(id) => session = Some(id),
             Err(o) => return respond(o),
         }
+        // a figure session that may be a shipped request's free redraw: the server looks at the picture itself
+        if let Some(id) = &session {
+            let messages = body.get("messages").cloned().unwrap_or(Value::Null);
+            if let Err(o) = st.store(|s| policy::check_free_redraw(s, &who.user_id, id, &messages, now)) {
+                return respond(o);
+            }
+        }
     }
     let now = st.now();
     if let Some(over) = st.store(|s| policy::check_quota(s, &st.limits, &who.user_id, session.is_some(), now)) {
