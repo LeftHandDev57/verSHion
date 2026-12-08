@@ -72,6 +72,22 @@ Rauthy admin UI and with the tests.)
 | 7 | Sign out, sign in again each of the three ways | The same account every time; password sign-in still works. |
 | 8 | Delete a Google-created account | The account and its `rauthy_identities` row go. A Google-created account has no password, so the deletion goes through LeftHandDev re-authentication (the `feature/link-lefthanddev` work); check it. |
 
+## Do not switch passwords off yet
+
+`VERSHION_PASSWORD_LOGIN=off` (and `_UNTIL`) exist but must stay unset: you want all three ways in. A review of the
+branch on 2026-12-09 found limits of that mode that are not fixed, so it is not ready to use:
+
+- With passwords off, the admin read routes (`guard_admin` with `write = false`, for example the queue and audit) ask
+  for neither a known device nor a sudo token, so a stolen 15-minute admin access token could read applicant details.
+  A test asserts "plain reads stay plain reads", so this was chosen; the pool admin routes already ask for sudo. Making
+  reads need sudo also needs the app to prompt for it on reads, which it does not do yet.
+- The admin screen takes "passwords are off" from `GET /auth/methods`, which only the account window fetches, so an
+  admin who opens the admin screen first sees a password box that cannot work.
+- With passwords on, an account with no password (made by LeftHandDev or Google sign-in) sees "Set one by email
+  first" on the delete page, although the server would accept a fresh LeftHandDev sign-in instead.
+
+None of these matter while passwords stay on.
+
 ## Rolling back
 
 Hide or delete the provider in Rauthy's admin UI (Rauthy can hide a provider's login button while still honouring it).

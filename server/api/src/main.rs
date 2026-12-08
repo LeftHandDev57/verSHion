@@ -161,9 +161,11 @@ fn authenticator(cfg: &config::Config) -> Box<dyn ai::routes::Authenticator> {
 /// SMTP for the notices (`ADMIN_EMAIL` gets new reports, `MAIL_FROM` sends them).
 fn issues_state(cfg: &config::Config, conn: rusqlite::Connection) -> Arc<issues::IssuesState> {
     let admin: Option<Box<dyn pool::routes::PoolAdminGuard>> = match (&cfg.auth_secret, db::open(&cfg.db)) {
-        (Some(secret), Ok(c)) => auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone())
-            .ok()
-            .map(|a| Box::new(pool::authbridge::AuthBridge::new(c, Arc::new(a), Box::new(auth::router::system_now))) as Box<dyn pool::routes::PoolAdminGuard>),
+        (Some(secret), Ok(c)) => auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone()).ok().map(|mut a| {
+            // The same sign-in switches as the auth routes and the pool, so its admin guard asks for the same steps.
+            a.apply_sign_in_env(|k| std::env::var(k).ok());
+            Box::new(pool::authbridge::AuthBridge::new(c, Arc::new(a), Box::new(auth::router::system_now))) as Box<dyn pool::routes::PoolAdminGuard>
+        }),
         _ => None,
     };
     let mail = auth::smtp::MailEnv::from_lookup(|k| std::env::var(k).ok()).map_err(|e| tracing::warn!("issues: mail is off ({e})")).ok();
