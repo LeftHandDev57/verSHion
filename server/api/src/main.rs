@@ -73,7 +73,10 @@ fn pool_state(cfg: &config::Config, conn: rusqlite::Connection, auth_conn: rusql
         tracing::warn!("AUTH_SECRET is not set: the pool is not mounted");
         return None;
     };
-    let a = Arc::new(auth::config::AuthConfig::new(auth_secret, cfg.allowed_origins.clone()).map_err(|e| tracing::error!("{e}")).ok()?);
+    let mut a = auth::config::AuthConfig::new(auth_secret, cfg.allowed_origins.clone()).map_err(|e| tracing::error!("{e}")).ok()?;
+    // The pool's admin guard reads this copy, so it needs the same sign-in switches as the auth routes.
+    a.apply_sign_in_env(|k| std::env::var(k).ok());
+    let a = Arc::new(a);
     let fp = pool::fingerprint::Fingerprinter::from_root_hex(&root)?;
     let limit_hex = pool::fingerprint::derive_hash_key(secret, "rate-limit")?;
     let mut limit_key = [0u8; 32];
@@ -115,7 +118,8 @@ fn pool_state(cfg: &config::Config, conn: rusqlite::Connection, auth_conn: rusql
 /// The auth routes, when `AUTH_SECRET` is valid. Mail settings come from the process environment (SMTP_*, MAIL_*).
 fn auth_state(cfg: &config::Config, conn: rusqlite::Connection) -> Option<Arc<auth::router::AuthState>> {
     let secret = cfg.auth_secret.as_ref()?;
-    let a = auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone()).map_err(|e| tracing::error!("{e}")).ok()?;
+    let mut a = auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone()).map_err(|e| tracing::error!("{e}")).ok()?;
+    a.apply_sign_in_env(|k| std::env::var(k).ok());
     let mail = auth::smtp::MailEnv::from_lookup(|k| std::env::var(k).ok()).map_err(|e| tracing::error!("mail: {e}")).ok()?;
     if !mail.smtp && !mail.log_mode {
         tracing::warn!("SMTP is not configured: confirmation and reset mail cannot be sent");
@@ -157,9 +161,11 @@ fn authenticator(cfg: &config::Config) -> Box<dyn ai::routes::Authenticator> {
 /// SMTP for the notices (`ADMIN_EMAIL` gets new reports, `MAIL_FROM` sends them).
 fn issues_state(cfg: &config::Config, conn: rusqlite::Connection) -> Arc<issues::IssuesState> {
     let admin: Option<Box<dyn pool::routes::PoolAdminGuard>> = match (&cfg.auth_secret, db::open(&cfg.db)) {
-        (Some(secret), Ok(c)) => auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone())
-            .ok()
-            .map(|a| Box::new(pool::authbridge::AuthBridge::new(c, Arc::new(a), Box::new(auth::router::system_now))) as Box<dyn pool::routes::PoolAdminGuard>),
+        (Some(secret), Ok(c)) => auth::config::AuthConfig::new(secret, cfg.allowed_origins.clone()).ok().map(|mut a| {
+            // The same sign-in switches as the auth routes and the pool, so its admin guard asks for the same steps.
+            a.apply_sign_in_env(|k| std::env::var(k).ok());
+            Box::new(pool::authbridge::AuthBridge::new(c, Arc::new(a), Box::new(auth::router::system_now))) as Box<dyn pool::routes::PoolAdminGuard>
+        }),
         _ => None,
     };
     let mail = auth::smtp::MailEnv::from_lookup(|k| std::env::var(k).ok()).map_err(|e| tracing::warn!("issues: mail is off ({e})")).ok();

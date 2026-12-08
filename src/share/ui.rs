@@ -229,6 +229,8 @@ impl AccountUi {
             ui.spinner();
         }
         ui.add_space(6.0);
+        // How people may sign in is read once per opening, as soon as there is a server to ask.
+        m.want_methods();
         let credentials = takes_password(m.page);
         if credentials && !m.base_url().is_empty() {
             server_header(ui, m);
@@ -628,12 +630,20 @@ fn keychain_banner(ui: &mut Ui, m: &AccountModel) {
 
 fn sign_in_page(ui: &mut Ui, m: &mut AccountModel) {
     keychain_banner(ui, m);
-    if super::rauthy::enabled() {
+    let passwords = m.password_login();
+    if m.lefthanddev_offered() {
+        if !passwords {
+            para(ui, "Sign in with your LeftHandDev account. If you are new, the same button creates your account.");
+        }
         actions(ui, m.busy(), |ui| {
             if pageshell::primary(ui, "Sign in with LeftHandDev").clicked() {
                 m.submit_rauthy_sign_in();
             }
         });
+    }
+    // The server has switched passwords off: the button above is the only way in.
+    if !passwords {
+        return;
     }
     let mut go = field(ui, "Email", &mut m.forms.email, "share_email", false, "you@school.org");
     go |= field(ui, "Password", &mut m.forms.password, "share_pw", true, "");
@@ -974,6 +984,11 @@ fn status_page(ui: &mut Ui, m: &mut AccountModel, in_page: bool, delete_link: bo
     } else if !(in_page && matches!(me.status, Status::Pending)) {
         status_box(ui, m, &me);
     }
+    // A password account whose LeftHandDev address is another one can join the two (an administrator is linked by hand).
+    if m.password_login() && m.lefthanddev_offered() && !me.linked && !me.is_admin() {
+        link_box(ui, m);
+        ui.add_space(10.0);
+    }
     ui.add_space(10.0);
     credits_block(ui, m);
     actions(ui, m.busy(), |ui| {
@@ -1007,6 +1022,32 @@ fn status_page(ui: &mut Ui, m: &mut AccountModel, in_page: bool, delete_link: bo
     if delete_link && kit::danger_text_button(ui, "Delete account…").clicked() {
         m.go(Page::Delete);
     }
+}
+
+/// "Link LeftHandDev": the password again, then LeftHandDev asks the person to sign in once more.
+fn link_box(ui: &mut Ui, m: &mut AccountModel) {
+    kit::card().inner_margin(Margin::same(14)).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
+        ui.label(theme::serif("Link LeftHandDev").size(17.0));
+        ui.add(
+            egui::Label::new(
+                theme::muted(
+                    "If your LeftHandDev account uses a different email than this one, link them here. Enter your password, \
+                     then sign in with LeftHandDev when asked. After that, either one signs you in to this account.",
+                )
+                .size(12.5),
+            )
+            .wrap(),
+        );
+        let go = field(ui, "Password", &mut m.forms.password, "share_link_pw", true, "");
+        let mut press = false;
+        actions(ui, m.busy(), |ui| {
+            press = pageshell::primary(ui, "Link LeftHandDev").clicked();
+        });
+        if go || press {
+            m.submit_link_lhd();
+        }
+    });
 }
 
 /// What an administrator needs to approve a teacher, asked once of a pending account that arrived without it: the same three
@@ -1199,15 +1240,20 @@ fn delete_page(ui: &mut Ui, m: &mut AccountModel) {
          on this device is not touched.",
     );
     ui.checkbox(&mut m.forms.delete_ack, "Yes, delete my account");
-    field(ui, "Password", &mut m.forms.password, "share_pw", true, "");
-    // An account made by signing in with LeftHandDev has no password to type. The reset-by-email page sets one (it is
-    // the same proof of the mailbox a reset always takes), and then this page works as it does for everyone.
-    ui.horizontal_wrapped(|ui| {
-        ui.label(theme::muted("Signed in with LeftHandDev and never set a password?").size(12.5));
-        if link(ui, "Set one by email first") {
-            m.set_password_by_email();
-        }
-    });
+    if m.password_login() {
+        field(ui, "Password", &mut m.forms.password, "share_pw", true, "");
+        // An account made by signing in with LeftHandDev has no password to type. The reset-by-email page sets one (it is
+        // the same proof of the mailbox a reset always takes), and then this page works as it does for everyone.
+        ui.horizontal_wrapped(|ui| {
+            ui.label(theme::muted("Signed in with LeftHandDev and never set a password?").size(12.5));
+            if link(ui, "Set one by email first") {
+                m.set_password_by_email();
+            }
+        });
+    } else {
+        // The server has switched passwords off: LeftHandDev is the proof, once more.
+        para(ui, "You will be asked to sign in with LeftHandDev once more to confirm it is you.");
+    }
     let (mut go, mut back) = (false, false);
     actions(ui, m.busy(), |ui| {
         go = ui
@@ -1244,6 +1290,7 @@ mod alpha_note_tests {
                 school: "S".into(),
                 status: super::api::Status::Approved,
                 trust: "teacher".into(),
+                linked: false,
             });
         }
         let mut first = true;
@@ -1284,6 +1331,7 @@ mod alpha_note_tests {
             school: school.into(),
             status,
             trust: "pending".into(),
+            linked: false,
         };
         let shows = |m: super::api::Me| {
             let mut h = harness(Page::Status, true);
@@ -1309,6 +1357,38 @@ mod alpha_note_tests {
         h.run();
         assert_eq!(h.state().model.page, Page::Forgot);
         assert_eq!(h.state().model.forms.email, "t@school.org");
+    }
+
+    /// With passwords off the sign-in page is the LeftHandDev button and nothing else: no email or password box, no sign-up,
+    /// no reset. While the server's answer is unknown (or it says passwords are on) the page is what it always was.
+    #[test]
+    fn sign_in_page_is_only_the_leftanddev_button_when_the_server_switched_passwords_off() {
+        let shown = |methods: Option<super::api::Methods>| {
+            let mut h = harness(Page::SignIn, false);
+            h.state_mut().model.trusted = true;
+            h.state_mut().model.methods = methods;
+            h.run();
+            let has = |l: &str| h.query_by_label_contains(l).is_some();
+            (has("Sign in with LeftHandDev"), has("Forgot your password?"), has("Create an account"), has("I have a link from an email"), h.query_all_by_label("Password").count() > 0)
+        };
+        let m = |password, lefthanddev| Some(super::api::Methods { password, lefthanddev });
+        assert_eq!(shown(m(false, true)), (true, false, false, false, false), "passwords off: the button only");
+        assert_eq!(shown(m(true, true)), (true, true, true, true, true), "on: the button joins the form");
+        assert_eq!(shown(None), (false, true, true, true, true), "unknown: as before this change");
+        assert_eq!(shown(m(true, false)), (false, true, true, true, true), "on and no LeftHandDev: as before");
+    }
+
+    #[test]
+    fn delete_page_never_asks_for_a_password_when_passwords_are_off() {
+        let shown = |password: bool| {
+            let mut h = harness(Page::Delete, true);
+            h.state_mut().model.trusted = true;
+            h.state_mut().model.methods = Some(super::api::Methods { password, lefthanddev: true });
+            h.run();
+            (h.query_all_by_label("Password").count() > 0, h.query_by_label_contains("never set a password").is_some(), h.query_by_label_contains("sign in with LeftHandDev once more").is_some())
+        };
+        assert_eq!(shown(false), (false, false, true));
+        assert_eq!(shown(true), (true, true, false), "on: the password box and the hint, as before");
     }
 
     /// Connect is unavailable while the address box is empty, with the reason under the field, and
