@@ -53,12 +53,12 @@ impl Service {
 
     /// Credits charged for a session of `pages` pages (0 for services that take none), before the
     /// monthly free tier (owner's prices, 2026-12-04: import a credit a page, a redraw 2; the stronger
-    /// model's redraw 5, 2026-12-06).
+    /// model's redraw 5 on 2026-12-06 and 6 on 2026-12-09, with a dollar cap on its session).
     pub fn credits(self, pages: i64) -> i64 {
         match self {
             Service::Import | Service::Handwriting => pages,
             Service::Figure => 2,
-            Service::FigureStrong => 5,
+            Service::FigureStrong => 6,
             Service::Alternatives | Service::AnswerKey | Service::Question => 1,
             Service::Grade => 3,
         }
@@ -238,18 +238,18 @@ mod tests {
     #[test]
     fn the_owners_prices_and_the_free_tier() {
         assert_eq!((Service::Import.credits(1), Service::Import.credits(7)), (1, 7), "a credit a page");
-        assert_eq!((Service::Figure.credits(0), Service::FigureStrong.credits(0)), (2, 5));
+        assert_eq!((Service::Figure.credits(0), Service::FigureStrong.credits(0)), (2, 6));
         assert_eq!(Service::Import.free_units_wanted(5), 5);
         assert_eq!(Service::Figure.free_units_wanted(0), 1);
         assert_eq!(Service::FigureStrong.free_units_wanted(0), 0, "the stronger model is never free");
         assert_eq!(Service::Import.credits_after_free(5, 3), 2, "free pages first, then a credit a page");
         assert_eq!(Service::Figure.credits_after_free(0, 1), 0);
         assert_eq!(Service::Figure.credits_after_free(0, 0), 2);
-        assert_eq!(Service::FigureStrong.credits_after_free(0, 0), 5);
+        assert_eq!(Service::FigureStrong.credits_after_free(0, 0), 6);
         assert!(Service::Figure.reports_outcome() && Service::FigureStrong.reports_outcome() && !Service::Import.reports_outcome());
         let d = describe_services();
         assert_eq!((&d["import"]["credits"], &d["import"]["per_page"]), (&serde_json::json!(1), &serde_json::json!(true)));
-        assert_eq!((&d["figure"]["credits"], &d["figure_strong"]["credits"]), (&serde_json::json!(2), &serde_json::json!(5)));
+        assert_eq!((&d["figure"]["credits"], &d["figure_strong"]["credits"]), (&serde_json::json!(2), &serde_json::json!(6)));
     }
 
     #[test]

@@ -33,6 +33,9 @@ pub struct Limits {
     pub import_calls_extra: i64,
     /// An import session's tokens (in + out) per page, sized to a crop-only page.
     pub import_tokens_per_page: i64,
+    /// What one stronger-model redraw session may cost in US dollars, as billed (owner, 2026-12-09). Sized to
+    /// the 6 credits it is charged (20 to 24 cents), with the average session at 10 to 12 cents.
+    pub figure_strong_usd: f64,
 }
 
 /// The defaults (2026-12-07), from the measured Haiku crop-only import runs. A page averages about 4 calls and
@@ -43,6 +46,10 @@ pub struct Limits {
 pub const IMPORT_CALLS_PER_PAGE: i64 = 8;
 pub const IMPORT_CALLS_EXTRA: i64 = 2;
 pub const IMPORT_TOKENS_PER_PAGE: i64 = 150_000;
+/// The dollar cap on one stronger-model redraw session. Measured Sonnet redraws averaged 10 to 12 cents but
+/// reached 42.5 cents; 25 cents keeps the usual session whole and cuts the tail, over the 20 to 24 cents a
+/// session is charged (a session may overshoot by its last call).
+pub const FIGURE_STRONG_USD: f64 = 0.25;
 
 impl Limits {
     /// (model calls, tokens) an import session of `pages` pages may use.
@@ -69,6 +76,7 @@ impl Default for Limits {
             max_image_bytes: 4 * 1024 * 1024, max_out_tokens: 8192, chat_per_hour: 120, import_per_day: 20, daily_usd: 5.0, max_pages: 20,
             free_import_pages_month: 20, free_redraws_month: 3, refunds_per_day: 5, trial_credits: 40, trial_days: 30, plans: default_plans(),
             import_calls_per_page: IMPORT_CALLS_PER_PAGE, import_calls_extra: IMPORT_CALLS_EXTRA, import_tokens_per_page: IMPORT_TOKENS_PER_PAGE,
+            figure_strong_usd: FIGURE_STRONG_USD,
         }
     }
 }
@@ -92,7 +100,8 @@ pub const OUTCOME_WINDOW_MS: i64 = 45 * 60_000;
 /// and each chat turn's pictures are fingerprinted by the server (`fingerprint`) and checked in the same step as
 /// the call is taken (`AiStore::take_turn`): the first turn decides, a free session must keep showing the crop.
 const NOT_SHIPPED: &str = "This picture is not one of your shipped figure requests, so its redraw needs credits.";
-const IMPORT_BUDGET_USED: &str = "This import's AI budget for these pages is used up. Convert any pages left in a new import.";
+const REDRAW_BUDGET_USED: &str = "This stronger redraw has used its AI budget without a fit. A redraw that does not fit is not charged.";
+const IMPORT_BUDGET_USED: &str ="This import's AI budget for these pages is used up. Convert any pages left in a new import.";
 
 #[derive(Debug, PartialEq)]
 pub struct Outcome {
@@ -459,6 +468,7 @@ pub fn take_turn(store: &mut AiStore, user: &str, given: Option<&Value>, turn: &
     match store.take_turn(id, user, turn, now) {
         Ok(Ok(taken)) => Ok((id.to_string(), taken)),
         Ok(Err(TurnRefused::ImportBudget)) => Err(Outcome::err(402, "import_budget_used", IMPORT_BUDGET_USED)),
+        Ok(Err(TurnRefused::RedrawBudget)) => Err(Outcome::err(402, "redraw_budget_used", REDRAW_BUDGET_USED)),
         Ok(Err(TurnRefused::NotShipped)) => Err(Outcome::err(402, "insufficient_credits", &format!("{} {NOT_SHIPPED}", vershion_ai_core::OUT_OF_CREDITS))),
         Ok(Err(TurnRefused::Exhausted)) => Err(Outcome::err(402, "session_exhausted", "This AI session has ended or used its calls. Start the service again.")),
         Err(_) => {
@@ -541,20 +551,49 @@ mod tests {
     }
 
     #[test]
-    fn redraws_cost_two_and_the_stronger_model_five_from_the_buckets() {
+    fn redraws_cost_two_and_the_stronger_model_six_from_the_buckets() {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = u("u1");
-        assert_eq!(svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["needed"], 5, "the stronger model is never free");
+        assert_eq!(svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["needed"], 6, "the stronger model is never free");
         buy(&mut s, "u1", 10);
         let o = svc(&mut s, &w, json!({ "service": "figure_strong" }), T);
-        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["refund_on_no_fit"]), (&json!(5), &json!(5), &json!(true)));
+        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["refund_on_no_fit"]), (&json!(6), &json!(6), &json!(true)));
         for _ in 0..3 {
             svc(&mut s, &w, json!({ "service": "figure" }), T);
         }
         let o = svc(&mut s, &w, json!({ "service": "figure" }), T);
-        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["purchased"]), (&json!(2), &json!(2), &json!(3)));
-        assert_eq!(balance(&mut s, &lim(), &w, T).body["packs"], 3);
+        assert_eq!((&o.body["credits"], &o.body["paid"], &o.body["purchased"]), (&json!(2), &json!(2), &json!(2)));
+        assert_eq!(balance(&mut s, &lim(), &w, T).body["packs"], 2);
+    }
+
+    /// Owner, 2026-12-09: a stronger-model redraw is charged 6 credits (20 to 24 cents) and its session stops
+    /// once the upstream has billed its dollar cap, so a long retry loop cannot cost 40 cents against that.
+    /// A plain redraw, or a turn that names no cap, is not stopped by it.
+    #[test]
+    fn a_stronger_redraw_stops_at_its_dollar_cap() {
+        let mut c = conn();
+        let mut s = AiStore::new(&mut c);
+        let w = teacher(&mut s, "u1", T);
+        let capped = |s: &mut AiStore, id: &Value, at: i64| take_turn(s, "u1", Some(id), &Turn { input_tokens: 1_000, max_tokens: 1_000, cost_cap_usd: Some(0.25), ..Default::default() }, at);
+        let bill = |s: &mut AiStore, id: &Value, usd: f64, at: i64| {
+            s.record("u1", &super::super::store::Usage { kind: "chat", in_tokens: 1.0, out_tokens: 1.0, cost_usd: usd, session: id.as_str() }, at).unwrap();
+        };
+        let strong = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
+        assert!(capped(&mut s, &strong, T + 1).is_ok());
+        bill(&mut s, &strong, 0.12, T + 2);
+        assert!(capped(&mut s, &strong, T + 3).is_ok(), "an average session (about 12 cents) is not touched");
+        bill(&mut s, &strong, 0.14, T + 4);
+        let refused = capped(&mut s, &strong, T + 5).unwrap_err();
+        assert_eq!((refused.status, refused.body["error"]["code"].as_str()), (402, Some("redraw_budget_used")));
+        // the same spend on a plain redraw, or with no cap named, does not stop a session
+        let plain = svc(&mut s, &w, json!({ "service": "figure" }), T).body["session"].clone();
+        bill(&mut s, &plain, 0.90, T + 6);
+        assert!(capped(&mut s, &plain, T + 7).is_ok());
+        let open = |s: &mut AiStore, id: &Value, cap: Option<f64>| take_turn(s, "u1", Some(id), &Turn { input_tokens: 1_000, max_tokens: 1_000, cost_cap_usd: cap, ..Default::default() }, T + 8);
+        assert!(open(&mut s, &strong, None).is_ok() && open(&mut s, &strong, Some(0.0)).is_ok(), "no cap, no stop");
+        // the limit is configurable and defaults to 25 cents
+        assert_eq!(Limits::default().figure_strong_usd, 0.25);
     }
 
     /// Review finding 8: a refunded redraw paid partly from the first-month credits and partly from packs says the
@@ -564,22 +603,22 @@ mod tests {
         let mut c = conn();
         let mut s = AiStore::new(&mut c);
         let w = teacher(&mut s, "u1", MON);
-        // spend the first-month credits down to 2, then a 5-credit stronger redraw takes 2 of them and 3 pack credits
-        buy(&mut s, "u1", 3);
+        // spend the first-month credits down to 2, then a 6-credit stronger redraw takes 2 of them and 4 pack credits
+        buy(&mut s, "u1", 4);
         s.exec_for_test(&format!("INSERT INTO ai_sessions (id, principal, service, credits, paid_credits, calls_allowed, created_at, expires_at, trial_credits, calls_ok) VALUES ('{}', 'u1', 'import', 38, 0, 1, {T}, {}, 38, 1)", "a".repeat(32), T + HOUR_MS));
         let o = svc(&mut s, &w, json!({ "service": "figure_strong" }), T);
-        assert_eq!((&o.body["trial"], &o.body["paid"]), (&json!(2), &json!(3)), "{}", o.body);
+        assert_eq!((&o.body["trial"], &o.body["paid"]), (&json!(2), &json!(4)), "{}", o.body);
         let r = report(&mut s, &w, &o.body["session"], "no_fit", T + 1);
-        assert_eq!((&r.body["credits"], &r.body["trial"], &r.body["plan"], &r.body["paid"]), (&json!(5), &json!(2), &json!(0), &json!(3)), "{}", r.body);
+        assert_eq!((&r.body["credits"], &r.body["trial"], &r.body["plan"], &r.body["paid"]), (&json!(6), &json!(2), &json!(0), &json!(4)), "{}", r.body);
         assert_eq!(s.trial("u1", T + 2).unwrap().unwrap().left, 2, "the first-month part is back too");
-        assert_eq!(s.purchased_balance("u1").unwrap(), 3);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 4);
     }
 
     fn turn_of(pictures: &[&image::RgbImage]) -> Turn {
         use crate::ai::fingerprint::{fingerprint, tests::png};
         // as the app sends a crop: enlarged x3 with nearest-neighbour sampling, re-encoded
         let big = |img: &image::RgbImage| png(&image::imageops::resize(img, img.width() * 3, img.height() * 3, image::imageops::FilterType::Nearest));
-        Turn { fingerprints: pictures.iter().map(|p| fingerprint(&big(p)).unwrap_or_else(|| "none".into())).collect(), input_tokens: 2000, max_tokens: 1000 }
+        Turn { fingerprints: pictures.iter().map(|p| fingerprint(&big(p)).unwrap_or_else(|| "none".into())).collect(), input_tokens: 2000, max_tokens: 1000, ..Default::default() }
     }
 
     fn shipped_world(c: &mut Connection) -> AiStore<'_> {
@@ -788,9 +827,9 @@ mod tests {
         let w = u("u1");
         buy(&mut s, "u1", 8);
         let strong = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
-        assert_eq!(s.purchased_balance("u1").unwrap(), 3);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 2);
         let r = report(&mut s, &w, &strong, "no_fit", T + 1);
-        assert_eq!((&r.body["refunded"], &r.body["credits"], &r.body["purchased"]), (&json!(true), &json!(5), &json!(8)));
+        assert_eq!((&r.body["refunded"], &r.body["credits"], &r.body["purchased"]), (&json!(true), &json!(6), &json!(8)));
         assert_eq!(report(&mut s, &w, &strong, "no_fit", T + 2).status, 409, "at most once");
         assert_eq!(report(&mut s, &w, &strong, "fit", T + 2).status, 409, "and not changed afterwards");
         assert_eq!(s.purchased_balance("u1").unwrap(), 8);
@@ -803,7 +842,7 @@ mod tests {
         let fit = svc(&mut s, &w, json!({ "service": "figure_strong" }), T).body["session"].clone();
         let r = report(&mut s, &w, &fit, "fit", T + 4);
         assert_eq!((&r.body["recorded"], &r.body["refunded"]), (&json!(true), &json!(false)));
-        assert_eq!(s.purchased_balance("u1").unwrap(), 3);
+        assert_eq!(s.purchased_balance("u1").unwrap(), 2);
         // only that session, only its owner, only redraws, only in time, only known outcomes
         let other = svc(&mut s, &u("u2"), json!({ "service": "figure" }), T).body["session"].clone();
         assert_eq!(report(&mut s, &w, &other, "no_fit", T + 5).status, 409, "another account's session");
@@ -829,7 +868,7 @@ mod tests {
         }
         assert_eq!(results.iter().map(|b| b["refunded"].clone()).collect::<Vec<_>>(), [json!(true), json!(true), json!(false)]);
         assert_eq!(results[2]["limited"], true);
-        assert_eq!(s.purchased_balance("u1").unwrap(), 100 - 5, "the third no fit was charged");
+        assert_eq!(s.purchased_balance("u1").unwrap(), 100 - 6, "the third no fit was charged");
         let id = start_service(&mut s, &l, &json!({ "service": "figure_strong" }), &w, true, T + DAY_MS).body["session"].clone();
         assert_eq!(report_outcome(&mut s, &l, &json!({ "session": id, "outcome": "no_fit" }), &w, T + DAY_MS + 1).body["refunded"], true, "a new day");
     }

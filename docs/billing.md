@@ -14,12 +14,13 @@ Local or bring-your-own-key AI spends no verSHion credits.
 |---|---|---|
 | Import / Convert (`import`) | 1 per page | Up to 20 pages a session. One session covers all pages of a Convert, with its retries and figure fitting. |
 | Make editable with AI (`figure`) | 2 | One redraw. Not charged when the app reports it did not fit. |
-| Try a stronger model (`figure_strong`) | 5 | The same redraw on the stronger model. Not charged on no fit. |
+| Try a stronger model (`figure_strong`) | 6 | The same redraw on the stronger model. Not charged on no fit. Its session stops once the upstream has billed 25 cents (`AI_FIGURE_STRONG_USD`). |
 | Handwriting | 1 per page | Up to 20 pages. |
 | Alternatives, answer key, D.A.D. question | 1 each | |
 | Grade | 3 | Up to 40 pages. |
 
-Owner's prices: import and redraw set 2026-12-04, stronger redraw 2026-12-06.
+Owner's prices: import and redraw set 2026-12-04, stronger redraw 5 credits on 2026-12-06, raised to 6 with a
+25 cent session cap on 2026-12-09.
 
 ## What is free
 
@@ -72,6 +73,10 @@ The server gives each import session a budget, sized from measured crop-only run
   budgeted separately.
 - Other services get fixed call allowances (`Service::calls`), and every session expires (`Service::ttl_ms`).
 - Chat turns are taken atomically with the session's budget, and import tokens are reserved before a call.
+- A stronger-model redraw session stops when the cost the upstream billed for its earlier turns reaches
+  `AI_FIGURE_STRONG_USD` (default $0.25). The check runs before each turn, so a session can overshoot by its last
+  call. A refused turn answers `redraw_budget_used`; the app then reports the redraw as not fit or failed, and the
+  charge is given back (inside the daily refund limit).
 - A day's total upstream spend is capped by `AI_DAILY_USD` for the whole key.
 
 ## Refunds of unused work
@@ -110,7 +115,7 @@ request does not charge twice.
 | `STRIPE_PORTAL_CONFIGURATION` | var | `bpc_...`, a portal configuration whose plan changes invoice at once |
 | `BILLING_RETURN_URL` / `APP_URL` | var | where Checkout and the portal send the teacher back |
 | `AI_FREE_IMPORT_PAGES_MONTH`, `AI_FREE_REDRAWS_MONTH`, `AI_TRIAL_CREDITS`, `AI_TRIAL_DAYS`, `AI_REFUNDS_PER_DAY` | var | the free tier, first month and refund limit |
-| `AI_IMPORT_CALLS_PER_PAGE`, `AI_IMPORT_CALLS_EXTRA`, `AI_IMPORT_TOKENS_PER_PAGE`, `AI_DAILY_USD` | var | the cost guard |
+| `AI_IMPORT_CALLS_PER_PAGE`, `AI_IMPORT_CALLS_EXTRA`, `AI_IMPORT_TOKENS_PER_PAGE`, `AI_FIGURE_STRONG_USD`, `AI_DAILY_USD` | var | the cost guard |
 
 Stripe dashboard: a webhook endpoint `https://<api>/billing/webhook` for the events listed above. Use test mode
 first. Before the page goes live set `api-base` in `credits.html` and the API origin in `server/web/_headers`,
@@ -129,13 +134,15 @@ from the cheap-import harness (Haiku 5.5, crop-only, CheaperInference billing) a
 |---|---|---|---|
 | Import page | about 0.7 to 1.4 cents (runs: $0.0068 and $0.0088 a page; the convert step bills $0 in one run) | 1 credit, 3.4 to 4 cents | 3 to 4 times |
 | Redraw, `inkling-2-small` | $0.024 to $0.025 a figure | 2 credits, 7 to 8 cents | about 3 times |
-| Stronger redraw, `claude-sonnet-5.5` | about 9.5 cents a figure on real crops, 11.7 cents on average in an earlier run, 42.5 cents at worst | 5 credits, 17 to 20 cents | about 1.5 times on average, a loss at the tail |
+| Stronger redraw, `claude-sonnet-5.5` | about 9.5 cents a figure on real crops, 11.7 cents on average in an earlier run, 42.5 cents at worst | 6 credits, 20 to 24 cents | about 2 times on average; the 25 cent session cap cuts the 42.5 cent tail to about 25 cents plus one call |
 
 - A credit is 4.0 cents on plan A and 3.4 cents on plan B. Stripe takes 2.9% plus 30 cents, about 9% of a $5
   purchase.
 - A user who spends the whole monthly free tier (20 import pages, 3 redraws) costs about 26 cents.
-- The token budget (150k a page) bounds imports only. Redraw sessions are bounded by their call count (40),
-  not by tokens or dollars.
+- The token budget (150k a page) bounds imports only. Redraw sessions are bounded by their call count (40); a
+  stronger redraw also by its dollar cap. The plain redraw (about 2.5 cents) has no dollar cap.
+- The 25 cent cap is sized from the measured averages, not from a token count: no per-session token figure for
+  Sonnet redraws was measured. Check `ai_usage` after launch for sessions that hit it.
 
 ## Still to decide before charging real money
 

@@ -202,7 +202,7 @@ async fn chat<T: Transport + Send + Sync + 'static>(State(st): State<Arc<AiState
     let mut reserved = 0;
     if who.credited && st.credits {
         let now = st.now();
-        let turn = Turn { fingerprints: fingerprint::of_turn(&messages), input_tokens: fingerprint::estimate_input_tokens(&messages), max_tokens };
+        let turn = Turn { fingerprints: fingerprint::of_turn(&messages), input_tokens: fingerprint::estimate_input_tokens(&messages), max_tokens, cost_cap_usd: Some(st.limits.figure_strong_usd) };
         match st.store(|s| policy::take_turn(s, &who.user_id, body.get("session"), &turn, now)) {
             Ok((id, taken)) => {
                 session = Some(id);
@@ -641,7 +641,7 @@ mod tests {
         let u1 = [("x-user", "u1")];
         w.st.store(|s| s.ledger("u1", 10, "purchase", "cs_1", MON, None).unwrap());
         let (s, strong, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "figure_strong" })), &u1).await;
-        assert_eq!((s, &strong["credits"], &strong["paid"]), (200, &json!(5), &json!(5)));
+        assert_eq!((s, &strong["credits"], &strong["paid"]), (200, &json!(6), &json!(6)));
         let session = strong["session"].as_str().unwrap().to_string();
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await.0, 200);
         let (_, import, _) = w.send("POST", AI_SERVICE_PATH, Some(json!({ "service": "import", "pages": 2 })), &u1).await;
@@ -651,16 +651,16 @@ mod tests {
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": hw["session"] }), &u1).await.0, 200);
         let models: Vec<String> = w.st.transport.seen.lock().unwrap().iter().map(|b| b["model"].as_str().unwrap_or("").to_string()).collect();
         assert_eq!(models, ["sonnet-m", "haiku-m", "or/test-model"], "each service on its model; others on the upstream's");
-        // the app reports a no fit: the 5 credits come back once, and the session is closed
+        // the app reports a no fit: the 6 credits come back once, and the session is closed
         let (s, r, _) = w.send("POST", AI_OUTCOME_PATH, Some(json!({ "session": session, "outcome": "no_fit" })), &u1).await;
-        assert_eq!((s, &r["refunded"], &r["credits"]), (200, &json!(true), &json!(5)));
+        assert_eq!((s, &r["refunded"], &r["credits"]), (200, &json!(true), &json!(6)));
         assert_eq!(w.send("POST", AI_OUTCOME_PATH, Some(json!({ "session": session, "outcome": "no_fit" })), &u1).await.0, 409);
         assert_eq!(w.chat(json!({ "messages": say()["messages"], "session": session }), &u1).await.0, 402, "closed");
-        assert_eq!(w.st.store(|s| s.purchased_balance("u1").unwrap()), 9, "the 5 back; the handwriting page stays paid");
+        assert_eq!(w.st.store(|s| s.purchased_balance("u1").unwrap()), 9, "the 6 back; the handwriting page stays paid");
         let (_, bal, _) = w.send("GET", AI_CREDITS_PATH, None, &u1).await;
         assert_eq!(bal["free_month"]["import_pages"]["left"], 18);
         assert_eq!(bal["free_month"]["redraws"]["left"], 3);
-        assert_eq!(bal["services"]["figure_strong"]["credits"], 5);
+        assert_eq!(bal["services"]["figure_strong"]["credits"], 6);
     }
 
     #[tokio::test]

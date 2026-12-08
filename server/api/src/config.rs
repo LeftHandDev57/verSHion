@@ -83,6 +83,9 @@ impl Config {
         if let Some(n) = pos_num(get("AI_DAILY_USD")) {
             limits.daily_usd = n;
         }
+        if let Some(n) = pos_num(get("AI_FIGURE_STRONG_USD")) {
+            limits.figure_strong_usd = n;
+        }
         if let Some(n) = nonneg_int(get("AI_FREE_IMPORT_PAGES_MONTH")) {
             limits.free_import_pages_month = n;
         }
@@ -333,6 +336,9 @@ mod tests {
         assert_eq!(c.limits.chat_per_hour, 7);
         assert_eq!((c.limits.import_per_day, c.limits.trial_days, c.limits.max_pages), (d.import_per_day, d.trial_days, d.max_pages));
         assert_eq!((c.limits.daily_usd, c.job_ttl_ms), (0.25, 24 * 3_600_000));
+        assert_eq!(d.figure_strong_usd, 0.25);
+        assert_eq!(cfg(&[("AI_FIGURE_STRONG_USD", "0.4")]).limits.figure_strong_usd, 0.4);
+        assert_eq!(cfg(&[("AI_FIGURE_STRONG_USD", "-1")]).limits.figure_strong_usd, d.figure_strong_usd, "nonsense keeps the default");
         assert_eq!(cfg(&[("AI_DAILY_USD", "NaN")]).limits.daily_usd, d.daily_usd);
         assert_eq!(cfg(&[("AI_DAILY_USD", "inf")]).limits.daily_usd, d.daily_usd);
     }
