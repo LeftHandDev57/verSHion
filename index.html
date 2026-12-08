@@ -7,12 +7,12 @@
   <link data-trunk rel="icon" href="assets/icons/favicon.ico" sizes="48x48" />
   <link data-trunk rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml" />
   <link data-trunk rel="copy-file" href="assets/icons/apple-touch-icon.png" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link data-trunk rel="copy-file" href="assets/icons/site.webmanifest" />
   <link data-trunk rel="copy-file" href="assets/icons/icon-192.png" />
   <link data-trunk rel="copy-file" href="assets/icons/icon-512.png" />
   <link data-trunk rel="copy-file" href="assets/icons/icon-maskable-512.png" />
-  <link rel="manifest" href="site.webmanifest" />
+  <link rel="manifest" href="/site.webmanifest" />
   <meta name="theme-color" content="#234839" />
   <link data-trunk rel="copy-file" href="assets/loading-logo.svg" />
   <link data-trunk rel="copy-dir" href="assets/help" data-target-path="help" />
@@ -20,26 +20,26 @@
   <!-- The contact page (the shared Left Hand Dev form), served at /contact/ beside the app. -->
   <link data-trunk rel="copy-dir" href="server/web/contact" data-target-path="contact" />
   <link data-trunk rel="copy-dir" href="server/web/rauthy" data-target-path="account/rauthy" />
-  <script src="account/rauthy/sign-in.js"></script>
+  <script src="/account/rauthy/sign-in.js"></script>
   <!-- Faces the wasm does not compile in (src/fonts.rs, `fetch`): fetched before the app starts,
        preloaded so they download alongside the wasm. Keep in step with src/fonts.rs (a test checks). -->
   <link data-trunk rel="copy-dir" href="assets/fonts" data-target-path="fonts" />
-  <link rel="preload" href="fonts/SourceSans3-Regular.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/SourceSerif4-Semibold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/SourceSans3-It.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/SourceSans3-Semibold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/SourceSans3-Bold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/LiberationMono-Regular.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/LiberationSans-Regular.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/LiberationSans-Bold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/LiberationSerif-Regular.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/LiberationSerif-Italic.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/LiberationSerif-Bold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/NotoSans-Regular.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/NotoSans-Medium.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/NotoSans-SemiBold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/NotoSans-Bold.ttf" as="fetch" crossorigin />
-  <link rel="preload" href="fonts/NotoSans-ExtraBold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/SourceSans3-Regular.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/SourceSerif4-Semibold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/SourceSans3-It.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/SourceSans3-Semibold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/SourceSans3-Bold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/LiberationMono-Regular.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/LiberationSans-Regular.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/LiberationSans-Bold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/LiberationSerif-Regular.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/LiberationSerif-Italic.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/LiberationSerif-Bold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/NotoSans-Regular.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/NotoSans-Medium.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/NotoSans-SemiBold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/NotoSans-Bold.ttf" as="fetch" crossorigin />
+  <link rel="preload" href="/fonts/NotoSans-ExtraBold.ttf" as="fetch" crossorigin />
   <!-- D.A.D: the question engine (IMathAS on PHP compiled to WebAssembly), built by engine/browser/build.sh.
        Its client defines window.dadEngine; the engine itself downloads only when first used. -->
   <link data-trunk rel="copy-dir" href="engine/browser/dist" data-target-path="engine" />
@@ -126,7 +126,7 @@
 <body>
   <div id="vershion_loading">
     <div>
-      <img src="loading-logo.svg" alt="Loading verSHion" />
+      <img src="/loading-logo.svg" alt="Loading verSHion" />
       <progress id="dad-startup-progress" max="100" value="0" aria-label="verSHion startup"></progress>
       <p><span id="vershion_loading_status" role="status">Downloading the browser app</span> <span id="dad-startup-percent" aria-hidden="true">0%</span></p>
       <p id="dad-startup-detail">Getting the app code and fonts your browser needs to open verSHion.</p>
