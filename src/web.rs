@@ -106,7 +106,7 @@ fn fetch_fonts() -> impl std::future::Future<Output = Vec<(Face, Vec<u8>)>> {
     for face in faces {
         let got = got.clone();
         pending.push(&wasm_bindgen_futures::future_to_promise(async move {
-            let url = format!("fonts/{}", face.file());
+            let url = format!("/fonts/{}", face.file());
             match fetch_bytes(&url).await {
                 Ok(bytes) => got.borrow_mut().push((face, bytes)),
                 Err(e) => log::warn!("verSHion: font {url} not loaded ({e})"),

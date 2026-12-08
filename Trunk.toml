@@ -1,7 +1,10 @@
 [build]
 target = "index.html"
 dist = "dist/web"
-public_url = "./"
+# Absolute: the app also serves deep links (/account/verify, /account/reset, /account/enrol) and a
+# relative base would resolve the JS, wasm and manifest under /account/, where the SPA fallback
+# answers with index.html (integrity failure, manifest syntax error). See docs/phase1-progress.md.
+public_url = "/"
 filehash = true
 
 [serve]
