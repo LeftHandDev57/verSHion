@@ -95,6 +95,9 @@ pub struct Turn {
     pub input_tokens: i64,
     /// The reply's ceiling the client asked for (already clamped to the server's cap).
     pub max_tokens: i64,
+    /// What a stronger-model redraw session may cost in all, in US dollars as the upstream billed its earlier
+    /// turns (None or 0: no cap). Applies to the `figure_strong` service only.
+    pub cost_cap_usd: Option<f64>,
 }
 
 /// A turn let through: the tokens reserved for it and the reply's ceiling, clamped to the token budget left.
@@ -111,6 +114,8 @@ pub enum TurnRefused {
     Exhausted,
     /// A live import session's calls or tokens are used up.
     ImportBudget,
+    /// A live stronger-model redraw session has already cost its dollar cap.
+    RedrawBudget,
     /// A free-redraw session whose picture is not (or no longer) the shipped crop, or an unpaid one refused.
     NotShipped,
 }
@@ -592,6 +597,16 @@ impl<'a> AiStore<'a> {
         let over_budget = |used: i64| service == "import" && live && (calls_used >= calls_allowed || tokens_allowed.is_some_and(|t| used >= t));
         if calls_used >= calls_allowed {
             return Ok(Err(if over_budget(tokens_used) { TurnRefused::ImportBudget } else { TurnRefused::Exhausted }));
+        }
+        // a stronger-model redraw stops once its turns' billed cost reaches the cap (the turn in flight is not yet
+        // counted, so a session overshoots by at most one call; the call count still bounds it)
+        if service == "figure_strong" && live {
+            if let Some(cap) = turn.cost_cap_usd.filter(|c| *c > 0.0) {
+                let spent: f64 = tx.query_row("SELECT COALESCE(SUM(cost_usd), 0) FROM ai_usage WHERE session = ?1", [id], |r| r.get(0))?;
+                if spent >= cap {
+                    return Ok(Err(TurnRefused::RedrawBudget));
+                }
+            }
         }
         // the token budget: the input as estimated plus the reply's ceiling, the ceiling clamped to what is left
         let (reserve, max_tokens) = match tokens_allowed {
