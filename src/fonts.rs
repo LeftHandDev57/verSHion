@@ -805,10 +805,10 @@ mod tests {
         let html = include_str!("../index.html");
         assert!(html.contains(r#"<link data-trunk rel="copy-dir" href="assets/fonts" data-target-path="fonts" />"#));
         for &f in Face::ALL {
-            let preload = format!(r#"<link rel="preload" href="fonts/{}" as="fetch" crossorigin />"#, f.file());
+            let preload = format!(r#"<link rel="preload" href="/fonts/{}" as="fetch" crossorigin />"#, f.file());
             assert_eq!(html.contains(&preload), f.web_fetched(), "{f:?}: {preload}");
         }
-        assert_eq!(html.matches(r#"rel="preload" href="fonts/"#).count(), Face::ALL.iter().filter(|f| f.web_fetched()).count());
+        assert_eq!(html.matches(r#"rel="preload" href="/fonts/"#).count(), Face::ALL.iter().filter(|f| f.web_fetched()).count());
     }
 
     #[test]
