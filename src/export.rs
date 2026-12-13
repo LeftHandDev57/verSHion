@@ -1683,6 +1683,7 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
     }
 
     let mut next_img = 0usize;
+    let mut workspace_continues = false;
     for qi in 0..questions.len() {
         let q = &questions[qi];
         // Index into `imgs`, which holds only the questions that carry an image.
@@ -1692,11 +1693,19 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
         });
         r.choice_idx = choice_idx.get(qi).cloned().unwrap_or_default();
         let sec = q.section.as_ref().filter(|_| !list_key);
-        let est = if section_key { section_key_h(&r, q) } else { q_est_height(&r, q, img_idx, list_key) } + sec.map_or(0.0, |s| section_h(&r, s));
-        // Keep-together: break before a question (with its section heading) that will not
-        // comfortably fit.
-        if r.remaining() < 40.0 || (est <= r.full_height() && est > r.remaining()) {
-            r.new_page();
+        // The opening question can start beneath the title and continue on the next page.
+        // Keep later questions together unless the current page only has trailing answer space.
+        if qi > 0 || doc.is_key {
+            let remaining = r.remaining();
+            if remaining < 40.0 {
+                r.new_page();
+            } else if !workspace_continues {
+                let est = if section_key { section_key_h(&r, q) } else { q_est_height(&r, q, img_idx, list_key) }
+                    + sec.map_or(0.0, |s| section_h(&r, s));
+                if est <= r.full_height() && est > remaining {
+                    r.new_page();
+                }
+            }
         }
         if let Some(s) = sec {
             if section_key {
@@ -1713,7 +1722,7 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
         } else if list_key {
             render_key_q(&mut r, q);
         } else {
-            render_q(&mut r, q, img_idx);
+            workspace_continues = render_q(&mut r, q, img_idx) && !doc.is_key;
         }
         r.y -= body * if section_key { 0.25 } else { doc.style.q_gap() as f64 }; // separator between questions
     }
@@ -1827,7 +1836,8 @@ fn matching_rows(r: &R, q: &DocQ) -> Vec<(Vec<Vec<Placed>>, Vec<Vec<Placed>>, f6
         .collect()
 }
 
-fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) {
+/// True when the last page contains only this question's trailing answer space.
+fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> bool {
     let stem_x = q_stem_x(r, q);
     let avail = r.x1 - stem_x;
     let tf = is_tf(&q.choices);
@@ -1871,8 +1881,9 @@ fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) {
         }
         let ans = marked_answer_items(r, q, r.x1 - stem_x);
         r.items(stem_x, &ans);
+        let content_page = r.pages.len();
         work_space(r, q, stem_x);
-        return;
+        return r.pages.len() > content_page;
     }
 
     // An attached picture prints where the stem's first `[picture]` marker is (the text
@@ -2023,11 +2034,13 @@ fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) {
     r.items(stem_x, &ans);
 
     // Ruled answer lines.
+    let content_page = r.pages.len();
     for _ in 0..rule_count(q) {
         let (xa, xb) = (r.x0, r.x1);
         r.answer_line(xa, xb);
     }
     work_space(r, q, stem_x);
+    r.pages.len() > content_page
 }
 
 /// Choice `i` as printed: the style's label, bold on a marked key when it is correct.
@@ -4028,6 +4041,52 @@ mod tests {
             questions: vec![DocQ { number: 1, text: vec![stem.into()], points: Some(2.0), ..Default::default() }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn first_question_starts_below_the_title_even_when_it_needs_two_pages() {
+        let mut stem = String::from("Opening question.");
+        stem.push_str(&"\nContinued opening question.".repeat(39));
+        stem.push_str("\nEnd of opening question.");
+        let mut doc = rich_doc(&stem);
+        doc.title = "Worksheet title".into();
+        doc.header_line = "Name: ___________________".into();
+        doc.questions[0].no_answer_space = true;
+        doc.questions.push(DocQ {
+            number: 2,
+            text: vec!["Next question.".into()],
+            ..Default::default()
+        });
+
+        let preview = preview_pages(&doc).unwrap();
+        let first = s_lossy(&preview.pages[0]);
+        assert!(first.contains("(Worksheet title) Tj"));
+        assert!(first.contains("(Opening question.) Tj"), "question 1 starts on the title page");
+        let second = s_lossy(&preview.pages[1]);
+        assert!(second.contains("(End of opening question.) Tj"));
+        assert!(second.contains("(Next question.) Tj"));
+        assert_eq!(preview.pages.len(), 2);
+    }
+
+    #[test]
+    fn question_can_start_on_a_page_with_only_trailing_answer_lines() {
+        let stem = format!("Opening question.{}", "\nContinued opening question.".repeat(37));
+        let mut doc = rich_doc(&stem);
+        doc.header_line = "Name: ___________________".into();
+        doc.questions.push(DocQ {
+            number: 2,
+            text: vec![format!("Next question.{}", "\nContinued next question.".repeat(40))],
+            no_answer_space: true,
+            ..Default::default()
+        });
+
+        let preview = preview_pages(&doc).unwrap();
+        let first = s_lossy(&preview.pages[0]);
+        let second = s_lossy(&preview.pages[1]);
+        assert!(first.contains("(Opening question.) Tj"));
+        assert!(!first.contains("(Next question.) Tj"));
+        assert!(second.contains("(Next question.) Tj"), "page 2 should contain the next question as well as answer lines");
+        assert_eq!(preview.pages.len(), 3);
     }
 
     /// The four faces are embedded TrueType subsets whose `/Widths` are exactly the advance
