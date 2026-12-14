@@ -291,7 +291,7 @@ fn source_title(s: &Source) -> String {
     s.doc.as_ref().map(|d| d.name.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| s.name.clone())
 }
 
-/// The footer line of the import review: what Import will do, tests included (Test Parrot:
+/// The import review summary: what Import will do, tests included (Test Parrot:
 /// "Will create the new Question Bank “X” and 2 Tests." / "Will create 2 Tests and merge “X”
 /// into “Y”.").
 fn import_footer(n: usize, tests: usize, source: Option<&str>, dest: Option<&str>, new_name: &str) -> String {
@@ -896,7 +896,7 @@ impl crate::App {
                 let mut go = false;
                 if big {
                     let flags = dup_flags(self, &st);
-                    let n: usize = st.sources.iter().enumerate().map(|(si, s)| (0..s.sel.len()).filter(|&i| included(st.skip_dups, s, &flags[si], i)).count()).sum();
+                    let n = selected_question_count(&st, &flags);
                     let dest = st.dest.as_ref().and_then(|id| self.store.bank(id)).map(|b| b.name.clone());
                     let tests = tests_ticked(&st);
                     let source = (st.sources.len() == 1).then(|| source_title(&st.sources[0]));
@@ -1337,7 +1337,12 @@ fn page(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &mut S
                 formats_panel(ui);
             } else {
                 let flags = dup_flags(app, st);
+                let go = import_action(app, ui, st, &flags);
+                ui.add_space(12.0);
                 workspace(app, ui, ctx, st, &flags, w, view_h);
+                if go {
+                    commit(app, st, &flags);
+                }
             }
             ui.add_space(if empty { 14.0 } else { 26.0 });
             history(app, ui);
@@ -2363,7 +2368,7 @@ fn detail_pane(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State, flags: &
             ui.add_space(14.0);
         }
     }
-    options_and_finish(app, ui, st, flags);
+    import_options(app, ui, st, flags);
 }
 
 fn conversion_notes(ui: &mut egui::Ui, notes: &[String]) {
@@ -2478,16 +2483,8 @@ fn truncate_chars(s: &str, n: usize) -> String {
     if s.chars().count() <= n { s.to_string() } else { s.chars().take(n).chain(std::iter::once('…')).collect() }
 }
 
-fn options_and_finish(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State, flags: &[Vec<bool>]) {
-    let skip = st.skip_dups;
+fn import_options(app: &crate::App, ui: &mut egui::Ui, st: &mut State, flags: &[Vec<bool>]) {
     let dups: usize = flags.iter().map(|f| f.iter().filter(|d| **d).count()).sum();
-    let n: usize = st
-        .sources
-        .iter()
-        .enumerate()
-        .map(|(si, s)| (0..s.sel.len()).filter(|&i| included(skip, s, &flags[si], i)).count())
-        .sum();
-    let tests = tests_ticked(st);
 
     let y = ui.cursor().top();
     ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, theme::rule()));
@@ -2530,22 +2527,28 @@ fn options_and_finish(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State, f
         }
         ui.label(theme::text(format!("Skip duplicates ({dups} found)")));
     });
+}
 
-    ui.add_space(12.0);
-    let tests_note = if tests > 0 { format!(" and {}", plural(tests, "test")) } else { String::new() };
-    let note = match st.dest.as_ref().and_then(|id| app.store.bank(id)) {
-        Some(b) => {
-            let cur = b.questions.len();
-            format!("Adds {} to “{}” ({cur} + {n} = {}){tests_note}.", plural(n, "question"), b.name, cur + n)
-        }
-        None => format!("Will create the new bank “{}” with {}{tests_note}.", bank_name_for(st), plural(n, "question")),
-    };
-    ui.add(egui::Label::new(theme::muted(note).size(12.0)).wrap());
-    ui.add_space(8.0);
+fn selected_question_count(st: &State, flags: &[Vec<bool>]) -> usize {
+    st.sources
+        .iter()
+        .zip(flags)
+        .map(|(source, duplicates)| (0..source.sel.len()).filter(|&i| included(st.skip_dups, source, duplicates, i)).count())
+        .sum()
+}
+
+// Keep the action above the independently scrolling preview and details panes.
+fn import_action(app: &crate::App, ui: &mut egui::Ui, st: &State, flags: &[Vec<bool>]) -> bool {
+    let n = selected_question_count(st, flags);
+    let dest = st.dest.as_ref().and_then(|id| app.store.bank(id)).map(|bank| bank.name.as_str());
+    let source = (st.sources.len() == 1).then(|| source_title(&st.sources[0]));
+    let note = import_footer(n, tests_ticked(st), source.as_deref(), dest, &bank_name_for(st));
     let label = format!("Import {}", plural(n, "question"));
-    if ui.add_enabled_ui(n > 0, |ui| crate::pageshell::primary(ui, &label)).inner.clicked() {
-        commit(app, st, flags);
-    }
+    ui.horizontal_wrapped(|ui| {
+        let clicked = ui.add_enabled_ui(n > 0, |ui| crate::pageshell::primary(ui, &label)).inner.clicked();
+        ui.add(egui::Label::new(theme::muted(note).size(12.5)).wrap());
+        clicked
+    }).inner
 }
 
 /// Tests (exams) ticked for import across the sources.
@@ -3625,6 +3628,46 @@ mod tests {
 
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn staged_import_action_is_visible_and_clickable_without_scrolling() {
+        use egui_kittest::{Harness, kittest::Queryable};
+
+        for width in [1280.0, 760.0] {
+            let title = "Trig and Science Worksheet — Teacher Dry Run";
+            let question = crate::formats::make_question("Opening question.".into(), model::Kind::Short { sample: "Answer".into() });
+            let mut state = State::default();
+            state.push_doc(
+                "worksheet.parrot.json", "Test Parrot file", "file", Ic::File,
+                ImportDoc { name: title.into(), questions: vec![question], exams: vec![] },
+                SourceVersions::default(),
+            );
+            let mut harness = Harness::builder()
+                .with_size(Vec2::new(width, 800.0))
+                .with_accessibility_check(false)
+                .build_ui_state(|ui, (app, state): &mut (Option<crate::App>, State)| {
+                    let ctx = ui.ctx().clone();
+                    let app = app.get_or_insert_with(|| {
+                        let mut app = crate::App::new_from(&ctx);
+                        app.store = Default::default();
+                        app
+                    });
+                    page(app, ui, &ctx, state);
+                }, (None, state));
+            harness.run_steps(4);
+            let button = harness.get_by_label("Import 1 question");
+            let rect = button.rect();
+            assert!(rect.left() >= 0.0 && rect.right() <= width && rect.top() >= 0.0 && rect.bottom() <= 800.0, "import button is clipped: {rect:?}");
+            assert!(rect.bottom() < harness.get_by_label("Import list").rect().top());
+            button.click();
+            harness.run();
+            let (app, state) = harness.state();
+            assert!(state.sources.is_empty());
+            let bank = &app.as_ref().unwrap().store.banks[0];
+            assert_eq!(bank.name, title);
+            assert_eq!(bank.questions.len(), 1);
+        }
+    }
 
     #[test]
     fn a_long_first_question_starts_on_the_import_title_page() {
