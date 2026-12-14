@@ -2166,10 +2166,10 @@ fn sheet(
     let mut open_attach: Option<usize> = None;
     for (n, k) in order.iter().enumerate() {
         let q = k.map(|k| &doc.questions[k]);
-        // Like the print (and the exam page): a question that would cross a page break,
-        // judging by last frame's height, starts on the next page.
+        // Start the opening question under the title, as PDF export does. Use the
+        // previous frame's height to keep later questions together when they fit.
         let h_id = egui::Id::new(("imp_q_h", si, exam_ix, n));
-        if let Some(h) = ctx.data(|d| d.get_temp::<f32>(h_id)) {
+        if n > 0 && let Some(h) = ctx.data(|d| d.get_temp::<f32>(h_id)) {
             let top = ui.cursor().top();
             let page = ((top - paper_top) / PAGE_H).floor().max(0.0);
             let page_end = paper_top + (page + 1.0) * PAGE_H - side * 0.8;
@@ -3625,6 +3625,40 @@ mod tests {
 
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn a_long_first_question_starts_on_the_import_title_page() {
+        use egui_kittest::{Harness, kittest::Queryable};
+
+        let question = crate::formats::make_question("Opening question.".into(), model::Kind::Short { sample: "Answer".into() });
+        let mut state = State::default();
+        state.push_doc(
+            "Worksheet", "Test Parrot file", "file", Ic::File,
+            ImportDoc { name: "Worksheet title".into(), questions: vec![question], exams: vec![] },
+            SourceVersions::default(),
+        );
+        let mut source = state.sources.remove(0);
+        let mut harness = Harness::builder()
+            .with_size(Vec2::new(PAGE_W, PAGE_H * 2.0))
+            .with_accessibility_check(false)
+            .build_ui_state(move |ui, app: &mut Option<crate::App>| {
+                let ctx = ui.ctx().clone();
+                let app = app.get_or_insert_with(|| crate::App::new_from(&ctx));
+                let side = 40.0;
+                // Simulate the previous frame measuring a question that fits on a fresh page.
+                let height_id = egui::Id::new(("imp_q_h", 0usize, None::<usize>, 0usize));
+                ctx.data_mut(|data| data.insert_temp(height_id, PAGE_H - 2.0 * side - 20.0));
+                let paper_top = ui.cursor().top();
+                ui.add_space(side * 1.05);
+                sheet(app, ui, &ctx, &mut source, &[false], true, None, &[Some(0)],
+                    PAGE_W - side * 2.0, 11.0 * PT, side, 0, paper_top);
+            }, None);
+        harness.run_steps(4);
+        let title = harness.get_by_label("Worksheet title").rect();
+        let question = harness.get_by_label("Edit this question").rect();
+        assert!(question.top() > title.bottom());
+        assert!(question.top() < PAGE_H, "the first question starts on the title page: {question:?}");
+    }
 
     #[test]
     fn format_columns_fit_the_panel() {
