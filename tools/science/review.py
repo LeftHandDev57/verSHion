@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from xml.etree import ElementTree
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -17,7 +18,7 @@ def call(option, req):
     return subprocess.check_output([BRIDGE, option], input=json.dumps(req).encode())
 
 
-def build(req, out):
+def build(req, out, gallery=None):
     if not req.get('source'):
         raise ValueError('Record the source page, file or original figure brief in source')
     catalog = json.loads(subprocess.check_output([BRIDGE, '--catalog']))
@@ -48,27 +49,43 @@ def build(req, out):
             (out / (stem + '.png')).write_bytes(png)
             result.update(stem=stem, png_sha256=sha256(png).hexdigest())
             evidence['renders'].append(result)
+            alt = html.escape(ElementTree.fromstring(svg).findtext('{http://www.w3.org/2000/svg}desc') or spec['title'])
             if spec['id'] == 'science-comparison' and b'@keyframes' in svg:
                 # Native SVG only. Use inline copies so both sizes share playback controls.
                 animated = True
                 image = svg.decode()
-                views = f'<div>{image}</div><div style="width:320px;max-width:100%">{image}</div>'
+                full = small = image
             else:
-                views = (f'<img src="{stem}.svg" alt="SVG preview">'
-                         f'<img width="320" src="{stem}.svg" alt="Narrow SVG preview">')
+                full = f'<img src="{stem}.svg" alt="{alt}">'
+                small = f'<img width="320" src="{stem}.svg" alt="">'
+            views = (f'<div class="views"><div>{full}</div>'
+                     f'<div class="narrow" aria-hidden="true">320 px{small}</div></div>')
             rows.append(f'<section><h2>{variant.title()} · {theme}</h2>{views}'
-                        f'<details><summary>Static export</summary><img src="{stem}.png" alt="Raster preview"></details></section>')
+                        f'<details><summary>Static export</summary><img src="{stem}.png" alt="{alt}"></details></section>')
     controls = ''
     if animated:
         controls = """<div id="controls" hidden><button id="toggle">Play</button>
         <label>Progress <input type="range" min="0" max="100" value="0" id="seek"></label></div>"""
     (out / 'evidence.json').write_text(json.dumps(evidence, indent=2, ensure_ascii=False) + '\n')
     title = html.escape(spec['title'])
+    nav = ''
+    message = 'Pending review · Check source values and units, labels at both widths, reading order, print, motion and answer placement.'
+    if gallery:
+        i, count, name = gallery
+        title = html.escape(name)
+        prev = f'<a href="../{i-1}/index.html">← Previous</a>' if i > 1 else ''
+        following = f'<a href="../{i+1}/index.html">Next →</a>' if i < count else ''
+        nav = f'<nav><a href="../index.html">All figures</a>{prev}<span>{i} of {count}</span>{following}</nav>'
+        message = html.escape(spec['description']) if not animated else 'Use Play or drag the slider to compare stages. Reduced motion shows the completed comparison.'
     (out / 'index.html').write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} · verSHion</title><style>body{{font:17px/1.5 system-ui;max-width:64rem;margin:2rem auto;padding:1rem;background:#e9eff4;color:#182d43}}
-section{{margin:1rem 0}}#controls{{position:sticky;top:0;background:white;padding:1rem}}button{{font:inherit}}svg{{height:auto}}svg,img{{display:block;max-width:100%;margin:1rem 0}}summary{{cursor:pointer}}</style>
-<h1>{title}</h1><p>Pending review · Check source values and units, labels at both widths, reading order, print, motion and answer placement.</p>
+a{{color:#065880}}nav,.views{{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}}nav{{justify-content:space-between;gap:.5rem;font-size:16px}}
+.views>div:first-child{{min-width:0;flex:1}}.narrow{{width:320px;font-size:.9rem;color:#364858}}section{{padding:1rem;margin:1rem 0;border-radius:12px;background:white}}h2{{margin:0;font-size:1.2rem}}h1{{font-size:clamp(1.5rem,5vw,2.1rem);overflow-wrap:anywhere}}
+@media(max-width:940px){{.narrow{{display:none}}section{{padding:.5rem}}body{{margin:.5rem auto;padding:.5rem}}}}
+@media print{{nav,#controls,.narrow,details{{display:none}}section{{break-inside:avoid}}}}
+#controls{{position:sticky;top:0;background:white;padding:1rem}}button{{font:inherit}}svg{{height:auto}}svg,img{{display:block;max-width:100%;margin:1rem 0}}summary{{cursor:pointer}}</style>
+{nav}<h1>{title}</h1><p>{message}</p>
 {controls}{''.join(rows)}<script>
 const motion = document.getAnimations();
 if (motion.length) {{
@@ -89,7 +106,7 @@ if (motion.length) {{
     if (motion[0].currentTime >= duration) pause();
     else requestAnimationFrame(update);
   }}
-  pause(); seek(0);
+  pause(); seek(duration); bar.value = 100;
   bar.oninput = () => {{ pause(); seek(bar.value * duration / 100); }};
   button.onclick = () => {{
     if (playing) return pause();

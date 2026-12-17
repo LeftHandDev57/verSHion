@@ -67,7 +67,12 @@ pub(super) fn pair(p: &Params) -> Drawing {
     label(&mut d, 134., 32., "Lewis", INK);
     label(&mut d, 404., 32., "Spatial model", INK);
     d.line(270., 22., 270., 261., PALE, 2.);
-    let (cx, cy) = (134., 156.);
+    // Center the asymmetric Lewis diagram by its visible extents.
+    let (cx, cy) = match m.name {
+        "H2O" => (102., 126.),
+        "NH3" => (134., 126.),
+        _ => (134., 156.),
+    };
     label(&mut d, cx, cy + 6., m.central().sym, INK);
     // Four valence domains in each of these hydrides, single bonds only.
     for (i, (dx, dy)) in [(1., 0.), (0., 1.), (-1., 0.), (0., -1.)]
@@ -141,6 +146,16 @@ pub(super) fn pair(p: &Params) -> Drawing {
         label(&mut d, x, y + 6., a.sym, if a.central { INK } else { BLUE });
     }
     if p.b(SHOW_ANSWERS) {
+        if m.name == "H2O" {
+            // The water model is viewed in plane. Trace the actual H–O–H angle.
+            let arc: Vec<_> = (0..=48)
+                .map(|i| {
+                    let a = (i as f64 / 48. - 0.5) * m.pairs[0].angle.to_radians();
+                    (404. + 48. * a.sin(), 154. - 48. * a.cos())
+                })
+                .collect();
+            d.polyline(&arc, TEAL, 2.5);
+        }
         label(
             &mut d,
             270.,
@@ -156,6 +171,17 @@ pub(super) fn pair(p: &Params) -> Drawing {
             m.name
         ),
     );
+    if p.b(SHOW_ANSWERS) {
+        d.describe(
+            "Lewis and spatial models",
+            &format!(
+                "{} has {} geometry and a bond angle of {}.",
+                m.name,
+                m.shape,
+                m.angle_text()
+            ),
+        );
+    }
     Ok(d)
 }
 
@@ -221,7 +247,7 @@ pub(super) fn lab(p: &Params) -> Drawing {
         if burette {
             d.line(58., 32., 58., 354., INK, 5.)
                 .line(22., 355., 122., 355., INK, 6.)
-                .line(58., 125., l, 125., INK, 5.);
+                .line(58., 38., l, 38., INK, 5.);
             d.rect(159., 310., 10., 32., "#fff", INK, 2.)
                 .line(146., 320., 182., 320., INK, 5.);
         }
@@ -273,7 +299,50 @@ pub(super) fn lab(p: &Params) -> Drawing {
         label(&mut d, l - 22., 27., if temp { "°C" } else { "mL" }, INK);
         point = (if temp { 168. } else { 164. }, y);
     }
-    if p.b("labels") {
+    let detailed = matches!(kind, "Cylinder" | "Burette");
+    if detailed {
+        // Same divisions and direction as the main instrument. Leave the estimated
+        // digit to the student and show it numerically only on the answer key.
+        let v = p.f("volume");
+        let low = (v.round() - 2.).clamp(0., 46.);
+        let up = kind == "Cylinder";
+        let screen = |amount: f64| {
+            if up {
+                244. - (amount - low) * 40.
+            } else {
+                84. + (amount - low) * 40.
+            }
+        };
+        let h = screen(v);
+        d.line(164., point.1, 220., point.1, TEAL, 1.8)
+            .line(220., point.1, 241., h, TEAL, 1.8);
+        d.rect(241., 59., 164., 211., "#fff", INK, 1.5);
+        d.path(
+            &format!(
+                "M 312 {} Q 349 {} 386 {} V 259 H 312 Z",
+                h - 8.,
+                h + 8.,
+                h - 8.
+            ),
+            PALE,
+            BLUE,
+            2.,
+        );
+        for x in [312., 386.] {
+            d.line(x, 70., x, 259., INK, 2.);
+        }
+        for i in 0..=4 {
+            let mark = low + i as f64;
+            let y = screen(mark);
+            d.line(291., y, 323., y, INK, 2.);
+            label(&mut d, 269., y + 6., &format!("{mark:.0}"), INK);
+        }
+        super::super::chemistry::dashed(&mut d, 292., h, 349., h, TEAL, 1.7);
+        if p.b("labels") {
+            label(&mut d, 323., 40., "Meniscus (mL)", INK);
+        }
+    }
+    if p.b("labels") && !detailed {
         let (x, y) = point;
         let end = y.clamp(70., 255.);
         d.polyline(&[(x + 2., y), (275., end), (286., end)], TEAL, 1.8);
@@ -290,6 +359,8 @@ pub(super) fn lab(p: &Params) -> Drawing {
             },
             TEAL,
         );
+    }
+    if p.b("labels") {
         label(
             &mut d,
             if kind == "Burette" { 305. } else { 210. },
@@ -305,6 +376,11 @@ pub(super) fn lab(p: &Params) -> Drawing {
         "Laboratory instrument",
         &if kind == "Balance" {
             format!("Digital balance displaying {value}.")
+        } else if p.b(SHOW_ANSWERS) {
+            format!("{kind} reading {value}.")
+        } else if detailed {
+            let direction=if kind=="Burette" {"downward"}else{"upward"};
+            format!("{kind} with a magnified meniscus. The scale increases {direction} by 1 mL per division.")
         } else {
             format!("{kind} with a graduated scale and a marked liquid level.")
         },

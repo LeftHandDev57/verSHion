@@ -37,6 +37,23 @@ class Bridge(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(result.stdout)
 
+    def test_gallery_page(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            build({'id': 'science-comparison', 'params': {'animate': True},
+                   'source': 'Illustrative reaction'}, out, gallery=(5, 15, 'Particle rearrangement'))
+            page = (out / 'index.html').read_text()
+            self.assertIn('<h1>Particle rearrangement</h1>', page)
+            self.assertIn('../6/index.html', page)
+            self.assertIn('id="seek"', page)
+            self.assertIn('seek(duration)', page)
+            out = out / 'static'
+            out.mkdir()
+            build({'id': 'lab-apparatus', 'source': 'Scale review'}, out, gallery=(3, 15, 'Cylinder'))
+            page = (out / 'index.html').read_text()
+            self.assertIn('alt="Cylinder with a magnified meniscus.', page)
+            self.assertNotIn('id="seek"', page)
+
     def test_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

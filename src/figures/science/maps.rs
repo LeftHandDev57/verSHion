@@ -42,19 +42,25 @@ pub(super) fn dna(p: &Params) -> Drawing {
     }
     let circular = p.s("layout") == "Circular";
     let h = if circular {
-        380.
+        (features.len() as f64 * 56. + 48.).max(380.)
     } else {
         102. + features.len() as f64 * 59.
     };
     let mut d = Doc::new(560., h);
+    let cy = h / 2.;
     let coord = |i: i64| i as f64 / len as f64;
     if circular {
-        d.circle(166., 189., 130., "none", INK, 1.6);
-        label(&mut d, 166., 195., &format!("{len} bp"), INK);
-        label(&mut d, 166., 36., "0", INK);
-        d.line(166., 44., 166., 59., INK, 2.);
+        d.circle(166., cy, 130., "none", INK, 1.6);
+        label(&mut d, 166., cy + 6., &format!("{len} bp"), INK);
+        label(&mut d, 166., cy - 152., "0", INK);
+        d.line(166., cy - 145., 166., cy - 130., INK, 2.);
     } else {
         d.line(28., 48., 532., 48., INK, 2.);
+        for i in 0..=10 {
+            let x = 28. + 50.4 * i as f64;
+            d.line(x, 48., x, if i % 5 == 0 { 60. } else { 54. }, INK, 1.5);
+        }
+        label(&mut d, 280., 32., "Coordinates (bp)", INK);
         super::super::chemistry::tx(&mut d, 28., 32., 17., "start", INK, false, "0");
         super::super::chemistry::tx(
             &mut d,
@@ -81,11 +87,17 @@ pub(super) fn dna(p: &Params) -> Drawing {
         desc.push_str(&format!(" {name} {a} to {b}, strand {dir}."));
         if circular {
             let r = 122. - i as f64 * 8.;
-            let point = |f: f64| (166. + r * (TAU * f).sin(), 189. - r * (TAU * f).cos());
+            let point = |f: f64| (166. + r * (TAU * f).sin(), cy - r * (TAU * f).cos());
             let pts: Vec<_> = (0..=180)
                 .map(|k| point(start + (end - start) * k as f64 / 180.))
                 .collect();
             d.polyline(&pts, color, 5.);
+            let span = (end - start).abs() * TAU * r;
+            if span > 36. {
+                let (tx, ty) = point(end);
+                let (ax, ay) = point(end - (end - start) * 16. / span);
+                d.arrow_sized(ax, ay, tx, ty, color, 3., "", false, 14.);
+            }
             let (x, y) = point((start + end) / 2.);
             d.circle(x, y, 10., "#fff", color, 1.5);
             super::super::chemistry::tx(
@@ -98,7 +110,7 @@ pub(super) fn dna(p: &Params) -> Drawing {
                 true,
                 &(i + 1).to_string(),
             );
-            let yy = 185. + (i as f64 - (features.len() - 1) as f64 / 2.) * 35.;
+            let yy = cy - 5. + (i as f64 - (features.len() - 1) as f64 / 2.) * 56.;
             super::super::chemistry::tx(
                 &mut d,
                 315.,
@@ -108,6 +120,16 @@ pub(super) fn dna(p: &Params) -> Drawing {
                 color,
                 true,
                 &format!("{}. {name} ({dir})", i + 1),
+            );
+            super::super::chemistry::tx(
+                &mut d,
+                315.,
+                yy + 22.,
+                16.,
+                "start",
+                INK,
+                false,
+                &format!("{a}–{b} bp"),
             );
         } else {
             let y = 82. + 59. * i as f64;
@@ -127,6 +149,7 @@ pub(super) fn dna(p: &Params) -> Drawing {
             );
         }
     }
+    label(&mut d, 280., h - 14., "Zero-based · End excluded", INK);
     d.describe("DNA features", &desc);
     Ok(d)
 }
@@ -151,7 +174,7 @@ pub(super) fn pathway(p: &Params) -> Drawing {
     if !(2..=6).contains(&entities.len()) || entities.iter().any(|s| !short(s, 15)) {
         return Err("Use 2–6 names of at most 15 characters.".into());
     }
-    let mut d = Doc::new(400., 108. * entities.len() as f64);
+    let mut d = Doc::new(400., 108. * entities.len() as f64 + 36.);
     for (i, s) in entities.iter().enumerate() {
         let y = 54. + 108. * i as f64;
         let r = if p.s("glyph") == "Macromolecule" {
@@ -167,7 +190,13 @@ pub(super) fn pathway(p: &Params) -> Drawing {
                 .arrow(200., y + 62., 200., y + 83., INK, 2.);
         }
     }
-    d.describe("Process sequence", &entities.join(" produces "));
+    let key_y = 108. * entities.len() as f64 + 8.;
+    d.rect(104., key_y - 8., 16., 16., "#fff", INK, 2.);
+    label(&mut d, 218., key_y + 6., "Process step", INK);
+    d.describe(
+        "Process sequence",
+        &format!("{}. Each square is a process.", entities.join(" produces ")),
+    );
     Ok(d)
 }
 pub(super) fn particle_params() -> Vec<P> {
@@ -216,13 +245,16 @@ pub(super) fn particle(p: &Params) -> Drawing {
         } else {
             -1.
         };
-        d.arrow(
+        d.arrow_sized(
             mx,
             my,
-            mx + sign * (vx - x) * 0.12,
-            my + sign * (vy - y) * 0.12,
+            mx + sign * (vx - x) * 0.16,
+            my + sign * (vy - y) * 0.16,
             INK,
             2.5,
+            "",
+            false,
+            16.,
         );
         if p.b("labels") {
             label(
@@ -230,9 +262,9 @@ pub(super) fn particle(p: &Params) -> Drawing {
                 if i < 2 { 32. } else { 448. },
                 y + 6.,
                 if ann {
-                    ["e−", "e+", "μ−", "μ+"][i]
+                    ["e⁻", "e⁺", "μ⁻", "μ⁺"][i]
                 } else {
-                    ["e−", "μ−", "e−", "μ−"][i]
+                    ["e⁻", "μ⁻", "e⁻", "μ⁻"][i]
                 },
                 INK,
             );
@@ -246,7 +278,7 @@ pub(super) fn particle(p: &Params) -> Drawing {
             &mut d,
             if ann { 240. } else { 270. },
             if ann { 110. } else { 140. },
-            "γ",
+            "γ*",
             BLUE,
         );
     }
@@ -255,7 +287,7 @@ pub(super) fn particle(p: &Params) -> Drawing {
     d.describe(
         "Feynman diagram",
         if p.b("labels") {
-            p.s("process")
+            if ann {"An electron and positron annihilate via a virtual photon to produce a muon and antimuon. Antiparticle arrows point against time."} else {"An electron and muon exchange a virtual photon. Both fermion arrows follow time from left to right."}
         } else {
             "Two fermion vertices linked by a wavy line. Time runs to the right."
         },

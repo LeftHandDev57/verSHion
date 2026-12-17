@@ -8,7 +8,7 @@ from review import build
 
 CASES = [
     ('Molecular stereochemistry', 'molecular-structure',
-     {'source': 'C[C@H](O)C(=O)O', 'description': 'Three-carbon skeletal structure with a hydroxyl group on the middle carbon, a dashed bond to the methyl end and a carboxyl group.'}),
+     {'source': 'C[C@H](O)C(=O)O', 'description': 'Three-carbon skeletal structure with a hydroxyl group on the middle carbon, a hashed wedge toward the methyl group behind the plane and a carboxyl group.'}),
     ('Lewis and spatial models', 'lewis-vsepr', {'molecule': 'H2O'}),
     ('Graduated cylinder', 'lab-apparatus', {'volume': 22.4}),
     ('Reading a burette', 'lab-apparatus', {'instrument': 'Burette', 'volume': 17.1}),
@@ -41,7 +41,7 @@ def main():
             source = 'Original verSHion teaching example · ' + name
             if name in ('Graduated cylinder', 'Changing volume'):
                 source += ' · Readings from Chemistry 2e p. 52, image-049'
-            build(dict(id=kind, params=params, source=source), folder)
+            build(dict(id=kind, params=params, source=source), folder, gallery=(i, len(CASES), name))
             stem = 'student' if (folder / 'student-light.png').exists() else 'figure'
             cards.append(f'<a href="{i}/index.html"><img src="{i}/{stem}-light.png" alt="">{escape(name)}</a>')
         (Path(tmp) / 'index.html').write_text(f'''<!doctype html><html lang="en"><meta charset="utf-8">

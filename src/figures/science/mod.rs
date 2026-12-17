@@ -219,7 +219,7 @@ fn callout_params() -> Vec<P> {
         P::long(
             "labels",
             "x %, y %, label",
-            "20,24,Surface\n54,34,Inclusion\n65,81,Boundary",
+            "40,0,Surface\n54,40,Inclusion\n100,81,Boundary",
         ),
         P::text("dimension", "Dimension", "12 mm"),
     ])
@@ -247,11 +247,22 @@ fn callouts(p: &Params) -> Drawing {
     }
     rows.sort_by(|a, b| a.1.total_cmp(&b.1));
     d.rect(36., 30., 200., 200., PALE, INK, 2.);
+    d.describe(
+        "Dimensioned specimen",
+        &format!(
+            "Width {}. Labels from top to bottom: {}.",
+            p.s("dimension"),
+            rows.iter().map(|r| r.2).collect::<Vec<_>>().join(", ")
+        ),
+    );
     let mut last = 0.;
     for (i, &(x, y, s)) in rows.iter().enumerate() {
         let line = y
             .max(last + 32.)
             .min(248. - 32. * (rows.len() - 1 - i) as f64);
+        if s.eq_ignore_ascii_case("inclusion") {
+            d.circle(x, y, 16., "#fff", TEAL, 2.);
+        }
         d.circle(x, y, 4., GOLD, GOLD, 1.).polyline(
             &[(x, y), (250., y), (280., line), (296., line)],
             INK,

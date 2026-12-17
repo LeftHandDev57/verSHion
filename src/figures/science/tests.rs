@@ -147,3 +147,67 @@ fn every_animation_has_the_same_print_frame() {
         validate_output(d.id, &p, &animated).unwrap();
     }
 }
+
+#[test]
+fn all_particle_frames_stay_separate_and_inside_the_box() {
+    let d = defs()
+        .into_iter()
+        .find(|d| d.id == "science-comparison")
+        .unwrap();
+    let mut p = start_params(&d);
+    p.set_b("animate", true);
+    for mode in ["Evaporation", "Mixture", "Reaction"] {
+        p.set_s("model", mode);
+        for n in 1..=4 {
+            p.set_i("count", n);
+            let svg = d.svg(&p);
+            let doc = roxmltree::Document::parse(&svg).unwrap();
+            let frames: Vec<_> = doc.descendants().filter(|g| g.has_tag_name("g")).collect();
+            assert_eq!(frames.len(), 49);
+            for (f, frame) in frames.iter().enumerate() {
+                let mut centers: Vec<(f64, f64)> = vec![];
+                for circle in frame.children().filter(|c| c.has_tag_name("circle")) {
+                    let coord = |k| circle.attribute(k).unwrap().parse::<f64>().unwrap();
+                    let (x, y) = (coord("cx"), coord("cy"));
+                    assert!(
+                        (293.0..=487.).contains(&x) && (67.0..=262.).contains(&y),
+                        "{mode}/{n}/{f}: outside at {x},{y}"
+                    );
+                    for (u, v) in &centers {
+                        assert!(
+                            (x - u).hypot(y - v) >= 28.,
+                            "{mode}/{n}/{f}: {x},{y} near {u},{v}"
+                        );
+                    }
+                    centers.push((x, y));
+                }
+                assert_eq!(centers.len(), 4 * n as usize);
+            }
+        }
+    }
+}
+
+#[test]
+fn enlarged_scales_show_the_estimated_digit_only_on_the_key() {
+    let d = defs()
+        .into_iter()
+        .find(|d| d.id == "lab-apparatus")
+        .unwrap();
+    for (instrument, v, h) in [("Burette", 17.1, "168.00"), ("Cylinder", 22.4, "148.00")] {
+        let mut p = start_params(&d);
+        p.set_s("instrument", instrument);
+        p.set_f("volume", v);
+        let (student, key) = figures::answer_pair(&d, &p).unwrap();
+        let answer = format!("{v:.1} mL");
+        assert!(!student.contains(&answer) && key.contains(&answer));
+        for svg in [student, key] {
+            let doc = roxmltree::Document::parse(&svg).unwrap();
+            assert!(
+                doc.descendants().any(|n| n.has_tag_name("line")
+                    && n.attribute("stroke-dasharray").is_some()
+                    && n.attribute("y1") == Some(h)),
+                "{instrument}"
+            );
+        }
+    }
+}
