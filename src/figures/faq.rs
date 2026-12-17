@@ -10,6 +10,7 @@ pub struct Faq {
 /// The FAQ for a figure id (empty for unknown ids).
 pub fn faq_for(id: &str) -> &'static [Faq] {
     match id {
+        id if super::science::known(id) => super::science::faq(id),
         // physics
         "free-body-diagram" => FREE_BODY_DIAGRAM,
         "vector-diagram" => VECTOR_DIAGRAM,

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; img-src blob: data:; style-src 'unsafe-inline'">
+<title>verSHion · Structure preview</title>
+<style>
+body{max-width:42rem;margin:8vh auto;padding:1rem;font:1.1rem/1.5 system-ui;color:#182d43}
+input,button{font:inherit;border:1px solid #688798;border-radius:.4rem;padding:.5rem}
+input{min-width:0;flex:1}button{background:#006592;color:white}form{display:flex;gap:.5rem}
+svg{width:100%;height:auto;min-height:240px}figure{margin:2rem 0;border:1px solid #c6dbe6;border-radius:1rem}
+</style>
+<h1>Structure preview</h1>
+<p>Enter a SMILES string to check the drawing locally. Prepare the final structure with RDKit in verSHion to check valence and save the layout.</p>
+<label for="smiles">SMILES</label>
+<form><input id="smiles" value="C[C@H](O)C(=O)O" maxlength="500" required spellcheck="false"><button>Draw</button></form>
+<figure><svg id="drawing" role="img" aria-label="Molecular structure"></svg></figure>
+<p role="status" id="status">Install the optional SmilesDrawer package in target/science-web to use this preview.</p>
+<script src="../../target/science-web/node_modules/smiles-drawer/dist/smiles-drawer.min.js"></script>
+<script src="preview.js"></script>
+</html>

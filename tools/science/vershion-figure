@@ -1,0 +1,12 @@
+#!/bin/sh
+# The Factory can pass this file directly to its --renderer option.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+if [ -z "${VERSHION_SCIENCE_PYTHON:-}" ] && [ -x "$root/target/science-env/bin/python" ]; then
+    export VERSHION_SCIENCE_PYTHON="$root/target/science-env/bin/python"
+fi
+if [ "${1:-}" = --desktop ]; then
+    shift
+    exec "$root/target/debug/vershion" "$@"
+fi
+exec "$root/target/debug/examples/vershion-figure" "$@"

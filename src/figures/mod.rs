@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+pub mod science;
 pub mod accounting;
 pub mod business;
 pub mod earth;
@@ -411,6 +412,8 @@ pub struct FigureDef {
 /// chemistry the spring scale, math the vector diagram).
 pub fn also_listed(id: &str) -> &'static [Subject] {
     match id {
+        "science-callouts" | "science-comparison" => &[Subject::Physics, Subject::Biology],
+        "lab-apparatus" => &[Subject::Physics],
         "spring-scale" => &[Subject::Chemistry],
         "vector-diagram" => &[Subject::Math],
         "coordinate-grid" => &[Subject::Physics],
@@ -634,6 +637,7 @@ pub fn registry() -> Vec<FigureDef> {
     v.extend(art::defs());
     v.extend(math::conics::defs());
     v.extend(math::limits::defs());
+    v.extend(science::defs());
     v
 }
 
@@ -851,6 +855,7 @@ pub fn label_after_typing(value_key: &str, was_empty: bool, now: &str, mode: &st
 /// only the controls of the chosen setup (a pulley's Atwood setup has no ramp angle). Hidden
 /// params keep their values, so switching back restores them. Default: shown.
 pub fn param_relevant(id: &str, key: &str, p: &Params) -> bool {
+    if let Some(show) = science::relevant(id, key, p) { return show; }
     if id == sequences::ID { return sequences::relevant(key,p); }
     if id == complex::ID { return complex::relevant(key, p); }
     match id {
@@ -1014,6 +1019,7 @@ pub fn after_panel_change(id: &str, key: &str, old: &Value, p: &mut Params) {
 pub fn grid_warnings(p: &Params) -> Vec<String> { math::grid_warnings(p) }
 /// Editor-only notes for the figures that have them (what could not be drawn as asked).
 pub fn notes_for(id: &str, p: &Params) -> Vec<String> {
+    if let Some(result) = science::check(id, p) { return result.err().into_iter().collect(); }
     if id == sequences::ID { return sequences::warnings(p); }
     if id == complex::ID { return complex::warnings(p); }
     match id {
