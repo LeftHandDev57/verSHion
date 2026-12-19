@@ -5873,7 +5873,7 @@ mod tests {
     /// over a line (`golden::mended`, the same cases as for saved figures).
     #[test]
     fn old_venn_share_links_draw_as_before() {
-        use figures::stats::venn::tests::golden;
+        use figures::stats::venn::golden;
         let (_, def) = find_def("venn-diagram").unwrap();
         let fixture = std::fs::read_to_string(golden::fixture()).unwrap();
         let want: std::collections::BTreeMap<&str, &str> = fixture.lines().filter_map(|l| l.split_once(' ')).collect();

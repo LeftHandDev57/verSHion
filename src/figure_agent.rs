@@ -3052,3 +3052,20 @@ mod strict_and_docs_tests {
     }
 
 }
+
+#[cfg(test)]
+mod catalog_text_tests {
+    /// Moved from the figures crate's coordinate-grid test, which cannot see the agent's catalog.
+    #[test]
+    fn coordinate_grid_new_controls_are_in_the_agents_catalog() {
+        for k in ["x_left_extension", "x_right_extension", "y_bottom_extension", "y_top_extension", "x_major_every", "y_major_every",
+                  "x_major_style", "y_major_style", "point_radius", "pt_outline"] {
+            assert!(super::catalog_text().contains(k), "{k}");
+        }
+    }
+
+    #[test]
+    fn coordinate_grid_number_halo_is_in_the_agents_catalog() {
+        assert!(super::catalog_text().contains("number_halo (White backing around axis numbers): bool true/false, default true"));
+    }
+}
