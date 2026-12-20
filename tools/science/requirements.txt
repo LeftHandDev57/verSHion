@@ -1,0 +1,4 @@
+rdkit==2026.9.3
+dna-features-viewer==3.1.5
+gbdraw==0.14.5
+defusedxml==0.7.1

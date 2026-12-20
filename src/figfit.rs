@@ -83,7 +83,9 @@ fn render(def: &FigureDef, params: &Value) -> Result<(FigureSpec, Vec<u8>), Stri
     let mut p = crate::figures::spec::params_from_spec(def, &spec);
     // (a fitted figure is a new figure, not one saved before)
     crate::figures::mark_new(def.id, &mut p);
-    let png = figures::to_png(&def.svg(&p), 2.0)?;
+    let svg = def.svg(&p);
+    figures::science::validate_output(def.id, &p, &svg)?;
+    let png = figures::to_png(&svg, 2.0)?;
     let png = crate::figures::spec::flatten_white(&png)?;
     Ok((crate::figures::spec::spec_for(def.id, &p), png))
 }

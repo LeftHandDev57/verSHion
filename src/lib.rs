@@ -57,6 +57,8 @@ pub mod parked;
 pub mod qedit;
 pub mod richtext;
 pub mod screens;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod science_molecule;
 pub mod share;
 pub mod store;
 pub mod support;
