@@ -463,6 +463,7 @@ fn render_context(id: &str, over: &Json, has_reference: bool) -> Result<Rendered
     if id == "direction-field" { figures::direction_field::validate(&p)?; }
     let geometry=if id=="geometry-diagram"{Some(figures::geometry_diagram::semantic_report(&p)?)}else{None};
     let (svg,drawing) = draw(d,&p);
+    figures::science::validate_output(d.id, &p, &svg)?;
     if drawing.as_ref().is_some_and(|d|d["status"]=="unsupported_request"){
         return Err(format!("The requested drawing cannot be rendered safely: {}. Reduce the axis extension or grid-step/window ratio.",drawing.as_ref().unwrap()["reason"].as_str().unwrap_or("unsupported native request")));
     }
@@ -2776,8 +2777,8 @@ mod strict_and_docs_tests {
 
     /// Every turn the loop sends, hashed, for a scripted run that touches the first turn (with and
     /// without a TYPE_IN_CODE preload), get_figure, geometry-diagram errors, the geometry recovery,
-    /// renders and a final. Golden hashes were taken before CHEAPIMPORT_PREFILL and
-    /// CHEAPIMPORT_GEO_FRIENDLY existed: with both off every byte must stay the same.
+    /// renders and a final. The system prompt includes the full figure catalog. The hashes include
+    /// the eight science entries. With both switches off every byte must stay the same.
     fn transcript_digest(cheap: &CheapContext) -> String {
         struct Keep { replies: Vec<String>, all: Vec<Vec<Turn>> }
         impl Chat for Keep {
@@ -2805,11 +2806,11 @@ mod strict_and_docs_tests {
     // Pins re-taken at the merge onto main (2026-12-07): main's own prompt and tool changes moved them;
     // with the flags off nothing of theirs is added.
     fn prefill_and_geo_friendly_off_keep_the_whole_transcript_byte_identical() {
-        assert_eq!(transcript_digest(&CheapContext::default()), "ffaff55ba6759ee47ca9b4f05ffeeea2e39ef824ccdc1dbf0b99ebc9d963f2d2");
+        assert_eq!(transcript_digest(&CheapContext::default()), "9ff065ddfc241500b839edae34f4be464483a20391b91e79bef8bb18ca4b655a");
         let preload = CheapContext { preload: vec!["pie-chart", "bar-chart"], ..CheapContext::default() };
-        assert_eq!(transcript_digest(&preload), "93d875b64f790958b3f5c4eeaa816830614d4365f914a18e10d103c81623dc20");
+        assert_eq!(transcript_digest(&preload), "2b1ca95168db78bcbb7541a184f5879422f2b5befa42c08a2d243bb5070fed0f");
         let docs = CheapContext { preload: vec!["pie-chart"], ..CheapContext::default() }.with_tool_flags(true, true);
-        assert_eq!(transcript_digest(&docs), "aab8c667c857ab6a40983a7a73b1ec06c2798a62203b2250f40b931049d48f7a");
+        assert_eq!(transcript_digest(&docs), "fe8a79a78df282fc17e1f1281ed687e0fcfe74ba351718c4cb85cac8e05702f6");
     }
 
     #[test]
@@ -3051,4 +3052,21 @@ mod strict_and_docs_tests {
         assert!(run.error.as_deref().unwrap_or("").starts_with("the final figure was invalid (Not rendered: the geometry-diagram has 2 problems"), "{:?}", run.error);
     }
 
+}
+
+#[cfg(test)]
+mod catalog_text_tests {
+    /// Moved from the figures crate's coordinate-grid test, which cannot see the agent's catalog.
+    #[test]
+    fn coordinate_grid_new_controls_are_in_the_agents_catalog() {
+        for k in ["x_left_extension", "x_right_extension", "y_bottom_extension", "y_top_extension", "x_major_every", "y_major_every",
+                  "x_major_style", "y_major_style", "point_radius", "pt_outline"] {
+            assert!(super::catalog_text().contains(k), "{k}");
+        }
+    }
+
+    #[test]
+    fn coordinate_grid_number_halo_is_in_the_agents_catalog() {
+        assert!(super::catalog_text().contains("number_halo (White backing around axis numbers): bool true/false, default true"));
+    }
 }

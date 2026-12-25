@@ -926,6 +926,7 @@ impl Workspace {
         }
         let def = &reg()[self.sel.ok_or("no figure selected")?];
         let svg = def.svg(&self.params);
+        figures::science::validate_output(def.id, &self.params, &svg)?;
         let png = flatten_white(&figures::to_png(&svg, 2.0)?)?;
         Ok(Output { png, svg: Some(svg), spec: Some(spec_for(def.id, &self.params)) })
     }
@@ -3579,6 +3580,7 @@ impl Workspace {
         };
         let (ext, label) = if svg { ("svg", "SVG") } else { ("png", "PNG") };
         let bytes = |s: &str| -> Result<Vec<u8>, String> {
+            figures::science::validate_output(def.id, &self.params, s)?;
             if svg { Ok(figures::svg::annotate(s, def.title, def.blurb).into_bytes()) } else { flatten_white(&figures::to_png(s, 2.0)?) }
         };
         let (sb, kb) = match (bytes(&student), bytes(&key)) {
@@ -5028,6 +5030,22 @@ fn param_control_inner(ui: &mut Ui, fig: &str, pd: &ParamDef, p: &mut Params) {
             {
                 p.0.insert(pd.key.to_string(), Value::S(cur));
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            if fig == "molecular-structure" && pd.key == "source" {
+                let error = ui.make_persistent_id("rdkit_error");
+                if ui.button("Prepare with RDKit").clicked() {
+                    match crate::science_molecule::prepare_molecule(p.s("source")) {
+                        Ok(paths) => {
+                            p.set_s("drawing", &paths);
+                            ui.data_mut(|d| d.remove::<String>(error));
+                        }
+                        Err(msg) => { ui.data_mut(|d| d.insert_temp(error, msg)); }
+                    }
+                }
+                if let Some(msg) = ui.data(|d| d.get_temp::<String>(error)) {
+                    ui.label(msg);
+                }
+            }
         }
         Kind::Data { columns } => data_entry::data_control(ui, fig, pd, *columns, label, p),
         Kind::List => {
@@ -5873,7 +5891,7 @@ mod tests {
     /// over a line (`golden::mended`, the same cases as for saved figures).
     #[test]
     fn old_venn_share_links_draw_as_before() {
-        use figures::stats::venn::tests::golden;
+        use figures::stats::venn::golden;
         let (_, def) = find_def("venn-diagram").unwrap();
         let fixture = std::fs::read_to_string(golden::fixture()).unwrap();
         let want: std::collections::BTreeMap<&str, &str> = fixture.lines().filter_map(|l| l.split_once(' ')).collect();

@@ -1,24 +1,22 @@
 # Adding a figure
 
-A figure is one `FigureDef` (`src/figures/mod.rs`): a stable `id`, a `subject`, a title and blurb,
+A figure is one `FigureDef` (`crates/figures/src/figures/mod.rs`): a stable `id`, a `subject`, a title and blurb,
 a `params` function (the controls) and a pure `render` (params to one standalone SVG string).
 The Figures tab builds its controls, preview, presets, undo, share links and exports from that;
 a plain figure needs no UI code.
 
 ## Steps
 
-1. **Write the module.** `src/figures/<name>.rs` with `pub fn defs() -> Vec<FigureDef>`. Draw
+1. **Write the module.** `crates/figures/src/figures/<name>.rs` with `pub fn defs() -> Vec<FigureDef>`. Draw
    with `figures::svg::Doc` (`rect`, `line`, `text`, `arrow` ...). Keep `render` pure and
    deterministic: same params, same SVG. Fixed viewBox, white background (`Doc::finish`).
-2. **Register it.** In `src/figures/mod.rs`: `pub mod <name>;` and `v.extend(<name>::defs());`
+2. **Register it.** In `crates/figures/src/figures/mod.rs`: `pub mod <name>;` and `v.extend(<name>::defs());`
    in `registry()`. If the module has examples, add it to the `examples_for` chain.
-3. **Add its FAQ.** `src/figures/faq.rs`, a `"<id>" => ...` arm and a short list of questions.
+3. **Add its FAQ.** `crates/figures/src/figures/faq.rs`, a `"<id>" => ...` arm and a short list of questions.
    The test `every_figure_panel_has_a_faq` fails without one.
 4. **Optional:** an opening state in `start.rs::overrides` (kept apart from the `ParamDef`
    defaults on purpose, see its header), classic setups/examples, drag handles (`interact.rs`).
-5. **Run the tests.** `cargo test --lib figures` and `cargo test --lib figuresui`. They render
-   every registered figure with its defaults, every choice, every switch and a slider nudge, and
-   open each in the workspace.
+5. **Run the tests.** `cd crates/figures && cargo test --lib` (the figures crate: every registered figure with its defaults, every choice, every switch and a slider nudge) and, from the repo root, `cargo test --lib figuresui` (the Figures tab). Figure code is in `crates/figures`; see `docs/figures-core.md`. They render The UI tests open each figure in the workspace.
 
 ## Subjects
 

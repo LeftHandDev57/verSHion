@@ -189,11 +189,8 @@ pub struct Question {
 }
 
 /// Which generated figure (figures registry id) and parameter values produced a question's image.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct FigureSpec {
-    pub id: String,
-    #[serde(default)] pub params: std::collections::BTreeMap<String, serde_json::Value>,
-}
+/// Defined in the figures crate, which does not know the rest of the model.
+pub use vershion_figures::model::FigureSpec;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct QuestionBank {

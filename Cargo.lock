@@ -4940,6 +4940,7 @@ dependencies = [
  "ureq",
  "url",
  "vershion-ai-core",
+ "vershion-figures",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
@@ -4954,6 +4955,25 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "vershion-figures"
+version = "0.1.0"
+dependencies = [
+ "equashion-font",
+ "flate2",
+ "image",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "resvg",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "sha2",
+ "ttf-parser",
+ "web-time",
 ]
 
 [[package]]

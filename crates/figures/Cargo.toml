@@ -1,0 +1,36 @@
+[package]
+name = "vershion-figures"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "verSHion's figure generators (parametric SVG), with no UI: the registry, params, renderers and the fonts they measure with."
+rust-version = "1.92"
+
+[features]
+# Tests only: also run the slow figure sweeps and the tests that time a render.
+slow-tests = []
+# Compile in the six faces the figures measure labels with (Liberation Sans and Serif, Noto Sans;
+# regular and bold) so a web build sizes text exactly as the desktop does. The app's own web build
+# leaves this off and fetches them instead (it is close to Cloudflare's 25 MiB file limit).
+embed-measure-faces = []
+
+# Tests of the app that read this crate's test data (the Venn goldens).
+test-support = []
+
+[dependencies]
+num-bigint = "0.4.8"
+num-rational = "0.4.2"
+num-traits = "0.2.19"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }  # the app build gets this from another crate; standalone, 7.48 would read back as 7.4799999999999995
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+sha2 = "0.10"
+roxmltree = "0.20"
+resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts"] }
+ttf-parser = "0.25"
+flate2 = "1"
+web-time = "1"
+equashion-font = { git = "https://github.com/shuff57/equaSHion", rev = "1df2f69" }
+
+[dev-dependencies]
+libc = "0.2"

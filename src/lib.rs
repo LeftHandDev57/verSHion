@@ -4,12 +4,7 @@
 //! web entry drives the same `new_from`/`logic`/`ui` methods. Native-only work (dialogs,
 //! filesystem, HTTP, headless hooks) lives behind [`platform`] and [`store`] backends.
 
-/// Reads `VERSHION_*`, falling back to the pre-rename `QUESHION_*` for one release so
-/// existing QA scripts keep working.
-pub fn env_var(name: &str) -> Result<String, std::env::VarError> {
-    std::env::var(name)
-        .or_else(|first| std::env::var(name.replacen("VERSHION_", "QUESHION_", 1)).map_err(|_| first))
-}
+pub use vershion_figures::{env_var, env_var_os};
 
 /// Tests only: whether the tests' time limits on a render are checked. The limits are set for optimised code, so they
 /// are checked in the slow tier (`cargo test --profile figtest --lib --features slow-tests`); a plain debug
@@ -20,11 +15,6 @@ pub(crate) const TIMED: bool = cfg!(feature = "slow-tests");
 /// Tests only: the meter the time limits are checked on (`cpu::time`), which a busy machine cannot stretch.
 #[cfg(test)]
 pub(crate) mod cpu;
-
-pub fn env_var_os(name: &str) -> Option<std::ffi::OsString> {
-    std::env::var_os(name)
-        .or_else(|| std::env::var_os(name.replacen("VERSHION_", "QUESHION_", 1)))
-}
 
 pub mod ai;
 pub mod alphanote;
@@ -42,10 +32,10 @@ pub mod export;
 pub mod figfit;
 pub mod figure_agent;
 pub mod figure_eval;
-pub mod figures;
+pub use vershion_figures::figures;
 pub mod figuresui;
 pub mod handicons;
-pub mod fonts;
+pub use vershion_figures::fonts;
 pub mod gradecore;
 pub mod gradework;
 pub mod gradeui;
@@ -67,6 +57,8 @@ pub mod parked;
 pub mod qedit;
 pub mod richtext;
 pub mod screens;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod science_molecule;
 pub mod share;
 pub mod store;
 pub mod support;

@@ -1,0 +1,36 @@
+[package]
+name = "vershion-figures-wasm"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "verSHion's figure generators as a WebAssembly module: list, controls schema, SVG. No UI, no egui."
+rust-version = "1.92"
+publish = false
+
+# cdylib only. Adding "rlib" made the release wasm 1.7 MB bigger (14.6 MB, not 12.96 MB; measured 2026-12-19, same code
+# and lockfile). `cargo test` still runs the unit tests of a cdylib-only crate natively.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The six faces the figures size labels with are compiled in, so text measures exactly as it does on the desktop.
+vershion-figures = { path = "../figures", features = ["embed-measure-faces"] }
+wasm-bindgen = "=0.2.128"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# Its own workspace and lockfile: the web build of the app is a different target with its own size budget, and this
+# crate is built by `wasm-pack`/`wasm-bindgen` on its own (see README.md here).
+[workspace]
+
+# Same release profile as the app's own web build (the root Cargo.toml's profile does not apply to a separate
+# workspace), so sizes are comparable.
+[profile.release]
+strip = true
+lto = "fat"
+opt-level = "s"
+codegen-units = 1
+panic = "abort"
+
+[profile.release.package.vershion-figures]
+opt-level = "z"
+strip = true

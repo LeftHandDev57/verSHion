@@ -115,18 +115,10 @@ impl KeyLayout {
     }
 }
 
-/// Printed size (pt) of a picture `w_px` x `h_px` in a column `avail_w` pt wide: its natural
-/// size at 96 dpi (0.75 pt per pixel), scaled down to the column width and to at most
-/// [`PICTURE_MAX_H_PT`] tall, never enlarged. The exam page preview draws the same box (times
-/// its pt-to-px factor) and the PDF prints it at the stem's left edge, so the two agree.
-pub fn picture_size_pt(w_px: u32, h_px: u32, avail_w: f64) -> (f64, f64) {
-    let (w, h) = (w_px.max(1) as f64, h_px.max(1) as f64);
-    let s = 0.75_f64.min(avail_w.max(36.0) / w).min(PICTURE_MAX_H_PT / h);
-    (w * s, h * s)
-}
-
-/// Tallest a question's picture prints (3 inches).
-pub const PICTURE_MAX_H_PT: f64 = 216.0;
+// Printed size of a question's picture (natural size at 96 dpi, scaled down to the column and to at most
+// `PICTURE_MAX_H_PT`, never enlarged): defined in the figures crate, which sizes the biology figures by the
+// same rule. The exam page preview draws the same box and the PDF prints it, so all three agree.
+pub use vershion_figures::layout::{PICTURE_MAX_H_PT, picture_size_pt};
 
 /// Printed size (pt) of a choice's picture: as [`picture_size_pt`], at most
 /// [`CHOICE_PICTURE_MAX_H_PT`] tall so four picture choices fit a page.

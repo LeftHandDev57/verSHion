@@ -20,7 +20,7 @@ Rules learned on figure 1.1 (conics on coordinate-grid). Apply them to every new
   non-trivial SVG within the CPU bound (`every_figure_survives_extreme_numbers_through_the_load_path`).
 - Sweep window shapes (half-widths 2 to 30 on both axes, Square on and off) for layout rules, not just the default window.
 - Census byte-identity: existing census files must not change. Dump with
-  `VERSHION_CENSUS_DIR=<dir> cargo test --release --lib census_dump -- --ignored`, diff against the previous dump, and list only
+  `cd crates/figures && VERSHION_CENSUS_DIR=<dir> cargo test --release --lib census_dump -- --ignored`, diff against the previous dump, and list only
   the files you meant to change. Bless an intended change with `VERSHION_CENSUS_BLESS`.
 - Gate any new layout on what the figure draws (for example conic or Print) when the old figures must stay identical, and say so in
   the progress doc; if a general fix changes wide windows, record exactly which.
