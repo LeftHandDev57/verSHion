@@ -435,6 +435,37 @@ pub struct DocContext {
     pub directions: Vec<ContextDirection>,
 }
 
+/// A blank page, a title sheet and a directions page can all be complete
+/// without any questions. Require the explicit accounting from the reader.
+pub fn complete_empty_page(raw: &Value) -> bool {
+    let report = raw.get("report").or_else(|| raw.pointer("/bank/report"));
+    let exams = raw.get("exams").or_else(|| raw.pointer("/bank/exams"));
+    raw["format"].as_str() == Some(FORMAT)
+        && raw.pointer("/bank/questions").and_then(Value::as_array).is_some_and(Vec::is_empty)
+        && report.and_then(|r| r.get("unconverted")).and_then(Value::as_array).is_some_and(Vec::is_empty)
+        && exams.is_none_or(|v| v.as_array().is_some_and(|list| {
+            list.iter().all(|exam| exam["positions"].as_array().is_some_and(Vec::is_empty))
+        }))
+}
+
+fn cover_directions(raw: &Value) -> Vec<&str> {
+    if !complete_empty_page(raw) {
+        return Vec::new();
+    }
+    let exams = raw.get("exams").or_else(|| raw.pointer("/bank/exams"))
+        .and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    exams.iter()
+        .flat_map(|exam| exam["sections"].as_array().into_iter().flatten())
+        .filter(|section| section.get("inheritedFromPage").is_none_or(Value::is_null))
+        .map(|section| text(section, "instructions"))
+        .filter(|instruction| !instruction.is_empty())
+        .collect()
+}
+
+pub(crate) fn is_directions_page(reply: &str) -> bool {
+    json_object(reply).is_some_and(|raw| !cover_directions(&raw).is_empty())
+}
+
 impl DocContext {
     pub fn is_empty(&self) -> bool {
         self.directions.is_empty()
@@ -513,6 +544,17 @@ impl DocContext {
     /// recent direction, so the next page's opening problems continue them instead of an earlier group's.
     pub fn with_trailing(mut self, page_no: usize, reply: &str) -> DocContext {
         let Some(v) = json_object(reply) else { return self };
+        // A cover has no mapped question to anchor a trailing section.
+        // The next page inherits the last direction. Keep a cover split into
+        // several sections together, so the last rule cannot hide the others.
+        let instruction = cover_directions(&v).join("\n");
+        if !instruction.is_empty() {
+            self.directions.retain(|d| d.text.trim() != instruction);
+            self.directions.push(ContextDirection {
+                text: instruction, page: page_no, labels: Vec::new(),
+                headings: Vec::new(), heading_page: None,
+            });
+        }
         let exams = v.get("exams").or_else(|| v.pointer("/bank/exams")).and_then(Value::as_array).cloned().unwrap_or_default();
         for exam in &exams {
             let Some(sections) = exam.get("sections").and_then(Value::as_array) else { continue };
@@ -2817,6 +2859,61 @@ mod tests {
             {"id":"q1","label":"15","type":"short-answer","stem":"$(9)/(5) - (5)/(8)$"},
             {"id":"q2","label":"16","type":"short-answer","stem":"$(7)/(3) + (1)/(2)$"}]},
             "exams":[{"name":"Fractions","sections":[section],"positions":[{"question":"q1","section":0},{"question":"q2","section":0}]}]}).to_string()
+    }
+
+    #[test]
+    fn a_directions_only_cover_carries_its_instructions_without_creating_a_question() {
+        let instruction = "You may use a calculator.\nLeave any unknown answer blank.";
+        let cover = serde_json::json!({
+            "format": FORMAT,
+            "bank": {"name": "Placement Practice", "questions": []},
+            "exams": [{"name": "Placement Practice", "sections": [
+                {"title": "", "instructions": instruction}
+            ], "positions": []}],
+            "report": {"unconverted": [], "notes": []}
+        });
+        let reply = cover.to_string();
+        let first = import_text(&reply, None, 1, "w").unwrap();
+        assert!(first.doc.questions.is_empty() && first.items.is_empty());
+        let empty = DocContext { document: "placement-practice".into(), ..Default::default() };
+        let context = empty.clone().with_trailing(1, &reply);
+        assert_eq!(context.directions.len(), 1);
+        assert_eq!(context.directions[0].text, instruction);
+        assert!(context.directions[0].labels.is_empty());
+        assert!(context.prompt_block(2).contains("printed on page 1:"));
+        let next = import_text_in(&continuation_reply(instruction, Some(1)), None, 2, "w", Some(&context)).unwrap();
+        assert_eq!(next.doc.questions[0].stem, format!("{instruction}\n\n$(9)/(5) - (5)/(8)$"));
+        assert_eq!(next.items[0].directions.as_ref().unwrap().from_page, Some(1));
+
+        assert!(is_directions_page(&reply));
+        let mut split = cover.clone();
+        split["exams"][0]["sections"] = serde_json::json!([
+            {"instructions":"You may use a calculator."},
+            {"instructions":"Leave any unknown answer blank."}
+        ]);
+        assert_eq!(empty.clone().with_trailing(1, &split.to_string()), context);
+        for (path, invalid) in [
+            ("/bank/questions", serde_json::json!([{"id":"dropped"}])),
+            ("/exams/0/positions", serde_json::json!([{"question":"missing","section":0}])),
+            ("/exams/0/positions", Value::Null),
+            ("/report/unconverted", Value::Null),
+            ("/format", serde_json::json!("other")),
+            ("/exams/0/sections/0/instructions", serde_json::json!("  ")),
+        ] {
+            let mut malformed = cover.clone();
+            *malformed.pointer_mut(path).unwrap() = invalid;
+            assert!(!is_directions_page(&malformed.to_string()), "{path}");
+            assert!(empty.clone().with_trailing(1, &malformed.to_string()).is_empty(), "{path}");
+        }
+        let mut inherited = cover.clone();
+        inherited["exams"][0]["sections"][0]["inheritedFromPage"] = serde_json::json!(1);
+        assert!(!is_directions_page(&inherited.to_string()));
+        let mut dropped = cover;
+        dropped["report"]["unconverted"] = serde_json::json!([{"label": "1", "reason": "unreadable"}]);
+        assert!(empty.clone().with_trailing(1, &dropped.to_string()).is_empty());
+        dropped["report"] = serde_json::json!({});
+        dropped["bank"]["report"] = serde_json::json!({"unconverted": []});
+        assert!(empty.clone().with_trailing(1, &dropped.to_string()).is_empty());
     }
 
     fn page_one_context() -> DocContext {

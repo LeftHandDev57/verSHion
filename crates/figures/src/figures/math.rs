@@ -2975,6 +2975,10 @@ fn coordinate_grid_params() -> Vec<ParamDef> {
         ParamDef::text("ytitle", "y-axis title text", "Distance (m)"),
         ParamDef::choice("xnum", "x-axis numbers", &NUM_EVERY_LINE, "Every line"),
         ParamDef::choice("ynum", "y-axis numbers", &NUM_EVERY_LINE, "Every line"),
+        ParamDef::bool("x_tick_marks", "Show x-axis tick marks", false)
+            .hint("Draw a short mark at each x-axis step, even when the numbers or grid are hidden."),
+        ParamDef::bool("y_tick_marks", "Show y-axis tick marks", false)
+            .hint("Draw a short mark at each y-axis step, even when the numbers or grid are hidden."),
         ParamDef::choice("xunits", "x-axis units", &["Numbers", "Multiples of \u{3c0}", "Degrees"], "Numbers")
             .hint("Range and step typed in these."),
         ParamDef::choice("grid", "Gridlines", &["Light", "Standard", "Bold", "None"], "Standard")
@@ -3230,6 +3234,138 @@ fn explicit_gridline_positions_respect_pi_units_and_minor_limits() {
 
 #[cfg(test)]
 #[test]
+fn coordinate_grid_tick_strokes_are_independent_of_numbers_and_grid() {
+    let defs = coordinate_grid_params();
+    let sections = crate::figures::layout::sections("coordinate-grid", &defs, None);
+    for (key, title) in [("x_tick_marks", "x-axis"), ("y_tick_marks", "y-axis")] {
+        let at = defs.iter().position(|def| def.key == key).unwrap();
+        assert!(matches!(defs[at].default, Value::B(false)));
+        let owners: Vec<_> = sections.iter().filter(|s| s.items.contains(&at)).map(|s| s.title.as_str()).collect();
+        assert_eq!(owners, [title], "{key} should appear only on its own axis");
+    }
+    let mut p = Params::defaults(&defs);
+    p.set_s("equations", "");
+    p.set_s("grid", "None");
+    p.set_b("numbers", false);
+    p.set_f("xmin", -2.0);
+    p.set_f("xmax", 2.0);
+    p.set_f("xstep", 1.0);
+    p.set_f("ymin", -4.0);
+    p.set_f("ymax", 4.0);
+    p.set_f("ystep", 2.0);
+    p.set_s("grid_bounds_mode", "Explicit");
+    p.set_f("grid_xmin", -1.0);
+    p.set_f("grid_xmax", 1.0);
+    p.set_f("grid_ymin", -1.0);
+    p.set_f("grid_ymax", 1.0);
+    let original = coordinate_grid_render(&p);
+    assert!(!original.contains("data-axis-ticks"));
+    for key in ["x_tick_marks", "y_tick_marks"] { p.0.remove(key); }
+    assert_eq!(coordinate_grid_render(&p), original);
+
+    p.set_b("x_tick_marks", true);
+    assert!(!coordinate_grid_render(&p).contains(r#"data-axis-ticks="y""#));
+    p.set_b("y_tick_marks", true);
+    let layout = grid_layout(&p);
+    for style in ["Colour", "Print"] {
+        p.set_s("style", style);
+        let svg = coordinate_grid_render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        for (axis, stride, coordinate, a, b) in [
+            ("x", 1.0, "x1", "y1", "y2"),
+            ("y", 2.0, "y1", "x1", "x2"),
+        ] {
+            let group = xml.descendants().find(|node| node.attribute("data-axis-ticks") == Some(axis)).unwrap();
+            let ticks: Vec<_> = group.children().filter(|node| node.has_tag_name("line")).collect();
+            assert_eq!(ticks.len(), 4);
+            for (tick, index) in ticks.into_iter().zip([-2, -1, 1, 2]) {
+                let value = index as f64 * stride;
+                let expected = if axis == "x" {
+                    layout.ml + (value - layout.x0) * layout.ux
+                } else {
+                    layout.mt + (layout.y1 - value) * layout.uy
+                };
+                let get = |attr| tick.attribute(attr).unwrap().parse::<f64>().unwrap();
+                assert!((get(coordinate) - expected).abs() < 0.02);
+                assert!((get(b) - get(a) - 8.0).abs() < 0.02);
+            }
+        }
+    }
+    p.set_s("x_right_end", "Line arrow");
+    p.set_f("x_right_extension", 0.0);
+    let svg = coordinate_grid_render(&p);
+    let xml = roxmltree::Document::parse(&svg).unwrap();
+    let x_ticks = xml.descendants().find(|node| node.attribute("data-axis-ticks") == Some("x")).unwrap();
+    assert_eq!(x_ticks.children().filter(|node| node.has_tag_name("line")).count(), 3);
+}
+
+#[cfg(test)]
+#[test]
+fn coordinate_grid_dense_ticks_remain_separate_and_on_step_boundaries() {
+    let mut p = Params::defaults(&coordinate_grid_params());
+    p.set_s("equations", "");
+    p.set_b("x_tick_marks", true);
+    p.set_b("square", false);
+    p.set_f("xmin", -50.0);
+    p.set_f("xmax", 50.0);
+    p.set_f("xstep", 0.1);
+    for style in ["Colour", "Print"] {
+        p.set_s("style", style);
+        let svg = coordinate_grid_render(&p);
+        let xml = roxmltree::Document::parse(&svg).unwrap();
+        let ticks = xml.descendants().find(|n| n.attribute("data-axis-ticks") == Some("x")).unwrap();
+        let xs: Vec<f64> = ticks.children().filter_map(|n| n.attribute("x1")).map(|x| x.parse().unwrap()).collect();
+        assert!(xs.len() > 1 && xs.windows(2).all(|x| x[1] - x[0] >= 5.98));
+        let g = grid_layout(&p);
+        for x in xs {
+            let step = ((x - g.ml) / g.ux + g.x0) / g.xs;
+            assert!(step.round() != 0.0 && (step.round() - step).abs() * g.xs * g.ux < 0.02);
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn coordinate_grid_dense_ticks_meet_the_printed_numbers() {
+    let mut p = Params::defaults(&coordinate_grid_params());
+    p.set_s("equations", "");
+    p.set_b("numbers", true);
+    p.set_b("x_tick_marks", true);
+    p.set_b("y_tick_marks", true);
+    for narrow in [false, true] {
+        p.set_b("square", narrow);
+        for key in ["xmin", "ymin"] { p.set_f(key, -100.0); }
+        for key in ["xmax", "ymax"] { p.set_f(key, 100.0); }
+        for key in ["xstep", "ystep"] { p.set_f(key, 1.0); }
+        if narrow {
+            p.set_f("xmin", 0.0);
+            p.set_f("xmax", 10.0);
+            p.set_f("ymin", 0.0);
+        }
+        for style in ["Colour", "Print"] {
+            p.set_s("style", style);
+            let svg = coordinate_grid_render(&p);
+            let xml = roxmltree::Document::parse(&svg).unwrap();
+            let g = grid_layout(&p);
+            for (axis, pos, anchor) in [("x", "x1", "middle"), ("y", "y1", "end")] {
+                let group = xml.descendants().find(|n| n.attribute("data-axis-ticks") == Some(axis)).unwrap();
+                let ticks: Vec<f64> = group.children().filter_map(|n| n.attribute(pos)).map(|n| n.parse().unwrap()).collect();
+                let mut checked = 0;
+                for text in xml.descendants().filter(|n| n.has_tag_name("text") && n.attribute("text-anchor") == Some(anchor)) {
+                    let Some(value) = text.text().and_then(|s| s.replace('−', "-").parse::<f64>().ok()) else { continue; };
+                    if value == 0.0 || value.abs() >= 100.0 { continue; }
+                    let expected = if axis == "x" { g.ml + (value - g.x0) * g.ux } else { g.mt + (g.y1 - value) * g.uy };
+                    assert!(ticks.iter().any(|t| (t - expected).abs() < 0.02), "{axis} {style} missing {value}");
+                    checked += 1;
+                }
+                assert!(checked > 0, "expected numbered {axis} ticks for {style}");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+#[test]
 fn coordinate_grid_number_halo_is_opt_in_and_exposed() {
     let defs = coordinate_grid_params();
     let halo = defs.iter().find(|d| d.key == "number_halo").unwrap();
@@ -3390,9 +3526,10 @@ fn coordinate_grid_build_in_with(
     // a window so wide that neighbouring numbers would touch: show every 2nd, 5th, 10th ... (of the chosen step) instead, enough
     // for a clear gap between any two; a window whose numbers merely sit close is left as it is
     let cw = |t: &str| t.chars().map(|c| match c { '-' | '\u{2212}' => 4.7, '.' | ',' => 3.9, c if c.is_ascii_digit() => 7.8, _ => 9.0 }).sum::<f64>() * ls;
-    let thin = |every: i64, unit_px: f64, widths: &[f64], gap: f64| -> i64 {
-        // (a plain window already squeezed into a strip by Square cells is only warned about, as it always has been)
-        if every <= 0 || widths.len() < 2 || (squeezed && !late) { return every; }
+    let thin = |every: i64, unit_px: f64, widths: &[f64], gap: f64, ticks: bool| -> i64 {
+        // Preserve legacy square-cell labels unless this axis also requests
+        // tick strokes. Then leave space for both, even in a narrow strip.
+        if every <= 0 || widths.len() < 2 || (squeezed && !late && !ticks) { return every; }
         let tight = widths.windows(2).any(|w| every as f64 * unit_px - 0.5 * (w[0] + w[1]) < gap);
         if !tight { return every; }
         let widest = widths.iter().cloned().fold(0.0f64, f64::max);
@@ -3409,10 +3546,10 @@ fn coordinate_grid_build_in_with(
         let ws: Vec<f64> = (0..MAX_LINES).map(|i| (gx0 / xs - 1e-9).ceil() + i as f64).take_while(|k| k * xs <= gx1 + 1e-9).filter(|k| (*k as i64).rem_euclid(xe) == 0).map(|k| cw(&lab_of(k * xs))).collect();
         // (widths of the numbers `xe` lines apart, so the gap is measured between numbers that are really drawn)
         // (numbers beside a conic or in Print keep 4 px between them, the plain figure 0.5 px)
-        thin(xe, xs * ux, &ws, if late { 1.0 } else if xfrac { 3.0 } else { 0.5 })
+        thin(xe, xs * ux, &ws, if late { 1.0 } else if xfrac { 3.0 } else { 0.5 }, p.b("x_tick_marks"))
     } else { xe };
     // (a number is about 10 px tall: the rows keep 6 px between them, so a row at least 16 px from the next)
-    let ye = thin(ye, ys * uy, &[15.5, 15.5], 0.5);
+    let ye = thin(ye, ys * uy, &[15.5, 15.5], 0.5, p.b("y_tick_marks"));
     (xe, ye) };
 
     // An x number that meets a y number (the x row / y column corner) drops below its row to a clear spot (see below). Where the
@@ -3497,9 +3634,10 @@ fn coordinate_grid_build_in_with(
     let (axy, axx) = (sy(ax_y), sx(ax_x));
     let axes_start = d.len();
     let ends = grid_b7::axis_ends(p);
+    let extensions = ends.map(|_| grid_b7::extensions_px(p, (xs * ux, ys * uy)));
     // (batch 7) an end set on its own draws every end through grid_b7; all four Automatic draw exactly as before
-    if let Some(ends) = ends {
-        grid_b7::draw_axes(&mut d, ends, (ml, mt, pw, ph), axx, axy, axw, grid_b7::extensions_px(p,(xs*ux,ys*uy)));
+    if let Some((ends, extensions)) = ends.zip(extensions) {
+        grid_b7::draw_axes(&mut d, ends, (ml, mt, pw, ph), axx, axy, axw, extensions);
     } else if p.b("arrows") {
         let head = |d: &mut Doc, x: f64, y: f64, dx: f64, dy: f64| {
             // marker: 13 px triangle, tip 2.6 px past the line end, base 10.4 px behind it
@@ -3520,10 +3658,65 @@ fn coordinate_grid_build_in_with(
     if let Some(c) = capture.as_deref_mut() {
         c.axes(d.fragment(axes_start), ends, p.b("arrows"));
     }
+    let tick_width = axw.max(2.0);
+    let axis_ticks = |min: f64, max: f64, step: f64, skip: f64, unit_px: f64, grid_stride: i64, numbered: i64| {
+        let first = (min / step - 1e-9).ceil();
+        let last = (max / step + 1e-9).floor();
+        // Thin crowded strokes on multiples of the visible grid spacing.
+        // Keep the phase anchored at zero, even on a cropped or negative axis.
+        let count_stride = (last - first + 1.0) / MAX_LINES as f64;
+        let pixel_stride = (tick_width + 2.0).max(6.0) / unit_px;
+        let needed = (count_stride.max(pixel_stride) / grid_stride as f64).ceil().max(1.0);
+        // Number spacing is itself thinned on dense axes. Choose a divisor of
+        // that spacing so labels never drift between the ticks (e.g. 20 vs 21).
+        let stride = if numbered > 0 && numbered % grid_stride == 0 && needed <= (numbered / grid_stride) as f64 {
+            let slots = numbered / grid_stride;
+            let mut divisor = slots;
+            let mut power = 1;
+            while power < slots {
+                for candidate in [power, 2 * power, 5 * power] {
+                    if candidate as f64 >= needed && slots % candidate == 0 {
+                        divisor = divisor.min(candidate);
+                    }
+                }
+                power *= 10;
+            }
+            (divisor * grid_stride) as f64
+        } else {
+            needed * grid_stride as f64
+        };
+        let first = (first / stride).ceil() * stride;
+        (0..MAX_LINES)
+            .map(move |offset| first + offset as f64 * stride)
+            .take_while(move |k| *k <= last)
+            .map(move |k| k * step)
+            .filter(move |value| (value - skip).abs() > 1e-9)
+    };
+    let end_has_mark = |end: usize| ends.zip(extensions).is_some_and(|(kinds, offsets)| {
+        kinds[end] != "None" && offsets[end] < 0.01
+    });
+    if p.b("x_tick_marks") {
+        d.raw(r#"<g data-axis-ticks="x">"#);
+        for x in axis_ticks(x0, x1, xs, ax_x, xs * ux, gsx, xe_eff) {
+            if ((x - x0).abs() < 1e-9 && end_has_mark(0))
+                || ((x - x1).abs() < 1e-9 && end_has_mark(1)) { continue; }
+            d.line(sx(x), axy - 4.0, sx(x), axy + 4.0, "#111827", tick_width);
+        }
+        d.raw("</g>");
+    }
+    if p.b("y_tick_marks") {
+        d.raw(r#"<g data-axis-ticks="y">"#);
+        for y in axis_ticks(y0, y1, ys, ax_y, ys * uy, gsy, ye_eff) {
+            if ((y - y0).abs() < 1e-9 && end_has_mark(2))
+                || ((y - y1).abs() < 1e-9 && end_has_mark(3)) { continue; }
+            d.line(axx - 4.0, sy(y), axx + 4.0, sy(y), "#111827", tick_width);
+        }
+        d.raw("</g>");
+    }
     // Older Params may omit newly introduced controls even when called directly, rather than
     // through params_from_json. Only an explicit false removes the legacy white backing.
     let number_halo = !matches!(p.0.get("number_halo"), Some(Value::B(false)));
-    // numbers (bold 14 with an optional white halo, no tick marks)
+    // numbers (bold 14 with an optional white halo)
     // mode 0: halo and digits together; 1: only the white halo plates (placed under the curves); 2: only the digits (over them)
     let draw_numbers = |d: &mut Doc, obst: &[Vec<Pt>], mode: u8| { if p.b("numbers") {
         if mode == 1 && !number_halo { return; }

@@ -160,6 +160,7 @@ thread_local! {
     static MST: RefCell<State> = RefCell::new(State::default());
 }
 
+#[cfg(test)]
 fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
     ST.with(|s| f(&mut s.borrow_mut()))
 }
@@ -362,7 +363,7 @@ impl State {
         });
     }
 
-    fn push_photo(&mut self, name: &str, kind: &str, mime: &str, bytes: Vec<u8>) {
+    fn push_photo(&mut self, name: &str, kind: &str, mime: &str, bytes: Vec<u8>, document_page: Option<(String, usize)>) {
         self.sources.push(Source {
             name: name.to_string(),
             kind: kind.to_string(),
@@ -371,7 +372,9 @@ impl State {
             status: Status::NeedsAi(None),
             doc: None,
             sel: Vec::new(),
-            image: Some(ImportFile { name: name.to_string(), mime: mime.to_string(), bytes }),
+            image: Some(ImportFile {
+                name: name.to_string(), mime: mime.to_string(), bytes, document_page, previous_context: None, in_modal: self.in_modal,
+            }),
             fresh: false,
             versions: SourceVersions::default(),
             exam_sel: Vec::new(),
@@ -394,8 +397,11 @@ fn add_pdf_sources(app: &mut crate::App, st: &mut State, name: &str, result: Res
     match result {
         Ok(pages) => {
             let first = st.sources.len();
-            for (label, png) in labeled_pdf_pages(name, pages) {
-                st.push_photo(&label, "PDF page", "image/png", png);
+            // Labels are for display. Two staged PDFs can have exactly the same filename.
+            let document = (pages.len() > 1).then(crate::model::new_id);
+            for (i, (label, png)) in labeled_pdf_pages(name, pages).enumerate() {
+                let page = document.as_ref().map(|key| (key.clone(), i + 1));
+                st.push_photo(&label, "PDF page", "image/png", png, page);
             }
             if st.sources.len() > first { st.pick = Some(Pick::Source(first)); }
         }
@@ -433,7 +439,7 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "png" | "jpg" | "jpeg" | "gif" | "webp" => {
-            st.push_photo(name, "Photo", mime_of(&ext), bytes);
+            st.push_photo(name, "Photo", mime_of(&ext), bytes, None);
             return;
         }
         "pdf" => {
@@ -476,7 +482,7 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
             }
         }
     } else if ext.is_empty() && image::guess_format(&bytes).is_ok() {
-        st.push_photo(name, "Photo", "image/png", bytes);
+        st.push_photo(name, "Photo", "image/png", bytes, None);
         return;
     } else {
         let head = String::from_utf8_lossy(&bytes[..bytes.len().min(4000)]).to_string();
@@ -594,12 +600,12 @@ fn credits_refused(st: &State) -> bool {
 /// Returns the source's line and whether the Buy credits notice shows.
 #[cfg(test)]
 pub(crate) fn fail_a_read_for_test(app: &mut crate::App, err: String) -> (String, bool) {
-    with_state(|st| {
+    app.import_file = with_state(|st| {
         st.sources.clear();
-        st.push_photo("page 1", "Photo", "image/png", vec![0x89, b'P', b'N', b'G']);
+        st.push_photo("page 1", "Photo", "image/png", vec![0x89, b'P', b'N', b'G'], None);
         st.sources[0].status = Status::Converting;
+        st.sources[0].image.clone()
     });
-    app.import_file = Some(ImportFile { name: "page 1".into(), mime: "image/png".into(), bytes: vec![] });
     app.ai_busy = true;
     app.ai.finish_for_test(crate::ai::AiCfg::default(), Err(err));
     app.poll_ai();
@@ -621,9 +627,7 @@ impl crate::App {
         };
         let cfg = crate::ai::AiCfg::from(&self.settings.clone());
         self.ai_busy = true;
-        let page_no = f.name.rsplit_once("page ").and_then(|(_, n)| n.trim().parse().ok()).unwrap_or(1);
-        // Pages of one PDF are one document: later pages are read with the directions the earlier ones printed.
-        self.ai.set_document(f.name.rsplit_once(" · page ").map(|(doc, _)| doc.to_string()));
+        let page_no = self.ai.resume_page(f.document_page, f.previous_context);
         self.ai.send_image(f.bytes, &f.mime, self.ai_hint.clone(), page_no, &cfg, ctx);
     }
 
@@ -634,35 +638,52 @@ impl crate::App {
         }
         let Some(res) = self.ai.poll() else { return };
         self.ai_busy = false;
-        let name = self.import_file.take().map(|f| f.name).unwrap_or_default();
+        let Some(file) = self.import_file.take() else { return; };
         let mut notes: Vec<String> = Vec::new();
-        let outcome: Result<ImportDoc, String> = match res {
+        let outcome: Result<(ImportDoc, bool), String> = match res {
             Ok(c) => {
+                let directions_only = file.document_page.is_some() && c.directions_only();
                 notes = c.warnings;
                 if c.cropped > 0 {
                     notes.insert(0, format!("{} figure{} cropped from the page, {} redrawn as editable Figures-tab figures.", c.cropped, if c.cropped == 1 { "" } else { "s" }, c.redrawn));
                 }
-                if c.doc.questions.is_empty() { Err("The AI found no questions in it.".to_string()) } else { Ok(c.doc) }
+                if c.doc.questions.is_empty() && !directions_only {
+                    Err("The AI found no questions in it.".to_string())
+                } else {
+                    Ok((c.doc, directions_only))
+                }
             }
             Err(e) => Err(e),
         };
         let mut err = None;
-        with_state(|st| {
-            let Some(s) = st.sources.iter_mut().find(|s| s.status == Status::Converting && s.name == name)
+        let state = if file.in_modal { &MST } else { &ST };
+        state.with(|state| {
+            let mut st = state.borrow_mut();
+            let Some(s) = st.sources.iter_mut().find(|s| {
+                s.status == Status::Converting && s.name == file.name
+                    && s.image.as_ref().is_some_and(|f| f.document_page == file.document_page)
+            })
             else {
                 return;
             };
             match outcome {
-                Ok(doc) => {
+                Ok((doc, directions_only)) => {
                     s.notes = notes.clone();
                     s.sel = vec![true; doc.questions.len()];
                     s.exam_sel = vec![true; doc.exams.len()];
                     s.doc = Some(doc);
                     s.status = Status::Ready;
                     s.fresh = true;
-                    s.kind = "Photo, read by AI".to_string();
+                    s.kind = if directions_only { "Document directions" } else { "Photo, read by AI" }.to_string();
                     s.page = s.image.take().map(|f| f.bytes);
                     s.tex = None;
+                    if let Some((key, page)) = &file.document_page
+                        && let Some(context) = self.ai.context_after(key, *page)
+                        && let Some(next) = st.sources.iter_mut().filter_map(|s| s.image.as_mut())
+                            .find(|f| f.document_page.as_ref().is_some_and(|(id, n)| id == key && *n == page + 1))
+                    {
+                        next.previous_context = Some(context.clone());
+                    }
                 }
                 Err(raw) => {
                     let (e, credits) = ai_failure(&raw);
@@ -835,6 +856,12 @@ pub fn import_modal_open(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<Option<Id>>(modal_key())).flatten().is_some()
 }
 
+fn modal_import_complete(st: &State, imported: bool) -> bool {
+    // commit keeps pages that still need conversion, including failures and
+    // credit refusals. Closing now would discard the originals needed to retry.
+    imported && st.sources.is_empty()
+}
+
 fn close_import_modal(ctx: &egui::Context, st: &mut State) {
     ctx.data_mut(|d| d.insert_temp::<Option<Id>>(modal_key(), None));
     st.sources.clear();
@@ -966,8 +993,13 @@ impl crate::App {
             });
         });
         let imported = self.store.imports.len() > imports_before;
-        if cancel || imported || (modal.should_close() && st.attach.is_none() && st.editing.is_none()) {
-            // (an import already opened the bank it went into)
+        if cancel || modal_import_complete(&st, imported) || (modal.should_close() && st.attach.is_none() && st.editing.is_none()) {
+            if self.ai_busy && self.import_file.as_ref().is_some_and(|f| f.in_modal) {
+                self.ai.cancel();
+                self.ai_busy = false;
+                self.import_file = None;
+            }
+            st.ai_all = false;
             close_import_modal(ctx, &mut st);
         }
         attach_dialog(self, ctx, &mut st);
@@ -1886,8 +1918,10 @@ fn ai_block(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &m
             ui.spinner();
             ui.add(egui::Label::new(theme::strong(format!("Asking the AI to read {}…", app.import_name))).wrap());
         });
-        if crate::pageshell::outline(ui,"Cancel conversion").clicked() {
-            app.ai.cancel(); app.ai_busy=false; st.ai_all=false;
+        // Only the owning view can reset its converting source to a retryable state.
+        if converting && app.import_file.as_ref().is_some_and(|file| file.in_modal == st.in_modal)
+            && crate::pageshell::outline(ui,"Cancel conversion").clicked() {
+            app.ai.cancel(); app.ai_busy=false; app.import_file = None; st.ai_all=false;
             for source in &mut st.sources { if source.status==Status::Converting {source.status=Status::NeedsAi(Some("Conversion cancelled.".into()));} }
         }
     } else if pending > 0 {
@@ -3692,6 +3726,81 @@ fn history(app: &mut crate::App, ui: &mut egui::Ui) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn pdf_context_belongs_to_one_staging_even_for_identical_filenames() {
+        use super::{State, add_pdf_sources};
+        let mut app = crate::App::new_from(&egui::Context::default());
+        let mut state = State::default();
+        for _ in 0..2 {
+            add_pdf_sources(&mut app, &mut state, "identical.pdf", Ok(vec![vec![1], vec![2]]));
+        }
+        add_pdf_sources(&mut app, &mut state, "identical.pdf · page 2", Ok(vec![vec![3]]));
+        state.push_photo("identical.pdf · page 2", "Photo", "image/png", vec![4], None);
+        let page = |i: usize| state.sources[i].image.as_ref().unwrap().document_page.clone();
+        let (id, first) = page(0).unwrap();
+        assert_eq!(first, 1);
+        assert_eq!(page(1), Some((id.clone(), 2)));
+        assert_ne!(page(2).unwrap().0, id);
+        assert_eq!(page(3), Some((page(2).unwrap().0, 2)));
+        assert_eq!(page(4), None);
+        assert_eq!(page(5), None);
+    }
+
+    #[test]
+    fn importing_ready_pages_keeps_the_modal_open_for_failed_pages() {
+        use super::{State, Status, modal_import_complete};
+        let mut state = State { in_modal: true, ..State::default() };
+        state.push_photo("retry", "PDF page", "image/png", vec![1], Some(("pdf".into(), 2)));
+        state.sources[0].status = Status::NeedsAi(Some("No credits left.".into()));
+        state.sources[0].out_of_credits = true;
+        assert!(!modal_import_complete(&state, true));
+        assert_eq!(state.sources[0].image.as_ref().unwrap().bytes, [1]);
+        state.sources.clear();
+        assert!(modal_import_complete(&state, true));
+        assert!(!modal_import_complete(&state, false));
+    }
+
+    #[test]
+    fn directions_only_cover_completes_in_its_modal_without_adding_a_question() {
+        use super::{MST, ST, State, Status, add_pdf_sources};
+        let mut app = crate::App::new_from(&egui::Context::default());
+        let mut modal = State { in_modal: true, ai_all: true, ..State::default() };
+        add_pdf_sources(&mut app, &mut modal, "test.pdf", Ok(vec![vec![1], vec![2]]));
+        modal.sources[0].status = Status::Converting;
+        app.import_file = modal.sources[0].image.clone();
+        let first = app.import_file.as_ref().unwrap().document_page.clone().unwrap();
+        app.ai.resume_page(Some(first.clone()), None);
+        MST.with(|s| *s.borrow_mut() = modal);
+        ST.with(|s| *s.borrow_mut() = State::default());
+        let reply = serde_json::json!({
+            "format": crate::ditto::FORMAT, "bank": {"name":"Test", "questions":[]},
+            "exams":[{"positions":[], "sections":[{"instructions":"Show all work."}]}],
+            "report":{"unconverted":[]}
+        }).to_string();
+        let cover = crate::ditto::import_text(&reply, None, 1, "test").unwrap();
+        let result = crate::ai::Converted {
+            doc: cover.doc, warnings: vec![], cropped: 0, redrawn: 0,
+            raw_reply: reply, figure_runs: vec![], items: cover.items,
+            context: Some(crate::ditto::DocContext::default()), source_box_review: None,
+            direction_review: None,
+        };
+        app.ai_busy = true;
+        app.ai.finish_for_test(crate::ai::AiCfg::default(), Ok(result));
+        app.poll_ai();
+        ST.with(|s| assert!(s.borrow().sources.is_empty()));
+        let state = MST.with(|s| std::mem::take(&mut *s.borrow_mut()));
+        assert!(state.ai_all);
+        assert!(state.sources[0].status == Status::Ready);
+        assert_eq!(state.sources[0].kind, "Document directions");
+        assert!(state.sources[0].doc.as_ref().unwrap().questions.is_empty());
+        assert!(matches!(state.sources[1].status, Status::NeedsAi(None)));
+        let next = state.sources[1].image.as_ref().unwrap();
+        app.ai.end_batch();
+        assert_eq!(app.ai.resume_page(next.document_page.clone(), next.previous_context.clone()), 2);
+        let prior = app.ai.context_after(&first.0, 1).unwrap();
+        assert_eq!(prior.directions[0].text, "Show all work.");
+    }
+
     #[test]
     fn the_out_of_credits_notice_says_what_the_free_tier_still_covers_and_offers_credits() {
         use egui_kittest::kittest::Queryable;

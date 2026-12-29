@@ -743,16 +743,34 @@ pub struct Ai {
 impl Ai {
     /// Names the source document of the next page (a PDF's pages share one), or `None` for a stand-alone photo.
     pub fn set_document(&mut self, document: Option<String>) { self.document = document; }
+    /// The staged source owns its retry state. Another document or import
+    /// view may have used this converter since the preceding page was read.
+    pub(crate) fn resume_page(&mut self, page: Option<(String, usize)>, previous: Option<crate::ditto::DocContext>) -> usize {
+        let (document, number) = page.map_or((None, 1), |(id, n)| (Some(id), n));
+        self.context = previous
+            .filter(|c| number > 1 && Some(&c.document) == document.as_ref())
+            .map(|c| (c.document.clone(), number - 1, c));
+        self.set_document(document);
+        number
+    }
+
+    pub(crate) fn context_after(&self, id: &str, page: usize) -> Option<&crate::ditto::DocContext> {
+        self.context.as_ref().filter(|(key, n, _)| key == id && *n == page).map(|(_, _, c)| c)
+    }
+
     pub fn start_batch(&mut self, pages: usize) {
         self.batch=None;
         self.batch_pages=pages;
     }
-    pub fn end_batch(&mut self) { self.batch=None; self.batch_pages=0; self.context=None; self.reading=None; }
+    fn clear_batch(&mut self) { self.batch=None; self.batch_pages=0; self.reading=None; }
+    pub fn end_batch(&mut self) { self.clear_batch(); self.context=None; }
     pub fn cancel(&mut self) {
         if let Some(c)=self.cancel.take() { c.store(true,std::sync::atomic::Ordering::Relaxed); }
         if let Some(op)=self.batch.as_ref().and_then(|c|c.operation.as_ref()) { op.cancel(); }
         self.job=None;
-        self.end_batch();
+        // The previous successful page still belongs to the staged PDF. A retry
+        // can use it, but only with the same staging ID and consecutive page.
+        self.clear_batch();
     }
     pub fn send_image(&mut self, bytes: Vec<u8>, mime: &str, hint: String, page_no: usize, cfg: &AiCfg, ctx: &egui::Context) {
         let (tx,rx)=channel(); self.job=Some(rx);
@@ -786,6 +804,9 @@ impl Ai {
     /// Tests: the next `poll` answers `result`, as a finished background read would.
     #[cfg(test)]
     pub fn finish_for_test(&mut self, cfg: AiCfg, result: Result<Converted,String>) {
+        if self.reading.is_none() {
+            self.reading = self.document.clone().map(|key| (key, self.context.as_ref().map_or(1, |(_, n, _)| n + 1)));
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let _ = tx.send((cfg, result));
         self.job = Some(rx);
@@ -797,7 +818,7 @@ impl Ai {
             Ok((cfg,result))=> {
                 self.job=None; self.cancel=None;
                 match (&result,self.reading.take()) {
-                    (Ok(c),Some((key,page)))=> {
+                    (Ok(c),Some((key,page))) if !c.doc.questions.is_empty() || c.directions_only() => {
                         let before=match &self.context { Some((k,last,c0)) if *k==key && last+1==page => c0.clone(), _=>crate::ditto::DocContext{document:key.clone(),directions:Vec::new()} };
                         self.context=Some((key,page,before.after_page(page,&c.items).with_trailing(page,&c.raw_reply)));
                     },
@@ -1254,6 +1275,13 @@ pub struct Converted {
     pub direction_review: Option<DirectionReviewTrace>,
 }
 
+impl Converted {
+    pub(crate) fn directions_only(&self) -> bool {
+        self.context.is_some() && self.doc.questions.is_empty() && self.items.is_empty()
+            && crate::ditto::is_directions_page(&self.raw_reply)
+    }
+}
+
 fn source_review_contact_sheet(previews: &[(usize, String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     if previews.is_empty() { return Err("No readable source crops for a contact sheet.".into()); }
     let columns = previews.len().min(3);
@@ -1396,6 +1424,7 @@ fn figure_request_for_item_with(stem: &str, rejected: &str, printed_label: Optio
     request.push_str("\nFor supplied scatter plots preserve marker size relative to grid spacing and visible mark-to-mark and mark-to-axis touching/overlap, as well as plotted positions. Do not move data points to compensate for marker sizes or frame proportions.");
     request.push_str("\nA padded crop can include, at its edges, ink that belongs to the page around this picture: a neighbouring option's axis letter or option label, a caption or prompt printed beside the figure (\"sec θ\", \"Find x\"), or question words. That is not part of this figure: draw only the ink of this picture's own figure. This picture's own labels stay, wherever they sit: its axis letters (an x or y at the end of its own axis), axis titles, tick labels, vertex and point names, and measures, even when they lie near the crop edge (holdout v18: answer graphs lost their own x labels).");
     request.push_str("\nCount the tick marks on each axis of the crop, including unlabelled minor ticks between numbered ones, and make the recreated axis show the same number of ticks at the same spacing; numbered labels alone do not fix the tick count.");
+    request.push_str(" In coordinate-grid, x_tick_marks and y_tick_marks draw physical tick strokes at their axis step. Use them on axes that show separate tick strokes at each step, even when a grid or numbers are also present.");
     // Holdout v23: trig answer-option graphs lost the unnumbered ticks at y = 1 and -1 that tell the
     // options apart; a scatter grid drew 10 small squares per unit where the page prints 5.
     // Holdout v24, UW Math 124: a smooth printed graph redrawn as a coarse broken line gained corners
@@ -3596,6 +3625,46 @@ pub(crate) mod tests {
         let mut ai = Ai { job: Some(rx), ..Ai::default() };
         assert!(matches!(ai.poll(), Some(Err(_))), "a dropped sender is an error, not silence");
         assert!(ai.poll().is_none(), "the ended job must not stick");
+    }
+
+    #[test]
+    fn failed_or_cancelled_pdf_pages_leave_the_last_successful_context_for_retry() {
+        let mut ai = Ai::default();
+        let key = String::from("unique-staging-id");
+        let reply = serde_json::json!({
+            "format": crate::ditto::FORMAT, "bank": {"questions": []},
+            "exams": [{"sections":[{"instructions":"Show your work."}], "positions":[]}],
+            "report":{"unconverted":[]}
+        }).to_string();
+        let page = |raw_reply: String| Converted {
+            doc: crate::ditto::import_text(&raw_reply, None, 1, "test").unwrap().doc,
+            warnings: vec![], cropped: 0, redrawn: 0, raw_reply,
+            figure_runs: vec![], items: vec![], context: Some(crate::ditto::DocContext::default()),
+            source_box_review: None, direction_review: None,
+        };
+        ai.reading = Some((key.clone(), 1));
+        ai.finish_for_test(AiCfg::default(), Ok(page(reply)));
+        assert!(ai.poll().unwrap().unwrap().directions_only());
+        let saved = ai.context.clone();
+        assert_eq!(saved.as_ref().unwrap().2.directions[0].text, "Show your work.");
+        let empty = serde_json::json!({"format":crate::ditto::FORMAT, "bank":{"questions":[]}}).to_string();
+        ai.reading = Some((key.clone(), 2));
+        ai.finish_for_test(AiCfg::default(), Ok(page(empty)));
+        assert!(!ai.poll().unwrap().unwrap().directions_only());
+        assert_eq!(ai.context, saved);
+        ai.reading = Some((key, 2));
+        ai.cancel();
+        assert!(ai.reading.is_none());
+        assert_eq!(ai.context, saved);
+        // A different import can complete between failure and retry.
+        let previous = ai.context_after("unique-staging-id", 1).cloned();
+        ai.resume_page(Some(("other".into(), 2)), previous.clone());
+        assert!(ai.context.is_none());
+        ai.end_batch();
+        assert_eq!(ai.resume_page(Some(("unique-staging-id".into(), 2)), previous), 2);
+        assert_eq!(ai.context, saved);
+        ai.end_batch();
+        assert!(ai.context.is_none());
     }
 
     #[test]

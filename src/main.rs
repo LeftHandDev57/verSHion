@@ -508,7 +508,9 @@ fn main() -> Result<(), eframe::Error> {
         let listing = std::fs::read_to_string(&list).unwrap_or_else(|e| panic!("cannot read {list}: {e}"));
         let pages: Vec<Vec<u8>> = listing.lines().map(str::trim).filter(|l| !l.is_empty()).map(|p| std::fs::read(p).unwrap_or_else(|e| panic!("cannot read {p}: {e}"))).collect();
         let document = vershion::env_var("VERSHION_DOCUMENT_ID").unwrap_or_else(|_| "document".into());
-        import_document_headless(&document, &pages);
+        let converted = read_document_headless(&document, &pages);
+        // The worksheet benchmark records even a document with no questions.
+        save_converted(converted, Some(&document), BankSave::Normal);
         return Ok(());
     }
     // The same bank creation path for an already rasterized worksheet page.
@@ -594,10 +596,40 @@ fn main() -> Result<(), eframe::Error> {
     };
     eframe::run_native("verSHion", options, Box::new(|cc| Ok(Box::new(Desktop::new(&cc.egui_ctx)))))
 }
+
+/// The document reader may move a whole continuation onto its preceding
+/// question. A nonempty bank can also hide a dropped item on the same page.
+fn pdf_page_error(c: &ai::Converted) -> Option<&'static str> {
+    let reply = ditto::json_object(&c.raw_reply);
+    let omitted = reply.as_ref().is_some_and(|raw| {
+        ["/report/unconverted", "/bank/report/unconverted"].iter()
+            .filter_map(|path| raw.pointer(path))
+            .any(|items| !items.as_array().is_some_and(Vec::is_empty))
+    });
+    if omitted || c.items.iter().any(|item| item.question_index.is_none() && item.merged_into.is_none()) {
+        return Some("Some questions could not be converted.");
+    }
+    if c.doc.questions.is_empty() && c.items.is_empty() && !reply.as_ref().is_some_and(ditto::complete_empty_page) {
+        return Some("The reader did not confirm whether this page was empty.");
+    }
+    None
+}
+
 fn import_pdf_headless(pdf: &str) {
     let bytes = std::fs::read(pdf).unwrap_or_else(|e| panic!("cannot read {pdf}: {e}"));
     let pages = platform::render_pdf_pages(&bytes).unwrap_or_else(|e| panic!("{e}"));
-    import_pages_headless(&pages);
+    let document = std::path::Path::new(pdf).file_name().and_then(|name| name.to_str()).unwrap_or("PDF");
+    let converted = read_document_headless(document, &pages);
+    let complete = converted.len() == pages.len() && converted.iter().all(|result| {
+        result.as_ref().is_ok_and(|c| pdf_page_error(c).is_none())
+    });
+    save_converted(converted, Some(document), BankSave::Pdf { complete });
+    if !complete {
+        // Preserve the PDF hook's failure signal, but save the successful pages
+        // and requested trace before the caller retries the failed pages.
+        eprintln!("Incomplete PDF import. Check the failed pages, then retry the PDF.");
+        std::process::exit(1);
+    }
 }
 
 fn import_pages_headless(pages: &[Vec<u8>]) {
@@ -605,18 +637,23 @@ fn import_pages_headless(pages: &[Vec<u8>]) {
     let cfg = ai::AiCfg::from(&settings);
     let hint = vershion::env_var("VERSHION_IMPORT_HINT").unwrap_or_default();
     let converted = ai::convert_pages(pages, &hint, &cfg, &|done, total| eprintln!("job: {done}/{total} pages read"));
-    save_converted(converted, None);
+    save_converted(converted, None, BankSave::Normal);
 }
 
-fn import_document_headless(document: &str, pages: &[Vec<u8>]) {
+fn read_document_headless(document: &str, pages: &[Vec<u8>]) -> Vec<Result<ai::Converted, String>> {
     let settings: Settings = store::load_json("settings.json").unwrap_or_default();
     let cfg = ai::AiCfg::from(&settings);
     let hint = vershion::env_var("VERSHION_IMPORT_HINT").unwrap_or_default();
     let mut read = ai::convert_documents(&[(document.to_string(), pages.to_vec())], &hint, &cfg, &|done, total| eprintln!("job: {done}/{total} pages read"));
-    save_converted(read.pop().unwrap_or_default(), Some(document));
+    read.pop().unwrap_or_default()
 }
 
-fn save_converted(converted: Vec<Result<ai::Converted, String>>, document: Option<&str>) {
+enum BankSave {
+    Normal,
+    Pdf { complete: bool },
+}
+
+fn save_converted(converted: Vec<Result<ai::Converted, String>>, document: Option<&str>, mode: BankSave) {
     let mut questions = Vec::new();
     let mut trace = Vec::new();
     for (i, c) in converted.into_iter().enumerate() {
@@ -632,23 +669,43 @@ fn save_converted(converted: Vec<Result<ai::Converted, String>>, document: Optio
         };
         eprintln!("page {}: {} questions, {} cropped, {} redrawn, notes {:?}", i + 1, c.doc.questions.len(), c.cropped, c.redrawn, c.warnings);
         trace.push(serde_json::json!({"page":i+1,"questions":c.doc.questions,"warnings":c.warnings,"cropped":c.cropped,"redrawn":c.redrawn,"raw_reply":c.raw_reply,"figure_runs":c.figure_runs,"document":document,"items":c.items,"context":c.context,"source_box_review":c.source_box_review,"direction_review":c.direction_review}));
+        if matches!(mode, BankSave::Pdf { .. }) && let Some(error) = pdf_page_error(&c) {
+            eprintln!("page {} failed: {error}", i + 1);
+            trace[i]["error"] = error.into();
+        }
         questions.extend(c.doc.questions);
     }
     for q in &mut questions {
         q.points.get_or_insert(1.0);
     }
     let name = vershion::env_var("VERSHION_BANK_NAME").unwrap_or_else(|_| "Imported questions".into());
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
-    let mut st = store::Store::load();
     let n = questions.len();
-    match store::keep_crop_sources(questions.iter().map(|q| &q.id)) {
-        Ok(k) => eprintln!("crop sources: {k} recorded"),
-        Err(e) => eprintln!("crop sources not saved: {e}"),
+    if matches!(mode, BankSave::Normal) || n > 0 {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        match store::keep_crop_sources(questions.iter().map(|q| &q.id)) {
+            Ok(k) => eprintln!("crop sources: {k} recorded"),
+            Err(e) => eprintln!("crop sources not saved: {e}"),
+        }
+        if matches!(mode, BankSave::Pdf { complete: false }) {
+            // Keep a directly importable recovery file. A retry must neither
+            // duplicate a live bank nor replace work the teacher has edited.
+            let path = format!("import-recovery/partial-{}.json", model::new_id());
+            let bank = serde_json::json!({
+                "kind": "test-parrot-question-bank", "version": 1,
+                "name": name, "questions": questions,
+            });
+            store::save_json(&path, &bank).expect("save partial PDF bank");
+            eprintln!("Saved {n} questions for recovery in {}/{path}", store::store_dir_string());
+        } else {
+            let mut st = store::Store::load();
+            st.banks.push(model::QuestionBank { id: model::new_id(), name: name.clone(), questions, created: now, modified: now, details: Default::default() });
+            store::save_json("banks.json", &st.banks).expect("save imported bank");
+            println!("saved bank \"{name}\" with {n} questions to {}", store::store_dir_string());
+        }
+    } else {
+        eprintln!("No questions to save.");
     }
-    st.banks.push(model::QuestionBank { id: model::new_id(), name: name.clone(), questions, created: now, modified: now, details: Default::default() });
-    st.save_banks();
     if let Ok(path) = vershion::env_var("VERSHION_IMPORT_TRACE") {
         std::fs::write(path, serde_json::to_vec_pretty(&serde_json::json!({"pages":trace,"bank_name":name,"questions":n})).expect("serialize import trace")).expect("write import trace");
     }
-    println!("saved bank \"{name}\" with {n} questions to {}", store::store_dir_string());
 }
