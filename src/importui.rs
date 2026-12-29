@@ -1449,7 +1449,7 @@ fn drop_area(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State) {
         egui::Frame::new().fill(theme::error_wash()).inner_margin(12.0).corner_radius(10).show(ui, |ui| {
             for (file, why) in &st.worksheet_errors {
                 ui.add(egui::Label::new(theme::strong(format!("Couldn’t open {file}")).color(theme::red())).wrap());
-                ui.add(egui::Label::new(theme::text(format!("{why} Nothing from this file was added."))).wrap());
+                ui.add(egui::Label::new(theme::text(format!("{why} No questions or tests from this file were added."))).wrap());
             }
             if kit::link(ui, "Dismiss", false).clicked() { st.worksheet_errors.clear(); }
         });
@@ -2251,7 +2251,7 @@ fn sheet(
             }
         }
         let style = model::PaperStyle::Standard;
-        let flow = crate::examui::PaperFlow::for_import(item(n), paper_top, side);
+        let flow = crate::examui::PaperFlow::for_import(worksheet, item(n), paper_top, side);
         let mut rect = paper_question(app, ui, ctx, q, numbers[n], cw, bp, style, flow);
         if let Some((space, lines)) = space {
             crate::examui::worksheet_rows(ui, cw, bp, 1.0, space, lines, |ui, h| flow.keep(ui, h));

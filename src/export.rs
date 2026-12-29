@@ -2211,7 +2211,14 @@ fn choice_columns(r: &R, q: &DocQ, avail: f64) -> Option<usize> {
         .map(|c| natural_w(&line_frags(&richtext::inline(&r.style.choice_label(c)), false), r.body))
         .fold(0.0_f64, f64::max);
     let n = q.choices.len();
-    [n, 4, 3, 2].into_iter().filter(|&c| c >= 2 && c <= n).find(|&c| widest + 12.0 <= avail / c as f64)
+    let cols = [n, 4, 3, 2].into_iter().filter(|&c| c >= 2 && c <= n).find(|&c| widest + 12.0 <= avail / c as f64)?;
+    // The across renderer draws just one line. Check the actual styled choice,
+    // including a marked key's bold face and the producer's hard line breaks.
+    let width = avail / cols as f64;
+    if q.worksheet && (0..n).any(|i| text_lines(&choice_text(r, q, i), width, width, r.body).len() > 1) {
+        return None;
+    }
+    Some(cols)
 }
 
 /// Question height for keep-together page breaks, from the same layout the renderer draws.
@@ -3661,7 +3668,9 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                 // Answer columns 2 / 4: a borderless fixed-width table, filled column-major,
                 // each choice wrapping inside its cell.
                 docx_choice_grid(&mut b, q, style, ind, text_w_tw, body_sz);
-            } else if style.choices_across() && q.choices.len() > 1 && q.choices.iter().all(|c| c.chars().count() <= 24) {
+            } else if style.choices_across() && q.choices.len() > 1
+                && q.choices.iter().all(|c| c.chars().count() <= 24 && !(q.worksheet && c.contains('\n')))
+            {
                 // Condensed: the choices across one paragraph on evenly spaced tab stops.
                 let n = q.choices.len().min(4) as i64;
                 let step = (text_w_tw - ind) / n;
@@ -5211,6 +5220,28 @@ mod r7_tests {
             assert_eq!(text.matches('✓').count(), 1);
             assert!(text.find("One").unwrap() < text.find('✓').unwrap() && text.find('✓').unwrap() < text.find("Two").unwrap(), "{text}");
             assert!(s(&render_pdf(&d).unwrap()).contains("0.1 0.45 0.25 RG 1 J"));
+        }
+    }
+
+    #[test]
+    fn worksheet_condensed_paper_keeps_every_choice_line_in_both_versions() {
+        let mut d = key(KeyLayout::Marked);
+        d.style = PaperStyle::Condensed;
+        d.questions.truncate(1);
+        d.questions[0].worksheet = true;
+        d.questions[0].choices = vec!["A. One".into(), "B. Two\nSecond line".into()];
+        d.questions[0].correct = vec![1];
+        d.questions[0].key_text = "B".into();
+        for marked in [false, true] {
+            d.is_key = marked;
+            let pdf = render_pdf(&d).unwrap();
+            let preview = preview_pages(&d).unwrap();
+            let word = docx_xml(&d);
+            assert!(s(&pdf).contains("Second line"));
+            assert!(String::from_utf8_lossy(&preview.pages[0]).contains("Second line"));
+            assert!(word.contains("Second line") && word.contains("<w:br/>"));
+            assert_eq!(word.contains('✓'), marked);
+            assert_eq!(s(&pdf).contains("0.1 0.45 0.25 RG 1 J"), marked);
         }
     }
 

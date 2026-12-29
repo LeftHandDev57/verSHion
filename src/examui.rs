@@ -2863,20 +2863,26 @@ struct PageGeom {
 }
 
 /// Import and the editor use different page origins, zoom and header heights.
-/// Only placed worksheets opt into page-aware line wrapping within a question.
+/// Both worksheet source and placement previews paginate within a question.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct PaperFlow {
     page: Option<PageGeom>,
     header: f32,
     explicit_space: bool,
+    /// Only a worksheet in the editor scales picture sizes with the paper.
+    zoom: f32,
 }
 
 impl PaperFlow {
-    pub(crate) fn for_import(item: Option<&ExamItem>, origin: f32, side: f32) -> Self {
-        let page = item.filter(|it| it.is_worksheet()).map(|_| PageGeom {
+    pub(crate) fn for_import(worksheet: bool, item: Option<&ExamItem>, origin: f32, side: f32) -> Self {
+        let page = worksheet.then_some(PageGeom {
             p0: origin, page_h: PAGE_H, mt: side * 1.05, mb: side * 0.8, lift: 0.0,
         });
-        Self { page, header: 0.0, explicit_space: item.is_some_and(|it| it.response_space.is_some()) }
+        Self { page, header: 0.0, explicit_space: item.is_some_and(|it| it.response_space.is_some()), zoom: 1.0 }
+    }
+
+    fn pt(self) -> f32 {
+        if self.page.is_some() && self.zoom > 0.0 { PT * self.zoom } else { PT }
     }
 
     pub(crate) fn keep(self, ui: &mut egui::Ui, height: f32) {
@@ -3915,7 +3921,7 @@ fn draw_item(
     let (work, space, flow) = app.store.exam(exam_id).and_then(|e| {
         let it = e.items.get(i)?;
         let page = if it.is_worksheet() { ctx.data(|d| d.get_temp::<PageGeom>(geom_id())) } else { None };
-        let flow = PaperFlow { page, header: running_header_h(&e.header, bp), explicit_space: it.response_space.is_some() };
+        let flow = PaperFlow { page, header: running_header_h(&e.header, bp), explicit_space: it.response_space.is_some(), zoom: st.zoom_eff };
         Some((it.work_lines, it.response_space, flow))
     }).unwrap_or_default();
     let qrect = paper_question_ws(app, ui, ctx, q, number, cw, bp, style, flow, Some((exam_id, i, &mut *st)));
@@ -4656,8 +4662,8 @@ fn paper_choice(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st
     let width = |s: String| ui.painter().layout_no_wrap(s, font.clone(), PAPER_INK).size().x;
     let lw = width(label.clone()).max(width(styled_choice(style, 22, "").trim_end().to_string())) + bp * 0.45;
     if flow.page.is_some() {
-        let (_, h) = crate::layout::picture_size_pt(img.width, img.height, ((ui.available_width() - lw).max(1.0) / PT) as f64);
-        flow.keep(ui, bp * 1.45 + h.min(CHOICE_PICTURE_MAX_H_PT) as f32 * PT);
+        let (_, h) = crate::layout::picture_size_pt(img.width, img.height, ((ui.available_width() - lw).max(1.0) / flow.pt()) as f64);
+        flow.keep(ui, bp * 1.45 + h.min(CHOICE_PICTURE_MAX_H_PT) as f32 * flow.pt());
     }
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -4683,11 +4689,12 @@ fn draw_choice_image(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Contex
         Some(tex) => {
             let [tw, th] = tex.size();
             let (w_px, h_px) = if img.width > 0 && img.height > 0 { (img.width, img.height) } else { (tw as u32, th as u32) };
-            let (w, h) = crate::layout::picture_size_pt(w_px, h_px, (ui.available_width() / PT) as f64);
+            let pt = flow.pt();
+            let (w, h) = crate::layout::picture_size_pt(w_px, h_px, (ui.available_width() / pt) as f64);
             let k = (CHOICE_PICTURE_MAX_H_PT / h.max(1.0)).min(1.0);
-            flow.keep(ui, (h * k) as f32 * PT);
-            ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2((w * k) as f32 * PT, (h * k) as f32 * PT)));
-            ui.add_space(4.0 * PT);
+            flow.keep(ui, (h * k) as f32 * pt);
+            ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2((w * k) as f32 * pt, (h * k) as f32 * pt)));
+            ui.add_space(4.0 * pt);
         }
         // (the picture file is gone from the store: say so where it would print)
         None => picture_needed_box(ui, bp, Some("picture file missing")),
@@ -4857,11 +4864,12 @@ fn draw_image(
         // The printed size (`layout::picture_size_pt` in this column), in page pixels.
         let [tw, th] = tex.size();
         let (w_px, h_px) = if img.width > 0 && img.height > 0 { (img.width, img.height) } else { (tw as u32, th as u32) };
-        let (w, h) = crate::layout::picture_size_pt(w_px, h_px, (ui.available_width() / PT) as f64);
-        flow.keep(ui, (h as f32 + 12.0) * PT);
-        ui.add_space(6.0 * PT);
-        ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(w as f32 * PT, h as f32 * PT)));
-        ui.add_space(6.0 * PT);
+        let pt = flow.pt();
+        let (w, h) = crate::layout::picture_size_pt(w_px, h_px, (ui.available_width() / pt) as f64);
+        flow.keep(ui, (h as f32 + 12.0) * pt);
+        ui.add_space(6.0 * pt);
+        ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(w as f32 * pt, h as f32 * pt)));
+        ui.add_space(6.0 * pt);
     }
 }
 
@@ -7435,7 +7443,7 @@ impl SnapDoc {
                     points: q.points,
                     section: q.section.as_ref().map(|s| crate::layout::DocSection { title: s.title.clone(), directions: s.directions.clone() }),
                     work_lines: q.work_lines,
-                    worksheet: q.worksheet,
+                    worksheet: q.worksheet || q.response_space.is_some() || q.page_break,
                     response_space: q.response_space,
                     page_break: q.page_break,
                     space_after: q.space_after.clone(),
@@ -8748,6 +8756,16 @@ mod tests {
         let restored = serde_json::from_str::<SnapDoc>(&saved).unwrap().to_doc();
         assert_eq!(restored.questions[0].response_space, Some(ResponseSpace::Lines));
         assert_eq!(crate::export::preview_pages(&restored).unwrap().pages, preview.pages);
+        // A preview build wrote explicit response areas before it recorded
+        // worksheet identity separately. Its marked keys must still regenerate.
+        let marked = build_key(&ex, &mapped, None, KeyLayout::Marked);
+        let mut prior = SnapDoc::from_doc(&marked, &mapped, None, "marked.docx".into());
+        for q in &mut prior.questions { q.worksheet = false; }
+        let encoded = serde_json::to_string(&prior).unwrap();
+        assert!(!encoded.contains("\"worksheet\""));
+        let marked = serde_json::from_str::<SnapDoc>(&encoded).unwrap().to_doc();
+        assert!(marked.questions.iter().all(|q| q.worksheet));
+        assert_eq!(marked.questions[1].correct, [1]);
         let pdf = crate::export::render_pdf(&restored).unwrap();
         assert_eq!(crate::platform::render_worksheet_pages(&pdf).unwrap().len(), 3);
         for layout in KeyLayout::ALL {
@@ -10597,7 +10615,7 @@ mod review_tests {
         let mut exam = exam_of(vec![item.clone()], 0);
         exam.margins = Some(Margins::all(63.5));
         let mut app = scratch_app(bank, exam.clone());
-        for (import, narrow) in [(true, false), (false, false), (false, true)] {
+        for (import, source, narrow) in [(true, true, false), (true, false, false), (false, false, false), (false, false, true)] {
             let ctx = egui::Context::default();
             theme::setup(&ctx);
             let mut st = EditUi { zoom: 1.0, narrow, ..Default::default() };
@@ -10607,7 +10625,8 @@ mod review_tests {
                 let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PAGE_W + 90.0, PAGE_H * 6.0))), ..Default::default() };
                 let output = ctx.run_ui(input, |ui| {
                     if import {
-                        let flow = PaperFlow::for_import(Some(&item), ui.cursor().top(), 54.0 * PT);
+                        let flow = PaperFlow::for_import(true, (!source).then_some(&item), ui.cursor().top(), 54.0 * PT);
+                        assert_eq!(flow.explicit_space, !source);
                         page = flow.page;
                         ui.add_space(110.0 * PT);
                         paper_question(&mut app, ui, &ctx, Some(&q), 1, PAGE_W - 108.0 * PT,
@@ -11994,6 +12013,10 @@ mod picture_choice_paper_tests {
         }
 
         fn out(&mut self, q: &model::Question, style: model::PaperStyle) -> egui::FullOutput {
+            self.out_with_flow(q, style, PaperFlow::default())
+        }
+
+        fn out_with_flow(&mut self, q: &model::Question, style: model::PaperStyle, flow: PaperFlow) -> egui::FullOutput {
             let mut last = None;
             for _ in 0..3 {
                 let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(PAGE_W, PAGE_H))), ..Default::default() };
@@ -12002,7 +12025,7 @@ mod picture_choice_paper_tests {
                 let out = ctx.run_ui(input, |ui| {
                     egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::same(40))).show(ui, |ui| {
                         let cw = ui.available_width();
-                        paper_question(app, ui, &ctx, Some(q), 1, cw, 12.0 * PT * 1.25, style, PaperFlow::default());
+                        paper_question(app, ui, &ctx, Some(q), 1, cw, 12.0 * PT * 1.25, style, flow);
                     });
                 });
                 self.painter.apply(&out.textures_delta);
@@ -12018,6 +12041,27 @@ mod picture_choice_paper_tests {
             let d = Drawn::of(&out.shapes);
             out.drop_without_applying_deltas();
             d
+        }
+    }
+
+    #[test]
+    fn worksheet_zoom_scales_prompt_and_choice_pictures_with_the_page() {
+        let mut paper = Paper::new();
+        let mut q = question(Kind::Mc { answers: vec![pic(FILES[1], "", false), pic(FILES[2], "", true)] });
+        q.image = pic(FILES[0], "", false).image;
+        for zoom in [0.75, 1.0, 1.6] {
+            let mut flow = PaperFlow::for_import(true, None, 0.0, 16.0);
+            flow.zoom = zoom;
+            let out = paper.out_with_flow(&q, model::PaperStyle::Standard, flow);
+            let d = Drawn::of(&out.shapes);
+            for id in &paper.ids[..3] {
+                let images = d.pictures(*id);
+                assert_eq!(images.len(), 1);
+                let rect = images[0];
+                assert!((rect.width() - 120.0 * PT * zoom).abs() < 1.0, "{rect:?}");
+                assert!((rect.height() - 90.0 * PT * zoom).abs() < 1.0, "{rect:?}");
+            }
+            out.drop_without_applying_deltas();
         }
     }
 

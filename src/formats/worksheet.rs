@@ -94,7 +94,9 @@ fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<()
             if let Some(body) = body {
                 // Keep a label with its prose, but don't prefix a table, list
                 // or code block with text that would break its formatting.
-                let paragraph = blocks.get(usize::from(tagged)).is_some_and(|b| node_type(b) == "paragraph");
+                let paragraph = blocks.get(usize::from(tagged))
+                    .is_some_and(|b| node_type(b) == "paragraph" && !super::tp_centered(b))
+                    && body.lines().next().and_then(crate::richtext::fence).is_none();
                 let separator = if body.is_empty() { "" } else if paragraph { " " } else { "\n" };
                 part.stem = format!("{label}{separator}{body}");
             }
@@ -289,7 +291,7 @@ fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Re
     let mut stored = HashMap::new();
     for (id, (n, _, image)) in prepared {
         let img = store::with_backend(|b| store::put_prepared_image_in(b, &image)).map_err(|_| {
-            format!("Question {n} has a picture verSHion couldn't save. Check disk space and open the worksheet again.")
+            format!("Question {n} has a picture verSHion couldn't save. Some pictures may already be cached. Check disk space and reopen the worksheet.")
         })?;
         stored.insert(id, img);
     }
@@ -458,6 +460,12 @@ mod tests {
         let Kind::Multipart { parts } = &parsed.questions[1].kind else { panic!() };
         assert_eq!(parts[0].stem, "(1 point) First");
         assert_eq!(parts[1].stem, "(9997 points) Next");
+        let mut centered = v.clone();
+        centered["questionBanks"][0]["record"]["bank"]["questions"][1]["parts"][0]["stem"]["content"][1]
+            ["attrs"] = json!({"textAlign":"center"});
+        let parsed = read(&centered).unwrap();
+        let Kind::Multipart { parts } = &parsed.questions[1].kind else { panic!() };
+        assert_eq!(parts[0].stem, "(1 point)\n::: center\nFirst\n:::");
         let q = &mut v["questionBanks"][0]["record"]["bank"]["questions"][1];
         q["parts"][0]["points"] = json!(2);
         assert!(read(&v).unwrap_err().contains("part 1"));
