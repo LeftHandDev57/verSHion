@@ -96,6 +96,8 @@ dna-feature-map__defaults 914efba00002bccf
 dna-feature-map__start 914efba00002bccf
 dna-protein-synthesis__defaults 41bb336383f7343a
 dna-protein-synthesis__start 41bb336383f7343a
+doppler-effect__defaults e578b637d5d4fcd0
+doppler-effect__start e578b637d5d4fcd0
 dot-and-cross__defaults 2bb0a1734113e969
 dot-and-cross__start 2bb0a1734113e969
 dot-plot__defaults bf00470ec7dd43be

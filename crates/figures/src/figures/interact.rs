@@ -446,7 +446,7 @@ mod tests {
         "brain-regions", "break-even", "cash-flow-statement", "cause-effect", "cell-cycle", "cell-diagram", "chi-square-fit", "chi-square-table",
         "chromatography", "circle-of-fifths", "circular-flow", "circular-motion", "cladogram", "climate-graph", "collision-momentum", "colour-wheel", "confidence-interval",
         "cost-curves", "court-layout", "data-structure", "depreciation-schedule", "direction-field", "discrete-distribution", "dna-feature-map", "dna-protein-synthesis",
-        "dot-plot", "earth-cycles", "earth-layers", "elasticity", "electric-field", "electrochemical-cells", "energy-bar-chart", "energy-pyramid", "er-diagram", "experiment-flow",
+        "doppler-effect", "dot-plot", "earth-cycles", "earth-layers", "elasticity", "electric-field", "electrochemical-cells", "energy-bar-chart", "energy-pyramid", "er-diagram", "experiment-flow",
         "family-tree", "feynman-diagram", "financial-statement", "flowchart", "food-plate", "food-web", "fraction-models", "free-body", "frequency-table", "gear-train",
         "geometry-diagram", "graph-diagram", "grid-reference", "guitar-chords", "heart-zones", "histogram", "hr-diagram",
         "journal-entry", "kirchhoff-loops", "leaf-cross-section", "lever", "lewis-vsepr", "loan-amortisation", "logic-circuit", "lorenz", "magnetic-field", "map-scale",
