@@ -1276,7 +1276,7 @@ pub struct Converted {
 }
 
 impl Converted {
-    pub fn directions_only(&self) -> bool {
+    pub(crate) fn directions_only(&self) -> bool {
         self.context.is_some() && self.doc.questions.is_empty() && self.items.is_empty()
             && crate::ditto::is_directions_page(&self.raw_reply)
     }

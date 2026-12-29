@@ -600,7 +600,8 @@ fn main() -> Result<(), eframe::Error> {
 /// The document reader may move a whole continuation onto its preceding
 /// question. A nonempty bank can also hide a dropped item on the same page.
 fn pdf_page_error(c: &ai::Converted) -> Option<&'static str> {
-    let omitted = ditto::json_object(&c.raw_reply).is_some_and(|raw| {
+    let reply = ditto::json_object(&c.raw_reply);
+    let omitted = reply.as_ref().is_some_and(|raw| {
         ["/report/unconverted", "/bank/report/unconverted"].iter()
             .filter_map(|path| raw.pointer(path))
             .any(|items| !items.as_array().is_some_and(Vec::is_empty))
@@ -608,8 +609,8 @@ fn pdf_page_error(c: &ai::Converted) -> Option<&'static str> {
     if omitted || c.items.iter().any(|item| item.question_index.is_none() && item.merged_into.is_none()) {
         return Some("Some questions could not be converted.");
     }
-    if c.doc.questions.is_empty() && c.items.is_empty() && !c.directions_only() {
-        return Some("No questions or document directions were read.");
+    if c.doc.questions.is_empty() && c.items.is_empty() && !reply.as_ref().is_some_and(ditto::complete_empty_page) {
+        return Some("The reader did not confirm whether this page was empty.");
     }
     None
 }

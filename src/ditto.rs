@@ -435,19 +435,25 @@ pub struct DocContext {
     pub directions: Vec<ContextDirection>,
 }
 
-/// A directions page must account for every item. A failed or incomplete
-/// transcription must never become instructions for the rest of a document.
-fn cover_directions(raw: &Value) -> Vec<&str> {
+/// A blank page, a title sheet and a directions page can all be complete
+/// without any questions. Require the explicit accounting from the reader.
+pub fn complete_empty_page(raw: &Value) -> bool {
     let report = raw.get("report").or_else(|| raw.pointer("/bank/report"));
-    let exams = raw.get("exams").or_else(|| raw.pointer("/bank/exams"))
-        .and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    if raw["format"].as_str() != Some(FORMAT)
-        || !raw.pointer("/bank/questions").and_then(Value::as_array).is_some_and(Vec::is_empty)
-        || !report.and_then(|r| r.get("unconverted")).and_then(Value::as_array).is_some_and(Vec::is_empty)
-        || !exams.iter().all(|exam| exam["positions"].as_array().is_some_and(Vec::is_empty))
-    {
+    let exams = raw.get("exams").or_else(|| raw.pointer("/bank/exams"));
+    raw["format"].as_str() == Some(FORMAT)
+        && raw.pointer("/bank/questions").and_then(Value::as_array).is_some_and(Vec::is_empty)
+        && report.and_then(|r| r.get("unconverted")).and_then(Value::as_array).is_some_and(Vec::is_empty)
+        && exams.is_none_or(|v| v.as_array().is_some_and(|list| {
+            list.iter().all(|exam| exam["positions"].as_array().is_some_and(Vec::is_empty))
+        }))
+}
+
+fn cover_directions(raw: &Value) -> Vec<&str> {
+    if !complete_empty_page(raw) {
         return Vec::new();
     }
+    let exams = raw.get("exams").or_else(|| raw.pointer("/bank/exams"))
+        .and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     exams.iter()
         .flat_map(|exam| exam["sections"].as_array().into_iter().flatten())
         .filter(|section| section.get("inheritedFromPage").is_none_or(Value::is_null))

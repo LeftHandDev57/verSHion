@@ -71,6 +71,10 @@ class PdfBankHookTests(unittest.TestCase):
                     'exams': [{'name': 'Worksheet', 'sections': [section], 'positions': positions}],
                     'report': {'unconverted': ['unreadable'] if page in ('omitted', 'mixed') else [], 'notes': []},
                 }
+                if page in ('blank', 'unknown'):
+                    package['exams'] = []
+                if page == 'unknown':
+                    del package['report']
                 body = json.dumps({'choices': [{'finish_reason': 'stop', 'message': {'content': json.dumps(package)}}]}).encode()
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
@@ -101,7 +105,7 @@ class PdfBankHookTests(unittest.TestCase):
             thread.start()
             try:
                 result = subprocess.run([str(BINARY)], env=env, capture_output=True, text=True, timeout=35)
-                failed = any(page in ('failure', 'omitted', 'mixed') for page in pages)
+                failed = any(page in ('failure', 'omitted', 'mixed', 'unknown') for page in pages)
                 self.assertEqual(result.returncode, int(failed), result.stderr)
                 self.assertTrue(trace.exists(), result.stderr)
                 first_trace = json.loads(trace.read_text())
@@ -158,6 +162,17 @@ class PdfBankHookTests(unittest.TestCase):
         _, trace, banks = self.run_pdf(['failure'])
         self.assertIn('error', trace['pages'][0])
         self.assertEqual(trace['questions'], 0)
+        self.assertEqual(banks, [])
+
+    def test_an_explicit_blank_page_does_not_block_the_following_questions(self):
+        _, trace, banks = self.run_pdf(['blank', 'question'])
+        self.assertNotIn('error', trace['pages'][0])
+        self.assertEqual(len(banks[0]['questions']), 1)
+        self.assertIn('id', banks[0])
+
+    def test_an_empty_reply_without_a_report_is_incomplete(self):
+        _, trace, banks = self.run_pdf(['unknown'])
+        self.assertIn('error', trace['pages'][0])
         self.assertEqual(banks, [])
 
     def test_cover_alone_creates_no_bank(self):
