@@ -271,14 +271,14 @@ fn text_kind(name: &str, ext: &str, text: &str) -> &'static str {
 struct SourceVersions {
     bank: Option<String>,
     exams: Vec<Option<String>>,
-    package_fallback: bool,
+    package_fallback: Option<String>,
 }
 
 impl SourceVersions {
     fn for_preview(&self, exam: Option<usize>, worksheet: bool) -> Option<(&'static str, &str)> {
         let (label, version) = match exam {
             Some(i) => ("Test format version", self.exams.get(i)?.as_deref()?),
-            None if self.package_fallback => ("Package format version", self.bank.as_deref()?),
+            None if worksheet && self.package_fallback.is_some() => ("Package format version", self.package_fallback.as_deref()?),
             None => ("Bank format version", self.bank.as_deref()?),
         };
         Some((if worksheet { label } else { "Format version" }, version))
@@ -307,7 +307,9 @@ fn source_versions(data: &[u8]) -> SourceVersions {
         .and_then(|b| b.first())
         .and_then(|e| e.get("record"))
         .and_then(ver);
-    let package_fallback = bank.is_none() && v.get("questionBanks").is_some();
+    // A media-heavy worksheet may exceed the generic format probe's prefix.
+    // Use the complete package already parsed here for the worksheet fallback.
+    let package_fallback = if bank.is_none() && v.get("questionBanks").is_some() { ver(&v) } else { None };
     let exams = v.get("exams").and_then(|e| e.as_array()).map(|a| a.iter().map(ver).collect()).unwrap_or_default();
     SourceVersions { bank: bank.or(whole), exams, package_fallback }
 }
@@ -4441,6 +4443,13 @@ mod tests {
         assert_eq!(v.for_preview(None, true), Some(("Package format version", "0.1.0")));
         assert_eq!(v.for_preview(Some(0), true), Some(("Test format version", "0.5.0")));
         assert_eq!(v.for_preview(None, false), Some(("Format version", "0.1.0")));
+        let mut large = data.to_vec();
+        large.pop();
+        large.resize(1 << 22, b' ');
+        large.push(b'}');
+        let v = source_versions(&large);
+        assert_eq!(v.for_preview(None, true), Some(("Package format version", "0.1.0")));
+        assert_eq!(v.for_preview(None, false), None);
     }
 
     #[test]

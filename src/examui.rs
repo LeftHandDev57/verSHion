@@ -7744,11 +7744,12 @@ fn paint_pdf_page(p: &egui::Painter, rect: Rect, page_w: f64, page_h: f64, ops: 
 }
 
 /// The export preview's pages, cached in temp memory per exam content + what is exported.
-fn export_preview(app: &mut crate::App, ctx: &egui::Context, exam_id: &Id, key: Option<KeyLayout>) -> Option<(crate::export::PdfPreview, Vec<Option<egui::TextureId>>)> {
-    let exam = app.store.exam(exam_id)?.clone();
+fn export_preview(app: &mut crate::App, ctx: &egui::Context, exam_id: &Id, key: Option<KeyLayout>) -> Result<(crate::export::PdfPreview, Vec<Option<egui::TextureId>>), String> {
+    let empty = || "Add questions to see the pages.".to_string();
+    let exam = app.store.exam(exam_id).ok_or_else(empty)?.clone();
     let placed = resolve_items(&app.store, &exam);
     if placed.is_empty() {
-        return None;
+        return Err(empty());
     }
     let sig = {
         let mut h = fnv1a(serde_json::to_string(&exam).unwrap_or_default().as_bytes());
@@ -7767,7 +7768,9 @@ fn export_preview(app: &mut crate::App, ctx: &egui::Context, exam_id: &Id, key: 
                 Some(k) => build_key(&exam, &mapped, None, k),
                 None => build_doc(&exam, &mapped, None, false),
             };
-            let pv = crate::export::preview_pages(&doc).ok()?;
+            let pv = crate::export::preview_pages(&doc).map_err(|why| {
+                if doc.questions.iter().any(|q| q.worksheet) { why } else { empty() }
+            })?;
             let mut files: Vec<String> = mapped
                 .iter()
                 .zip(doc.questions.iter())
@@ -7803,14 +7806,14 @@ fn export_preview(app: &mut crate::App, ctx: &egui::Context, exam_id: &Id, key: 
         });
         texs[k] = tex.map(|t| t.id());
     }
-    Some((pv, texs))
+    Ok((pv, texs))
 }
 
 /// First-page thumbnail of an exam (Home and Exams cards), painted from the same page
 /// layout the export uses, fitted into `area` (centered, drop shadow, thin edge). Returns
 /// the page rect, or None when the exam has no questions yet (callers draw their blank sheet).
 pub(crate) fn paint_exam_thumb(app: &mut crate::App, ctx: &egui::Context, p: &egui::Painter, area: Rect, exam_id: &Id) -> Option<Rect> {
-    let (pv, texs) = export_preview(app, ctx, exam_id, None)?;
+    let (pv, texs) = export_preview(app, ctx, exam_id, None).ok()?;
     let ops = pv.pages.first()?;
     let aspect = (pv.page_w / pv.page_h) as f32;
     let h = area.height().min(area.width() / aspect);
@@ -8010,9 +8013,12 @@ fn page_svg_with_equations(page_w: f64, page_h: f64, ops: &[u8], fallback: &[cha
 /// The export dialog's preview strip: page thumbnails of the document that will export.
 fn draw_export_preview(app: &mut crate::App, ui: &mut egui::Ui, exam_id: &Id, key: Option<KeyLayout>, thumb_cap: f32) {
     let ctx = ui.ctx().clone();
-    let Some((pv, texs)) = export_preview(app, &ctx, exam_id, key) else {
-        ui.add(egui::Label::new(muted("Add questions to see the pages.")));
-        return;
+    let (pv, texs) = match export_preview(app, &ctx, exam_id, key) {
+        Ok(preview) => preview,
+        Err(why) => {
+            ui.add(egui::Label::new(muted(why)).wrap());
+            return;
+        }
     };
     let n = pv.pages.len();
     ui.horizontal(|ui| {
@@ -8749,6 +8755,23 @@ mod tests {
             assert_eq!(textures[k], Some(app.image_texture(&ctx, &img.file).unwrap().id()));
         }
         assert!(export_preview(&mut app, &ctx, &id, Some(KeyLayout::List)).unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn worksheet_preview_explains_an_oversized_panel_before_saving() {
+        let ctx = egui::Context::default();
+        let mut app = crate::App::new_from(&ctx);
+        app.store = Default::default();
+        let stem = format!("::: side\n{}\n::: next\nRight\n:::", "Text. ".repeat(1000));
+        app.store.banks.push(bank_of(vec![q("a", &stem, Kind::Short { sample: "Key".into() })]));
+        let mut ex = exam(vec![item("b", "a")]);
+        ex.items[0].worksheet = true;
+        let id = ex.id.clone();
+        app.store.exams.push(ex);
+        let why = export_preview(&mut app, &ctx, &id, None).err().unwrap();
+        assert!(why.contains("Question 1") && why.contains("Stack the panels"));
+        app.store.exams[0].items.clear();
+        assert_eq!(export_preview(&mut app, &ctx, &id, None).err().unwrap(), "Add questions to see the pages.");
     }
 
     #[test]
