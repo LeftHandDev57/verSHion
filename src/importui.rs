@@ -110,6 +110,9 @@ struct State {
     ai_all: bool,
     /// Item shown in the page preview.
     pick: Option<Pick>,
+    /// A teacher may need longer than the toast's five seconds to fix a package.
+    /// Keep this only in the current import session, never in the question bank.
+    worksheet_errors: Vec<(String, String)>,
     /// Open "Add a picture" dialog.
     attach: Option<Attach>,
     /// The question editor, open on one converted question: (source, question index in its doc, draft).
@@ -145,7 +148,8 @@ fn read_paste(text: &str, existing: &HashSet<String>, skip_dups: bool) -> Result
     let doc = crate::formats::detect_and_parse(bytes, name)?;
     let found = doc.questions.len();
     let mut seen = existing.clone();
-    let coming = if skip_dups { doc.questions.iter().filter(|q| seen.insert(dup_key(q))).count() } else { found };
+    let key = if has_worksheet_layout(&doc) { worksheet_key } else { dup_key };
+    let coming = if skip_dups { doc.questions.iter().filter(|q| seen.insert(key(q))).count() } else { found };
     Ok(PasteRead { format, found, coming })
 }
 
@@ -188,6 +192,22 @@ fn dup_key(q: &crate::model::Question) -> String {
     let mut kind = serde_json::to_value(&q.kind).unwrap_or_default();
     norm_all(&mut kind);
     format!("{}\u{1}{}", norm(&q.stem), kind)
+}
+
+fn has_worksheet_layout(doc: &ImportDoc) -> bool {
+    doc.exams.iter().flat_map(|e| &e.items).any(|it| it.response_space.is_some() || it.page_break)
+}
+
+/// A placed worksheet question must resolve to the same content, including
+/// points, pictures and case-sensitive code. Placements can still share a bank
+/// question when only their page breaks or response areas differ.
+fn worksheet_key(q: &Question) -> String {
+    serde_json::to_string(&(&q.stem, &q.kind, q.points, &q.image, &q.figure, &q.explanation, &q.difficulty, &q.topics))
+        .unwrap_or_else(|_| q.id.clone())
+}
+
+fn includes_worksheet(st: &State) -> bool {
+    st.sources.iter().filter_map(|s| s.doc.as_ref()).any(has_worksheet_layout)
 }
 
 // ---------- reading sources ----------
@@ -390,7 +410,13 @@ fn add_bytes(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<u8>, h
     let before = st.sources.len();
     add_bytes_inner(app, st, name, bytes, how);
     if st.sources.len() > before {
-        st.pick = Some(Pick::Source(before));
+        st.worksheet_errors.retain(|(file, _)| file != name);
+        // Show the actual test first. The bank preview has no position layout.
+        st.pick = Some(if st.sources[before].doc.as_ref().is_some_and(has_worksheet_layout) {
+            Pick::Exam(before, 0)
+        } else {
+            Pick::Source(before)
+        });
     }
 }
 
@@ -462,7 +488,15 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
             let versions = source_versions(&text_bytes);
             st.push_doc(name, &kind, how, icon, doc, versions)
         }
-        Err(e) => app.toast_err(format!("Couldn't read {name}: {e}")),
+        Err(e) => {
+            if text_bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
+                && crate::formats::is_worksheet_package(&text_bytes)
+            {
+                st.worksheet_errors.retain(|(file, _)| file != name);
+                st.worksheet_errors.push((name.to_string(), e.clone()));
+            }
+            app.toast_err(format!("Couldn't read {name}: {e}"));
+        }
     }
 }
 
@@ -775,6 +809,7 @@ pub fn open_import_modal(ctx: &egui::Context, bank_id: &Id) {
     MST.with(|s| {
         let mut st = s.borrow_mut();
         st.sources.clear();
+        st.worksheet_errors.clear();
         st.pick = None;
         st.attach = None;
         st.paste_open = false;
@@ -898,11 +933,12 @@ impl crate::App {
                     let flags = dup_flags(self, &st);
                     let n = selected_question_count(&st, &flags);
                     let dest = st.dest.as_ref().and_then(|id| self.store.bank(id)).map(|b| b.name.clone());
+                    let reuse = n == 0 && can_reuse_test(&st, &flags);
                     let tests = tests_ticked(&st);
                     let source = (st.sources.len() == 1).then(|| source_title(&st.sources[0]));
                     ui.label(theme::muted(import_footer(n, tests, source.as_deref(), dest.as_deref(), &bank_name_for(&st))).size(12.5));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add_enabled_ui(n > 0, |ui| crate::pageshell::primary(ui, "Import")).inner.clicked() {
+                        if ui.add_enabled_ui(n > 0 || reuse, |ui| crate::pageshell::primary(ui, "Import")).inner.clicked() {
                             go = true;
                         }
                         if crate::pageshell::outline(ui, "Cancel").clicked() {
@@ -1382,17 +1418,23 @@ fn fix_pick(st: &mut State) {
 }
 
 fn dup_flags(app: &crate::App, st: &State) -> Vec<Vec<bool>> {
+    let worksheet = includes_worksheet(st);
     let mut seen: HashSet<String> = HashSet::new();
     if let Some(id) = &st.dest {
         if let Some(b) = app.store.bank(id) {
             for q in &b.questions {
                 seen.insert(dup_key(q));
+                if worksheet { seen.insert(worksheet_key(q)); }
             }
         }
     }
     st.sources
         .iter()
         .map(|s| match &s.doc {
+            Some(d) if has_worksheet_layout(d) => d.questions.iter().enumerate().map(|(i, q)| {
+                // An unchecked question cannot supply a later test placement.
+                s.sel.get(i).copied().unwrap_or(false) && !seen.insert(worksheet_key(q))
+            }).collect(),
             Some(d) => d.questions.iter().map(|q| !seen.insert(dup_key(q))).collect(),
             None => Vec::new(),
         })
@@ -1402,6 +1444,15 @@ fn dup_flags(app: &crate::App, st: &State) -> Vec<Vec<bool>> {
 // ----- drop area -----
 
 fn drop_area(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State) {
+    if !st.worksheet_errors.is_empty() {
+        egui::Frame::new().fill(theme::error_wash()).inner_margin(12.0).corner_radius(10).show(ui, |ui| {
+            for (file, why) in &st.worksheet_errors {
+                ui.add(egui::Label::new(theme::strong(format!("Couldn’t open {file}")).color(theme::red())).wrap());
+                ui.add(egui::Label::new(theme::text(why)).wrap());
+            }
+            if kit::link(ui, "Dismiss", false).clicked() { st.worksheet_errors.clear(); }
+        });
+    }
     let compact = !st.sources.is_empty();
     let hovering = ctx_hovering(ui.ctx());
     let fill = if hovering { theme::accent_faded().gamma_multiply(1.4) } else { theme::accent_faded() };
@@ -1496,6 +1547,7 @@ fn paste_live_line(app: &crate::App, ui: &mut egui::Ui, st: &mut State) {
         let mut existing: HashSet<String> = HashSet::new();
         if let Some(b) = st.dest.as_ref().and_then(|id| app.store.bank(id)) {
             existing.extend(b.questions.iter().map(dup_key));
+            existing.extend(b.questions.iter().map(worksheet_key));
         }
         st.paste_read = Some((text.to_string(), read_paste(text, &existing, st.skip_dups)));
     }
@@ -2156,7 +2208,7 @@ fn sheet(
                 format!(
                     "{}{}",
                     plural(order.len(), "question"),
-                    if pts > 0.0 { format!(" · {} points", if pts.fract() == 0.0 { format!("{}", pts as i64) } else { format!("{pts:.1}") }) } else { String::new() }
+                    if pts > 0.0 { format!(" · {} points", crate::examui::display_total(pts, exam_ix.map_or(&[], |i| doc.exams[i].items.as_slice()))) } else { String::new() }
                 ),
                 bp * 0.92,
                 false,
@@ -2166,15 +2218,29 @@ fn sheet(
     });
     ui.add_space(18.0);
 
-    let numbers = print_numbers(order.iter().map(|k| k.map(|k| &doc.questions[k])));
+    let item = |n: usize| exam_ix.and_then(|e| doc.exams[e].items.get(n));
+    let questions: Vec<_> = order.iter().enumerate().map(|(n, k)| k.map(|k| {
+        let mut q = std::borrow::Cow::Borrowed(&doc.questions[k]);
+        if let Some(it) = item(n)
+            && it.response_space.is_some() && matches!(q.kind, model::Kind::Matching { .. })
+        {
+            crate::examui::worksheet_matching(q.to_mut(), it);
+        }
+        q
+    })).collect();
+    let numbers = print_numbers(questions.iter().map(|q| q.as_deref()));
+    let worksheet = has_worksheet_layout(doc);
     let mut toggle: Option<usize> = None;
     let mut open_attach: Option<usize> = None;
     for (n, k) in order.iter().enumerate() {
-        let q = k.map(|k| &doc.questions[k]);
+        let q = questions[n].as_deref();
+        let space = item(n).and_then(|it| it.response_space.map(|space| (space, it.work_lines)));
         // Start the opening question under the title, as PDF export does. Use the
         // previous frame's height to keep later questions together when they fit.
         let h_id = egui::Id::new(("imp_q_h", si, exam_ix, n));
-        if n > 0 && let Some(h) = ctx.data(|d| d.get_temp::<f32>(h_id)) {
+        if n > 0 && item(n).is_some_and(|it| it.page_break) {
+            crate::examui::start_page(ui, paper_top, PAGE_H, side * 1.05);
+        } else if n > 0 && let Some(h) = ctx.data(|d| d.get_temp::<f32>(h_id)) {
             let top = ui.cursor().top();
             let page = ((top - paper_top) / PAGE_H).floor().max(0.0);
             let page_end = paper_top + (page + 1.0) * PAGE_H - side * 0.8;
@@ -2182,14 +2248,25 @@ fn sheet(
                 ui.add_space(page_end + side * 0.8 + side * 1.05 - top);
             }
         }
-        let rect = paper_question(app, ui, ctx, q, numbers[n], cw, bp, crate::model::PaperStyle::Standard);
+        let style = model::PaperStyle::Standard;
+        let mut rect = paper_question(app, ui, ctx, q, numbers[n], cw, bp, style, space.is_some());
+        if let Some((space, lines)) = space {
+            crate::examui::worksheet_rows(ui, cw, bp, 1.0, space, lines, |ui, h| {
+                let y = ui.cursor().top() - paper_top;
+                let top = (y / PAGE_H).floor() * PAGE_H;
+                if y < top + side * 1.05 || y + h > top + PAGE_H - side * 0.8 {
+                    crate::examui::start_page(ui, paper_top, PAGE_H, side * 1.05);
+                }
+            });
+            rect.max.y = ui.cursor().top().max(rect.max.y);
+        }
         ctx.data_mut(|d| d.insert_temp(h_id, rect.height()));
         if let (Some(k), Some(q)) = (*k, q) {
             if stem_picture_open(q) {
                 // The question's picture box: click anywhere on it (or the margin badge) to add one.
-                let hit = ui.interact(rect, ui.id().with(("imp_q_pic", si, k)), Sense::click());
+                let hit = ui.interact(rect, ui.id().with(("imp_q_pic", si, n, k)), Sense::click());
                 let badge = Rect::from_center_size(Pos2::new(rect.right() + side * 0.5, rect.top() + bp * 0.75), Vec2::splat(18.0));
-                let bhit = ui.interact(badge.expand(3.0), ui.id().with(("imp_q_pic_b", si, k)), Sense::click());
+                let bhit = ui.interact(badge.expand(3.0), ui.id().with(("imp_q_pic_b", si, n, k)), Sense::click());
                 let hot = hit.hovered() || bhit.hovered();
                 let p = ui.painter();
                 p.circle_filled(badge.center(), 9.0, if hot { theme::accent_col() } else { Color32::from_rgb(0xb0, 0x3a, 0x2e) });
@@ -2213,7 +2290,7 @@ fn sheet(
         if let (Some(k), Some(_)) = (*k, q) {
             // A pencil under the include box: opens the question editor on this question.
             let pc = Pos2::new(rect.left() - side * 0.5, rect.top() + bp * 0.75 + 22.0);
-            let pr = ui.interact(Rect::from_center_size(pc, Vec2::splat(20.0)), ui.id().with(("imp_q_edit", si, k)), Sense::click());
+            let pr = ui.interact(Rect::from_center_size(pc, Vec2::splat(20.0)), ui.id().with(("imp_q_edit", si, n, k)), Sense::click());
             let col = if pr.hovered() { theme::accent_col() } else { PAPER_SOFT };
             let w = Stroke::new(1.4, col);
             let p = ui.painter();
@@ -2225,13 +2302,13 @@ fn sheet(
         }
         if let Some(k) = *k {
             let is_dup = dup.get(k).copied().unwrap_or(false);
-            let inc = included(skip, s, dup, k);
+            let inc = if worksheet { s.sel[k] } else { included(skip, s, dup, k) };
             let p = ui.painter();
             if !inc {
                 p.rect_filled(rect.expand2(Vec2::new(4.0, 3.0)), CornerRadius::same(2), theme::paper().gamma_multiply(0.62));
             }
             let cb_rect = Rect::from_center_size(Pos2::new(rect.left() - side * 0.5, rect.top() + bp * 0.75), Vec2::splat(14.0));
-            let r = ui.interact(cb_rect.expand(3.0), ui.id().with(("imp_q_cb", si, k)), Sense::click());
+            let r = ui.interact(cb_rect.expand(3.0), ui.id().with(("imp_q_cb", si, n, k)), Sense::click());
             draw_cb(ui.painter(), cb_rect, inc, r.hovered());
             if r.clicked() {
                 toggle = Some(k);
@@ -2241,7 +2318,7 @@ fn sheet(
                 ui.painter().text(
                     Pos2::new(rect.right(), rect.top() - 3.0),
                     egui::Align2::RIGHT_BOTTOM,
-                    if skip { "Duplicate · skipped" } else { "Duplicate" },
+                    if skip && worksheet { "Reuses bank question" } else if skip { "Duplicate · skipped" } else { "Duplicate" },
                     FontId::new(9.5, theme::bold_family()),
                     theme::bad(),
                 );
@@ -2250,7 +2327,7 @@ fn sheet(
         ui.add_space(bp * 1.3);
     }
     if let Some(k) = toggle {
-        let shown = included(skip, s, dup, k);
+        let shown = if worksheet { s.sel[k] } else { included(skip, s, dup, k) };
         if let Some(b) = s.sel.get_mut(k) {
             *b = !shown;
         }
@@ -2537,15 +2614,31 @@ fn selected_question_count(st: &State, flags: &[Vec<bool>]) -> usize {
         .sum()
 }
 
+/// Another worksheet version can use only questions already in the destination.
+/// Its selected test still needs to be imported, with its own ordering and layout.
+fn can_reuse_test(st: &State, flags: &[Vec<bool>]) -> bool {
+    st.dest.is_some() && st.skip_dups && st.sources.iter().zip(flags).any(|(s, dup)| {
+        let Some(d) = s.doc.as_ref().filter(|d| has_worksheet_layout(d)) else { return false };
+        d.exams.iter().enumerate().any(|(ei, ex)| {
+            s.exam_sel.get(ei).copied().unwrap_or(true) && ex.items.iter().any(|it| {
+                d.questions.iter().zip(dup).zip(&s.sel).any(|((q, duplicate), checked)| {
+                    *checked && *duplicate && q.id == it.question_id
+                })
+            })
+        })
+    })
+}
+
 // Keep the action above the independently scrolling preview and details panes.
 fn import_action(app: &crate::App, ui: &mut egui::Ui, st: &State, flags: &[Vec<bool>]) -> bool {
     let n = selected_question_count(st, flags);
     let dest = st.dest.as_ref().and_then(|id| app.store.bank(id)).map(|bank| bank.name.as_str());
     let source = (st.sources.len() == 1).then(|| source_title(&st.sources[0]));
     let note = import_footer(n, tests_ticked(st), source.as_deref(), dest, &bank_name_for(st));
-    let label = format!("Import {}", plural(n, "question"));
+    let reuse = n == 0 && can_reuse_test(st, flags);
+    let label = if reuse { format!("Import {}", plural(tests_ticked(st), "test")) } else { format!("Import {}", plural(n, "question")) };
     ui.horizontal_wrapped(|ui| {
-        let clicked = ui.add_enabled_ui(n > 0, |ui| crate::pageshell::primary(ui, &label)).inner.clicked();
+        let clicked = ui.add_enabled_ui(n > 0 || reuse, |ui| crate::pageshell::primary(ui, &label)).inner.clicked();
         ui.add(egui::Label::new(theme::muted(note).size(12.5)).wrap());
         clicked
     }).inner
@@ -2587,12 +2680,15 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
     let mut exams: Vec<model::Exam> = Vec::new();
     let mut done: Vec<Done> = Vec::new();
     let mut keep: Vec<Source> = Vec::new();
-    // Normalized stem -> the question that will hold it, so a test that places a skipped
-    // duplicate points at the copy that is kept (or already in the destination bank).
-    let mut by_stem: std::collections::HashMap<String, Id> = std::collections::HashMap::new();
+    // Use the same full identity for worksheet duplicate detection and relinking.
+    // Unrelated imports retain the older stem-based relinking behaviour.
+    let reuse = can_reuse_test(st, flags);
+    let mut by_identity = std::collections::HashMap::new();
+    let worksheet = includes_worksheet(st);
     if let Some(b) = st.dest.as_ref().and_then(|id| app.store.bank(id)) {
         for q in &b.questions {
-            by_stem.entry(norm(&q.stem)).or_insert_with(|| q.id.clone());
+            by_identity.entry((false, norm(&q.stem))).or_insert_with(|| q.id.clone());
+            if worksheet { by_identity.entry((true, worksheet_key(q))).or_insert_with(|| q.id.clone()); }
         }
     }
     for (si, mut s) in std::mem::take(&mut st.sources).into_iter().enumerate() {
@@ -2603,9 +2699,13 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
         let dup = &flags[si];
         let inc: Vec<bool> = (0..doc.questions.len()).map(|i| included(skip, &s, dup, i)).collect();
         let taken: HashSet<Id> = doc.questions.iter().zip(&inc).filter(|(_, t)| **t).map(|(q, _)| q.id.clone()).collect();
-        let stems: std::collections::HashMap<Id, String> = doc.questions.iter().map(|q| (q.id.clone(), norm(&q.stem))).collect();
+        let worksheet = has_worksheet_layout(&doc);
+        let identity = |q: &Question| (worksheet, if worksheet { worksheet_key(q) } else { norm(&q.stem) });
+        let skipped: std::collections::HashMap<_, _> = doc.questions.iter().enumerate()
+            .filter(|(i, _)| !worksheet || (skip && dup.get(*i) == Some(&true) && s.sel.get(*i) == Some(&true)))
+            .map(|(_, q)| (q.id.clone(), identity(q))).collect();
         for q in doc.questions.iter().filter(|q| taken.contains(&q.id)) {
-            by_stem.entry(norm(&q.stem)).or_insert_with(|| q.id.clone());
+            by_identity.entry(identity(q)).or_insert_with(|| q.id.clone());
         }
         let mut count = 0;
         for (q, take) in doc.questions.into_iter().zip(inc) {
@@ -2618,6 +2718,7 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
                 count += 1;
             }
         }
+        let previous_tests = exams.len();
         // Ticked tests come along, keeping only the questions that are imported.
         for (ei, mut ex) in doc.exams.into_iter().enumerate() {
             if !s.exam_sel.get(ei).copied().unwrap_or(true) {
@@ -2630,7 +2731,7 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
                     if !it.bank_id.is_empty() || taken.contains(&it.question_id) {
                         return Some(it);
                     }
-                    let kept = stems.get(&it.question_id).and_then(|n| by_stem.get(n))?;
+                    let kept = skipped.get(&it.question_id).and_then(|n| by_identity.get(n))?;
                     it.question_id = kept.clone();
                     Some(it)
                 })
@@ -2639,24 +2740,27 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
                 exams.push(ex);
             }
         }
-        if count > 0 {
+        if count > 0 || (worksheet && exams.len() > previous_tests) {
             done.push(Done { name: s.name.clone(), how: s.how, count });
         }
     }
     st.sources = keep;
-    if picked.is_empty() {
+    let existing = st.dest.clone().filter(|id| app.store.bank(id).is_some());
+    if picked.is_empty() && !(reuse && existing.is_some() && !exams.is_empty()) {
         return;
     }
     let total = picked.len();
+    let test_count = exams.len();
     // where each imported crop came from, so the teacher can adjust it from the question editor
     if let Err(e) = crate::store::keep_crop_sources(picked.iter().map(|q| &q.id)) {
         app.toast_err(format!("Couldn't save where the figure crops came from: {e}"));
     }
-    let existing = st.dest.clone().filter(|id| app.store.bank(id).is_some());
     let (bank_id, bank_name) = if let Some(id) = existing {
         let b = app.store.banks.iter_mut().find(|b| b.id == id).expect("checked");
-        b.questions.extend(picked);
-        b.modified = t;
+        if total > 0 {
+            b.questions.extend(picked);
+            b.modified = t;
+        }
         (id, b.name.clone())
     } else {
         let name = new_bank_name;
@@ -2672,7 +2776,7 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
         app.store.banks.push(bank);
         (id, name)
     };
-    app.store.save_banks();
+    if total > 0 { app.store.save_banks(); }
     if !exams.is_empty() {
         remap_empty_bank_ids(&mut exams, &bank_id);
         app.store.exams.extend(exams);
@@ -2692,7 +2796,11 @@ fn commit(app: &mut crate::App, st: &mut State, flags: &[Vec<bool>]) {
     }
     app.store.save_imports();
     st.new_name.clear();
-    app.toast(format!("Imported {} into “{}”", plural(total, "question"), bank_name));
+    if total == 0 {
+        app.toast(format!("Imported {} using questions in “{bank_name}”", plural(test_count, "test")));
+    } else {
+        app.toast(format!("Imported {} into “{}”", plural(total, "question"), bank_name));
+    }
     app.open_bank(&bank_id);
 }
 
@@ -3628,6 +3736,75 @@ mod tests {
 
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn worksheet_staging_preserves_distinct_scores_keys_and_repeated_positions() {
+        use serde_json::json;
+        let text = |s: &str| json!({"type":"document","content":[{"type":"paragraph","content":[{"type":"text","text":s}]}]});
+        let q = |id: &str, p: f64, key: &str| json!({
+            "id":id, "type":"short-answer", "stem":text("Tile"), "points":p, "suggestedAnswer":text(key)
+        });
+        let position = |id: &str, n: u8| json!({
+            "question":{"bank":"b","question":id}, "workLines":n, "space":"lines", "pageBreak":n==2
+        });
+        let mut file = json!({
+            "format":"test-parrot/package","generator":{"name":"MyOpenSTEM","version":"3"},
+            "questionBanks":[{"id":"b","record":{"bank":{"name":"Layout","questions":[
+                q("a",0.0,"X"), q("b",2.75,"X"), q("c",2.75,"x"), q("d",0.0,"X")
+            ]}}}],
+            "exams":[{"name":"Layout","positions":[position("d",1),position("c",2),position("b",3),position("a",4)]}]
+        });
+        let mut app = crate::App::new_from(&egui::Context::default());
+        app.store = Default::default();
+        let mut st = State { points: 5.0, skip_dups: true, ..Default::default() };
+        let bytes = serde_json::to_vec(&file).unwrap();
+        assert_eq!(read_paste(std::str::from_utf8(&bytes).unwrap(), &HashSet::new(), true).unwrap().coming, 3);
+        add_bytes(&mut app, &mut st, "one.parrot.json", bytes, "file");
+        assert_eq!(st.pick, Some(Pick::Exam(0, 0)));
+        file["exams"][0]["positions"][0]["workLines"] = json!(-1);
+        add_bytes(&mut app, &mut st, "bad.parrot.json", serde_json::to_vec(&file).unwrap(), "file");
+        assert_eq!(st.sources.len(), 1);
+        assert_eq!(st.pick, Some(Pick::Exam(0, 0)));
+        assert!(app.toasts.iter().any(|(msg, error)| *error && msg.contains("Question 1")));
+        assert!(st.worksheet_errors[0].1.contains("Question 1"));
+        st.sources[0].sel[0] = false;
+        assert_eq!(dup_flags(&app, &st)[0], [false; 4]);
+        st.sources[0].sel[0] = true;
+        let flags = dup_flags(&app, &st);
+        assert_eq!(flags[0], [false, false, false, true]);
+        commit(&mut app, &mut st, &flags);
+        let bank = &app.store.banks[0];
+        assert_eq!(bank.questions.len(), 3);
+        let test = &app.store.exams[0];
+        assert_eq!(test.items.len(), 4);
+        for (i, k) in [0, 2, 1, 0].into_iter().enumerate() {
+            assert_eq!(test.items[i].question_id, bank.questions[k].id);
+            assert_eq!(test.items[i].work_lines, (i + 1) as u8);
+        }
+        assert_eq!(bank.questions[0].points, Some(0.0));
+        assert_eq!(bank.questions[1].points, Some(2.75));
+        assert_eq!(crate::examui::display_total(2.75, &test.items), "2.75");
+        assert_eq!(crate::examui::display_total(0.1 + 0.2, &test.items), "0.3");
+
+        st.dest = Some(bank.id.clone());
+        file["exams"][0]["positions"][0]["workLines"] = json!(20);
+        add_bytes(&mut app, &mut st, "bad.parrot.json", serde_json::to_vec(&file).unwrap(), "file");
+        assert!(st.worksheet_errors.is_empty());
+        let flags = dup_flags(&app, &st);
+        assert_eq!(selected_question_count(&st, &flags), 0);
+        assert!(can_reuse_test(&st, &flags));
+        st.sources[0].exam_sel[0] = false;
+        assert!(!can_reuse_test(&st, &flags));
+        st.sources[0].exam_sel[0] = true;
+        st.sources[0].sel[0] = false;
+        let flags = dup_flags(&app, &st);
+        commit(&mut app, &mut st, &flags);
+        assert_eq!(app.store.banks[0].questions.len(), 3);
+        assert_eq!(app.store.exams[0].items[0].work_lines, 1);
+        assert_eq!(app.store.exams[1].items[0].work_lines, 20);
+        assert_eq!(app.store.exams[1].items.len(), 3);
+        assert!(app.store.exams[1].items[1].page_break);
+    }
 
     #[test]
     fn staged_import_action_is_visible_and_clickable_without_scrolling() {

@@ -51,8 +51,8 @@
 
 use crate::fonts;
 use std::sync::Arc;
-use crate::layout::{DocImage, DocQ, DocSection, ExamDoc, KeyLayout};
-use crate::model::PaperStyle;
+use crate::layout::{DocImage, DocQ, DocSection, ExamDoc, KeyLayout, GRID_COLUMNS};
+use crate::model::{PaperStyle, ResponseSpace};
 use crate::richtext::{self, Block, Node};
 
 #[cfg(test)]
@@ -333,6 +333,15 @@ fn fnum(v: f64) -> String {
     s
 }
 
+fn printed_total(questions: &[DocQ]) -> f64 {
+    let sum = questions.iter().filter_map(|q| q.points).sum();
+    if questions.iter().any(|q| q.response_space.is_some()) {
+        crate::layout::worksheet_total(sum)
+    } else {
+        sum
+    }
+}
+
 /// A points total as printed ("5", "2.5").
 fn points_number(p: f64) -> String {
     if p.fract() == 0.0 { format!("{}", p as i64) } else { format!("{p}") }
@@ -345,7 +354,7 @@ fn points_label(p: f64) -> String {
 
 /// Ruled answer lines a question gets; the exporters' default when the caller leaves 0.
 fn rule_count(q: &DocQ) -> u8 {
-    if q.no_answer_space {
+    if q.no_answer_space || q.response_space.is_some() {
         0
     } else if q.rule_lines > 0 {
         q.rule_lines
@@ -1650,7 +1659,7 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
                 r.y -= head * 1.25;
             }
             let n = questions.len();
-            let pts: f64 = questions.iter().filter_map(|q| q.points).sum();
+            let pts = printed_total(&questions);
             let sub = format!(
                 "{n} question{}{}",
                 if n == 1 { "" } else { "s" },
@@ -1695,7 +1704,9 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
         let sec = q.section.as_ref().filter(|_| !list_key);
         // The opening question can start beneath the title and continue on the next page.
         // Keep later questions together unless the current page only has trailing answer space.
-        if qi > 0 || doc.is_key {
+        if qi > 0 && q.page_break && !doc.is_key {
+            r.new_page();
+        } else if qi > 0 || doc.is_key {
             let remaining = r.remaining();
             if remaining < 40.0 {
                 r.new_page();
@@ -2116,9 +2127,53 @@ fn picture_split(q: &DocQ, img_idx: Option<usize>) -> Option<(DocQ, DocQ)> {
     Some((head, tail))
 }
 
-/// The question's extra work space: ruled / dotted lines (Classic, Exam Board) or blank room.
+fn work_pitch(r: &R, q: &DocQ, x: f64) -> f64 {
+    match q.response_space {
+        Some(ResponseSpace::Grid) => ((r.x1 - x) / GRID_COLUMNS as f64).clamp(1.0, crate::layout::GRID_CELL_PT),
+        Some(_) => crate::layout::WORK_ROW_PT,
+        None => r.pitch(),
+    }
+}
+
+/// A worksheet requests an exact number of whole rows, independent of the
+/// paper's usual extra work space. Continue a grid with a closed edge on each page.
 fn work_space(r: &mut R, q: &DocQ, stem_x: f64) {
-    r.work_lines(stem_x, q.work_lines);
+    let Some(space) = q.response_space else { return r.work_lines(stem_x, q.work_lines) };
+    let pitch = work_pitch(r, q, stem_x);
+    let mut left = q.work_lines;
+    while left > 0 {
+        if r.remaining() < pitch {
+            r.new_page();
+        }
+        let rows = left.min((r.remaining() / pitch).floor() as u8).max(1);
+        let bottom = r.y - rows as f64 * pitch;
+        match space {
+            ResponseSpace::Lines => {
+                for i in 0..rows {
+                    let y = r.y - (i as f64 + 0.55) * pitch;
+                    r.rule(stem_x, y, r.x1, y);
+                }
+                r.y = bottom;
+            }
+            ResponseSpace::Blank => {
+                // A continuation page without a running header can be entirely blank.
+                if r.cur.is_empty() { r.cur.extend_from_slice(b"q Q\n"); }
+                r.y = bottom;
+            }
+            ResponseSpace::Grid => {
+                for i in 0..=rows {
+                    let y = r.y - i as f64 * pitch;
+                    r.stroke_line(stem_x, y, stem_x + GRID_COLUMNS as f64 * pitch, y, 0.5, "0.65 0.69 0.73");
+                }
+                for j in 0..=GRID_COLUMNS {
+                    let x = stem_x + j as f64 * pitch;
+                    r.stroke_line(x, r.y, x, bottom, 0.5, "0.65 0.69 0.73");
+                }
+                r.y = bottom;
+            }
+        }
+        left -= rows;
+    }
 }
 
 /// Choices laid out in the exam item's explicit answer columns (2..=4).
@@ -2172,7 +2227,7 @@ fn q_est_height(r: &R, q: &DocQ, img_idx: Option<usize>, is_key: bool) -> f64 {
     let tf = is_tf(&q.choices);
     let ans = items_h(&marked_answer_items(r, q, avail), r.lead);
     if looks_matching(q, tf) {
-        return matching_rows(r, q).iter().map(|x| x.2).sum::<f64>() + r.body + q.work_lines as f64 * r.pitch() + ans;
+        return matching_rows(r, q).iter().map(|x| x.2).sum::<f64>() + r.body + q.work_lines as f64 * work_pitch(r, q, stem_x) + ans;
     }
     let stem_h = if let Some((head, tail)) = picture_split(q, img_idx) {
         items_h(&stem_items(r, &head).0, r.lead) + items_h(&stem_items(r, &tail).0, r.lead)
@@ -2194,7 +2249,7 @@ fn q_est_height(r: &R, q: &DocQ, img_idx: Option<usize>, is_key: bool) -> f64 {
         q.choices.iter().map(|c| lines_h(&text_lines(&r.style.choice_label(c), avail, avail, r.body), r.body, r.lead)).sum::<f64>()
             + (0..q.choices.len()).filter_map(|ci| choice_pic(r, q, ci)).map(|idx| choice_pic_h(r, idx, stem_x)).sum::<f64>()
     };
-    h += choices_h + (rule_count(q) as f64 + q.work_lines as f64) * r.pitch();
+    h += choices_h + rule_count(q) as f64 * r.pitch() + q.work_lines as f64 * work_pitch(r, q, stem_x);
     if let Some(idx) = img_idx {
         h += 12.0 + pdf_image_size(r, idx, stem_x).1;
     }
@@ -3320,6 +3375,62 @@ const CODE_FONT_TABLE: &str = r#"<w:font w:name="Courier New"><w:altName w:val="
 const STYLES: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="120"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="120" w:after="60"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style></w:styles>"#;
 
+/// Fixed-height rows stay editable and survive pagination in both Word and
+/// Writer. Adjacent paragraph borders can merge two requested lines into one.
+fn docx_response_area(b: &mut String, space: ResponseSpace, lines: u8, ind: i64, text_w_tw: i64) {
+    if lines == 0 { return; }
+    let cols = if space == ResponseSpace::Grid { GRID_COLUMNS } else { 1 };
+    let available = (text_w_tw - ind).max(1);
+    let (cell, height) = if space == ResponseSpace::Grid {
+        let square = (available / cols as i64).clamp(1, (crate::layout::GRID_CELL_PT * 20.0) as i64);
+        (square, square)
+    } else {
+        (available, (crate::layout::WORK_ROW_PT * 20.0).round() as i64)
+    };
+    let width = cell * cols as i64;
+    b.push_str(&format!(r#"<w:tbl><w:tblPr><w:tblW w:w="{width}" w:type="dxa"/><w:tblInd w:w="{ind}" w:type="dxa"/>"#));
+    let (edges, size, color): (&[&str], _, _) = match space {
+        ResponseSpace::Grid => (&["top", "left", "bottom", "right", "insideH", "insideV"], 4, "A6B0BA"),
+        ResponseSpace::Lines => (&["bottom", "insideH"], 6, "808080"),
+        ResponseSpace::Blank => (&[], 0, ""),
+    };
+    if !edges.is_empty() {
+        b.push_str("<w:tblBorders>");
+        for edge in edges {
+            b.push_str(&format!(r#"<w:{edge} w:val="single" w:sz="{size}" w:color="{color}"/>"#));
+        }
+        b.push_str("</w:tblBorders>");
+    }
+    b.push_str(r#"<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>"#);
+    b.push_str(&format!(r#"<w:gridCol w:w="{cell}"/>"#).repeat(cols));
+    b.push_str("</w:tblGrid>");
+    let cells = format!(r#"<w:tc><w:tcPr><w:tcW w:w="{cell}" w:type="dxa"/></w:tcPr><w:p/></w:tc>"#).repeat(cols);
+    for _ in 0..lines {
+        b.push_str(&format!(r#"<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="{height}" w:hRule="exact"/></w:trPr>{cells}</w:tr>"#));
+    }
+    b.push_str("</w:tbl>");
+}
+
+/// Put the break on the first generated paragraph, including a section heading.
+/// A separate empty break paragraph could push an already full page over twice.
+fn docx_page_break(b: &mut String, start: usize) -> Result<(), String> {
+    let Some(rest) = b[start..].strip_prefix("<w:p>") else {
+        return Err("Couldn't start this question on a new Word page. Export as PDF instead.".into());
+    };
+    let mut at = start + "<w:p>".len();
+    if let Some(mut props) = rest.strip_prefix("<w:pPr>") {
+        at += "<w:pPr>".len();
+        while let Some(tail) = props.strip_prefix("<w:keepLines/>").or_else(|| props.strip_prefix("<w:keepNext/>")) {
+            at += props.len() - tail.len();
+            props = tail;
+        }
+        b.insert_str(at, "<w:pageBreakBefore/>");
+    } else {
+        b.insert_str(at, "<w:pPr><w:pageBreakBefore/></w:pPr>");
+    }
+    Ok(())
+}
+
 pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
     let tw = |mm: f64| (mm * 1440.0 / 25.4).round() as i64; // mm -> twips
     let body_sz = ((doc.body_pt as f64).clamp(6.0, 20.0) * 2.0).round() as i64; // half-points
@@ -3344,7 +3455,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
         if !doc.title.trim().is_empty() {
             wpara(&mut b, &Par { style: Some("Title"), sz: head_sz, bold: true, center: true, ..Par::body(doc.title.trim()) }, body_sz);
             let n = doc.questions.len();
-            let pts: f64 = doc.questions.iter().filter_map(|q| q.points).sum();
+            let pts = printed_total(&doc.questions);
             let sub = format!(
                 "{n} question{}{}",
                 if n == 1 { "" } else { "s" },
@@ -3378,6 +3489,18 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
     let rule_par = |b: &mut String, ind: i64| {
         wpara(b, &Par { rule: true, dotted: style.dotted(), sz: rule_sz, ind, ..Par::body("") }, body_sz);
     };
+    let work = |b: &mut String, q: &DocQ, ind: i64| {
+        if let Some(space) = q.response_space {
+            return docx_response_area(b, space, q.work_lines, ind, text_w_tw);
+        }
+        for _ in 0..q.work_lines {
+            if style.work_space_lined() {
+                rule_par(b, ind);
+            } else {
+                wpara(b, &Par { sz: rule_sz, ..Par::body("") }, body_sz);
+            }
+        }
+    };
     let mut num_lists = 0usize;
     // Embedded pictures: (bytes, file extension) of word/media/image{k+1}.{ext}.
     let mut media: Vec<(Vec<u8>, &'static str)> = Vec::new();
@@ -3388,7 +3511,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
         wpara(&mut b, &Par { bold: true, sz: (body_sz as f64 * 1.25).round() as i64, ..Par::body("Answer Section") }, body_sz);
     }
     let mut n_sections = 0usize;
-    for q in &questions {
+    for (qi, q) in questions.iter().enumerate() {
         if section_key {
             if let Some(sec) = &q.section {
                 n_sections += 1;
@@ -3441,6 +3564,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             continue;
         }
 
+        let block_start = b.len();
         if let Some(sec) = &q.section {
             if !sec.title.trim().is_empty() {
                 wpara(&mut b, &Par { bold: true, sz: body_sz + 2, ..Par::body(sec.title.trim()) }, body_sz);
@@ -3470,13 +3594,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             for c in &q.choices {
                 choice_para(&mut b, &style.choice_label(c), ind, body_sz);
             }
-            for _ in 0..q.work_lines {
-                if style.work_space_lined() {
-                    rule_par(&mut b, ind);
-                } else {
-                    wpara(&mut b, &Par { sz: rule_sz, ..Par::body("") }, body_sz);
-                }
-            }
+            work(&mut b, q, ind);
         } else {
             let ind_w: i64 = if style.objective_blank() && is_objective(q) { 1152 } else { 432 };
             let part_work = |b: &mut String, n: u8| {
@@ -3566,18 +3684,15 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             for _ in 0..rule_count(q) {
                 rule_par(&mut b, 0);
             }
-            for _ in 0..q.work_lines {
-                if style.work_space_lined() {
-                    rule_par(&mut b, ind);
-                } else {
-                    wpara(&mut b, &Par { sz: rule_sz, ..Par::body("") }, body_sz);
-                }
-            }
+            work(&mut b, q, ind);
             if style != PaperStyle::Condensed {
                 wpara(&mut b, &Par::body(""), body_sz); // breathing room after each question
             }
         }
         docx_separate_first_workspace_rule(&mut b, question_start)?;
+        if qi > 0 && q.page_break && !doc.is_key {
+            docx_page_break(&mut b, block_start)?;
+        }
     }
 
     // The Name/Class/Date line repeats on every page (Test Parrot does the same): a Word
@@ -3726,6 +3841,43 @@ mod tests {
 
     fn pdf_pages(pdf: &[u8]) -> usize {
         count_pages(pdf)
+    }
+
+    #[test]
+    fn worksheet_rows_replace_defaults_and_stay_inside_each_paper_margin() {
+        use crate::model::Margins;
+        for style in PaperStyle::ALL {
+            for margins in [Margins::all(6.35), Margins::all(63.5),
+                Margins { left: 32.0, top: 22.0, bottom: 63.5, right: 6.35 }] {
+                for space in [ResponseSpace::Lines, ResponseSpace::Grid, ResponseSpace::Blank] {
+                    for lines in [0, 1, 20, 23] {
+                        let question = DocQ { number: 1, text: vec!["Tile".into()], rule_lines: 3, work_lines: lines,
+                            response_space: Some(space), page_break: true, ..Default::default() };
+                        let doc = ExamDoc { style, body_pt: 14.0, margins: Some(margins), questions: vec![question], ..Default::default() };
+                        let r = layout_pdf(&doc, false).unwrap();
+                        let mut horizontal = 0;
+                        let mut grids = 0;
+                        for (ops, _) in &r.pages {
+                            let mut grid_rows = false;
+                            for line in String::from_utf8_lossy(ops).lines().filter(|l| l.ends_with(" l S")) {
+                                let coords = line.split(" RG ").last().unwrap().split_whitespace()
+                                    .filter_map(|n| n.parse::<f64>().ok()).collect::<Vec<_>>();
+                                let [x, y, x1, y1] = coords[..] else { panic!("Bad rule {line}") };
+                                assert!(x >= r.x0 - 0.01 && x1 <= r.x1 + 0.01);
+                                assert!(y <= r.page_h - r.mt + 0.01 && y1 >= r.mb - 0.01);
+                                if y == y1 { horizontal += 1; } else { grid_rows = true; }
+                            }
+                            grids += usize::from(grid_rows);
+                        }
+                        let expected = if space == ResponseSpace::Blank { 0 } else { lines as usize };
+                        assert_eq!(horizontal - grids, expected, "{style:?} {space:?} {margins:?}");
+                        assert_eq!(grids > 0, space == ResponseSpace::Grid && lines > 0);
+                        assert_eq!(rule_count(&doc.questions[0]), 0);
+                    }
+                }
+            }
+        }
+        assert_eq!(rule_count(&DocQ::default()), 3, "legacy automatic rules");
     }
 
     /// Bytes-level page count: entries of "/Type /Page " (Pages has no trailing space).
