@@ -2397,7 +2397,12 @@ fn detail_pane(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State, flags: &
                 None => s.version.clone(),
             };
             if let Some(v) = &version {
-                detail_row(ui, "Format version", v, true);
+                let label = if s.doc.as_ref().is_some_and(has_worksheet_layout) {
+                    if e.is_some() { "Test format version" } else { "Bank format version" }
+                } else {
+                    "Format version"
+                };
+                detail_row(ui, label, v, true);
             }
             conversion_notes(ui, &s.notes);
             // A bank that comes with tests: which of them use it (Test Parrot's "Used by").

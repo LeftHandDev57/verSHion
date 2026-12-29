@@ -101,9 +101,14 @@ fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<()
                 part.stem = format!("{label}{separator}{body}");
             }
         }
-        // Native part letters wrap after z. Explicit numeric labels keep
-        // longer worksheets and their keys unambiguous.
-        if numeric { part.stem = format!("{}) {}", i + 1, part.stem); }
+        // Native part letters wrap after z. A label must also leave an
+        // opening alignment fence on its own line, even without a part score.
+        let fence = part.stem.trim_start().lines().next().and_then(crate::richtext::fence).is_some();
+        if numeric || fence {
+            let label = if numeric { format!("{})", i + 1) } else { model::PaperStyle::Standard.part_label(i) };
+            let sep = if fence { "\n" } else { " " };
+            part.stem = format!("{label}{sep}{}", part.stem);
+        }
     }
     Ok(())
 }
@@ -137,7 +142,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             let n = questions.len() + 1;
             // Flattening must not shift a value to a different row or column.
             if unsupported_table(raw, false) {
-                return Err(format!("Question {n} has merged or nested table cells. Split the cells into a simple table in MyOpenSTEM or print the original worksheet."));
+                return Err(format!("Question {n} has merged or nested table cells. Split the cells into a simple table in MyOpenSTEM and export again, or print the original worksheet."));
             }
             // Use the native question mapper, but defer pictures until every position
             // and every picture slot has been checked. Never skip a broken question.
@@ -233,7 +238,7 @@ fn collect_pictures<'a>(
         match image_count(doc) {
             0 => return Ok(()),
             1 => {}
-            _ => return Err(format!("Question {n} has multiple pictures in its {location}. Combine them into one picture in MyOpenSTEM or print the original worksheet.")),
+            _ => return Err(format!("Question {n} has multiple pictures in its {location}. Combine them into one picture in MyOpenSTEM and export again, or print the original worksheet.")),
         }
         // A table, blank answer or nested list can't retain a picture in its cell.
         let node = super::children(doc).iter().find(|b| matches!(node_type(b), "block-image" | "inline-image"))
@@ -466,6 +471,12 @@ mod tests {
         let parsed = read(&centered).unwrap();
         let Kind::Multipart { parts } = &parsed.questions[1].kind else { panic!() };
         assert_eq!(parts[0].stem, "(1 point)\n::: center\nFirst\n:::");
+        let unscored = &mut centered["questionBanks"][0]["record"]["bank"]["questions"][1]["parts"][0];
+        unscored.as_object_mut().unwrap().remove("points");
+        unscored["stem"]["content"].as_array_mut().unwrap().remove(0);
+        let parsed = read(&centered).unwrap();
+        let Kind::Multipart { parts } = &parsed.questions[1].kind else { panic!() };
+        assert_eq!(parts[0].stem, "a.\n::: center\nFirst\n:::");
         let q = &mut v["questionBanks"][0]["record"]["bank"]["questions"][1];
         q["parts"][0]["points"] = json!(2);
         assert!(read(&v).unwrap_err().contains("part 1"));

@@ -2890,8 +2890,13 @@ impl PaperFlow {
     }
 
     fn rich(self, ui: &mut egui::Ui, text: &str, o: &crate::equation::Rich) {
-        if self.page.is_some() {
-            crate::equation::rich_ui_with_rows(ui, text, o, Some(&|ui, h| self.keep(ui, h)));
+        if let Some(g) = self.page {
+            crate::equation::rich_ui_with_rows(ui, text, o, Some(&|ui, h| {
+                self.keep(ui, h);
+                let y = ui.cursor().top() - g.p0 - g.lift;
+                let remaining = ((y / g.page_h).floor() + 1.0) * g.page_h - g.mb - y;
+                (remaining, g.page_h - g.mt - g.mb - self.header)
+            }));
         } else {
             crate::equation::rich_ui(ui, text, o);
         }
@@ -4307,13 +4312,20 @@ pub(crate) fn worksheet_rows(
 ) {
     let inset = (bp * 1.9).max(16.0);
     let pitch = worksheet_pitch(cw, bp, zoom, space);
-    for _ in 0..lines {
+    for i in 0..lines {
         fit(ui, pitch);
         let (r, _) = ui.allocate_exact_size(Vec2::new(cw, pitch), Sense::hover());
         let left = r.left() + inset;
         match space {
             ResponseSpace::Lines => answer_rule(ui.painter(), Pos2::new(left, r.bottom() - pitch * 0.45), r.right(), model::PaperStyle::Standard),
-            ResponseSpace::Blank => {}
+            ResponseSpace::Blank => {
+                // A light margin bracket distinguishes reserved sketch space
+                // from unused paper in the two editing views. It never prints.
+                let stroke = Stroke::new(1.0, PAPER_SOFT.gamma_multiply(0.55));
+                ui.painter().vline(left, r.y_range(), stroke);
+                if i == 0 { ui.painter().hline(left..=left + 5.0, r.top(), stroke); }
+                if i + 1 == lines { ui.painter().hline(left..=left + 5.0, r.bottom(), stroke); }
+            }
             ResponseSpace::Grid => {
                 let stroke = Stroke::new(0.7, Color32::from_rgb(166, 176, 186));
                 let right = left + crate::layout::GRID_COLUMNS as f32 * pitch;
@@ -4385,21 +4397,41 @@ fn work_space_area(
     let resp = ui.interact(hrect, hid, Sense::drag());
     let near = ui.rect_contains_pointer(hrect.expand2(Vec2::new(0.0, 3.0)));
     let dragging = st.ws_drag.is_some_and(|(k, ..)| k == i);
-    if (near && st.drag.is_none()) || dragging {
+    let active = (near && st.drag.is_none()) || dragging;
+    let shared = space.is_some() && app.store.exam(exam_id).and_then(|e| e.items.get(i))
+        .and_then(|it| app.store.question(&it.bank_id, &it.question_id))
+        .is_some_and(|q| matches!(q.kind, Kind::Multipart { .. }));
+    if active {
         let p = ui.painter();
         if live > 0 || dragging {
+            let outline = if space.is_some() { theme::accent_col() } else { Color32::from_rgb(0xb0, 0x3a, 0x2e) };
             p.rect_stroke(
                 Rect::from_min_max(Pos2::new(x0 + num_w, top), Pos2::new(x0 + cw, hy)),
                 CornerRadius::ZERO,
-                Stroke::new(1.0, Color32::from_rgb(0xb0, 0x3a, 0x2e).gamma_multiply(0.7)),
+                Stroke::new(1.0, outline.gamma_multiply(0.7)),
                 StrokeKind::Inside,
             );
         }
         let c = Pos2::new(x0 + cw / 2.0, hy);
         p.rect_filled(Rect::from_center_size(c, Vec2::new(36.0, 5.0)), CornerRadius::same(3), theme::accent_col().gamma_multiply(0.85));
-        let txt = if live == 1 { "1 line of work space".to_string() } else { format!("{live} lines of work space") };
-        p.text(c + Vec2::new(26.0, 0.0), Align2::LEFT_CENTER, txt, FontId::new(9.5, theme::bold_family()), theme::accent_col());
+        if space.is_none() {
+            let txt = if live == 1 { "1 line of work space".to_string() } else { format!("{live} lines of work space") };
+            p.text(c + Vec2::new(26.0, 0.0), Align2::LEFT_CENTER, txt, FontId::new(9.5, theme::bold_family()), theme::accent_col());
+        }
         resp.clone().on_hover_cursor(egui::CursorIcon::ResizeVertical);
+    }
+    if let Some(space) = space && (active || (live > 0 && (shared || space == ResponseSpace::Blank))) {
+        let unit = match space {
+            ResponseSpace::Lines => "line", ResponseSpace::Grid => "grid row", ResponseSpace::Blank => "blank row",
+        };
+        let txt = format!("{live} {unit}{}{}", if live == 1 { "" } else { "s" }, if shared { " shared by all parts" } else { "" });
+        let p = ui.painter();
+        let g = p.layout_no_wrap(txt, FontId::new(10.0, theme::bold_family()), PAPER_SOFT);
+        let x = x0 + cw - g.size().x - 6.0;
+        let y = if active && x < hrect.center().x + 24.0 { hy - g.size().y - 3.0 } else { hy - g.size().y * 0.5 };
+        let pos = Pos2::new(x.max(x0), y);
+        p.rect_filled(Rect::from_min_size(pos, g.size()).expand(2.0), CornerRadius::same(2), theme::paper());
+        p.galley(pos, g, PAPER_SOFT);
     }
     if resp.drag_started() {
         let y0 = ui.ctx().pointer_interact_pos().map_or(hy, |p| p.y);
@@ -10592,6 +10624,18 @@ mod review_tests {
 
     #[test]
     fn worksheet_long_stem_continues_between_the_margins_in_import_and_editor() {
+        let stem = (0..60).map(|n| format!("row{n}")).collect::<Vec<_>>().join("\n\n");
+        assert_worksheet_flow(&stem, 60);
+    }
+
+    #[test]
+    fn worksheet_tall_table_row_keeps_every_word_inside_the_paper() {
+        let words = (0..600).map(|n| format!("row{n}")).collect::<Vec<_>>().join(" ");
+        let stem = format!("Read the table.\n\n| Name | Notes |\n| --- | --- |\n| Single | {words} |\n| Last | Done |");
+        assert_worksheet_flow(&stem, 600);
+    }
+
+    fn assert_worksheet_flow(stem: &str, expected_count: usize) {
         fn lines(shape: &egui::Shape, out: &mut Vec<(usize, Rect)>) {
             match shape {
                 egui::Shape::Text(t) => {
@@ -10605,8 +10649,7 @@ mod review_tests {
                 _ => {}
             }
         }
-        let stem = (0..60).map(|n| format!("row{n}")).collect::<Vec<_>>().join("\n\n");
-        let q = short("q", &stem);
+        let q = short("q", stem);
         let bank = QuestionBank { id: "b".into(), name: "B".into(), questions: vec![q.clone()],
             created: 0, modified: 0, details: Default::default() };
         let mut item = ExamItem::new("b", "q");
@@ -10622,7 +10665,7 @@ mod review_tests {
             let mut page = None;
             let mut seen = Vec::new();
             for _ in 0..3 {
-                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PAGE_W + 90.0, PAGE_H * 6.0))), ..Default::default() };
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PAGE_W + 90.0, PAGE_H * 24.0))), ..Default::default() };
                 let output = ctx.run_ui(input, |ui| {
                     if import {
                         let flow = PaperFlow::for_import(true, (!source).then_some(&item), ui.cursor().top(), 54.0 * PT);
@@ -10642,7 +10685,7 @@ mod review_tests {
             }
             let g = page.unwrap();
             let header = if import { 0.0 } else { running_header_h(&exam.header, exam.body_pt * PT) };
-            assert_eq!(seen.len(), 60, "import={import}, narrow={narrow}");
+            assert_eq!(seen.len(), expected_count, "import={import}, source={source}, narrow={narrow}");
             assert!(seen.last().unwrap().1.top() > g.p0 + g.page_h);
             for (expected, (n, rect)) in seen.into_iter().enumerate() {
                 assert_eq!(expected, n);

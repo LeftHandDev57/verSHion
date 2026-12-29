@@ -662,7 +662,7 @@ struct RichCtx<'a> {
     /// The block being placed is in a `::: center` group: its lines are centred.
     center: bool,
     /// A paged, read-only paper may advance the cursor before a text or table row.
-    before_row: Option<&'a dyn Fn(&mut Ui, f32)>,
+    before_row: Option<&'a BeforeRow<'a>>,
 }
 
 impl RichCtx<'_> {
@@ -772,7 +772,10 @@ pub fn rich_ui(ui: &mut Ui, text: &str, o: &Rich) -> (Response, Option<EqHit>) {
     rich_ui_with_rows(ui, text, o, None)
 }
 
-pub(crate) fn rich_ui_with_rows(ui: &mut Ui, text: &str, o: &Rich, before_row: Option<&dyn Fn(&mut Ui, f32)>) -> (Response, Option<EqHit>) {
+/// Keep a row inside the page and return the remaining and full printable heights.
+type BeforeRow<'a> = dyn Fn(&mut Ui, f32) -> (f32, f32) + 'a;
+
+pub(crate) fn rich_ui_with_rows(ui: &mut Ui, text: &str, o: &Rich, before_row: Option<&BeforeRow<'_>>) -> (Response, Option<EqHit>) {
     let avail = ui.available_width().max(40.0);
     let mut rc = RichCtx { o, ctx: ui.ctx().clone(), spans: math_spans(text), next_span: 0, center: false, before_row };
     let mut hit = None;
@@ -860,16 +863,40 @@ fn table_ui(ui: &mut Ui, rc: &mut RichCtx, header: bool, rows: &[Vec<crate::rich
     let th: f32 = heights.iter().sum();
     let full = ui.available_width().max(tw);
     let mut row_rects = Vec::new();
+    let mut segments = Vec::new();
     let rect = if let Some(before) = rc.before_row {
         let mut all = Rect::NOTHING;
-        for &h in &heights {
-            before(ui, h);
-            let (row, _) = ui.allocate_exact_size(Vec2::new(full, h), Sense::hover());
-            row_rects.push(row);
-            all = all.union(row);
+        for (ri, &h) in heights.iter().enumerate() {
+            let (remaining, page) = before(ui, 0.0);
+            let cells = &laid[ri];
+            let mut place = |range, height| {
+                before(ui, height);
+                let (row, _) = ui.allocate_exact_size(Vec2::new(full, height), Sense::hover());
+                row_rects.push(row);
+                segments.push((ri, range));
+                all = all.union(row);
+            };
+            if h < page {
+                place(0..usize::MAX, h);
+            } else {
+                // Use the same wrapped-line slices as print. Every fragment
+                // retains the full column grid, even if some cells ended early.
+                let count = cells.iter().map(|(_, lines)| lines.len()).max().unwrap_or(0);
+                let line_h: Vec<_> = (0..count).map(|i| {
+                    let h = cells.iter().filter_map(|(_, lines)| lines.get(i))
+                        .map(|l| l.asc + l.desc).fold(size, f32::max);
+                    (h + leading) as f64
+                }).collect();
+                let pad = 2.0 * vpad - leading;
+                for range in crate::layout::worksheet_row_ranges(&line_h, (remaining - pad) as f64, (page - pad - 0.5) as f64) {
+                    let height = line_h[range.clone()].iter().sum::<f64>() as f32 + pad;
+                    place(range, height);
+                }
+            }
         }
         all
     } else {
+        segments.extend((0..laid.len()).map(|ri| (ri, 0..usize::MAX)));
         ui.allocate_exact_size(Vec2::new(full, th), Sense::hover()).0
     };
     let painter = ui.painter_at(rect.expand(2.0));
@@ -879,8 +906,9 @@ fn table_ui(ui: &mut Ui, rc: &mut RichCtx, header: bool, rows: &[Vec<crate::rich
     let stroke = egui::Stroke::new(1.0, color.gamma_multiply(0.7));
     let mut hit = None;
     let mut y = table.top();
-    for (ri, cells) in laid.iter().enumerate() {
-        if let Some(row) = row_rects.get(ri) {
+    for (i, (ri, range)) in segments.iter().enumerate() {
+        let cells = &laid[*ri];
+        if let Some(row) = row_rects.get(i) {
             y = row.top();
             // Close each row on its own page. No vertical borders in the gap.
             let mut x = table.left();
@@ -890,22 +918,23 @@ fn table_ui(ui: &mut Ui, rc: &mut RichCtx, header: bool, rows: &[Vec<crate::rich
                 x += w;
                 painter.vline(snap(x), yr.clone(), stroke);
             }
-            if ri == 0 || y > row_rects[ri - 1].bottom() + 0.5 {
+            if i == 0 || y > row_rects[i - 1].bottom() + 0.5 {
                 painter.hline(table.x_range(), snap(y), stroke);
             }
         }
         let mut x = table.left();
         for (ci, (e, lines)) in cells.iter().enumerate() {
+            let lines = &lines[range.start.min(lines.len())..range.end.min(lines.len())];
             let inner = widths[ci] - 2.0 * hpad;
             // Header cells are centred, body cells left-aligned.
             let lw = lines.iter().map(|l| l.w).fold(0.0, f32::max);
-            let dx = if header && ri == 0 { ((inner - lw) / 2.0).max(0.0) } else { 0.0 };
+            let dx = if header && *ri == 0 { ((inner - lw) / 2.0).max(0.0) } else { 0.0 };
             let o = Pos2::new(x + hpad + dx, y + vpad);
             hit = hit.or(paint_flow(ui, &painter, o, lines, e, leading, rc.pad(), color, rc.o.editable));
             x += widths[ci];
         }
-        y += heights[ri];
-        if ri + 1 < laid.len() || !row_rects.is_empty() {
+        y = row_rects.get(i).map_or(y + heights[*ri], Rect::bottom);
+        if i + 1 < segments.len() || !row_rects.is_empty() {
             painter.hline(table.x_range(), snap(y), stroke);
         }
     }

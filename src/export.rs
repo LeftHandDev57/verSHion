@@ -1733,7 +1733,7 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
         } else if list_key {
             render_key_q(&mut r, q);
         } else {
-            workspace_continues = render_q(&mut r, q, img_idx) && !doc.is_key;
+            workspace_continues = render_q(&mut r, q, img_idx)? && !doc.is_key;
         }
         r.y -= body * if section_key { 0.25 } else { doc.style.q_gap() as f64 }; // separator between questions
     }
@@ -1847,8 +1847,52 @@ fn matching_rows(r: &R, q: &DocQ) -> Vec<(Vec<Vec<Placed>>, Vec<Vec<Placed>>, f6
         .collect()
 }
 
+/// Ordinary rows already move as a unit and repeat their table header. Only
+/// split a row that could never fit on an empty worksheet page.
+fn printable_stem(r: &R, q: &DocQ) -> Result<(Vec<Item>, Option<String>), String> {
+    let (items, label) = stem_items(r, q);
+    let full = r.full_height();
+    if !q.worksheet || !items.iter().any(|item| matches!(item, Item::Row { h, .. } if *h > full)) {
+        return Ok((items, label));
+    }
+    let mut out = Vec::new();
+    let mut indices = Vec::new();
+    let mut remaining = r.remaining();
+    for mut item in items {
+        let h = item_h(&item, r.lead);
+        if let Item::Row { header_idx, .. } = &mut item {
+            // Never repeat just the first fragment of an oversized header.
+            *header_idx = header_idx.and_then(|i| indices.get(i).copied().flatten());
+        }
+        indices.push((h <= full).then_some(out.len()));
+        if let Item::Row { cols, cells, header, .. } = &item && h > full {
+            let pad = 2.0 * CELL_PAD_V;
+            let count = cells.iter().map(Vec::len).max().unwrap_or(0);
+            let heights: Vec<_> = (0..count).map(|i| cells.iter().filter_map(|cell| cell.get(i))
+                .map(|line| cell_line_metrics(line, r.body, r.lead).0).fold(r.lead, f64::max)).collect();
+            if heights.iter().any(|line| line + pad > full) {
+                return Err(format!("Question {} has a table entry taller than a page. Reduce the text size or split the entry and export again.", q.number));
+            }
+            for range in crate::layout::worksheet_row_ranges(&heights, remaining - pad, full - pad) {
+                let fragment: Vec<_> = cells.iter().map(|cell| {
+                    cell[range.start.min(cell.len())..range.end.min(cell.len())].to_vec()
+                }).collect();
+                let h = fragment.iter().map(|lines| cell_lines_h(lines, r.body, r.lead)).fold(r.lead, f64::max) + pad;
+                if h > remaining { remaining = full; }
+                remaining -= h;
+                out.push(Item::Row { cols: cols.clone(), cells: fragment, h, header: *header, header_idx: None });
+            }
+        } else {
+            if h > remaining { remaining = full; }
+            remaining -= h;
+            out.push(item);
+        }
+    }
+    Ok((out, label))
+}
+
 /// True when the last page contains only this question's trailing answer space.
-fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> bool {
+fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> Result<bool, String> {
     let stem_x = q_stem_x(r, q);
     let avail = r.x1 - stem_x;
     let tf = is_tf(&q.choices);
@@ -1894,7 +1938,7 @@ fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> bool {
         r.items(stem_x, &ans);
         let content_page = r.pages.len();
         work_space(r, q, stem_x);
-        return r.pages.len() > content_page;
+        return Ok(r.pages.len() > content_page);
     }
 
     // An attached picture prints where the stem's first `[picture]` marker is (the text
@@ -1910,7 +1954,7 @@ fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> bool {
     };
     // Stem blocks; the first line carries the number and a right-aligned "(N points)"
     // label, and wraps narrower so label and stem never collide.
-    let (items, pt_label) = stem_items(r, q);
+    let (items, pt_label) = printable_stem(r, q)?;
     let first_h = items.first().map(|i| item_h(i, r.lead)).unwrap_or(r.lead);
     if r.remaining() < first_h {
         r.new_page();
@@ -1946,7 +1990,7 @@ fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> bool {
         draw_pdf_image(r, idx, stem_x);
     }
     if let Some((_, rest)) = &split {
-        let (rest_items, _) = stem_items(r, rest);
+        let (rest_items, _) = printable_stem(r, rest)?;
         r.items(stem_x, &rest_items);
     }
 
@@ -2051,7 +2095,7 @@ fn render_q(r: &mut R, q: &DocQ, img_idx: Option<usize>) -> bool {
         r.answer_line(xa, xb);
     }
     work_space(r, q, stem_x);
-    r.pages.len() > content_page
+    Ok(r.pages.len() > content_page)
 }
 
 /// Choice `i` as printed: the style's label, bold on a marked key when it is correct.
@@ -5221,6 +5265,42 @@ mod r7_tests {
             assert!(text.find("One").unwrap() < text.find('✓').unwrap() && text.find('✓').unwrap() < text.find("Two").unwrap(), "{text}");
             assert!(s(&render_pdf(&d).unwrap()).contains("0.1 0.45 0.25 RG 1 J"));
         }
+    }
+
+    #[test]
+    fn worksheet_oversized_cell_splits_without_losing_text_or_crossing_margins() {
+        let mut d = mc(1);
+        d.margins = Some(crate::model::Margins::all(63.5));
+        let words = (0..600).map(|n| format!("cell{n:03}")).collect::<Vec<_>>().join(" ");
+        d.questions[0] = DocQ {
+            worksheet: true,
+            number: 1,
+            text: vec![format!("Read.\n\n| Name | Notes |\n| --- | --- |\n| Single | {words} |\n| Last | Done |")],
+            response_space: Some(ResponseSpace::Lines),
+            ..Default::default()
+        };
+        let r = layout_pdf(&d, false).unwrap();
+        assert!(r.pages.len() > 2);
+        let mut fragments = 0;
+        let mut printed = String::new();
+        for (page, _) in &r.pages {
+            let stream = String::from_utf8_lossy(page);
+            printed.push_str(&stream);
+            for row in stream.lines().filter_map(|s| s.strip_prefix("0.6 w 0.25 0.25 0.25 RG ")) {
+                let fields: Vec<_> = row.split_whitespace().collect();
+                assert_eq!(fields.len(), 11, "both columns keep their borders");
+                for cell in fields.chunks_exact(5) {
+                    let [x, y, w, h] = [0, 1, 2, 3].map(|i| cell[i].parse::<f64>().unwrap());
+                    assert!(x >= r.x0 - 0.1 && x + w <= r.x1 + 0.1);
+                    assert!(y >= r.mb - 0.1 && y + h <= r.page_h - r.mt + 0.1);
+                }
+                fragments += 1;
+            }
+        }
+        assert!(fragments > 3);
+        for label in ["Single", "Last", "Done"] { assert_eq!(printed.matches(label).count(), 1); }
+        let ids: Vec<usize> = printed.split("cell").skip(1).map(|s| s[..3].parse().unwrap()).collect();
+        assert_eq!(ids, (0..600).collect::<Vec<_>>());
     }
 
     #[test]
