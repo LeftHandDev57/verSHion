@@ -1851,8 +1851,14 @@ fn matching_rows(r: &R, q: &DocQ) -> Vec<(Vec<Vec<Placed>>, Vec<Vec<Placed>>, f6
 /// split a row that could never fit on an empty worksheet page.
 fn printable_stem(r: &R, q: &DocQ) -> Result<(Vec<Item>, Option<String>), String> {
     let (items, label) = stem_items(r, q);
+    if !q.worksheet { return Ok((items, label)); }
     let full = r.full_height();
-    if !q.worksheet || !items.iter().any(|item| matches!(item, Item::Row { h, .. } if *h > full)) {
+    // Panels share a top edge and must advance as one unit. Splitting a row
+    // inside just one panel would move the neighbouring panel to another page.
+    if items.iter().any(|item| matches!(item, Item::Cols { h, .. } if *h > full)) {
+        return Err(format!("Question {} has side-by-side content taller than a page. Stack the panels or reduce the text size and export again.", q.number));
+    }
+    if !items.iter().any(|item| matches!(item, Item::Row { h, .. } if *h > full)) {
         return Ok((items, label));
     }
     let mut out = Vec::new();
@@ -5301,6 +5307,20 @@ mod r7_tests {
         for label in ["Single", "Last", "Done"] { assert_eq!(printed.matches(label).count(), 1); }
         let ids: Vec<usize> = printed.split("cell").skip(1).map(|s| s[..3].parse().unwrap()).collect();
         assert_eq!(ids, (0..600).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn worksheet_oversized_panels_give_a_repair_instead_of_clipping_the_pdf() {
+        let mut d = mc(1);
+        let q = &mut d.questions[0];
+        q.worksheet = true;
+        let panels = |s: &str| format!("::: side\n| Label | Notes |\n| --- | --- |\n| | {s} |\n::: next\nOther panel\n:::");
+        q.text = vec![panels("Brief")];
+        assert!(render_pdf(&d).is_ok());
+        d.questions[0].text = vec![panels(&"long ".repeat(900))];
+        let error = render_pdf(&d).unwrap_err();
+        assert!(error.contains("Question 1") && error.contains("Stack the panels"));
+        assert_eq!(preview_pages(&d).err().as_deref(), Some(error.as_str()));
     }
 
     #[test]

@@ -70,6 +70,20 @@ fn score(value: &Value, n: usize) -> Result<f64, String> {
     })
 }
 
+/// Keep a label and ordinary prose together, without turning a table's first
+/// cell, a heading, or an opening alignment fence into part of the label.
+fn part_separator(body: &str) -> &'static str {
+    use crate::richtext::{SegKind, segment};
+    let lines: Vec<_> = body.lines().collect();
+    match segment(&lines).first().map(|s| s.kind) {
+        None => "",
+        Some(SegKind::Para) => " ",
+        // A numbered list must start a new paragraph in native markup.
+        Some(SegKind::Numbered) => "\n\n",
+        _ => "\n",
+    }
+}
+
 fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<(), String> {
     let source = arr(raw, "parts");
     if parts.len() > 30 || parts.len() != source.len() {
@@ -92,21 +106,18 @@ fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<()
                 (!part.stem.trim_start().starts_with(&label)).then_some(part.stem.as_str())
             };
             if let Some(body) = body {
-                // Keep a label with its prose, but don't prefix a table, list
-                // or code block with text that would break its formatting.
-                let paragraph = blocks.get(usize::from(tagged))
-                    .is_some_and(|b| node_type(b) == "paragraph" && !super::tp_centered(b))
-                    && body.lines().next().and_then(crate::richtext::fence).is_none();
-                let separator = if body.is_empty() { "" } else if paragraph { " " } else { "\n" };
+                let mut separator = part_separator(body);
+                if separator == " " && blocks.get(usize::from(tagged)).is_some_and(|b| node_type(b) != "paragraph") {
+                    separator = "\n";
+                }
                 part.stem = format!("{label}{separator}{body}");
             }
         }
-        // Native part letters wrap after z. A label must also leave an
-        // opening alignment fence on its own line, even without a part score.
-        let fence = part.stem.trim_start().lines().next().and_then(crate::richtext::fence).is_some();
-        if numeric || fence {
+        // Native part letters wrap after z. Give unscored blocks their own
+        // label too, so the usual inline part prefix won't break the markup.
+        let sep = if record.get("points").is_none() { part_separator(&part.stem) } else { " " };
+        if numeric || sep.starts_with('\n') {
             let label = if numeric { format!("{})", i + 1) } else { model::PaperStyle::Standard.part_label(i) };
-            let sep = if fence { "\n" } else { " " };
             part.stem = format!("{label}{sep}{}", part.stem);
         }
     }

@@ -54,11 +54,7 @@ struct Source {
     image: Option<ImportFile>,
     /// Read by the AI this session (tagged in the list).
     fresh: bool,
-    /// The file format's own version, when it states one (a package's question-bank record
-    /// version, which is what the bank row shows).
-    version: Option<String>,
-    /// Each test's own format version, as the source states it (a package's exams).
-    exam_versions: Vec<Option<String>>,
+    versions: SourceVersions,
     /// Which of the doc's tests (exams) to import.
     exam_sel: Vec<bool>,
     /// Preview texture of a photo / PDF page waiting for the AI.
@@ -275,6 +271,18 @@ fn text_kind(name: &str, ext: &str, text: &str) -> &'static str {
 struct SourceVersions {
     bank: Option<String>,
     exams: Vec<Option<String>>,
+    package_fallback: bool,
+}
+
+impl SourceVersions {
+    fn for_preview(&self, exam: Option<usize>, worksheet: bool) -> Option<(&'static str, &str)> {
+        let (label, version) = match exam {
+            Some(i) => ("Test format version", self.exams.get(i)?.as_deref()?),
+            None if self.package_fallback => ("Package format version", self.bank.as_deref()?),
+            None => ("Bank format version", self.bank.as_deref()?),
+        };
+        Some((if worksheet { label } else { "Format version" }, version))
+    }
 }
 
 fn source_versions(data: &[u8]) -> SourceVersions {
@@ -288,20 +296,20 @@ fn source_versions(data: &[u8]) -> SourceVersions {
     let whole = crate::formats::format_version(data);
     let head = String::from_utf8_lossy(&data[..data.len().min(64)]).to_string();
     if !head.trim_start().starts_with('{') {
-        return SourceVersions { bank: whole, exams: Vec::new() };
+        return SourceVersions { bank: whole, ..Default::default() };
     }
     let Ok(v) = serde_json::from_slice::<serde_json::Value>(data) else {
-        return SourceVersions { bank: whole, exams: Vec::new() };
+        return SourceVersions { bank: whole, ..Default::default() };
     };
     let bank = v
         .get("questionBanks")
         .and_then(|b| b.as_array())
         .and_then(|b| b.first())
         .and_then(|e| e.get("record"))
-        .and_then(ver)
-        .or(whole);
+        .and_then(ver);
+    let package_fallback = bank.is_none() && v.get("questionBanks").is_some();
     let exams = v.get("exams").and_then(|e| e.as_array()).map(|a| a.iter().map(ver).collect()).unwrap_or_default();
-    SourceVersions { bank, exams }
+    SourceVersions { bank: bank.or(whole), exams, package_fallback }
 }
 
 /// The name an import source goes by in the preview: the bank / package title the file states
@@ -331,7 +339,6 @@ impl State {
     fn push_doc(&mut self, name: &str, kind: &str, how: &'static str, icon: Ic, doc: ImportDoc, versions: SourceVersions) {
         let n = doc.questions.len();
         let ne = doc.exams.len();
-        let SourceVersions { bank: version, exams: exam_versions } = versions;
         self.sources.push(Source {
             name: name.to_string(),
             kind: kind.to_string(),
@@ -342,8 +349,7 @@ impl State {
             sel: vec![true; n],
             image: None,
             fresh: false,
-            version,
-            exam_versions,
+            versions,
             exam_sel: vec![true; ne],
             tex: None,
             page: None,
@@ -363,8 +369,7 @@ impl State {
             sel: Vec::new(),
             image: Some(ImportFile { name: name.to_string(), mime: mime.to_string(), bytes }),
             fresh: false,
-            version: None,
-            exam_versions: Vec::new(),
+            versions: SourceVersions::default(),
             exam_sel: Vec::new(),
             tex: None,
             page: None,
@@ -2256,6 +2261,10 @@ fn sheet(
         if let Some((space, lines)) = space {
             crate::examui::worksheet_rows(ui, cw, bp, 1.0, space, lines, |ui, h| flow.keep(ui, h));
             rect.max.y = ui.cursor().top().max(rect.max.y);
+            if space == model::ResponseSpace::Blank && lines > 0 {
+                ui.painter().text(rect.right_bottom(), egui::Align2::RIGHT_CENTER, plural(lines as usize, "blank row"),
+                    FontId::new(10.0, theme::bold_family()), PAPER_SOFT);
+            }
         }
         ctx.data_mut(|d| d.insert_temp(h_id, rect.height()));
         if let (Some(k), Some(q)) = (*k, q) {
@@ -2392,17 +2401,17 @@ fn detail_pane(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State, flags: &
             if source_title(s) != s.name {
                 detail_row(ui, "File", &truncate_chars(&s.name, 34), false);
             }
-            let version = match e {
-                Some(e) => s.exam_versions.get(e).cloned().flatten(),
-                None => s.version.clone(),
-            };
-            if let Some(v) = &version {
-                let label = if s.doc.as_ref().is_some_and(has_worksheet_layout) {
-                    if e.is_some() { "Test format version" } else { "Bank format version" }
-                } else {
-                    "Format version"
-                };
+            let worksheet = s.doc.as_ref().is_some_and(has_worksheet_layout);
+            if let Some((label, v)) = s.versions.for_preview(e, worksheet) {
                 detail_row(ui, label, v, true);
+            }
+            if worksheet {
+                let note = if e.is_some() {
+                    "Automatic page breaks may vary. Check the final PDF layout in Export."
+                } else {
+                    "Select the test to see question order, writing space and page breaks."
+                };
+                ui.add(egui::Label::new(theme::muted(note).size(12.0)).wrap());
             }
             conversion_notes(ui, &s.notes);
             // A bank that comes with tests: which of them use it (Test Parrot's "Used by").
@@ -4425,14 +4434,25 @@ mod tests {
     }
 
     #[test]
+    fn worksheet_versions_distinguish_the_file_from_the_bank_and_test() {
+        let data = br#"{"format":"test-parrot/package","formatVersion":"0.1.0","questionBanks":[{"record":{}}],
+            "exams":[{"formatVersion":"0.5.0"}]}"#;
+        let v = source_versions(data);
+        assert_eq!(v.for_preview(None, true), Some(("Package format version", "0.1.0")));
+        assert_eq!(v.for_preview(Some(0), true), Some(("Test format version", "0.5.0")));
+        assert_eq!(v.for_preview(None, false), Some(("Format version", "0.1.0")));
+    }
+
+    #[test]
     fn source_versions_read_the_bank_record_and_each_test() {
         let pkg = br#"{"format":"test-parrot/package","formatVersion":"0.1.0","questionBanks":[{"id":"bank","record":{"format":"test-parrot/question-bank","formatVersion":"0.10.0","bank":{"name":"B","questions":[]}}}],
             "exams":[{"format":"test-parrot/exam","formatVersion":"0.5.0","name":"A"},{"name":"B"}]}"#;
         let v = source_versions(pkg);
         assert_eq!(v.bank.as_deref(), Some("0.10.0"));
+        assert_eq!(v.for_preview(None, true), Some(("Bank format version", "0.10.0")));
         assert_eq!(v.exams, vec![Some("0.5.0".to_string()), None]);
         let rec = br#"{"format":"test-parrot/question-bank","formatVersion":"0.10.0","bank":{"name":"B","questions":[]}}"#;
-        assert_eq!(source_versions(rec), SourceVersions { bank: Some("0.10.0".into()), exams: vec![] });
+        assert_eq!(source_versions(rec), SourceVersions { bank: Some("0.10.0".into()), ..Default::default() });
         assert_eq!(source_versions(b"MC\nWhat?\n*a\nb\n"), SourceVersions::default());
         assert_eq!(source_versions(b"<questestinterop><item/></questestinterop>").bank.as_deref(), Some("QTI 1.2"));
     }

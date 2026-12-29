@@ -8811,6 +8811,44 @@ mod tests {
     }
 
     #[test]
+    fn worksheet_unscored_part_starts_with_a_table_without_losing_its_empty_cell() {
+        use serde_json::json;
+        use std::io::Read;
+        let cell = |s: &str| json!({"type":"table-cell","content":[{"type":"text","text":s}]});
+        let table = json!({"type":"table","content":[
+            {"type":"table-row","header":true,"content":[cell("Label"),cell("Notes")]},
+            {"type":"table-row","content":[cell(""),cell(&"entry ".repeat(900))]}
+        ]});
+        let part = |block| json!({"stem":{"type":"document","content":[block]},"suggestedAnswer":{}});
+        let centered = json!({"type":"paragraph","align":"center","content":[{"type":"text","text":"End"}]});
+        let data = json!({
+            "format":"test-parrot/package","generator":{"name":"MyOpenSTEM","version":"3"},
+            "questionBanks":[{"id":"b","record":{"bank":{"questions":[{
+                "id":"q","type":"multipart","stem":{"type":"document","content":[]},
+                "parts":[part(table),part(centered)]
+            }]}}}],
+            "exams":[{"name":"Synthetic","positions":[{"question":{"bank":"b","question":"q"},"workLines":0}]}]
+        });
+        let parsed = crate::formats::detect_and_parse(&serde_json::to_vec(&data).unwrap(), "parts.json").unwrap();
+        let ex = &parsed.exams[0];
+        let placed = Placed { item: ex.items[0].clone(), q: parsed.questions[0].clone() };
+        let mapped = map_placed(&[placed], ex.paper_style);
+        let doc = build_doc(ex, &mapped, None, false);
+        let preview = crate::export::preview_pages(&doc).unwrap();
+        assert!(preview.pages.len() > 1);
+        let ops = String::from_utf8_lossy(&preview.pages.concat()).into_owned();
+        assert!(!ops.contains(":::") && !ops.contains('|'));
+        assert_eq!(ops.matches("entry").count(), 900);
+        assert!(ops.matches("0.6 w 0.25 0.25 0.25 RG ").count() > 2);
+        let word = crate::export::render_docx(&doc).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(word)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
+        assert_eq!(xml.matches("<w:tc>").count(), 4);
+        assert!(xml.contains(r#"<w:jc w:val="center"/>"#) && !xml.contains(":::"));
+    }
+
+    #[test]
     fn worksheet_without_layout_keeps_native_lines_and_hides_matching_and_written_keys() {
         let mut st = store::Store::default();
         st.banks.push(bank_of(vec![
