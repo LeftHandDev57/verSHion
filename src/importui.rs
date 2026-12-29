@@ -295,10 +295,12 @@ fn source_versions(data: &[u8]) -> SourceVersions {
     }
     let whole = crate::formats::format_version(data);
     let head = String::from_utf8_lossy(&data[..data.len().min(64)]).to_string();
-    if !head.trim_start().starts_with('{') {
-        return SourceVersions { bank: whole, ..Default::default() };
-    }
-    let Ok(v) = serde_json::from_slice::<serde_json::Value>(data) else {
+    let json = if head.trim_start().starts_with('{') {
+        serde_json::from_slice::<serde_json::Value>(data).ok()
+    } else {
+        crate::formats::worksheet_package(data)
+    };
+    let Some(v) = json else {
         return SourceVersions { bank: whole, ..Default::default() };
     };
     let bank = v
@@ -497,9 +499,7 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
             st.push_doc(name, kind, how, icon, doc, versions)
         }
         Err(e) => {
-            if text_bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
-                && crate::formats::is_worksheet_package(&text_bytes)
-            {
+            if crate::formats::worksheet_package(&text_bytes).is_some() {
                 st.worksheet_errors.retain(|(file, _)| file != name);
                 st.worksheet_errors.push((name.to_string(), e.clone()));
             }
@@ -4433,6 +4433,30 @@ mod tests {
     #[test]
     fn norm_collapses_space_and_case() {
         assert_eq!(norm("  Hello   World "), "hello world");
+    }
+
+    #[test]
+    fn worksheet_versions_and_repair_notices_survive_byte_order_marks() {
+        let data = r#"{"format":"test-parrot/package","formatVersion":"0.1.0","generator":{"name":"MyOpenSTEM","version":"3"},
+            "questionBanks":[{"id":"b","record":{"formatVersion":"0.10.0","bank":{"questions":[]}}}]}"#;
+        let with_bom = format!("\u{feff}{data}");
+        let mut app = crate::App::new_from(&egui::Context::default());
+        app.store = Default::default();
+        let mut state = State::default();
+        for bytes in [
+            with_bom.as_bytes().to_vec(),
+            with_bom.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+            with_bom.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+        ] {
+            assert_eq!(source_versions(&bytes).for_preview(None, true), Some(("Bank format version", "0.10.0")));
+            state.worksheet_errors.clear();
+            add_bytes(&mut app, &mut state, "empty.parrot.json", bytes, "file");
+            assert!(state.sources.is_empty());
+            assert!(state.worksheet_errors[0].1.contains("Select questions"));
+        }
+        let generic = with_bom.replace("MyOpenSTEM", "Other");
+        assert!(crate::formats::worksheet_package(generic.as_bytes()).is_none());
+        assert_eq!(source_versions(generic.as_bytes()).for_preview(None, false), Some(("Format version", "0.1.0")));
     }
 
     #[test]

@@ -1147,11 +1147,17 @@ fn split_csv_line(line: &str) -> Vec<String> {
 
 mod worksheet;
 
-/// On a failed open, keep the worksheet's repair instructions visible in Import.
-pub(crate) fn is_worksheet_package(bytes: &[u8]) -> bool {
-    serde_json::from_slice::<serde_json::Value>(bytes).is_ok_and(|v| {
-        field_str(&v, "format") == Some(PACKAGE_FORMAT) && worksheet::recognizes(&v)
-    })
+/// Read worksheet metadata and identify failed worksheet opens in the same
+/// encodings as the importer. Never change how generic imports are classified.
+pub(crate) fn worksheet_package(bytes: &[u8]) -> Option<serde_json::Value> {
+    let v = match bytes {
+        [0xEF, 0xBB, 0xBF, ..] | [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => {
+            serde_json::from_str(&decode_text(bytes)).ok()?
+        }
+        _ if bytes.trim_ascii_start().starts_with(b"{") => serde_json::from_slice(bytes).ok()?,
+        _ => return None,
+    };
+    (field_str(&v, "format") == Some(PACKAGE_FORMAT) && worksheet::recognizes(&v)).then_some(v)
 }
 
 /// The Test Parrot JSON entry point. A `.json` file is claimed even when it fails;
