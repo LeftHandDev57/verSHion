@@ -249,6 +249,9 @@ pub struct ExamItem {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub section: Option<ExamSection>,
     /// Work space under the question, in printed lines (0..=23, Test Parrot's range).
     #[serde(default, skip_serializing_if = "is_zero_u8")] pub work_lines: u8,
+    /// Preserve worksheet semantics (matching order and student privacy) even
+    /// if a producer left every optional page setting out of this position.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub worksheet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub response_space: Option<ResponseSpace>,
     /// Start this question (including its section, if any) on a fresh student page.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub page_break: bool,
@@ -275,7 +278,11 @@ pub const ANSWER_COLUMNS: [u8; 3] = [1, 2, 4];
 impl ExamItem {
     pub fn new(bank_id: impl Into<Id>, question_id: impl Into<Id>) -> ExamItem {
         ExamItem { bank_id: bank_id.into(), question_id: question_id.into(), section: None, work_lines: 0,
-            response_space: None, page_break: false, answer_order: Vec::new(), part_work: Vec::new(), answer_columns: 1 }
+            worksheet: false, response_space: None, page_break: false, answer_order: Vec::new(), part_work: Vec::new(), answer_columns: 1 }
+    }
+
+    pub(crate) fn is_worksheet(&self) -> bool {
+        self.worksheet || self.response_space.is_some() || self.page_break
     }
 
     /// `answer_columns` clamped to 1..=4 (0 or garbage from a hand-edited file reads as 1).

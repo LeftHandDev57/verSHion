@@ -48,6 +48,19 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     store::init(Box::new(store::FsBackend::new(root.path())));
     let mut app = App::new_from(&egui::Context::default());
     let mut file = fixture();
+    // Even a damaged *last* picture must fail before the earlier valid
+    // picture is published. No partial bank or exam should be staged.
+    let mut broken = file.clone();
+    let bad_id = format!("sha256:{}", "0".repeat(64));
+    let record = &mut broken["questionBanks"][0]["record"];
+    record["bank"]["questions"][1]["choices"][1]["content"]["content"][0]["asset"] = json!(bad_id);
+    record["media"].as_array_mut().unwrap().push(json!({"id":bad_id,"data":"bad!!"}));
+    app.open_import_bytes("broken.parrot.json", serde_json::to_vec(&broken).unwrap());
+    assert!(app.toasts.iter().any(|(t, error)| *error && t.contains("Question 2") && t.contains("damaged")));
+    assert!(app.store.banks.is_empty() && app.store.exams.is_empty());
+    let media = root.path().join("media");
+    assert!(!media.exists() || media.read_dir().unwrap().next().is_none());
+
     let bytes = serde_json::to_vec(&file).unwrap();
     let parsed = formats::detect_and_parse(&bytes, "test.parrot.json").unwrap();
     let bank = app.finish_import(parsed, "test.parrot.json", "file", None);
@@ -57,7 +70,7 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     let exam = &app.store.exams[0];
     let items = &exam.items;
     assert_eq!(items.len(), 3);
-    assert!(items.iter().all(|it| it.bank_id == bank && it.page_break));
+    assert!(items.iter().all(|it| it.bank_id == bank && it.page_break && it.worksheet));
     assert_eq!(items[0].question_id, items[2].question_id);
     let q = |i: usize| app.store.question(&bank, &items[i].question_id).unwrap();
     assert_eq!((q(0).points, q(1).points), (Some(2.75), Some(0.0)));

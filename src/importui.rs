@@ -195,7 +195,7 @@ fn dup_key(q: &crate::model::Question) -> String {
 }
 
 fn has_worksheet_layout(doc: &ImportDoc) -> bool {
-    doc.exams.iter().flat_map(|e| &e.items).any(|it| it.response_space.is_some() || it.page_break)
+    doc.exams.iter().flat_map(|e| &e.items).any(model::ExamItem::is_worksheet)
 }
 
 /// A placed worksheet question must resolve to the same content, including
@@ -486,7 +486,8 @@ fn add_bytes_inner(app: &mut crate::App, st: &mut State, name: &str, bytes: Vec<
                 crate::bankexport::restore_media(&text_bytes);
             }
             let versions = source_versions(&text_bytes);
-            st.push_doc(name, &kind, how, icon, doc, versions)
+            let kind = if has_worksheet_layout(&doc) { "MyOpenSTEM worksheet" } else { &kind };
+            st.push_doc(name, kind, how, icon, doc, versions)
         }
         Err(e) => {
             if text_bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{')
@@ -1448,7 +1449,7 @@ fn drop_area(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State) {
         egui::Frame::new().fill(theme::error_wash()).inner_margin(12.0).corner_radius(10).show(ui, |ui| {
             for (file, why) in &st.worksheet_errors {
                 ui.add(egui::Label::new(theme::strong(format!("Couldn’t open {file}")).color(theme::red())).wrap());
-                ui.add(egui::Label::new(theme::text(why)).wrap());
+                ui.add(egui::Label::new(theme::text(format!("{why} Nothing from this file was added."))).wrap());
             }
             if kit::link(ui, "Dismiss", false).clicked() { st.worksheet_errors.clear(); }
         });
@@ -1791,7 +1792,8 @@ fn list_pane(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st: &
     ui.label(theme::muted("What you're about to import. Untick anything you don't want.").size(12.0));
     ui.add_space(10.0);
     let skip = st.skip_dups;
-    group_head(ui, "Questions", st.sources.len());
+    let heading = if includes_worksheet(st) { "Question sources" } else { "Questions" };
+    group_head(ui, heading, st.sources.len());
     let mut remove: Option<usize> = None;
     for (i, s) in st.sources.iter_mut().enumerate() {
         let nq = s.doc.as_ref().map(|d| d.questions.len()).unwrap_or(0);
@@ -2222,7 +2224,7 @@ fn sheet(
     let questions: Vec<_> = order.iter().enumerate().map(|(n, k)| k.map(|k| {
         let mut q = std::borrow::Cow::Borrowed(&doc.questions[k]);
         if let Some(it) = item(n)
-            && it.response_space.is_some() && matches!(q.kind, model::Kind::Matching { .. })
+            && it.is_worksheet() && matches!(q.kind, model::Kind::Matching { .. })
         {
             crate::examui::worksheet_matching(q.to_mut(), it);
         }
@@ -2249,15 +2251,10 @@ fn sheet(
             }
         }
         let style = model::PaperStyle::Standard;
-        let mut rect = paper_question(app, ui, ctx, q, numbers[n], cw, bp, style, space.is_some());
+        let flow = crate::examui::PaperFlow::for_import(item(n), paper_top, side);
+        let mut rect = paper_question(app, ui, ctx, q, numbers[n], cw, bp, style, flow);
         if let Some((space, lines)) = space {
-            crate::examui::worksheet_rows(ui, cw, bp, 1.0, space, lines, |ui, h| {
-                let y = ui.cursor().top() - paper_top;
-                let top = (y / PAGE_H).floor() * PAGE_H;
-                if y < top + side * 1.05 || y + h > top + PAGE_H - side * 0.8 {
-                    crate::examui::start_page(ui, paper_top, PAGE_H, side * 1.05);
-                }
-            });
+            crate::examui::worksheet_rows(ui, cw, bp, 1.0, space, lines, |ui, h| flow.keep(ui, h));
             rect.max.y = ui.cursor().top().max(rect.max.y);
         }
         ctx.data_mut(|d| d.insert_temp(h_id, rect.height()));
@@ -2382,6 +2379,13 @@ fn detail_pane(app: &mut crate::App, ui: &mut egui::Ui, st: &mut State, flags: &
                 let pics: usize = qs.iter().map(|q| crate::bankops::pictures_needed(q)).sum();
                 if pics > 0 {
                     detail_row(ui, "Pictures needed", &pics.to_string(), true);
+                }
+                if let Some(e) = e && d.exams[e].items.iter().any(|it| {
+                    it.response_space.is_some() && it.work_lines > 0 && d.questions.iter()
+                        .any(|q| q.id == it.question_id && matches!(q.kind, model::Kind::Multipart { .. }))
+                }) {
+                    ui.add_space(4.0);
+                    ui.add(egui::Label::new(theme::muted("Multipart questions share one response area below the last part.").size(12.0)).wrap());
                 }
             }
             detail_row(ui, "Format", &s.kind, false);

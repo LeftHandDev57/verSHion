@@ -19,10 +19,15 @@ pub(super) fn recognizes(package: &Value) -> bool {
 
 fn position(pos: &Value, n: usize, question_id: &str) -> Result<ExamItem, String> {
     let mut item = ExamItem::new("", question_id);
+    item.worksheet = true;
     if pos.get("workLines").is_some() || pos.get("space").is_some() {
-        item.work_lines = pos["workLines"].as_u64().filter(|&v| v <= 23).ok_or_else(|| {
-            format!("Question {n} needs a whole number of work lines from 0 to 23. Set Lines in MyOpenSTEM and export again.")
-        })? as u8;
+        // A style alone does not request any additional rows. Leave the
+        // placement's count at zero and remember the style for later edits.
+        if let Some(lines) = pos.get("workLines") {
+            item.work_lines = lines.as_u64().filter(|&v| v <= 23).ok_or_else(|| {
+                format!("Question {n} needs a whole number of work lines from 0 to 23. Set Lines in MyOpenSTEM and export again.")
+            })? as u8;
+        }
         item.response_space = Some(match pos.get("space").map(Value::as_str) {
             None | Some(Some("lines")) => ResponseSpace::Lines,
             Some(Some("blank")) => ResponseSpace::Blank,
@@ -76,11 +81,22 @@ fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<()
         // printable label, adding it here only if the package omitted it.
         if let Some(value) = record.get("points") {
             let label = model::PaperStyle::Standard.points_label(score(value, n)?);
-            if !part.stem.trim_start().starts_with(&label) {
-                if super::children(&record["stem"]).iter().any(|p| p["worksheetPartPoints"] == true) {
+            let blocks = super::children(&record["stem"]);
+            let tagged = blocks.first().is_some_and(|p| p["worksheetPartPoints"] == true);
+            let body = if tagged {
+                let Some(rest) = part.stem.trim_start().strip_prefix(&label) else {
                     return Err(format!("Question {n}, part {} has conflicting point labels. Check the part scores in MyOpenSTEM and export again.", i + 1));
-                }
-                part.stem = format!("{label}\n{}", part.stem);
+                };
+                Some(rest.trim_start())
+            } else {
+                (!part.stem.trim_start().starts_with(&label)).then_some(part.stem.as_str())
+            };
+            if let Some(body) = body {
+                // Keep a label with its prose, but don't prefix a table, list
+                // or code block with text that would break its formatting.
+                let paragraph = blocks.get(usize::from(tagged)).is_some_and(|b| node_type(b) == "paragraph");
+                let separator = if body.is_empty() { "" } else if paragraph { " " } else { "\n" };
+                part.stem = format!("{label}{separator}{body}");
             }
         }
         // Native part letters wrap after z. Explicit numeric labels keep
@@ -117,6 +133,10 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
         let first_picture = pictures.len();
         for raw in arr(bank, "questions") {
             let n = questions.len() + 1;
+            // Flattening must not shift a value to a different row or column.
+            if unsupported_table(raw, false) {
+                return Err(format!("Question {n} has merged or nested table cells. Split the cells into a simple table in MyOpenSTEM or print the original worksheet."));
+            }
             // Use the native question mapper, but defer pictures until every position
             // and every picture slot has been checked. Never skip a broken question.
             let (id, mut q) = tp_question(raw, &HashMap::new()).map_err(|_| {
@@ -175,6 +195,19 @@ struct Picture<'a> {
     media: &'a Value,
 }
 
+fn unsupported_table(node: &Value, in_table: bool) -> bool {
+    match node {
+        Value::Array(a) => a.iter().any(|n| unsupported_table(n, in_table)),
+        Value::Object(o) => {
+            let table = node_type(node) == "table";
+            (in_table && table)
+                || (in_table && ["colspan", "rowspan"].iter().any(|k| o.get(*k).is_some_and(|v| v.as_u64() != Some(1))))
+                || o.values().any(|n| unsupported_table(n, in_table || table))
+        }
+        _ => false,
+    }
+}
+
 /// Count occurrences, including repeats of the same asset and nodes without a
 /// usable asset ID. Only a main stem and each top-level MC choice have a picture
 /// slot in both the native editor and the print model.
@@ -224,31 +257,45 @@ fn collect_pictures<'a>(
 }
 
 fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Result<(), String> {
-    let mut stored: HashMap<&str, model::ImageRef> = HashMap::new();
-    for pic in pictures {
+    use base64::Engine;
+    use sha2::Digest;
+    use crate::store;
+    // Keep one compressed copy per picture until *all* payloads pass the
+    // decoder. A malformed final choice must leave the local store untouched.
+    let mut prepared = HashMap::new();
+    let mut total = 0;
+    for pic in &pictures {
         let n = pic.number;
         let id = field_str(pic.media, "id").unwrap_or_default();
-        let img = match stored.entry(id) {
-            std::collections::hash_map::Entry::Occupied(e) => e.get().clone(),
-            std::collections::hash_map::Entry::Vacant(e) => {
-                use base64::Engine;
-                use sha2::Digest;
-                let bad = || format!("Question {n} has a missing or damaged picture. Replace it with a PNG or JPEG in MyOpenSTEM and export again.");
-                let data = field_str(pic.media, "data")
-                    .filter(|s| s.len() <= crate::store::MAX_IMAGE_BYTES.div_ceil(3) * 4)
-                    .ok_or_else(bad)?;
-                let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| bad())?;
-                if !matches!(image::guess_format(&bytes), Ok(image::ImageFormat::Png | image::ImageFormat::Jpeg))
-                    || id != format!("sha256:{:x}", sha2::Sha256::digest(&bytes))
-                {
-                    return Err(bad());
-                }
-                let image = crate::store::put_image(&bytes).map_err(|_| {
-                    format!("Question {n} has a picture verSHion couldn't save. Check disk space or replace the picture with a smaller PNG or JPEG and export again.")
-                })?;
-                e.insert(image).clone()
-            }
-        };
+        let bad = || format!("Question {n} has a missing or damaged picture. Replace it with a PNG or JPEG in MyOpenSTEM and export again.");
+        let data = field_str(pic.media, "data").filter(|s| s.len() <= store::MAX_IMAGE_BYTES.div_ceil(3) * 4).ok_or_else(bad)?;
+        if let Some((_, previous, _)) = prepared.get(id) {
+            if *previous != data { return Err(bad()); }
+            continue;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| bad())?;
+        if !matches!(image::guess_format(&bytes), Ok(image::ImageFormat::Png | image::ImageFormat::Jpeg))
+            || id != format!("sha256:{:x}", sha2::Sha256::digest(&bytes))
+        {
+            return Err(bad());
+        }
+        let image = store::prepare_image(&bytes).map_err(|_| bad())?;
+        total += image.bytes.len();
+        if total > store::MAX_IMAGE_BYTES {
+            return Err(format!("Question {n} takes this worksheet over 32 MB of prepared pictures. Use smaller pictures or split the worksheet and export again."));
+        }
+        prepared.insert(id, (n, data, image));
+    }
+    let mut stored = HashMap::new();
+    for (id, (n, _, image)) in prepared {
+        let img = store::with_backend(|b| store::put_prepared_image_in(b, &image)).map_err(|_| {
+            format!("Question {n} has a picture verSHion couldn't save. Check disk space and open the worksheet again.")
+        })?;
+        stored.insert(id, img);
+    }
+    for pic in pictures {
+        let n = pic.number;
+        let img = stored[field_str(pic.media, "id").unwrap_or_default()].clone();
         let q = &mut questions[n - 1];
         if let Some(i) = pic.choice {
             let Kind::Mc { answers } = &mut q.kind else { unreachable!() };
@@ -305,6 +352,25 @@ mod tests {
     }
 
     #[test]
+    fn worksheet_identity_survives_omitted_layout_and_a_style_alone_requests_no_rows() {
+        let mut v = worksheet();
+        let reference = json!({"bank":"b","question":"a"});
+        v["exams"][0]["positions"] = json!([
+            {"question":reference}, {"question":reference,"space":"grid"},
+            {"question":reference,"workLines":1}, {"question":reference,"pageBreak":true}
+        ]);
+        let d = read(&v).unwrap();
+        let back: model::Exam = serde_json::from_value(serde_json::to_value(&d.exams[0]).unwrap()).unwrap();
+        let items = &back.items;
+        assert!(items.iter().all(|it| it.worksheet && it.is_worksheet()));
+        assert_eq!(items[0].response_space, None);
+        assert!(!items[0].page_break);
+        assert_eq!((items[1].response_space, items[1].work_lines), (Some(ResponseSpace::Grid), 0));
+        assert_eq!((items[2].response_space, items[2].work_lines), (Some(ResponseSpace::Lines), 1));
+        assert!(items[3].page_break && items[3].response_space.is_none());
+    }
+
+    #[test]
     fn generic_packages_old_worksheets_and_old_store_items_keep_their_defaults() {
         let mut v = worksheet();
         v["generator"]["name"] = json!("Other");
@@ -314,6 +380,7 @@ mod tests {
         assert_eq!(d.questions[0].points, None);
         assert_eq!(d.exams[0].items.len(), 2);
         for it in &d.exams[0].items {
+            assert!(!it.is_worksheet());
             assert_eq!(it.response_space, None);
             assert!(!it.page_break);
             assert_eq!(it.work_lines, 0);
@@ -321,11 +388,33 @@ mod tests {
         v["generator"] = json!({"name":"MyOpenSTEM","version":"2"});
         v["exams"][0]["positions"] = json!([{"question":{"bank":"b","question":"a"}}]);
         let legacy = read(&v).unwrap();
+        assert!(!legacy.exams[0].items[0].is_worksheet());
         assert_eq!(legacy.exams[0].items[0].response_space, None);
         assert_eq!(legacy.questions[0].points, None);
         let original = json!({"bank_id":"b","question_id":"q","work_lines":5});
         let it: ExamItem = serde_json::from_value(original.clone()).unwrap();
         assert_eq!(serde_json::to_value(&it).unwrap(), original);
+    }
+
+    #[test]
+    fn worksheet_rejects_merged_or_nested_tables_before_flattening_them() {
+        let mut v = worksheet();
+        let cell = |s: &str| json!({"type":"table-cell", "rowspan":1, "colspan":1,
+            "content":[{"type":"paragraph","content":[{"type":"text","text":s}]}]});
+        let table = json!({"type":"table","content":[
+            {"type":"table-row","content":[cell("Trial"),cell("10")]},
+            {"type":"table-row","content":[cell("Other"),cell("20")]}]});
+        v["questionBanks"][0]["record"]["bank"]["questions"][1]["stem"]["content"] = json!([table]);
+        let d = read(&v).unwrap();
+        assert!(d.questions[1].stem.contains("Trial") && d.questions[1].stem.contains("20"));
+        for (field, value) in [("rowspan",json!(2)), ("colspan",json!(u64::MAX)),
+            ("rowspan",json!("2")), ("content",json!([table]))] {
+            let mut bad = v.clone();
+            bad["questionBanks"][0]["record"]["bank"]["questions"][1]["stem"]["content"][0]
+                ["content"][0]["content"][0][field] = value;
+            let err = read(&bad).unwrap_err();
+            assert!(err.contains("Question 2") && err.contains("simple table"), "{err}");
+        }
     }
 
     #[test]
@@ -362,11 +451,13 @@ mod tests {
         });
         q["parts"] = json!([part("(1 point)", 1.0), part("Next", 9997.0)]);
         q["parts"][0]["stem"]["content"][0]["worksheetPartPoints"] = json!(true);
+        q["parts"][0]["stem"]["content"].as_array_mut().unwrap()
+            .push(json!({"type":"paragraph","content":[{"type":"text","text":"First"}]}));
         let parsed = read(&v).unwrap();
         assert_eq!(parsed.questions[1].points, Some(9998.0));
         let Kind::Multipart { parts } = &parsed.questions[1].kind else { panic!() };
-        assert_eq!(parts[0].stem, "(1 point)");
-        assert_eq!(parts[1].stem, "(9997 points)\nNext");
+        assert_eq!(parts[0].stem, "(1 point) First");
+        assert_eq!(parts[1].stem, "(9997 points) Next");
         let q = &mut v["questionBanks"][0]["record"]["bank"]["questions"][1];
         q["parts"][0]["points"] = json!(2);
         assert!(read(&v).unwrap_err().contains("part 1"));

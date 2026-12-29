@@ -76,6 +76,7 @@ fn same_items(a: &[ExamItem], b: &[ExamItem]) -> bool {
                 && x.question_id == y.question_id
                 && x.section == y.section
                 && x.work_lines == y.work_lines
+                && x.worksheet == y.worksheet
                 && x.response_space == y.response_space
                 && x.page_break == y.page_break
                 && x.answer_order == y.answer_order
@@ -148,6 +149,8 @@ struct EditUi {
     just_added: Option<(usize, f64)>,
     /// Page count measured on the last frame.
     pages: usize,
+    /// Page containing the middle of the visible editor area.
+    current_page: usize,
     confirm_delete: bool,
     /// File > Discard changes confirmation open.
     confirm_discard: bool,
@@ -418,7 +421,7 @@ fn fmt_number(p: f64) -> String {
 }
 
 pub(crate) fn display_total(pts: f64, items: &[ExamItem]) -> String {
-    if items.iter().any(|it| it.response_space.is_some()) {
+    if items.iter().any(ExamItem::is_worksheet) {
         crate::layout::worksheet_total(pts).to_string()
     } else {
         fmt_number(pts)
@@ -2021,7 +2024,7 @@ fn draw_menus(app: &mut crate::App, ui: &mut egui::Ui, exam_id: &Id, st: &mut Ed
             // This command undoes MC shuffles. A worksheet's matching word bank
             // must stay in its supplied order, independent of the correct pairs.
             let matching: Vec<_> = app.store.exam(exam_id).into_iter().flat_map(|e| &e.items)
-                .map(|it| it.response_space.is_some() && app.store.question(&it.bank_id, &it.question_id)
+                .map(|it| it.is_worksheet() && app.store.question(&it.bank_id, &it.question_id)
                     .is_some_and(|q| matches!(q.kind, Kind::Matching { .. }))).collect();
             apply_items_fn(app, exam_id, |mut it| {
                 for (x, keep) in it.iter_mut().zip(matching) {
@@ -2696,7 +2699,7 @@ fn draw_format_bar(app: &mut crate::App, ui: &mut egui::Ui, exam_id: &Id, st: &m
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             let short = format!("{n_q} question{} · {} pt{}", if n_q == 1 { "" } else { "s" }, display_total(pts, &f.items), if (pts - 1.0).abs() < 1e-9 { "" } else { "s" });
-            let full = format!("Page 1 of {} · {short}", st.pages.max(1));
+            let full = format!("Page {} of {} · {short}", st.current_page.max(1), st.pages.max(1));
             let mut margins_open = st.margins_open;
             let mut zoom = st.zoom;
             let zoom_eff = st.zoom_eff;
@@ -2757,7 +2760,7 @@ fn needs_rich(s: &str) -> bool {
 /// `equation::rich_ui`; plain one-line stems exactly as before.
 /// `has_image`: the question's attached picture stands in for its first `[picture]` marker
 /// (it is drawn under the stem), so that marker gets no "Picture needed" box.
-fn render_stem(ui: &mut egui::Ui, stem: &str, points: Option<String>, bp: f32, has_image: bool) {
+fn render_stem(ui: &mut egui::Ui, stem: &str, points: Option<String>, bp: f32, has_image: bool, flow: PaperFlow) {
     if stem.contains("[picture") {
         use crate::bankops::StemPart;
         let parts = crate::bankops::split_pictures(stem);
@@ -2766,11 +2769,11 @@ fn render_stem(ui: &mut egui::Ui, stem: &str, points: Option<String>, bp: f32, h
             let mut covered = has_image;
             for (i, part) in parts.iter().enumerate() {
                 match part {
-                    StemPart::Text(t) => render_stem_one(ui, t, pts.take(), bp),
+                    StemPart::Text(t) => render_stem_one(ui, t, pts.take(), bp, flow),
                     StemPart::Picture(alt) => {
                         if i == 0 {
                             if let Some(p) = pts.take() {
-                                render_stem_one(ui, "", Some(p), bp);
+                                render_stem_one(ui, "", Some(p), bp, flow);
                             }
                         }
                         if std::mem::take(&mut covered) {
@@ -2785,7 +2788,7 @@ fn render_stem(ui: &mut egui::Ui, stem: &str, points: Option<String>, bp: f32, h
             return;
         }
     }
-    render_stem_one(ui, stem, points, bp);
+    render_stem_one(ui, stem, points, bp, flow);
 }
 
 /// Dashed "Picture needed" box standing in for a `[picture]` marker an importer left in a
@@ -2811,13 +2814,13 @@ pub(crate) fn picture_needed_box(ui: &mut egui::Ui, bp: f32, alt: Option<&str>) 
     }
 }
 
-fn render_stem_one(ui: &mut egui::Ui, stem: &str, points: Option<String>, bp: f32) {
-    if needs_rich(stem) {
+fn render_stem_one(ui: &mut egui::Ui, stem: &str, points: Option<String>, bp: f32, flow: PaperFlow) {
+    if needs_rich(stem) || flow.page.is_some() {
         let mut o = crate::equation::Rich::new(bp, PAPER_INK).leading(0.32);
         if let Some(p) = points {
             o = o.lead(p, bp * 0.92, PAPER_SOFT);
         }
-        crate::equation::rich_ui(ui, stem, &o);
+        flow.rich(ui, stem, &o);
         return;
     }
     let mut job = LayoutJob::default();
@@ -2857,6 +2860,36 @@ struct PageGeom {
     mb: f32,
     /// Narrow page: the room made above questions so far for their toolbars (not printed).
     lift: f32,
+}
+
+/// Import and the editor use different page origins, zoom and header heights.
+/// Only placed worksheets opt into page-aware line wrapping within a question.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PaperFlow {
+    page: Option<PageGeom>,
+    header: f32,
+    explicit_space: bool,
+}
+
+impl PaperFlow {
+    pub(crate) fn for_import(item: Option<&ExamItem>, origin: f32, side: f32) -> Self {
+        let page = item.filter(|it| it.is_worksheet()).map(|_| PageGeom {
+            p0: origin, page_h: PAGE_H, mt: side * 1.05, mb: side * 0.8, lift: 0.0,
+        });
+        Self { page, header: 0.0, explicit_space: item.is_some_and(|it| it.response_space.is_some()) }
+    }
+
+    pub(crate) fn keep(self, ui: &mut egui::Ui, height: f32) {
+        if let Some(g) = self.page { keep_in_bounds(ui, height, self.header, g); }
+    }
+
+    fn rich(self, ui: &mut egui::Ui, text: &str, o: &crate::equation::Rich) {
+        if self.page.is_some() {
+            crate::equation::rich_ui_with_rows(ui, text, o, Some(&|ui, h| self.keep(ui, h)));
+        } else {
+            crate::equation::rich_ui(ui, text, o);
+        }
+    }
 }
 
 fn geom_id() -> egui::Id {
@@ -2942,6 +2975,8 @@ fn draw_page(
             // narrow questions for their toolbars (none on desktop).
             let lifts = st.lifts.clone();
             let at = move |p: f32| p + lifts.iter().take_while(|l| l.0 <= p).last().map_or(0.0, |l| l.1);
+            let middle = ui.clip_rect().center().y - paper_rect.top();
+            st.current_page = 1 + (1..st.pages).take_while(|&p| at(p as f32 * page_h) <= middle).count();
             // Paper sheet (shadow, fill, edge) and page-break guides, behind the text.
             let mut shapes: Vec<Shape> = Vec::new();
             shapes.push(
@@ -3104,7 +3139,7 @@ fn draw_page_article(
             .store
             .question(&it.bank_id, &it.question_id)
             .map(|q| match &q.kind {
-                Kind::Matching { pairs, .. } if it.response_space.is_none() => pairs.len() as u32,
+                Kind::Matching { pairs, .. } if !it.is_worksheet() => pairs.len() as u32,
                 _ => 1,
             })
             .unwrap_or(1);
@@ -3161,7 +3196,7 @@ fn draw_page_article(
         // Keep a question off the dashed page-break line: when last frame's height says it
         // would cross the break, start it at the top of the next page (as the print does).
         let h_id = egui::Id::new(("qs_item_h", i, &item.question_id));
-        if !(i == 0 && item.response_space.is_some())
+        if !(i == 0 && item.is_worksheet())
             && let Some(h) = ctx.data(|d| d.get_temp::<f32>(h_id))
         {
             let y = ui.cursor().top();
@@ -3198,7 +3233,7 @@ fn draw_page_article(
         .iter()
         .zip(numbers.iter())
         .filter(|(it, _)| {
-            it.response_space.is_none() && app.store
+            !it.is_worksheet() && app.store
                 .question(&it.bank_id, &it.question_id)
                 .map(|q| matches!(q.kind.qkind(), QKind::Mc | QKind::Tf))
                 .unwrap_or(false)
@@ -3353,7 +3388,11 @@ pub(crate) fn start_page(ui: &mut egui::Ui, origin: f32, page_h: f32, inset: f32
 /// when it would cross into the bottom margin it starts at the next page's content top
 /// (as the print does); when the cursor sits in a page's header band it moves below it.
 fn keep_on_page(ui: &mut egui::Ui, h: f32, hdr_h: f32) {
-    let Some(mut g) = ui.ctx().data(|d| d.get_temp::<PageGeom>(geom_id())) else { return };
+    let Some(g) = ui.ctx().data(|d| d.get_temp::<PageGeom>(geom_id())) else { return };
+    keep_in_bounds(ui, h, hdr_h, g);
+}
+
+fn keep_in_bounds(ui: &mut egui::Ui, h: f32, hdr_h: f32, mut g: PageGeom) {
     // The room made for narrow toolbars is not printed: measure where the print would be.
     g.p0 += g.lift;
     let top = ui.cursor().top();
@@ -3873,9 +3912,13 @@ fn draw_item(
     // The narrow page's outline tint goes under the question's text.
     let sel_fill = ui.painter().add(Shape::Noop);
     let wash = ui.painter().add(Shape::Noop);
-    let (work, space) = app.store.exam(exam_id).and_then(|e| e.items.get(i))
-        .map(|it| (it.work_lines, it.response_space)).unwrap_or_default();
-    let qrect = paper_question_ws(app, ui, ctx, q, number, cw, bp, style, space.is_some(), Some((exam_id, i, &mut *st)));
+    let (work, space, flow) = app.store.exam(exam_id).and_then(|e| {
+        let it = e.items.get(i)?;
+        let page = if it.is_worksheet() { ctx.data(|d| d.get_temp::<PageGeom>(geom_id())) } else { None };
+        let flow = PaperFlow { page, header: running_header_h(&e.header, bp), explicit_space: it.response_space.is_some() };
+        Some((it.work_lines, it.response_space, flow))
+    }).unwrap_or_default();
+    let qrect = paper_question_ws(app, ui, ctx, q, number, cw, bp, style, flow, Some((exam_id, i, &mut *st)));
     let wrect = work_space_area(app, ui, exam_id, st, i, work, space, qrect, cw, bp, style);
     let rect = qrect.union(wrect);
 
@@ -4482,9 +4525,9 @@ pub(crate) fn paper_question(
     cw: f32,
     bp: f32,
     style: model::PaperStyle,
-    explicit_space: bool,
+    flow: PaperFlow,
 ) -> Rect {
-    paper_question_ws(app, ui, ctx, q, number, cw, bp, style, explicit_space, None)
+    paper_question_ws(app, ui, ctx, q, number, cw, bp, style, flow, None)
 }
 
 /// [`paper_question`] on the exam page: `pws` (exam, item index, editor state) adds each
@@ -4499,9 +4542,10 @@ fn paper_question_ws(
     cw: f32,
     bp: f32,
     style: model::PaperStyle,
-    explicit_space: bool,
+    flow: PaperFlow,
     mut pws: Option<(&Id, usize, &mut EditUi)>,
 ) -> Rect {
+    flow.keep(ui, bp * 1.45);
     let objective = q.is_some_and(|q| matches!(q.kind, Kind::Mc { .. } | Kind::Tf { .. }));
     let blank_w = if style.objective_blank() && objective { bp * 3.6 } else { 0.0 };
     let num_w = (bp * 1.9).max(16.0) + blank_w;
@@ -4528,24 +4572,24 @@ fn paper_question_ws(
                 return;
             };
             let pts = if board_points { None } else { q.points.map(|p| {
-                let score = if explicit_space { p.to_string() } else { fmt_number(p) };
+                let score = if flow.page.is_some() { p.to_string() } else { fmt_number(p) };
                 format!("({score} pt{}) ", if p == 1.0 { "" } else { "s" })
             }) };
             // An attached picture sits at the stem's first `[picture]` marker (as print does);
             // without a marker it goes under the stem.
             let at_marker = q.image.as_ref().and_then(|_| crate::layout::split_at_picture(&q.stem));
             if let Some((before, after)) = at_marker {
-                render_stem(ui, &before, pts, bp, false);
-                draw_image(app, ui, ctx, q.image.as_ref());
+                render_stem(ui, &before, pts, bp, false, flow);
+                draw_image(app, ui, ctx, q.image.as_ref(), flow);
                 if !after.trim().is_empty() {
-                    render_stem(ui, &after, None, bp, false);
+                    render_stem(ui, &after, None, bp, false, flow);
                 }
                 let mut rest = q.clone();
                 rest.image = None;
-                draw_item_body(app, ui, ctx, &rest, number, body_w, bp, style, explicit_space, pws.as_mut().map(|(e, i, st)| (*e, *i, &mut **st)));
+                draw_item_body(app, ui, ctx, &rest, number, body_w, bp, style, flow, pws.as_mut().map(|(e, i, st)| (*e, *i, &mut **st)));
             } else {
-                render_stem(ui, &q.stem, pts, bp, q.image.is_some());
-                draw_item_body(app, ui, ctx, q, number, body_w, bp, style, explicit_space, pws.as_mut().map(|(e, i, st)| (*e, *i, &mut **st)));
+                render_stem(ui, &q.stem, pts, bp, q.image.is_some(), flow);
+                draw_item_body(app, ui, ctx, q, number, body_w, bp, style, flow, pws.as_mut().map(|(e, i, st)| (*e, *i, &mut **st)));
             }
         });
     });
@@ -4566,22 +4610,22 @@ fn paper_question_ws(
 
 /// One answer/option line on the paper: plain label, or the structured renderer when it holds
 /// markup or `$..$`.
-fn popt(ui: &mut egui::Ui, s: String, bp: f32) {
+fn popt(ui: &mut egui::Ui, s: String, bp: f32, flow: PaperFlow) {
     if s.contains("[picture") {
         use crate::bankops::StemPart;
         let parts = crate::bankops::split_pictures(&s);
         if parts.iter().any(|p| matches!(p, StemPart::Picture(_))) {
             for part in parts {
                 match part {
-                    StemPart::Text(t) => popt(ui, t, bp),
+                    StemPart::Text(t) => popt(ui, t, bp, flow),
                     StemPart::Picture(alt) => picture_needed_box(ui, bp, alt.as_deref()),
                 }
             }
             return;
         }
     }
-    if needs_rich(&s) {
-        crate::equation::rich_ui(ui, &s, &crate::equation::Rich::new(bp, PAPER_INK).leading(0.32));
+    if needs_rich(&s) || flow.page.is_some() {
+        flow.rich(ui, &s, &crate::equation::Rich::new(bp, PAPER_INK).leading(0.32));
     } else {
         ui.add(egui::Label::new(ptext(s, bp, false)).wrap());
     }
@@ -4600,9 +4644,9 @@ pub(crate) const CHOICE_PICTURE_MAX_H_PT: f64 = 108.0;
 /// picture choice prints its letter with the picture beside it, under the choice's text when it
 /// has some, so a choice that is only a picture still has its letter.
 #[allow(clippy::too_many_arguments)]
-fn paper_choice(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, style: model::PaperStyle, ci: usize, a: &model::Answer, bp: f32) {
+fn paper_choice(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, style: model::PaperStyle, ci: usize, a: &model::Answer, bp: f32, flow: PaperFlow) {
     let Some(img) = &a.image else {
-        popt(ui, styled_choice(style, ci, &a.text), bp);
+        popt(ui, styled_choice(style, ci, &a.text), bp, flow);
         return;
     };
     // the label alone ("A.", "a.", "A"), in a column as wide as the widest letter's ("W.") plus
@@ -4611,6 +4655,10 @@ fn paper_choice(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st
     let font = FontId::new(bp, theme::serif_family());
     let width = |s: String| ui.painter().layout_no_wrap(s, font.clone(), PAPER_INK).size().x;
     let lw = width(label.clone()).max(width(styled_choice(style, 22, "").trim_end().to_string())) + bp * 0.45;
+    if flow.page.is_some() {
+        let (_, h) = crate::layout::picture_size_pt(img.width, img.height, ((ui.available_width() - lw).max(1.0) / PT) as f64);
+        flow.keep(ui, bp * 1.45 + h.min(CHOICE_PICTURE_MAX_H_PT) as f32 * PT);
+    }
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let (lr, _) = ui.allocate_exact_size(Vec2::new(lw, bp * 1.45), Sense::hover());
@@ -4618,25 +4666,26 @@ fn paper_choice(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, st
         ui.painter().text(Pos2::new(lr.left(), lr.top() + bp * 0.2), Align2::LEFT_TOP, &label, font, PAPER_INK);
         ui.vertical(|ui| {
             if !a.text.trim().is_empty() {
-                popt(ui, a.text.clone(), bp);
+                popt(ui, a.text.clone(), bp, flow);
             } else {
                 // a picture's top lines up with the letter's cap height
                 ui.add_space(bp * 0.25);
             }
-            draw_choice_image(app, ui, ctx, img, bp);
+            draw_choice_image(app, ui, ctx, img, bp, flow);
         });
     });
 }
 
 /// A choice's picture at its printed size in the space beside its letter: as a question picture
 /// ([`crate::layout::picture_size_pt`]), but at most [`CHOICE_PICTURE_MAX_H_PT`] tall.
-fn draw_choice_image(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, img: &model::ImageRef, bp: f32) {
+fn draw_choice_image(app: &mut crate::App, ui: &mut egui::Ui, ctx: &egui::Context, img: &model::ImageRef, bp: f32, flow: PaperFlow) {
     match app.image_texture(ctx, &img.file) {
         Some(tex) => {
             let [tw, th] = tex.size();
             let (w_px, h_px) = if img.width > 0 && img.height > 0 { (img.width, img.height) } else { (tw as u32, th as u32) };
             let (w, h) = crate::layout::picture_size_pt(w_px, h_px, (ui.available_width() / PT) as f64);
             let k = (CHOICE_PICTURE_MAX_H_PT / h.max(1.0)).min(1.0);
+            flow.keep(ui, (h * k) as f32 * PT);
             ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2((w * k) as f32 * PT, (h * k) as f32 * PT)));
             ui.add_space(4.0 * PT);
         }
@@ -4655,18 +4704,19 @@ fn draw_item_body(
     body_w: f32,
     bp: f32,
     style: model::PaperStyle,
-    explicit_space: bool,
+    flow: PaperFlow,
     mut pws: Option<(&Id, usize, &mut EditUi)>,
 ) {
     if crate::qcheck::key_missing(q) {
         // Imported from the pool without its key, or a draft whose key is incomplete (edited
         // after it was put on the exam): say so where the teacher looks.
         let why = if model::is_keyless(q) { "No answer key".to_string() } else { format!("Draft: {}", crate::qcheck::describe(&crate::qcheck::blockers(q))) };
+        flow.keep(ui, bp * 1.45);
         ui.label(egui::RichText::new(why).size(bp * 0.8).color(egui::Color32::from_rgb(170, 60, 40)));
     }
     match &q.kind {
         Kind::Mc { answers } => {
-            draw_image(app, ui, ctx, q.image.as_ref());
+            draw_image(app, ui, ctx, q.image.as_ref(), flow);
             ui.add_space(bp * 0.25);
             let labels: Vec<String> = answers.iter().enumerate().map(|(ci, a)| styled_choice(style, ci, &a.text)).collect();
             // The exam item's answer columns (2 / 4): equal columns, filled column-major as print does.
@@ -4678,7 +4728,7 @@ fn draw_item_body(
                 for row in crate::layout::choice_grid(labels.len(), n) {
                     ui.columns(n as usize, |cs| {
                         for (k, &ci) in row.iter().enumerate() {
-                            paper_choice(app, &mut cs[k], ctx, style, ci, &answers[ci], bp);
+                            paper_choice(app, &mut cs[k], ctx, style, ci, &answers[ci], bp, flow);
                         }
                     });
                 }
@@ -4699,20 +4749,21 @@ fn draw_item_body(
                     for row in labels.chunks(n) {
                         ui.columns(n, |cs| {
                             for (k, l) in row.iter().enumerate() {
-                                popt(&mut cs[k], l.clone(), bp);
+                                popt(&mut cs[k], l.clone(), bp, flow);
                             }
                         });
                     }
                 }
                 None => {
                     for (ci, a) in answers.iter().enumerate() {
-                        paper_choice(app, ui, ctx, style, ci, a, bp);
+                        paper_choice(app, ui, ctx, style, ci, a, bp, flow);
                     }
                 }
             }
         }
         Kind::Tf { .. } => {
-            draw_image(app, ui, ctx, q.image.as_ref());
+            draw_image(app, ui, ctx, q.image.as_ref(), flow);
+            flow.keep(ui, bp * 1.45);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 for lab in ["True", "False"] {
@@ -4724,36 +4775,39 @@ fn draw_item_body(
             });
         }
         Kind::Matching { pairs, distractors } => {
-            draw_image(app, ui, ctx, q.image.as_ref());
+            draw_image(app, ui, ctx, q.image.as_ref(), flow);
             let rights = model::right_column(pairs, distractors);
             ui.columns(2, |cols| {
                 for (li, p) in pairs.iter().enumerate() {
-                    popt(&mut cols[0], format!("{} {}", style.number_label(number + li as u32), p.left), bp);
+                    popt(&mut cols[0], format!("{} {}", style.number_label(number + li as u32), p.left), bp, flow);
                 }
                 for (ri, r) in rights.iter().enumerate() {
-                    popt(&mut cols[1], styled_choice(style, ri, r), bp);
+                    popt(&mut cols[1], styled_choice(style, ri, r), bp, flow);
                 }
             });
         }
         Kind::Blank { .. } => {
-            draw_image(app, ui, ctx, q.image.as_ref());
-            if explicit_space { return; }
+            draw_image(app, ui, ctx, q.image.as_ref(), flow);
+            if flow.explicit_space { return; }
             for _ in 0..ruled_blanks(&q.stem) {
+                flow.keep(ui, line_pitch_px(bp, style));
                 ruled_line(ui, body_w, bp, style);
             }
         }
         Kind::Short { .. } => {
-            draw_image(app, ui, ctx, q.image.as_ref());
-            if explicit_space { return; }
+            draw_image(app, ui, ctx, q.image.as_ref(), flow);
+            if flow.explicit_space { return; }
             for _ in 0..3 {
+                flow.keep(ui, line_pitch_px(bp, style));
                 ruled_line(ui, body_w, bp, style);
             }
         }
         Kind::Multipart { parts } => {
-            draw_image(app, ui, ctx, q.image.as_ref());
+            draw_image(app, ui, ctx, q.image.as_ref(), flow);
             let mut rules = 0u32;
             for (pi, part) in parts.iter().enumerate() {
                 ui.add_space(bp * 0.35);
+                flow.keep(ui, bp * 1.45);
                 let (label, rest) = split_part_label_styled(pi, &part.stem, style);
                 let row = ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing = Vec2::ZERO;
@@ -4764,13 +4818,13 @@ fn draw_item_body(
                         ui.set_width((body_w - lw).max(40.0));
                         match &part.kind {
                             PartKind::Mc { answers } => {
-                                popt(ui, rest.clone(), bp);
+                                popt(ui, rest.clone(), bp, flow);
                                 for (ci, a) in answers.iter().enumerate() {
-                                    paper_choice(app, ui, ctx, style, ci, a, bp);
+                                    paper_choice(app, ui, ctx, style, ci, a, bp, flow);
                                 }
                             }
-                            PartKind::Tf { .. } => popt(ui, format!("{rest} (True / False)"), bp),
-                            PartKind::Short { .. } => popt(ui, rest.clone(), bp),
+                            PartKind::Tf { .. } => popt(ui, format!("{rest} (True / False)"), bp, flow),
+                            PartKind::Short { .. } => popt(ui, rest.clone(), bp, flow),
                         }
                     });
                 });
@@ -4782,8 +4836,9 @@ fn draw_item_body(
                     rules += 2;
                 }
             }
-            if explicit_space { return; }
+            if flow.explicit_space { return; }
             for _ in 0..rules.max(2) {
+                flow.keep(ui, line_pitch_px(bp, style));
                 ruled_line(ui, body_w, bp, style);
             }
         }
@@ -4795,6 +4850,7 @@ fn draw_image(
     ui: &mut egui::Ui,
     ctx: &egui::Context,
     img: Option<&model::ImageRef>,
+    flow: PaperFlow,
 ) {
     let Some(img) = img else { return };
     if let Some(tex) = app.image_texture(ctx, &img.file) {
@@ -4802,6 +4858,7 @@ fn draw_image(
         let [tw, th] = tex.size();
         let (w_px, h_px) = if img.width > 0 && img.height > 0 { (img.width, img.height) } else { (tw as u32, th as u32) };
         let (w, h) = crate::layout::picture_size_pt(w_px, h_px, (ui.available_width() / PT) as f64);
+        flow.keep(ui, (h as f32 + 12.0) * PT);
         ui.add_space(6.0 * PT);
         ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(w as f32 * PT, h as f32 * PT)));
         ui.add_space(6.0 * PT);
@@ -4990,7 +5047,7 @@ fn duplicate_item(app: &mut crate::App, exam_id: &Id, i: usize) -> Option<usize>
 fn with_copy_after(mut items: Vec<ExamItem>, i: usize, bank_id: &Id, question_id: &Id) -> Vec<ExamItem> {
     let at = (i + 1).min(items.len());
     let mut copy = ExamItem::new(bank_id.clone(), question_id.clone());
-    if let Some(it) = items.get(i).filter(|it| it.response_space.is_some() || it.page_break) {
+    if let Some(it) = items.get(i).filter(|it| it.is_worksheet()) {
         // The matching word bank and worksheet response area live on the
         // placement. Losing them would change the copy's printed question.
         copy = ExamItem { section: None, bank_id: copy.bank_id, question_id: copy.question_id, ..it.clone() };
@@ -6899,7 +6956,7 @@ pub(crate) fn item_question(store: &store::Store, it: &ExamItem) -> Option<model
 /// keeping the actual bank question editable as matching.
 pub(crate) fn worksheet_matching(q: &mut model::Question, it: &ExamItem) {
     let Kind::Matching { pairs, distractors } = &q.kind else { return };
-    if it.response_space.is_none() { return; }
+    if !it.is_worksheet() { return; }
     let words = model::right_column(pairs, distractors);
     let order = if is_permutation(&it.answer_order, words.len()) {
         it.answer_order.clone()
@@ -6995,6 +7052,7 @@ fn map_placed(placed: &[Placed], style: model::PaperStyle) -> Vec<Mapped> {
             let mut m = map_question_style(numbers[i], &p.q, style);
             m.dq.section = p.item.section.as_ref().map(|s| crate::layout::DocSection { title: s.title.clone(), directions: s.directions.clone() });
             m.dq.work_lines = p.item.work_lines;
+            m.dq.worksheet = p.item.is_worksheet();
             m.dq.response_space = p.item.response_space;
             m.dq.page_break = p.item.page_break;
             if m.dq.response_space.is_some() {
@@ -7027,7 +7085,7 @@ fn build_doc(
     is_key: bool,
 ) -> ExamDoc {
     let base_title = exam.title.clone().unwrap_or_else(|| exam.name.clone());
-    let worksheet = mapped.iter().any(|m| m.dq.response_space.is_some() || m.dq.page_break);
+    let worksheet = exam.items.iter().any(ExamItem::is_worksheet);
     ExamDoc {
         title: if is_key {
             format!("{base_title} — Answer Key")
@@ -7246,6 +7304,8 @@ struct SnapQ {
     pub section: Option<model::ExamSection>,
     #[serde(default)]
     pub work_lines: u8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub worksheet: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub response_space: Option<ResponseSpace>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -7313,6 +7373,7 @@ impl SnapDoc {
                     points: doc.questions[i].points,
                     section: doc.questions[i].section.as_ref().map(|s| model::ExamSection { title: s.title.clone(), directions: s.directions.clone() }),
                     work_lines: doc.questions[i].work_lines,
+                    worksheet: doc.questions[i].worksheet,
                     response_space: doc.questions[i].response_space,
                     page_break: doc.questions[i].page_break,
                     space_after: doc.questions[i].space_after.clone(),
@@ -7374,6 +7435,7 @@ impl SnapDoc {
                     points: q.points,
                     section: q.section.as_ref().map(|s| crate::layout::DocSection { title: s.title.clone(), directions: s.directions.clone() }),
                     work_lines: q.work_lines,
+                    worksheet: q.worksheet,
                     response_space: q.response_space,
                     page_break: q.page_break,
                     space_after: q.space_after.clone(),
@@ -7965,7 +8027,7 @@ fn export_preview_col(app: &mut crate::App, ui: &mut egui::Ui, exam_id: &Id, key
 }
 
 /// Format, what to print, key layout and versions — one column of the dialog.
-fn export_options(ui: &mut egui::Ui, exu: &mut ExportUi) {
+fn export_options(ui: &mut egui::Ui, exu: &mut ExportUi, worksheet: bool) {
     field_label(ui, "Format");
     ui.horizontal(|ui| {
         if kit::chip_toggle(ui, "PDF", !exu.docx).clicked() {
@@ -7981,6 +8043,9 @@ fn export_options(ui: &mut egui::Ui, exu: &mut ExportUi) {
     field_label(ui, "What to print");
     ui.checkbox(&mut exu.student, "Student test");
     ui.checkbox(&mut exu.key, "Answer key");
+    if worksheet && exu.student && exu.key {
+        ui.add(egui::Label::new(muted("The preview shows the student test. The answer key saves separately with “-Answer Key” in its filename.")).wrap());
+    }
     ui.add_enabled_ui(exu.key, |ui| {
         ui.add_space(2.0);
         ui.indent("key_layout", |ui| {
@@ -8045,6 +8110,7 @@ impl crate::App {
 
         let name = self.exams_name(exam_id).unwrap_or_default();
         let n_items = self.store.exam(exam_id).map(|e| e.items.len()).unwrap_or(0);
+        let worksheet = self.store.exam(exam_id).is_some_and(|e| e.items.iter().any(ExamItem::is_worksheet));
         let n_points = self
             .store
             .exam(exam_id)
@@ -8107,14 +8173,14 @@ impl crate::App {
                                     egui::Layout::top_down(egui::Align::Min),
                                     |ui| {
                                         ui.set_width(right_w);
-                                        export_options(ui, &mut exu);
+                                        export_options(ui, &mut exu, worksheet);
                                     },
                                 );
                             });
                         } else {
                             export_preview_col(self, ui, exam_id, key_preview, left_w, 150.0);
                             ui.add_space(12.0);
-                            export_options(ui, &mut exu);
+                            export_options(ui, &mut exu, worksheet);
                         }
                         if !gaps.is_empty() {
                             ui.add_space(10.0);
@@ -8692,6 +8758,31 @@ mod tests {
             assert_eq!(d.questions[2].key_text, "1) B  2) A");
             assert_eq!(crate::export::preview_pages(&d).unwrap().pages.len(), 1);
         }
+    }
+
+    #[test]
+    fn worksheet_without_layout_keeps_native_lines_and_hides_matching_and_written_keys() {
+        let mut st = store::Store::default();
+        st.banks.push(bank_of(vec![
+            q("a", "Alpha", Kind::Short { sample: "KEY_ONLY".into() }),
+            q("b", "Beta", Kind::Matching { pairs: vec![
+                Pair { left: "Y".into(), right: "y".into() },
+                Pair { left: "X".into(), right: "x".into() },
+            ], distractors: Vec::new() }),
+        ]));
+        let mut ex = exam(vec![item("b","a"), item("b","b")]);
+        for it in &mut ex.items { it.worksheet = true; }
+        ex.items[1].answer_order = vec![1,0];
+        let ex: model::Exam = serde_json::from_slice(&serde_json::to_vec(&ex).unwrap()).unwrap();
+        let mapped = map_placed(&resolve_items(&st, &ex), ex.paper_style);
+        let student = build_doc(&ex, &mapped, None, false);
+        assert_eq!(student.questions[0].rule_lines, 3);
+        assert!(student.questions[1].text[0].contains("A. x\nB. y"));
+        let saved = serde_json::to_string(&SnapDoc::from_doc(&student, &mapped, None, "student.pdf".into())).unwrap();
+        assert!(!saved.contains("KEY_ONLY") && !saved.contains("1) B  2) A"));
+        let key = build_key(&ex, &mapped, None, KeyLayout::Marked);
+        assert_eq!(key.questions[0].key_text, "KEY_ONLY");
+        assert_eq!(key.questions[1].key_text, "1) B  2) A");
     }
 
     /// One unfinished question of every kind, and what it lacks.
@@ -10481,6 +10572,72 @@ mod review_tests {
         }
     }
 
+    #[test]
+    fn worksheet_long_stem_continues_between_the_margins_in_import_and_editor() {
+        fn lines(shape: &egui::Shape, out: &mut Vec<(usize, Rect)>) {
+            match shape {
+                egui::Shape::Text(t) => {
+                    for word in t.galley.text().split_whitespace() {
+                        if let Some(n) = word.strip_prefix("row").and_then(|s| s.parse::<usize>().ok()) {
+                            out.push((n, t.visual_bounding_rect()));
+                        }
+                    }
+                }
+                egui::Shape::Vec(v) => v.iter().for_each(|s| lines(s, out)),
+                _ => {}
+            }
+        }
+        let stem = (0..60).map(|n| format!("row{n}")).collect::<Vec<_>>().join("\n\n");
+        let q = short("q", &stem);
+        let bank = QuestionBank { id: "b".into(), name: "B".into(), questions: vec![q.clone()],
+            created: 0, modified: 0, details: Default::default() };
+        let mut item = ExamItem::new("b", "q");
+        item.worksheet = true;
+        item.response_space = Some(ResponseSpace::Lines);
+        let mut exam = exam_of(vec![item.clone()], 0);
+        exam.margins = Some(Margins::all(63.5));
+        let mut app = scratch_app(bank, exam.clone());
+        for (import, narrow) in [(true, false), (false, false), (false, true)] {
+            let ctx = egui::Context::default();
+            theme::setup(&ctx);
+            let mut st = EditUi { zoom: 1.0, narrow, ..Default::default() };
+            let mut page = None;
+            let mut seen = Vec::new();
+            for _ in 0..3 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(PAGE_W + 90.0, PAGE_H * 6.0))), ..Default::default() };
+                let output = ctx.run_ui(input, |ui| {
+                    if import {
+                        let flow = PaperFlow::for_import(Some(&item), ui.cursor().top(), 54.0 * PT);
+                        page = flow.page;
+                        ui.add_space(110.0 * PT);
+                        paper_question(&mut app, ui, &ctx, Some(&q), 1, PAGE_W - 108.0 * PT,
+                            11.0 * PT, model::PaperStyle::Standard, flow);
+                    } else {
+                        draw_page(&mut app, ui, &ctx, &"e".into(), &mut st);
+                        page = ctx.data(|d| d.get_temp::<PageGeom>(geom_id()));
+                    }
+                });
+                seen.clear();
+                for s in &output.shapes { lines(&s.shape, &mut seen); }
+                output.drop_without_applying_deltas();
+            }
+            let g = page.unwrap();
+            let header = if import { 0.0 } else { running_header_h(&exam.header, exam.body_pt * PT) };
+            assert_eq!(seen.len(), 60, "import={import}, narrow={narrow}");
+            assert!(seen.last().unwrap().1.top() > g.p0 + g.page_h);
+            for (expected, (n, rect)) in seen.into_iter().enumerate() {
+                assert_eq!(expected, n);
+                let top = on_print(&st.lifts, rect.top() - g.p0);
+                let bottom = on_print(&st.lifts, rect.bottom() - g.p0);
+                let k = (top / g.page_h).floor();
+                let start = page_content_top(k, g.page_h, g.mt, header);
+                let end = (k + 1.0) * g.page_h - g.mb;
+                assert!(top >= start - 1.0 && bottom <= end + 1.0,
+                    "import={import} narrow={narrow} row {n}: {top}–{bottom} outside {start}–{end}");
+            }
+        }
+    }
+
     /// The narrow top card as a 760 window draws it (616 wide), on an exam in `style` with 12 pt
     /// text and `margins`: the Page setup button's AccessKit name and rect, and the zoom well's
     /// left edge (its − button less the well's 2 pt inset), File's middle, and the width of the
@@ -11845,7 +12002,7 @@ mod picture_choice_paper_tests {
                 let out = ctx.run_ui(input, |ui| {
                     egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::same(40))).show(ui, |ui| {
                         let cw = ui.available_width();
-                        paper_question(app, ui, &ctx, Some(q), 1, cw, 12.0 * PT * 1.25, style, false);
+                        paper_question(app, ui, &ctx, Some(q), 1, cw, 12.0 * PT * 1.25, style, PaperFlow::default());
                     });
                 });
                 self.painter.apply(&out.textures_delta);
@@ -11919,7 +12076,7 @@ mod picture_choice_paper_tests {
                 egui::CentralPanel::default().show(ui, |ui| {
                     let cw = ui.available_width();
                     let id: Id = "pie-exam".into();
-                    paper_question_ws(app, ui, &ctx, Some(&q), 1, cw, 12.0, model::PaperStyle::Standard, false, Some((&id, 0, st)));
+                    paper_question_ws(app, ui, &ctx, Some(&q), 1, cw, 12.0, model::PaperStyle::Standard, PaperFlow::default(), Some((&id, 0, st)));
                 });
             });
             d = Drawn::of(&out.shapes);

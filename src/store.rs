@@ -264,6 +264,11 @@ pub fn put_image(bytes: &[u8]) -> Result<crate::model::ImageRef, String> {
 /// [`put_image`] against a given backend.
 pub fn put_image_in(backend: &dyn Backend, bytes: &[u8]) -> Result<crate::model::ImageRef, String> {
     let img = prepare_image(bytes)?;
+    put_prepared_image_in(backend, &img)
+}
+
+/// Allows a package reader to validate all its pictures before writing the first.
+pub(crate) fn put_prepared_image_in(backend: &dyn Backend, img: &PreparedImage) -> Result<crate::model::ImageRef, String> {
     let file = format!("media/{}.webp", sha_hex(&img.bytes));
     if !backend.exists(&file) {
         backend.write(&file, &img.bytes)?;

@@ -57,6 +57,8 @@ pub struct DocQ {
     /// Work space under the question in printed lines. An explicit response style
     /// replaces automatic answer lines, otherwise these are extra lines.
     pub work_lines: u8,
+    /// A MyOpenSTEM placement, including one that left layout unspecified.
+    pub worksheet: bool,
     pub response_space: Option<crate::model::ResponseSpace>,
     pub page_break: bool,
     /// Multipart questions with per-part work space: printed lines of work space after

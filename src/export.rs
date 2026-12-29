@@ -335,7 +335,7 @@ fn fnum(v: f64) -> String {
 
 fn printed_total(questions: &[DocQ]) -> f64 {
     let sum = questions.iter().filter_map(|q| q.points).sum();
-    if questions.iter().any(|q| q.response_space.is_some()) {
+    if questions.iter().any(|q| q.worksheet || q.response_space.is_some()) {
         crate::layout::worksheet_total(sum)
     } else {
         sum
@@ -3544,7 +3544,15 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             let mut m = q.clone();
             for (i, c) in m.choices.iter_mut().enumerate() {
                 let l = style.choice_label(c);
-                *c = if q.correct.contains(&i) && !l.contains("**") { format!("\u{2713} **{l}**") } else { l };
+                *c = if q.worksheet && q.correct.contains(&i) && (l.contains("**") || l.contains('\n')) {
+                    // Wrapping existing markup in another bold span loses the
+                    // answer. Keep the check independent of the choice text.
+                    format!("\u{2713} {l}")
+                } else if q.correct.contains(&i) && !l.contains("**") {
+                    format!("\u{2713} **{l}**")
+                } else {
+                    l
+                };
             }
             marked_q = m;
             &marked_q
@@ -5186,6 +5194,24 @@ mod r7_tests {
         assert!(cy > 0.0);
         let x = docx_xml(&key(KeyLayout::Marked));
         assert!(x.contains("\u{2713}") && x.contains("Because tides."));
+    }
+
+    #[test]
+    fn worksheet_marked_key_checks_formatted_and_multiline_choices() {
+        for choice in ["B. **Two**", "B. Two\nSecond line"] {
+            let mut d = key(KeyLayout::Marked);
+            d.questions.truncate(1);
+            d.questions[0].worksheet = true;
+            d.questions[0].choices = vec!["A. One".into(), choice.into()];
+            d.questions[0].correct = vec![1];
+            d.questions[0].key_text = "B".into();
+            let x = docx_xml(&d);
+            let tree = roxmltree::Document::parse(&x).unwrap();
+            let text: String = tree.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
+            assert_eq!(text.matches('✓').count(), 1);
+            assert!(text.find("One").unwrap() < text.find('✓').unwrap() && text.find('✓').unwrap() < text.find("Two").unwrap(), "{text}");
+            assert!(s(&render_pdf(&d).unwrap()).contains("0.1 0.45 0.25 RG 1 J"));
+        }
     }
 
     #[test]
