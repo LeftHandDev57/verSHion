@@ -229,6 +229,13 @@ impl BankDetails {
     }
 }
 
+/// When present, the item's work lines are the entire response area, including when
+/// the count is zero. Older exams use the question's usual answer lines plus extra
+/// work space in the paper style.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ResponseSpace { Lines, Blank, Grid }
+
 /// One question placed on the exam working copy. Points are the bank question's own.
 ///
 /// Sections are positional: an item whose `section` is set starts a new section (its
@@ -240,10 +247,17 @@ pub struct ExamItem {
     pub question_id: Id,
     /// A new section starts at this item (title + directions printed before it).
     #[serde(default, skip_serializing_if = "Option::is_none")] pub section: Option<ExamSection>,
-    /// Extra work space under the question, in printed lines (0..=23, Test Parrot's range).
+    /// Work space under the question, in printed lines (0..=23, Test Parrot's range).
     #[serde(default, skip_serializing_if = "is_zero_u8")] pub work_lines: u8,
+    /// Preserve worksheet semantics (matching order and student privacy) even
+    /// if a producer left every optional page setting out of this position.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub worksheet: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub response_space: Option<ResponseSpace>,
+    /// Start this question (including its section, if any) on a fresh student page.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")] pub page_break: bool,
     /// This exam's own answer order for a multiple-choice question: indices into the bank
-    /// question's answers. Empty (or stale after a bank edit) = the bank's order.
+    /// question's answers. For worksheet matching, indices into `right_column` in
+    /// the source word bank's order. Empty (or stale after a bank edit) = bank order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")] pub answer_order: Vec<usize>,
     /// Multipart questions: extra work space under each part, in printed lines (index = part
     /// index, 0..=23 each; missing entries mean 0). Exams saved before P3 have none.
@@ -263,7 +277,12 @@ pub const ANSWER_COLUMNS: [u8; 3] = [1, 2, 4];
 
 impl ExamItem {
     pub fn new(bank_id: impl Into<Id>, question_id: impl Into<Id>) -> ExamItem {
-        ExamItem { bank_id: bank_id.into(), question_id: question_id.into(), section: None, work_lines: 0, answer_order: Vec::new(), part_work: Vec::new(), answer_columns: 1 }
+        ExamItem { bank_id: bank_id.into(), question_id: question_id.into(), section: None, work_lines: 0,
+            worksheet: false, response_space: None, page_break: false, answer_order: Vec::new(), part_work: Vec::new(), answer_columns: 1 }
+    }
+
+    pub(crate) fn is_worksheet(&self) -> bool {
+        self.worksheet || self.response_space.is_some() || self.page_break
     }
 
     /// `answer_columns` clamped to 1..=4 (0 or garbage from a hand-edited file reads as 1).

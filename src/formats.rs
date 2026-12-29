@@ -62,7 +62,8 @@
 //!    `model::Exam` in `doc.exams`: items in `positions` order referencing the regenerated
 //!    question ids, with `bank_id` left empty for the shell to fill when it creates the
 //!    bank from this ImportDoc; sections, columns, answerOrder, hiddenAnswers, paper style
-//!    and margins are ignored.
+//!    and margins are ignored. MyOpenSTEM worksheets additionally carry response
+//!    space and page starts. Their reader refuses an incomplete sheet before staging it.
 //! 2. **Legacy Test Parrot JSON** (any JSON whose `kind` is `test-parrot-question-bank`):
 //!    an earlier placeholder shape, `{"kind":"test-parrot-question-bank", ..., "name":"..",
 //!    "questions":[model::Question..]}` — kept working as an alias; ids regenerate; the
@@ -1144,6 +1145,21 @@ fn split_csv_line(line: &str) -> Vec<String> {
 
 // ---------- JSON: Test Parrot package, record, and legacy bank ----------
 
+mod worksheet;
+
+/// Read worksheet metadata and identify failed worksheet opens in the same
+/// encodings as the importer. Never change how generic imports are classified.
+pub(crate) fn worksheet_package(bytes: &[u8]) -> Option<serde_json::Value> {
+    let v = match bytes {
+        [0xEF, 0xBB, 0xBF, ..] | [0xFF, 0xFE, ..] | [0xFE, 0xFF, ..] => {
+            serde_json::from_str(&decode_text(bytes)).ok()?
+        }
+        _ if bytes.trim_ascii_start().starts_with(b"{") => serde_json::from_slice(bytes).ok()?,
+        _ => return None,
+    };
+    (field_str(&v, "format") == Some(PACKAGE_FORMAT) && worksheet::recognizes(&v)).then_some(v)
+}
+
 /// The Test Parrot JSON entry point. A `.json` file is claimed even when it fails;
 /// otherwise only content that really looks Test Parrot (`test-parrot/package` or
 /// `test-parrot/question-bank` in the bytes) or a legacy `"kind"` bank is claimed.
@@ -1252,6 +1268,9 @@ fn attach_first_image(images: &[String], media: &std::collections::HashMap<Strin
 
 /// One whole package: every bank's questions into one doc, plus best-effort exams.
 fn parse_package(v: &serde_json::Value, fallback_name: &str) -> Result<ImportDoc, String> {
+    if worksheet::recognizes(v) {
+        return worksheet::parse(v, fallback_name);
+    }
     let banks = arr(v, "questionBanks");
     if banks.is_empty() {
         return Err("The Test Parrot package has no \"questionBanks\".".into());
@@ -1479,28 +1498,18 @@ fn package_exams(v: &serde_json::Value, lookup: &std::collections::HashMap<Strin
         if items.is_empty() {
             continue;
         }
-        let header = record
-            .get("header")
-            .and_then(|h| h.get("first"))
-            .and_then(serde_json::Value::as_str)
-            .filter(|h| !h.is_empty())
-            .map(str::to_string)
-            .unwrap_or_else(|| DEFAULT_HEADER.to_string());
-        out.push(Exam { paper_style: Default::default(), margins: None,
-            id: crate::model::new_id(),
-            name: name.to_string(),
-            header,
-            title: None,
-            items,
-            heading_pt: 16.0,
-            body_pt: 11.0,
-            margin_mm: 18.0,
-            ruled_blanks: 0,
-            // Fresh import: zero is "never edited since import".
-            modified: 0,
-        });
+        out.push(package_exam(record, name, items));
     }
     out
+}
+
+fn package_exam(record: &serde_json::Value, name: &str, items: Vec<ExamItem>) -> Exam {
+    let header = record.pointer("/header/first").and_then(serde_json::Value::as_str)
+        .filter(|h| !h.is_empty()).unwrap_or(DEFAULT_HEADER).to_string();
+    Exam {
+        id: crate::model::new_id(), name: name.to_string(), header, items,
+        heading_pt: 16.0, body_pt: 11.0, margin_mm: 18.0, ..Default::default()
+    }
 }
 
 // ---------- Test Parrot document flattening ----------
@@ -3066,11 +3075,15 @@ fn attach_choice_srcs(q: &mut Question, srcs: &[Vec<String>], media: &HashMap<St
 /// bytes are not a picture the store takes (the placeholder then stays).
 fn attach_choice_picture(a: &mut Answer, bytes: &[u8]) -> bool {
     let Ok(img) = store_image(bytes) else { return false };
+    set_choice_picture(a, img);
+    true
+}
+
+fn set_choice_picture(a: &mut Answer, img: crate::model::ImageRef) {
     a.image = Some(img);
     if let Some((before, after)) = crate::layout::split_at_picture(&a.text) {
         a.text = [before.trim(), after.trim()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
     }
-    true
 }
 
 /// `store::put_image`, except that unit tests never write into the user's real store

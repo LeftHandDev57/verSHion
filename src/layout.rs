@@ -54,9 +54,13 @@ pub struct DocQ {
     pub points: Option<f64>,
     /// A section starts at this question: its heading prints right before it.
     pub section: Option<DocSection>,
-    /// Extra work space under the question in printed lines (blank room, or ruled /
-    /// dotted lines in the Classic / Exam Board styles).
+    /// Work space under the question in printed lines. An explicit response style
+    /// replaces automatic answer lines, otherwise these are extra lines.
     pub work_lines: u8,
+    /// A MyOpenSTEM placement, including one that left layout unspecified.
+    pub worksheet: bool,
+    pub response_space: Option<crate::model::ResponseSpace>,
+    pub page_break: bool,
     /// Multipart questions with per-part work space: printed lines of work space after
     /// `text` entry k (the parts are then split into one entry each, entry 0 holding the
     /// stem and part a). Empty (the default) for every other question.
@@ -80,6 +84,37 @@ pub struct DocQ {
     /// Empty (the default) when no choice is a picture. A picture prints under its choice's
     /// text, so a question with any picture choice prints its choices one per line.
     pub choice_images: Vec<Option<DocImage>>,
+}
+
+/// Physical dimensions of MyOpenSTEM's response areas, in printer's points.
+/// Shrink squares only when all 25 columns wouldn't fit inside the margins.
+pub(crate) const GRID_COLUMNS: usize = 25;
+pub(crate) const GRID_CELL_PT: f64 = 0.25 * 72.0;
+pub(crate) const WORK_ROW_PT: f64 = 0.32 * 72.0;
+
+/// A worksheet table row taller than a whole page can continue between
+/// wrapped lines. All columns use the same ranges, so a short cell appears
+/// only in the first fragment and never moves to another column.
+pub(crate) fn worksheet_row_ranges(heights: &[f64], remaining: f64, full: f64) -> Vec<std::ops::Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    let mut left = remaining;
+    for (i, &height) in heights.iter().enumerate() {
+        if height > left {
+            if i > start { ranges.push(start..i); }
+            start = i;
+            left = full;
+        }
+        left -= height;
+    }
+    if start < heights.len() { ranges.push(start..heights.len()); }
+    ranges
+}
+
+/// Match the producer's displayed total without rounding individual scores or
+/// persisting the floating-point noise of a sum such as 0.1 + 0.2.
+pub(crate) fn worksheet_total(points: f64) -> f64 {
+    (points * 10_000.0).round() / 10_000.0
 }
 
 impl DocQ {
