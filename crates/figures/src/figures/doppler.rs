@@ -70,15 +70,23 @@ fn render(p: &Params) -> String {
     let direction = if left { "left" } else { "right" };
     let motion = if speed == 0.0 { "At rest".to_string() } else { format!("{speed} m/s {direction}") };
 
-    let mut d = Doc::new(720.0, 544.0);
+    let mut d = Doc::new(720.0, 575.0);
     let fills = Fills::new(p);
     let wave = fills.line(0);
     let source = fills.line(3);
     let label = svg::label_factor(p.s("label_size"));
     let answers = p.b(SHOW_ANSWERS);
+    let spacing_hint = "Spacing is measured horizontally through each source.";
+    let comparison = if speed == 0.0 {
+        "Both sources are at rest and both sets of circles are evenly spaced.".to_string()
+    } else {
+        let behind = if left { "right" } else { "left" };
+        format!(
+            "The left source is at rest and its circles are evenly spaced. The right source moves {direction} at {speed} m/s. Its circles are closer together on the {direction} and farther apart on the {behind}."
+        )
+    };
     let mut desc = format!(
-        "Two snapshots after five periods. Both sources emit at {f} Hz. Sound travels at {c} m/s in all directions. The left source is at rest. The right source {}. Circles are centred where each crest was emitted. The dot marks the source now and the diamond to its right marks a stationary observer.",
-        if speed == 0.0 { "is also at rest".into() } else { format!("moves {direction} at {speed} m/s") }
+        "Two snapshots after five periods. Both sources emit at {f} Hz. Sound travels at {c} m/s in all directions. Circles are centred where each crest was emitted. The dot marks the source now and the diamond to its right marks a stationary observer. {comparison} {spacing_hint}"
     );
 
     // Reserve the space above the circles for the givens, symbol key and motion.
@@ -90,6 +98,7 @@ fn render(p: &Params) -> String {
     d.text(320.0, 62.0, 15.0 * label, "start", "Wavefront");
     observer(&mut d, 490.0, 57.0);
     d.text(506.0, 62.0, 15.0 * label, "start", "Fixed observer");
+    d.text(360.0, 455.0, 15.0 * label, "middle", spacing_hint);
 
     // The oldest displayed crest left x0 five periods ago and just reached the
     // observer. Use one isotropic scale for both panels, even when f changes.
@@ -120,11 +129,11 @@ fn render(p: &Params) -> String {
         let heard = readout(c / right, 2);
         for (x, title, value) in [(x0 - 84.0, "Left spacing", &left_label), (x0 + 84.0, "Right spacing", &right_label)]
         {
-            d.text(x, 455.0, 15.0 * label, "middle", title);
-            d.text(x, 484.0, 17.0 * label, "middle", &format!("{value} m"));
+            d.text(x, 486.0, 15.0 * label, "middle", title);
+            d.text(x, 515.0, 17.0 * label, "middle", &format!("{value} m"));
         }
-        d.line(x0 - RADIUS, 501.0, x0 + RADIUS, 501.0, "#777", 1.5);
-        d.text(x0, 529.0, 17.0 * label, "middle", &format!("Observer hears {heard} Hz"));
+        d.line(x0 - RADIUS, 532.0, x0 + RADIUS, 532.0, "#777", 1.5);
+        d.text(x0, 560.0, 17.0 * label, "middle", &format!("Observer hears {heard} Hz"));
         if answers {
             desc.push_str(&format!(" In the {panel} panel the spacing is {left_label} m on the left and {right_label} m on the right. The observer hears {heard} Hz."));
         }
@@ -248,6 +257,25 @@ mod tests {
     }
 
     #[test]
+    fn student_description_conveys_the_visible_pattern_without_the_readout() {
+        let d = def();
+        for (speed, direction, pattern) in [
+            (0, "Left", "both sets of circles are evenly spaced"),
+            (68, "Left", "closer together on the left and farther apart on the right"),
+            (68, "Right", "closer together on the right and farther apart on the left"),
+        ] {
+            let p = params_from_json(&d, &json!({"source_speed": speed, "direction": direction, "show_answers": false}));
+            let svg = d.svg(&p);
+            let doc = Document::parse(&svg).unwrap();
+            let desc = doc.descendants().find(|n| n.has_tag_name("desc")).unwrap().text().unwrap();
+            assert!(desc.contains(pattern) && !desc.contains("observer hears"));
+            let hint = "Spacing is measured horizontally through each source.";
+            assert!(desc.contains(hint));
+            assert!(doc.descendants().any(|n| n.has_tag_name("text") && n.text() == Some(hint)));
+        }
+    }
+
+    #[test]
     fn extremes_keep_every_label_clear_of_ink_and_print_neutral() {
         let d = def();
         for size in ["Small", "Medium", "Large"] {
@@ -272,7 +300,7 @@ mod tests {
                         for (i, a) in ink.iter().enumerate().filter(|(_, a)| a.kind.starts_with("text ")) {
                             labels += 1;
                             let b = a.bbox;
-                            assert!(b.l > 0.0 && b.r < 720.0 && b.t > 0.0 && b.b < 544.0, "{a:?}");
+                            assert!(b.l > 0.0 && b.r < 720.0 && b.t > 0.0 && b.b < 575.0, "{a:?}");
                             for (j, other) in ink.iter().enumerate() {
                                 let o = other.bbox;
                                 assert!(
@@ -281,7 +309,7 @@ mod tests {
                                 );
                             }
                         }
-                        assert_eq!(labels, 17);
+                        assert_eq!(labels, 18);
                     }
                 }
             }
