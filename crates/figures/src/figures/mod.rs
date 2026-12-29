@@ -63,6 +63,7 @@ pub mod refraction;
 pub mod electric_field;
 pub mod magnetic;
 pub mod standing;
+pub mod doppler;
 pub mod pv_diagram;
 pub mod math;
 pub mod math_geo;
@@ -624,6 +625,7 @@ pub fn registry() -> Vec<FigureDef> {
     v.extend(electric_field::defs());
     v.extend(magnetic::defs());
     v.extend(standing::defs());
+    v.extend(doppler::defs());
     v.extend(pv_diagram::defs());
     v.extend(stats::defs());
     v.extend(computing::defs());
@@ -1192,6 +1194,7 @@ pub fn examples_for(id: &str) -> Vec<Example> {
         .or_else(|| electric_field::examples(id))
         .or_else(|| magnetic::examples(id))
         .or_else(|| standing::examples(id))
+        .or_else(|| doppler::examples(id))
         .or_else(|| pv_diagram::examples(id))
         .or_else(|| stats::examples(id))
         .or_else(|| computing::examples(id))

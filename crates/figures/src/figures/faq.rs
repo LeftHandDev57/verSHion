@@ -115,6 +115,7 @@ pub fn faq_for(id: &str) -> &'static [Faq] {
         "electric-field" => ELECTRIC_FIELD,
         "magnetic-field" => MAGNETIC_FIELD,
         "standing-wave" => STANDING_WAVE,
+        "doppler-effect" => DOPPLER_EFFECT,
         "pv-diagram" => PV_DIAGRAM,
         "parallelogram" => PARALLELOGRAM,
         "trapezoid" => TRAPEZOID,
@@ -4582,6 +4583,25 @@ const PV_DIAGRAM: &[Faq] = &[
     Faq {
         q: "How do I make a worksheet?",
         a: "Turn Show answers off: the work and the two pressures become blanks while the axes, the path and the given amounts, temperature and volumes stay. The shaded area under the path and the numbers on the pressure axis are drawn on the key only, since between them they give away the work and both pressures.",
+    },
+];
+
+const DOPPLER_EFFECT: &[Faq] = &[
+    Faq {
+        q: "What do the circles show?",
+        a: "Each circle is a sound crest at the same instant. The source emits one crest per cycle. Each crest spreads at the same sound speed from the point where it was emitted. The dot marks the source now, five cycles after it emitted the outer circle.",
+    },
+    Faq {
+        q: "Why does the pitch change?",
+        a: "Between emissions the source moves forward, so crests are closer together ahead and farther apart behind. For sound speed c, source speed u and emitted frequency f, the spacing along the path is (c − u)/f ahead and (c + u)/f behind. The fixed observer on the right hears c divided by the right-hand spacing. The key uses the unrounded spacing.",
+    },
+    Faq {
+        q: "Why do the circles still fit when I change the frequency?",
+        a: "Both panels use the same scale and show five cycles. Changing the frequency rescales the drawing. Doubling the frequency halves each spacing in metres.",
+    },
+    Faq {
+        q: "How do I make a worksheet?",
+        a: "Turn off Show answers to leave blanks for both spacings and the frequency heard in each panel. Try reversing the source direction while keeping the observer still.",
     },
 ];
 
