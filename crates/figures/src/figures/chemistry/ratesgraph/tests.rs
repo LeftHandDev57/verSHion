@@ -1757,6 +1757,33 @@ fn sweep_cases() -> Vec<Vec<(&'static str, Value)>> {
 }
 
 #[test]
+fn scientific_notation_clears_the_axes_slope_triangle_and_legend() {
+    // Regression cases from the real-glyph sweep, including a minus sign
+    // that can widen the whole label, even its ordinary digits.
+    let mut glyphs = Glyphs::new();
+    let cases = [
+        vec![s("mode", RATE), s("order", "First"), s("given", GIVENS[0]), s("label_size", "Large")],
+        vec![
+            s("mode", LIN), s("order", "First"), s("given", GIVENS[0]), s("label_size", "Medium"),
+            s("style", "Print"), f("k", 2.0013836351021976e-5), f("a0", 0.002380976386763611),
+            f("tmax", 0.0), f("t_tan", 930.9274485671615), f("a_rate", 0.0), i("dec", 1),
+            b("half_lives", true), b("tangent", true), b("initial", false), b("product", false),
+        ],
+        vec![
+            s("mode", CONC), s("order", "Zero"), s("given", CURVE_GIVEN), s("label_size", "Large"),
+            f("k", 0.6647298721348175), f("a0", 0.08410798007291487), f("tmax", 966.0364205227589),
+            f("t_tan", 44.640125613008145), i("dec", 4), b("half_lives", true), b("tangent", true),
+        ],
+    ];
+    for mut case in cases {
+        case.push(b(SHOW_ANSWERS, true));
+        let params = with(&case);
+        let problems = audit(&def().svg(&params), &mut glyphs, svg::label_factor(params.s("label_size")));
+        assert!(problems.is_empty(), "{case:?}: {problems:?}");
+    }
+}
+
+#[test]
 fn second_order_rate_with_units_fits_the_canvas() {
     for size in ["Small", "Medium", "Large"] {
         let svg = svg_of(&[

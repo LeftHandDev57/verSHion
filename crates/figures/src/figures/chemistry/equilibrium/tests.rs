@@ -2282,7 +2282,7 @@ fn independent_the_direction_task_sentences() {
 #[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn every_drawn_character_is_in_the_figure_font() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/fonts/NotoSans-Regular.ttf");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts/NotoSans-Regular.ttf");
     let bytes = std::fs::read(&path).expect("the figure font is bundled");
     let face = ttf_parser::Face::parse(&bytes, 0).unwrap();
     let mut cases = critic_cases();
