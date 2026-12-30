@@ -1270,7 +1270,7 @@ pub fn build(p: &Params) -> (String, Report) {
                             anns.push(('x', xc, xs(t), format!("hl{n}v")));
                         }
                     } else if let Some(caption) = st.guide_labels.caption(n, || at_axis(t, dec, st.axis_exponent(xa.exp)), ans) {
-                        let half_width = text_w(&caption, fs_ax) / 2.0;
+                        let half_width = rate_width(&caption, fs_ax) / 2.0;
                         let center = xc.clamp(half_width + 3.0, w - half_width - 3.0);
                         let row = caption_rows.iter()
                             .position(|right| center - half_width >= right + 8.0 * lab)
@@ -1504,14 +1504,24 @@ pub fn build(p: &Params) -> (String, Report) {
     }
 
     // ---- the legend and the working under the plot
-    let mut rows: Vec<Vec<(Sty, String, bool, f64)>> = Vec::new();
+    struct LegendLine<'a> { mark: Option<(Sty, bool)>, text: &'a str, x: f64 }
+    let mut rows: Vec<Vec<LegendLine>> = Vec::new();
     {
         let mut x = left;
-        let mut row: Vec<(Sty, String, bool, f64)> = Vec::new();
+        let mut row = Vec::new();
         for (sty, s, dot) in &legend {
-            let ew = 34.0 * lab + rate_width(s, fs_ro) + 18.0 * lab;
+            let width = rate_width(s, fs_ro);
+            let ew = 34.0 * lab + width + 18.0 * lab;
             if !row.is_empty() && x + ew > w - 10.0 { rows.push(std::mem::take(&mut row)); x = left; }
-            row.push((*sty, s.clone(), *dot, x));
+            let mark = Some((*sty, *dot));
+            // The two tangents can share one line on the graph. Keep the
+            // slope legible below a long caption, with just one legend mark.
+            if let Some(i) = s.find(": slope = ").filter(|_| width > w - x - 44.0 * lab) {
+                rows.push(vec![LegendLine { mark, text: &s[..=i], x }]);
+                rows.push(vec![LegendLine { mark: None, text: &s[i + 2..], x }]);
+                continue;
+            }
+            row.push(LegendLine { mark, text: s, x });
             x += ew;
         }
         if !row.is_empty() { rows.push(row); }
@@ -1648,15 +1658,16 @@ pub fn build(p: &Params) -> (String, Report) {
         y += 6.0;
         for row in &rows {
             let ly = y + 0.76 * fs_ro + 2.0;
-            for (sty, s, dot, x) in row {
-                if *dot {
+            for &LegendLine { mark, text: s, x } in row {
+                if let Some((sty, true)) = mark {
                     let fill = if s.starts_with("End") { "#ffffff" } else { sty.c };
                     d.raw(&format!(r##"<circle cx="{:.3}" cy="{:.3}" r="3.4" fill="{fill}" stroke="{}" stroke-width="1.6" data-o="legend"/>"##, x + 14.0 * lab, ly - 0.32 * fs_ro, sty.c));
-                } else {
+                } else if let Some((sty, false)) = mark {
                     let dash = if sty.dash.is_empty() { String::new() } else { format!(r#" stroke-dasharray="{}""#, sty.dash) };
                     d.raw(&format!(r##"<line x1="{x:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="{}"{dash} data-o="legend"/>"##, ly - 0.32 * fs_ro, x + 28.0 * lab, ly - 0.32 * fs_ro, sty.c, sty.w));
                 }
-                let legend_font = if st.uses_default_labels() { fs_ro } else { fit_label_font(s, fs_ro, (w - x - 44.0 * lab).max(1.0)) };
+                let available = (w - x - 44.0 * lab).max(1.0);
+                let legend_font = fs_ro * (available / rate_width(s, fs_ro)).min(1.0);
                 d.raw(&text_el(x + 34.0 * lab, ly, legend_font, "start", ink_c, s, "note"));
             }
             y += leg_lh;
