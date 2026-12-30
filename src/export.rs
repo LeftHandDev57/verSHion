@@ -20,7 +20,7 @@
 //! outlines with a ToUnicode CMap); only what neither has becomes '?' (see [`enc`] and
 //! `docs/fonts.md`). `` `code` `` prints in Liberation Mono (F10, a subset embedded only when
 //! a document has code) on a light tint. Images decode via the `image` crate. Worksheet
-//! PNGs use lossless RGB when smaller than the default quality-85 JPEG. Content streams are
+//! pictures use lossless RGB when smaller than the default quality-85 JPEG. Content streams are
 //! uncompressed; the xref table carries exact byte offsets, verified by a unit test that
 //! resolves every object entry to its `N obj` header.
 //!
@@ -2397,10 +2397,11 @@ fn place_image(r: &mut R, idx: usize, x: f64, w: f64, h: f64) {
 
 fn prepare_image(im: &DocImage, worksheet: bool) -> Result<Px, String> {
     let img = image::load_from_memory(&im.bytes).map_err(|e| format!("image decode: {e}"))?;
-    let paper_png = worksheet && im.bytes.starts_with(b"\x89PNG\r\n\x1a\n");
+    // The local store normalizes imported PNGs and photos to WebP. Select
+    // by worksheet use, independent of the original or stored file type.
     // Match the white paper behind Studio's diagrams. Dropping the alpha
     // channel alone would make fully transparent pixels visible.
-    let rgb = if paper_png && img.color().has_alpha() {
+    let rgb = if worksheet && img.color().has_alpha() {
         let rgba = img.into_rgba8();
         image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
             let [r, g, b, a] = rgba.get_pixel(x, y).0;
@@ -2422,7 +2423,7 @@ fn prepare_image(im: &DocImage, worksheet: bool) -> Result<Px, String> {
         .map_err(|e| format!("image encode: {e}"))?;
     // Lines and small labels often compress better without JPEG artifacts.
     // Stop as soon as the lossless stream would take as much space as JPEG.
-    let stream = if paper_png {
+    let stream = if worksheet {
         use std::io::Read as _;
         let encoder = flate2::read::ZlibEncoder::new(rgb.as_raw().as_slice(), flate2::Compression::fast());
         let mut bytes = Vec::new();
@@ -4228,7 +4229,7 @@ mod tests {
     }
 
     #[test]
-    fn worksheet_png_plots_retain_pixel_values_in_stems_and_choices() {
+    fn worksheet_plots_retain_pixel_values_before_and_after_storage() {
         use std::io::Read as _;
         let mut rgba = image::RgbaImage::from_pixel(128, 64, image::Rgba([255, 255, 255, 255]));
         for x in 2..126 {
@@ -4239,10 +4240,13 @@ mod tests {
         let mut output = std::io::Cursor::new(Vec::new());
         rgba.write_to(&mut output, image::ImageFormat::Png).unwrap();
         let plot = DocImage { bytes: output.into_inner(), width_px: 128, height_px: 64, worksheet_alt: None };
+        let saved = crate::store::prepare_image(&plot.bytes).unwrap();
+        assert_eq!(&saved.bytes[8..12], b"WEBP");
+        let stored = DocImage { bytes: saved.bytes, width_px: saved.width, height_px: saved.height, worksheet_alt: None };
         let mut doc = sample_doc();
         doc.questions.truncate(1);
         doc.questions[0].worksheet = true;
-        doc.questions[0].image = Some(plot.clone());
+        doc.questions[0].image = Some(stored);
         doc.questions[0].choice_images = vec![None, Some(plot), None, None];
         let pdf = render_pdf(&doc).unwrap();
         verify_xref(&pdf);
@@ -4268,7 +4272,7 @@ mod tests {
     }
 
     #[test]
-    fn worksheet_png_photos_keep_the_smaller_jpeg_encoding() {
+    fn worksheet_photos_keep_the_smaller_jpeg_encoding_after_storage() {
         let mut n = 17u32;
         let pixels = image::RgbImage::from_fn(192, 128, |_, _| {
             n = n.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -4277,10 +4281,11 @@ mod tests {
         });
         let mut output = std::io::Cursor::new(Vec::new());
         pixels.write_to(&mut output, image::ImageFormat::Png).unwrap();
+        let stored = crate::store::prepare_image(&output.into_inner()).unwrap();
         let mut doc = sample_doc();
         doc.questions.truncate(1);
         doc.questions[0].worksheet = true;
-        doc.questions[0].image = Some(DocImage { bytes: output.into_inner(), width_px: 192, height_px: 128, worksheet_alt: None });
+        doc.questions[0].image = Some(DocImage { bytes: stored.bytes, width_px: stored.width, height_px: stored.height, worksheet_alt: None });
         let pdf = render_pdf(&doc).unwrap();
         assert!(find_sub(&pdf, b"/Filter /DCTDecode").is_some());
         verify_xref(&pdf);
