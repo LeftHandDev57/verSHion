@@ -667,7 +667,7 @@ fn c80_i1_a_sent_question_with_its_picture_is_unchanged_once_the_circle_has_it()
     let mut acct = FakeAccount { open: true, ..FakeAccount::default() };
     frames(&mut m, &mut banks, &ctx, &mut acct, &olga(&s), 2);
     banks[0].questions[0].stem = "One (13)".into();
-    banks[0].questions[0].image = Some(crate::model::ImageRef { file: file.clone(), width: 2, height: 2 });
+    banks[0].questions[0].image = Some(crate::model::ImageRef { file: file.clone(), width: 2, height: 2, worksheet_alt: None });
     banks[0].modified += 5;
     let sent = banks[0].clone();
     let record = m.edit.with_link(LOCAL, |l| super::circle_links::sent_record(l, &sent, 3, String::new())).unwrap();

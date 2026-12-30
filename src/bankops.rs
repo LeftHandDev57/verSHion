@@ -185,36 +185,91 @@ pub enum StemPart {
     Picture(Option<String>),
 }
 
-/// Splits `stem` into text runs and picture placeholders, in order. Text runs are kept
+/// Match brackets in nested expressions and in closed or half-open intervals.
+/// The closing bracket of the marker itself is the first one at depth zero.
+fn marker_end(text: &str) -> Option<usize> {
+    // An opening parenthesis can pair with ']' for an interval such as
+    // (0, 4], but an unmatched one in an old caption must not eat the
+    // instructions that follow it. Track separators at their own depth.
+    let mut nested = Vec::new();
+    for (i, c) in text.char_indices() {
+        match c {
+            '[' | '(' => nested.push((c, false)),
+            ',' | ';' => if let Some((_, separator)) = nested.last_mut() { *separator = true; },
+            ']' => match nested.pop() {
+                Some(('[', _) | ('(', true)) => {}
+                _ => return Some(i),
+            },
+            ')' if matches!(nested.last(), Some(('(', _) | ('[', true))) => { nested.pop(); }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Keep normal descriptions verbatim, including LaTeX and file paths. Only
+/// unbalanced delimiters need character references to keep the marker on
+/// one line and prevent its text from mixing with the prompt that follows.
+pub(crate) fn picture_marker(alt: &str) -> String {
+    let alt = alt.trim().replace(|c: char| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'), " ");
+    if alt.is_empty() {
+        return "[picture]".to_string();
+    }
+    let mut marker = format!("[picture: {alt}]");
+    if marker_end(&marker["[picture: ".len()..]) != Some(alt.len()) ||
+        ["&#91;", "&#93;", "&#40;", "&amp;"].iter().any(|s| alt.contains(s))
+    {
+        let escaped = alt.replace('&', "&amp;").replace('[', "&#91;").replace(']', "&#93;").replace('(', "&#40;");
+        marker = format!("[picture: {escaped}]");
+    }
+    marker
+}
+
+/// Older worksheets pasted a raw caption into a single marker. A stray
+/// closing bracket can make private text look like the prompt, or make the
+/// prompt look like part of the caption. Do not guess at either boundary.
+/// Current worksheet imports store only a bare marker in the stem.
+pub(crate) fn unclear_worksheet_marker(text: &str) -> bool {
+    let Some((before, tail)) = text.split_once("[picture:") else { return false; };
+    let line = tail.split(['\r', '\n']).next().unwrap();
+    let Some(end) = marker_end(line) else { return true; };
+    // A raw description could itself contain any suffix ending in ']',
+    // including a balanced pair. Only the final ']' can prove that no
+    // caption text follows. The worksheet has one picture per prompt.
+    before.contains("[picture]") || tail[end + 1..].contains(']')
+}
+
+/// Return the byte range and readable description together so preview, print
+/// and “describe picture” remove exactly the same characters.
+pub(crate) fn find_marker(s: &str) -> Option<(std::ops::Range<usize>, String)> {
+    for (at, prefix) in s.match_indices("[picture") {
+        let start = at + prefix.len();
+        if s[start..].starts_with(']') {
+            return Some((at..start + 1, String::new()));
+        }
+        let Some(tail) = s[start..].strip_prefix(':') else { continue };
+        let line = tail.split(['\r', '\n']).next().unwrap();
+        // A hand-written or older marker may contain an unmatched opening
+        // delimiter. In that case retain the original first-close behavior.
+        let Some(end) = marker_end(line).or_else(|| line.find(']')) else { continue };
+        let alt = line[..end].trim().replace("&#91;", "[").replace("&#93;", "]").replace("&#40;", "(").replace("&amp;", "&");
+        return Some((at..start + end + 2, alt));
+    }
+    None
+}
+
+/// Splits the stem into text runs and picture placeholders, in order. Text runs are kept
 /// verbatim except that the line breaks hugging a marker are dropped; empty runs vanish.
 pub fn split_pictures(stem: &str) -> Vec<StemPart> {
     let mut out = Vec::new();
     let mut rest = stem;
-    while let Some(at) = find_marker(rest) {
-        let (before, after) = rest.split_at(at);
-        let close = after.find(']').expect("find_marker checks the bracket");
-        let inner = &after[1..close];
-        let alt = inner.strip_prefix("picture").unwrap_or("").trim_start_matches(':').trim();
-        push_text(&mut out, before);
-        out.push(StemPart::Picture((!alt.is_empty()).then(|| alt.to_string())));
-        rest = &after[close + 1..];
+    while let Some((range, alt)) = find_marker(rest) {
+        push_text(&mut out, &rest[..range.start]);
+        out.push(StemPart::Picture((!alt.is_empty()).then_some(alt)));
+        rest = &rest[range.end..];
     }
     push_text(&mut out, rest);
     out
-}
-
-fn find_marker(s: &str) -> Option<usize> {
-    let mut from = 0;
-    while let Some(i) = s[from..].find("[picture") {
-        let at = from + i;
-        let tail = &s[at + "[picture".len()..];
-        let ok = tail.starts_with(']') || (tail.starts_with(':') && tail.find(']').is_some_and(|j| !tail[..j].contains('\n')));
-        if ok {
-            return Some(at);
-        }
-        from = at + 1;
-    }
-    None
 }
 
 fn push_text(out: &mut Vec<StemPart>, s: &str) {
@@ -416,17 +471,13 @@ pub fn picture_slots(qs: &[Question]) -> Vec<PictureSlot> {
 pub fn describe_marker(text: &str, nth: usize) -> String {
     let mut from = 0;
     let mut k = 0;
-    while let Some(i) = find_marker(&text[from..]) {
-        let at = from + i;
-        let close = at + text[at..].find(']').expect("find_marker checks the bracket");
+    while let Some((range, alt)) = find_marker(&text[from..]) {
         if k == nth {
-            let inner = &text[at + 1..close];
-            let alt = inner.strip_prefix("picture").unwrap_or("").trim_start_matches(':').trim();
             let words = if alt.is_empty() { "(Picture)".to_string() } else { format!("(Picture: {alt})") };
-            return format!("{}{}{}", &text[..at], words, &text[close + 1..]);
+            return format!("{}{}{}", &text[..from + range.start], words, &text[from + range.end..]);
         }
         k += 1;
-        from = close + 1;
+        from += range.end;
     }
     text.to_string()
 }
@@ -552,6 +603,64 @@ mod tests {
     }
 
     #[test]
+    fn picture_descriptions_keep_literal_brackets_out_of_the_prompt() {
+        use StemPart::{Picture, Text};
+        for alt in [r"π ∈ [3, 7] with a tick", "(3, 7] and [8, 9)", r"C:\plots\[m] after [picture]"] {
+            let text = format!("See\n{}\nThen [picture].", picture_marker(alt));
+            assert_eq!(
+                split_pictures(&text),
+                vec![Text("See".into()), Picture(Some(alt.into())), Text("Then ".into()), Picture(None), Text(".".into())]
+            );
+            assert_eq!(describe_marker(&text, 0), format!("See\n(Picture: {alt})\nThen [picture]."));
+            assert_eq!(describe_marker(&text, 1), format!("See\n{}\nThen (Picture).", picture_marker(alt)));
+        }
+        assert_eq!(split_pictures("[picture: [3, 7] and a tick]"), vec![Picture(Some("[3, 7] and a tick".into()))]);
+        assert_eq!(split_pictures("[picture: [3, 7)] tail"), vec![Picture(Some("[3, 7)".into())), Text(" tail".into())]);
+        assert_eq!(picture_marker("one\ntwo"), "[picture: one two]");
+        assert_eq!(split_pictures("[picture: unfinished\n[picture]"), vec![Text("[picture: unfinished".into()), Picture(None)]);
+    }
+
+    #[test]
+    fn worksheet_markers_allow_math_and_new_description_free_placeholders() {
+        for s in [
+            "Before [picture: Plot of [0, 2)] After",
+            "[picture: curve on (0, 4] and a tick] Give the unit.",
+            "[picture] Is x in [3, 5]? Use (0, 4].",
+            "[picture] Use ]0, 4].",
+            "The symbol ] closes a bracket.",
+        ] {
+            assert!(!unclear_worksheet_marker(s), "{s}");
+        }
+    }
+
+    #[test]
+    fn legacy_picture_markers_leave_following_instructions_and_later_markers_intact() {
+        use StemPart::{Picture, Text};
+        for alt in [r"graph on [0, 5)", "curve on (0, 4] and a tick", r"folder C:\", r"$\left[0,1\right]$"] {
+            let marker = format!("[picture: {alt}]");
+            let tail = " Is x in [3, 5]? Use (0, 4]. Then [picture: (0, 4]] end";
+            let stem = format!("{marker}{tail}");
+            assert_eq!(picture_marker(alt), marker);
+            assert_eq!(crate::layout::split_at_picture(&stem), Some((String::new(), tail.to_string())));
+            assert_eq!(split_pictures(&stem), vec![
+                Picture(Some(alt.into())), Text(" Is x in [3, 5]? Use (0, 4]. Then ".into()),
+                Picture(Some("(0, 4]".into())), Text(" end".into())
+            ]);
+            assert_eq!(describe_marker(&stem, 0), format!("(Picture: {alt}){tail}"));
+        }
+        for (stem, tail) in [
+            ("[picture: note (draft] Keep [3, 5]. Then ] Continue.", " Keep [3, 5]. Then ] Continue."),
+            ("[picture: face :( here] Solve on ]2, 5]. Show work.", " Solve on ]2, 5]. Show work."),
+        ] {
+            assert_eq!(crate::layout::split_at_picture(stem), Some((String::new(), tail.into())));
+        }
+        for alt in ["label ] and then text", "left [", "unclosed (", "literal &#93; &amp; [3, 7]"] {
+            let stem = format!("{} More ] to read.", picture_marker(alt));
+            assert_eq!(split_pictures(&stem), vec![Picture(Some(alt.into())), Text(" More ] to read.".into())]);
+        }
+    }
+
+    #[test]
     fn pictures_split_and_count() {
         assert_eq!(split_pictures("plain"), vec![StemPart::Text("plain".into())]);
         assert_eq!(
@@ -570,7 +679,7 @@ mod tests {
             parts: vec![Part { stem: "a) [picture]".into(), kind: PartKind::Mc { answers: vec![Answer { text: "[picture]".into(), correct: true, locked: false, image: None, figure: None }] } }],
         };
         assert_eq!(pictures_needed(&m), 4);
-        m.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1 });
+        m.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1, worksheet_alt: None });
         assert_eq!(pictures_needed(&m), 3, "the attached picture covers one marker");
         assert_eq!(pictures_needed(&q("p", &[])), 0);
         // Short-answer model answers count too (multipart parts and plain short answers).
@@ -610,7 +719,7 @@ mod tests {
         );
         let fill = pq("Bonds [picture: acetyl chloride] ___", Kind::Blank { accept: vec![vec!["14".into()]] });
         let mut done = fill.clone();
-        done.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1 });
+        done.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1, worksheet_alt: None });
         let qs = vec![fill, multi, done];
         let slots = picture_slots(&qs);
         assert_eq!(slots.len(), qs.iter().map(pictures_needed).sum::<usize>());

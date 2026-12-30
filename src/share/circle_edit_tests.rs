@@ -2493,7 +2493,7 @@ fn pictured_rig(hiding: Option<bool>) -> Rig {
     let mut m = CircleEditModel::new(Runner::Inline, Arc::new(Mem::default()), media, restores.clone(), log.clone()).with_retry(RetryPolicy::none());
     m.set_clock(NOW);
     let (mut bank, link) = linked(&[(QA, "One"), (QB, "Two")]);
-    bank.questions[1].image = Some(crate::model::ImageRef { file, width: 4, height: 4 });
+    bank.questions[1].image = Some(crate::model::ImageRef { file, width: 4, height: 4, worksheet_alt: None });
     bank.questions[1].stem = "Two, with a picture".into();
     bank.modified += 1;
     m.add_link(link).unwrap();

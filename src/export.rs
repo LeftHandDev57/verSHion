@@ -1525,6 +1525,15 @@ fn render_section(r: &mut R, s: &DocSection) {
     r.y -= r.body * 0.5;
 }
 
+fn check_worksheet_pictures(doc: &ExamDoc) -> Result<(), String> {
+    for q in &doc.questions {
+        if q.worksheet && q.text.iter().any(|s| crate::bankops::unclear_worksheet_marker(s)) {
+            return Err(format!("Question {} has an ambiguous picture description. Reimport the original worksheet or replace the full description with [picture] in the bank, keeping the question text.", q.number));
+        }
+    }
+    Ok(())
+}
+
 pub fn render_pdf(doc: &ExamDoc) -> Result<Vec<u8>, String> {
     assemble_pdf(layout_pdf(doc, true)?)
 }
@@ -1560,6 +1569,7 @@ pub fn preview_pages(doc: &ExamDoc) -> Result<PdfPreview, String> {
 /// Lays every page out; `encode` false skips picture JPEG encoding. Equation PNGs remain
 /// available to both live and thumbnail previews, at their exact PDF XObject indices.
 fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
+    check_worksheet_pictures(doc)?;
     // Prepare images first (decode -> RGB -> JPEG q85) in question order.
     let mut imgs: Vec<Px> = vec![];
     for q in &doc.questions {
@@ -3233,12 +3243,35 @@ fn docx_followed_by_workspace(q: &DocQ, split: Option<&(DocQ, DocQ)>, marked: bo
     rule_count(q) > 0 || q.work_lines > 0
 }
 
+// Only the producer's student field can supply a description. In particular,
+// never infer one from a caption, a legacy text marker, a key or an image file.
+fn worksheet_picture<'a>(q: &DocQ, im: &'a DocImage, key: bool) -> (Option<&'a str>, u8) {
+    if !q.worksheet { return (None, 0); }
+    let Some(pic) = &im.worksheet_alt else { return (Some("Figure"), 0) };
+    let spaces = if key || pic.answer_spaces > 100 { 0 } else { pic.answer_spaces };
+    (Some(&pic.description), spaces)
+}
+
+// A flattened cover has numbered positions for paper. Word also needs
+// places to type, immediately under the corresponding picture.
+fn docx_keyboard_entries(b: &mut String, spaces: u8, choice: Option<usize>, ind: i64, body_sz: i64) {
+    if spaces == 0 { return; }
+    let mut line = match choice {
+        Some(i) => format!("For keyboard entry, choice {}", crate::model::letter(i)),
+        None => String::from("For keyboard entry, picture 1"),
+    };
+    for i in 1..=spaces {
+        line.push_str(&format!("     {i}. __________"));
+    }
+    wpara(b, &Par { ind, ..Par::body(&line) }, body_sz);
+}
+
 /// Appends a question's picture as an inline drawing in its own paragraph, indented `ind`
 /// twips, sized by `layout::picture_size_pt` in the column (as the PDF prints it). PNG and
 /// JPEG embed as they are; other formats are re-encoded to PNG. False when the bytes do not
 /// decode (the caller then prints the `[picture]` placeholder).
-fn docx_picture(b: &mut String, media: &mut Vec<(Vec<u8>, &'static str)>, im: &DocImage, ind: i64, text_w_tw: i64, keep_first_work: bool) -> bool {
-    docx_picture_sized(b, media, im, ind, text_w_tw, keep_first_work, crate::layout::picture_size_pt, "120")
+fn docx_picture(b: &mut String, media: &mut Vec<(Vec<u8>, &'static str)>, im: &DocImage, ind: i64, text_w_tw: i64, keep_first_work: bool, alt: Option<&str>) -> bool {
+    docx_picture_sized(b, media, im, ind, text_w_tw, keep_first_work, crate::layout::picture_size_pt, "120", alt)
 }
 
 /// [`docx_picture`] at a given printed size (`size(w_px, h_px, column_pt)`) and paragraph
@@ -3253,6 +3286,7 @@ fn docx_picture_sized(
     keep_first_work: bool,
     size: fn(u32, u32, f64) -> (f64, f64),
     spacing: &str,
+    alt: Option<&str>,
 ) -> bool {
     let fmt = image::guess_format(&im.bytes).ok();
     let (bytes, ext, (wpx, hpx)) = match fmt {
@@ -3281,8 +3315,12 @@ fn docx_picture_sized(
     media.push((bytes, ext));
     let n = media.len();
     let keep = if keep_first_work { "<w:keepNext/>" } else { "" };
+    let description = alt.map(|s| {
+        let clean = s.replace(|ch: char| ch.is_control() || matches!(ch, '\u{fffe}' | '\u{ffff}'), " ");
+        format!(" descr=\"{}\"", xml_esc(&clean))
+    }).unwrap_or_default();
     b.push_str(&format!(
-        "<w:p><w:pPr><w:keepLines/>{keep}<w:spacing w:before=\"{spacing}\" w:after=\"{spacing}\"/><w:ind w:left=\"{ind}\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Picture {n}\"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"image{n}.{ext}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdM{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+        "<w:p><w:pPr><w:keepLines/>{keep}<w:spacing w:before=\"{spacing}\" w:after=\"{spacing}\"/><w:ind w:left=\"{ind}\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Picture {n}\"{description}/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"image{n}.{ext}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdM{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
     ));
     true
 }
@@ -3489,6 +3527,7 @@ fn docx_page_break(b: &mut String, start: usize) -> Result<(), String> {
 }
 
 pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
+    check_worksheet_pictures(doc)?;
     let tw = |mm: f64| (mm * 1440.0 / 25.4).round() as i64; // mm -> twips
     let body_sz = ((doc.body_pt as f64).clamp(6.0, 20.0) * 2.0).round() as i64; // half-points
     let head_sz = ((doc.heading_pt as f64).clamp(8.0, 36.0) * 2.0).round() as i64;
@@ -3682,7 +3721,11 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             if q.image.is_some() || docx_followed_by_workspace(q, split.as_ref(), marked) { docx_keep_attachment_boundary(&mut stem)?; }
             b.push_str(&stem);
             if let Some(im) = &q.image {
-                if !docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, docx_followed_by_workspace(q, split.as_ref(), marked)) {
+                let (alt, spaces) = worksheet_picture(q, im, doc.is_key);
+                let keep = spaces > 0 || docx_followed_by_workspace(q, split.as_ref(), marked);
+                if docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, keep, alt) {
+                    docx_keyboard_entries(&mut b, spaces, None, ind_w, body_sz);
+                } else {
                     wpara(&mut b, &Par { italic: true, center: true, ..Par::body("[picture]") }, body_sz);
                 }
             }
@@ -3709,7 +3752,10 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                     let im = q.choice_images.get(ci).and_then(Option::as_ref);
                     choice_para_keep(&mut b, &style.choice_label(c), ind, body_sz, im.is_some());
                     if let Some(im) = im {
-                        if !docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, false, crate::layout::choice_picture_size_pt, "40") {
+                        let (alt, spaces) = worksheet_picture(q, im, doc.is_key);
+                        if docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, spaces > 0, crate::layout::choice_picture_size_pt, "40", alt) {
+                            docx_keyboard_entries(&mut b, spaces, Some(ci), pic_ind, body_sz);
+                        } else {
                             wpara(&mut b, &Par { italic: true, ind: pic_ind, ..Par::body("[picture]") }, body_sz);
                         }
                     }
@@ -4141,7 +4187,7 @@ mod tests {
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .unwrap();
         let mut doc = sample_doc();
-        doc.questions[0].image = Some(DocImage { bytes: png, width_px: 24, height_px: 12 });
+        doc.questions[0].image = Some(DocImage { bytes: png, width_px: 24, height_px: 12, worksheet_alt: None });
         let pdf = render_pdf(&doc).expect("render");
         assert!(find_sub(&pdf, b"/Subtype /Image").is_some());
         assert!(find_sub(&pdf, b"/DCTDecode").is_some());
@@ -4173,7 +4219,7 @@ mod tests {
     fn docx_package_parts_and_content() {
         let mut doc = sample_doc();
         doc.title = "A & B Quiz".into();
-        doc.questions[0].image = Some(DocImage { bytes: vec![0], width_px: 24, height_px: 12 });
+        doc.questions[0].image = Some(DocImage { bytes: vec![0], width_px: 24, height_px: 12, worksheet_alt: None });
         let bytes = render_docx(&doc).expect("render");
 
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -5148,7 +5194,7 @@ mod r7_tests {
         let mut d = mc(1);
         d.questions[0].choices.clear();
         d.questions[0].text = vec!["Look:\n[picture: graph]\nWhat is the slope?".into()];
-        d.questions[0].image = Some(DocImage { bytes: png(800, 400), width_px: 800, height_px: 400 });
+        d.questions[0].image = Some(DocImage { bytes: png(800, 400), width_px: 800, height_px: 400, worksheet_alt: None });
         let pdf = render_pdf(&d).unwrap();
         let t = s(&pdf);
         assert!(!t.contains("[picture"), "the attached picture replaces its marker");
@@ -5168,7 +5214,7 @@ mod r7_tests {
     #[test]
     fn docx_embeds_pictures_as_inline_drawings() {
         let mut d = mc(1);
-        d.questions[0].image = Some(DocImage { bytes: png(400, 200), width_px: 400, height_px: 200 });
+        d.questions[0].image = Some(DocImage { bytes: png(400, 200), width_px: 400, height_px: 200, worksheet_alt: None });
         let x = docx_xml(&d);
         assert!(!x.contains("[picture]"));
         assert!(x.contains("<wp:inline") && x.contains(r#"r:embed="rIdM1""#) && x.contains("xmlns:wp="));
@@ -5181,7 +5227,7 @@ mod r7_tests {
         let types = String::from_utf8(docx_part(&d, "[Content_Types].xml").unwrap()).unwrap();
         assert!(types.contains(r#"<Default Extension="png" ContentType="image/png"/>"#));
         // Undecodable bytes keep the placeholder; documents without pictures are unchanged.
-        d.questions[0].image = Some(DocImage { bytes: vec![1, 2, 3], width_px: 4, height_px: 4 });
+        d.questions[0].image = Some(DocImage { bytes: vec![1, 2, 3], width_px: 4, height_px: 4, worksheet_alt: None });
         let x = docx_xml(&d);
         assert!(x.contains("[picture]") && !x.contains("<wp:inline"));
         let plain = docx_xml(&mc(1));
@@ -5189,7 +5235,7 @@ mod r7_tests {
         // JPEG embeds as it is.
         let mut jpg = Vec::new();
         image::DynamicImage::ImageRgb8(image::RgbImage::new(10, 10)).write_to(&mut std::io::Cursor::new(&mut jpg), image::ImageFormat::Jpeg).unwrap();
-        d.questions[0].image = Some(DocImage { bytes: jpg.clone(), width_px: 10, height_px: 10 });
+        d.questions[0].image = Some(DocImage { bytes: jpg.clone(), width_px: 10, height_px: 10, worksheet_alt: None });
         assert_eq!(docx_part(&d, "word/media/image1.jpeg").unwrap(), jpg);
     }
 
@@ -5747,7 +5793,7 @@ mod child_figure_export_tests {
             .write_to(&mut std::io::Cursor::new(&mut bytes),image::ImageFormat::Png).unwrap();
         ExamDoc { title:"Multipart source figure".into(),body_pt:11.0,heading_pt:16.0,margin_mm:18.0,
             questions:vec![DocQ { number:7,text:vec!["Shared givens.\na) First part.".into(),"b) Owning part.\n[picture]\nAfter its figure.".into(),"c) Later part.\nA. Choice one\nB. Choice two".into()],
-                image:Some(DocImage {bytes,width_px:100,height_px:40}),space_after:vec![1,2,3],..Default::default() }],..Default::default() }
+                image:Some(DocImage {bytes,width_px:100,height_px:40,worksheet_alt:None}),space_after:vec![1,2,3],..Default::default() }],..Default::default() }
     }
     #[test]
     fn part_marker_splits_all_entries_and_keeps_each_part_work_space_after_its_content() {
@@ -5802,7 +5848,7 @@ mod docx_attachment_tests {
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(120, 80, image::Rgb([20, 20, 20])))
             .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
-        DocImage { bytes, width_px: 120, height_px: 80 }
+        DocImage { bytes, width_px: 120, height_px: 80, worksheet_alt: None }
     }
     fn xml(bytes: &[u8]) -> String {
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
@@ -5900,7 +5946,7 @@ mod docx_attachment_tests {
             let q = bank.questions.iter().find(|q| q.id == item.question_id).unwrap();
             assert!(matches!(&q.kind, crate::model::Kind::Short { sample } if sample.is_empty()));
             assert!(item.section.is_none() && item.part_work.is_empty());
-            let image = q.image.as_ref().map(|im| DocImage { bytes: std::fs::read(store.join(&im.file)).unwrap(), width_px: im.width, height_px: im.height });
+            let image = q.image.as_ref().map(|im| DocImage { bytes: std::fs::read(store.join(&im.file)).unwrap(), width_px: im.width, height_px: im.height, worksheet_alt: None });
             questions.push(DocQ { number: i as u32 + 1, text: vec![q.stem.clone()], points: q.points, image, rule_lines: 3, work_lines: item.work_lines, ..Default::default() });
         }
         let d = ExamDoc { title: exam.title.clone().unwrap_or_else(|| exam.name.clone()), header_line: exam.header.clone(), heading_pt: exam.heading_pt,
@@ -5933,7 +5979,7 @@ mod choice_picture_tests {
         let im = image::RgbImage::from_fn(w, h, |x, _| image::Rgb([(x % 255) as u8, 90, 160]));
         let mut out = std::io::Cursor::new(Vec::new());
         image::DynamicImage::ImageRgb8(im).write_to(&mut out, image::ImageFormat::Png).unwrap();
-        DocImage { bytes: out.into_inner(), width_px: w, height_px: h }
+        DocImage { bytes: out.into_inner(), width_px: w, height_px: h, worksheet_alt: None }
     }
 
     fn doc(images: Vec<Option<DocImage>>) -> ExamDoc {
@@ -5950,6 +5996,24 @@ mod choice_picture_tests {
 
     fn count(hay: &[u8], needle: &[u8]) -> usize {
         hay.windows(needle.len()).filter(|w| *w == needle).count()
+    }
+
+    #[test]
+    fn only_worksheet_choice_drawings_receive_public_descriptions() {
+        let mut im = png(16, 8);
+        im.worksheet_alt = Some(crate::model::WorksheetPicture { description: "Public & visible".into(), answer_spaces: 0 });
+        let mut d = doc(vec![Some(im), Some(png(16, 8))]);
+        d.questions[0].key_text = "KEY_ONLY".into();
+        for worksheet in [false, true] {
+            d.questions[0].worksheet = worksheet;
+            let mut archive = zip::ZipArchive::new(std::io::Cursor::new(render_docx(&d).unwrap())).unwrap();
+            let mut xml = String::new();
+            archive.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
+            assert_eq!(xml.matches("Public &amp; visible").count(), usize::from(worksheet));
+            assert_eq!(xml.matches(" descr=").count(), 2 * usize::from(worksheet));
+            assert_eq!(xml.matches(r#"descr="Figure""#).count(), usize::from(worksheet));
+            assert!(!xml.contains("KEY_ONLY"));
+        }
     }
 
     #[test]
@@ -6035,7 +6099,7 @@ mod choice_picture_tests {
 
     #[test]
     fn docx_undecodable_choice_picture_prints_a_placeholder() {
-        let d = doc(vec![Some(DocImage { bytes: b"not a picture".to_vec(), width_px: 10, height_px: 10 }), None]);
+        let d = doc(vec![Some(DocImage { bytes: b"not a picture".to_vec(), width_px: 10, height_px: 10, worksheet_alt: None }), None]);
         let (xml, media) = document_xml(&d);
         assert!(media.is_empty());
         assert!(xml.contains("[picture]"));

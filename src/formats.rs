@@ -1918,7 +1918,7 @@ fn node_alt(node: &serde_json::Value) -> &str {
 }
 
 fn picture_text(alt: &str) -> String {
-    if alt.is_empty() { "[picture]".to_string() } else { format!("[picture: {alt}]") }
+    crate::bankops::picture_marker(alt)
 }
 
 /// One node's inline text: text, hard breaks, `___` blanks (each collects its answer),
@@ -3092,7 +3092,7 @@ fn set_choice_picture(a: &mut Answer, img: crate::model::ImageRef) {
 fn store_image(bytes: &[u8]) -> Result<crate::model::ImageRef, String> {
     #[cfg(test)]
     {
-        Ok(crate::model::ImageRef { file: format!("media/unit-test-{}.png", bytes.len()), width: 1, height: 1 })
+        Ok(crate::model::ImageRef { file: format!("media/unit-test-{}.png", bytes.len()), width: 1, height: 1, worksheet_alt: None })
     }
     #[cfg(not(test))]
     {
@@ -6873,7 +6873,7 @@ mod choice_picture_import_tests {
     fn bank_json_round_trips_choice_pictures() {
         let mut q = make_question(
             "Pick".into(),
-            Kind::Mc { answers: vec![Answer { image: Some(crate::model::ImageRef { file: "media/p.png".into(), width: 3, height: 2 }), correct: true, ..Default::default() }, Answer::new("No", false)] },
+            Kind::Mc { answers: vec![Answer { image: Some(crate::model::ImageRef { file: "media/p.png".into(), width: 3, height: 2, worksheet_alt: None }), correct: true, ..Default::default() }, Answer::new("No", false)] },
         );
         q.id = "x".into();
         let bank = crate::model::QuestionBank { id: "b".into(), name: "B".into(), questions: vec![q], created: 1, modified: 1, details: Default::default() };

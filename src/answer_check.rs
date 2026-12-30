@@ -702,7 +702,7 @@ mod tests {
     fn a_question_that_needs_its_picture_is_skipped_and_parts_are_checked_one_by_one() {
         let mut b = bank();
         b.push(q("Name the shape.", Kind::Short { sample: "circle".into() }));
-        b[4].image = Some(crate::model::ImageRef { file: "x.png".into(), width: 1, height: 1 });
+        b[4].image = Some(crate::model::ImageRef { file: "x.png".into(), width: 1, height: 1, worksheet_alt: None });
         b.push(q("Ball dropped.", Kind::Multipart { parts: vec![crate::model::Part { stem: "a. speed after 3 s".into(), kind: PartKind::Short { sample: "30 m/s".into() } }] }));
         assert_eq!(skipped(&b), vec![5]);
         let its = items(&b);

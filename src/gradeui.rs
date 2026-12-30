@@ -1698,7 +1698,7 @@ mod grade_tests {
     /// Choices that are only pictures have no words: the student's letter picks one.
     #[test]
     fn grade_mc_picture_choices_by_letter() {
-        let pic = |correct: bool| crate::model::Answer { correct, image: Some(crate::model::ImageRef { file: "media/p.png".into(), width: 10, height: 10 }), ..Default::default() };
+        let pic = |correct: bool| crate::model::Answer { correct, image: Some(crate::model::ImageRef { file: "media/p.png".into(), width: 10, height: 10, worksheet_alt: None }), ..Default::default() };
         let answers = vec![pic(false), pic(true), pic(false), crate::model::Answer::new("None of these", false)];
         assert_eq!(grade_mc_answer(&answers, "B"), (true, 1.0));
         assert_eq!(grade_mc_answer(&answers, "b."), (true, 1.0));

@@ -4501,7 +4501,7 @@ mod tests {
         q.stem = "Look:\n[picture: Lewis structure]\nBONDING: ___".into();
         assert!(stem_picture_open(&q));
         assert_eq!(crate::bankops::pictures_needed(&q), 1);
-        attach_picture(&mut q, model::ImageRef { file: "media/x.png".into(), width: 50, height: 50 });
+        attach_picture(&mut q, model::ImageRef { file: "media/x.png".into(), width: 50, height: 50, worksheet_alt: None });
         assert!(!stem_picture_open(&q));
         assert_eq!(crate::bankops::pictures_needed(&q), 0);
     }
@@ -4682,7 +4682,7 @@ mod tests {
         ];
         let slots = picture_slots(&qs);
         assert_eq!(slots.len(), 4);
-        let img = model::ImageRef { file: "media/x.png".into(), width: 2, height: 2 };
+        let img = model::ImageRef { file: "media/x.png".into(), width: 2, height: 2, worksheet_alt: None };
         let pics: std::collections::HashMap<usize, model::ImageRef> = [(0, img.clone())].into_iter().collect();
         // describe both stem markers of question 2 and the part's key; slot 0 gets a picture
         let described: HashSet<usize> = [0, 1, 2, 3].into_iter().collect();

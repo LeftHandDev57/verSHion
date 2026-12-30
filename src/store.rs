@@ -273,7 +273,7 @@ pub(crate) fn put_prepared_image_in(backend: &dyn Backend, img: &PreparedImage) 
     if !backend.exists(&file) {
         backend.write(&file, &img.bytes)?;
     }
-    Ok(crate::model::ImageRef { file, width: img.width, height: img.height })
+    Ok(crate::model::ImageRef { file, width: img.width, height: img.height, worksheet_alt: None })
 }
 
 /// Puts back a picture from a bank file under the name it had there (`media/<sha256><ext>` of
@@ -984,7 +984,7 @@ mod image_tests {
     }
 
     fn img(file: &str) -> crate::model::ImageRef {
-        crate::model::ImageRef { file: file.into(), width: 3, height: 2 }
+        crate::model::ImageRef { file: file.into(), width: 3, height: 2, worksheet_alt: None }
     }
 
     #[test]

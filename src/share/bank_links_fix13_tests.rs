@@ -618,7 +618,7 @@ fn c87_m1_keep_both_is_offered_where_a_picture_differs_too() {
     use super::circle_links::circle_theirs;
     use super::merge::build_plan;
     let (mut bank, link) = linked(&[(QA, "One")]);
-    bank.questions[0].image = Some(crate::model::ImageRef { file: "media/abc.webp".into(), width: 2, height: 2 });
+    bank.questions[0].image = Some(crate::model::ImageRef { file: "media/abc.webp".into(), width: 2, height: 2, worksheet_alt: None });
     bank.questions[0].difficulty = Some(Difficulty::Low);
     let mut t = circle_theirs(&payload(&[(QA, "One")]), NOW);
     t[0].q.difficulty = Some(Difficulty::High);

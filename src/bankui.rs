@@ -5548,7 +5548,7 @@ mod picture_choice_card_tests {
     use crate::qedit::pic_test::{solid, Drawn};
 
     fn pic(file: &str, text: &str, correct: bool) -> Answer {
-        Answer { text: text.into(), correct, image: Some(ImageRef { file: file.into(), width: 160, height: 120 }), ..Answer::default() }
+        Answer { text: text.into(), correct, image: Some(ImageRef { file: file.into(), width: 160, height: 120, worksheet_alt: None }), ..Answer::default() }
     }
 
     fn question(kind: Kind) -> Question {

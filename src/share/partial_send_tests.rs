@@ -48,6 +48,32 @@ fn case() -> Case {
     Case { bank, link, base }
 }
 
+#[test]
+fn worksheet_picture_fields_stay_in_the_local_store_on_every_send() {
+    let mut c = case();
+    let img = ImageRef {
+        file: format!("media/{}.png", "e".repeat(64)), width: 20, height: 30,
+        worksheet_alt: Some(crate::model::WorksheetPicture { description: "LOCAL_DESCRIPTION".into(), answer_spaces: 2 }),
+    };
+    let q = &mut c.bank.questions[0];
+    q.image = Some(img.clone());
+    let Kind::Mc { answers } = &mut q.kind else { unreachable!() };
+    answers[0].image = Some(img.clone());
+    let id = q.id.clone();
+    let src = super::publish::ShareSource::from_bank(&c.bank).unwrap();
+    let sent = [
+        src.payload(2),
+        super::circle_links::payload_of(&c.link, &c.bank).unwrap(),
+        compose_partial(&c.link, &c.bank, &c.base, &set(&[&id]), &set(&[&id])).unwrap(),
+    ];
+    for bytes in sent {
+        let body = String::from_utf8(bytes).unwrap();
+        assert!(!body.contains("worksheet_alt") && !body.contains("LOCAL_DESCRIPTION"));
+        assert_eq!(body.matches(&img.file).count(), 2);
+    }
+    assert!(serde_json::to_string(&src.bank().unwrap()).unwrap().contains("LOCAL_DESCRIPTION"));
+}
+
 /// The local id the bank has for a circle question.
 fn local_of(link: &CircleLink, qid: &str) -> String {
     link.qids.iter().find(|q| q.qid == qid).unwrap().local.clone()
@@ -494,7 +520,7 @@ fn a_changed_picture_lists_the_question() {
     let base_qs = vec![qfull(QA, "A"), qfull(QB, "B")];
     let (mut bank, link) = linked_from(base_qs, false);
     let a = bank.questions[0].id.clone();
-    let same_pic = ImageRef { file: "media/aaaa.png".into(), width: 4, height: 3 };
+    let same_pic = ImageRef { file: "media/aaaa.png".into(), width: 4, height: 3, worksheet_alt: None };
     let mut base_a = qfull(QA, "A");
     base_a["image"] = json!({"file": "media/aaaa.png", "width": 4, "height": 3});
     let base = body_of(vec![base_a, qfull(QB, "B")]);
@@ -931,7 +957,7 @@ fn reencoded() -> (QuestionBank, CircleLink, Vec<u8>, String, String) {
     base_q["image"] = json!({ "file": format!("media/{circle_sha}.png"), "width": 1, "height": 1 });
     let base = body_of(vec![base_q.clone()]);
     let (mut bank, mut link) = linked_from(vec![base_q], false);
-    bank.questions[0].image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1 });
+    bank.questions[0].image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1, worksheet_alt: None });
     // the link records the pair the fetch wrote: this store's WebP, the circle's sha
     let id = bank.questions[0].id.clone();
     let b = link.base.iter_mut().find(|b| b.local_id == id).unwrap();
@@ -969,7 +995,7 @@ fn a_fetched_reencoded_picture_is_sent_as_the_bases_picture() {
 fn a_genuine_picture_change_is_still_a_change_and_is_sent_as_ours() {
     let (mut bank, link, base, _, _) = reencoded();
     let other = format!("media/{}.webp", format!("{:064x}", 0xc3u8));
-    bank.questions[0].image = Some(ImageRef { file: other.clone(), width: 1, height: 1 });
+    bank.questions[0].image = Some(ImageRef { file: other.clone(), width: 1, height: 1, worksheet_alt: None });
     let changed = changes_against_body(&link, &bank, &base).expect("the change list").changed;
     assert!(changed.contains(&bank.questions[0].id), "a different local picture is a change");
     let composed = compose_partial_parts(&link, &bank, &base, &changed, &changed).expect("the composed payload");
@@ -1028,7 +1054,7 @@ fn a_sent_substituted_picture_on_a_bounded_link_keeps_its_circle_name() {
         q.id = format!("local-{i}");
         // this store keeps the fetched PNG as WebP under its own hash
         if i == 0 {
-            q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1 });
+            q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1, worksheet_alt: None });
         }
         base_records.push(super::merge::base_of(&q, &qid, "fp", (i == 0).then(|| circle_sha.clone())));
         base_qs.push(qv);
@@ -1111,7 +1137,7 @@ fn a_bounded_link_names_a_fetched_reencoded_picture() {
         let q: Question = serde_json::from_value(q).unwrap();
         if i == 0 {
             let mut q = q.clone();
-            q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1 });
+            q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1, worksheet_alt: None });
             base.push(super::merge::base_of(&q, &qid, "fp", Some(circle_sha.clone())));
             questions.push(q);
         } else {

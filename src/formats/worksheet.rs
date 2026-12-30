@@ -125,6 +125,8 @@ fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<()
 }
 
 pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, String> {
+    let hidden = "The worksheet has hidden content. Remove it in MyOpenSTEM before exporting this worksheet.";
+    if is_hidden(package) { return Err(hidden.into()); }
     let mut questions = Vec::new();
     let mut lookup = HashMap::new();
     let mut name = "";
@@ -134,6 +136,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             .ok_or("A worksheet bank has no ID. Export the worksheet again from MyOpenSTEM.")?;
         let record = &entry["record"];
         let bank = &record["bank"];
+        if [entry, record, bank].into_iter().any(is_hidden) { return Err(hidden.into()); }
         if name.is_empty() {
             name = field_str(bank, "name").unwrap_or("");
         }
@@ -142,12 +145,15 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
         }
         let mut media = HashMap::new();
         for m in arr(record, "media") {
+            if is_hidden(m) { return Err(hidden.into()); }
             let id = field_str(m, "id").filter(|s| !s.is_empty())
                 .ok_or("A worksheet picture has no ID. Reinsert it in MyOpenSTEM and export again.")?;
             if media.insert(id, m).is_some() {
                 return Err("Two pictures have the same ID. Replace the duplicate in MyOpenSTEM and export again.".into());
             }
         }
+        let own = field_str(&record["generator"], "name") == Some("MyOpenSTEM")
+            && field_str(&record["generator"], "version") == Some("3");
         let first_picture = pictures.len();
         for raw in arr(bank, "questions") {
             let n = questions.len() + 1;
@@ -157,9 +163,19 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             }
             // Use the native question mapper, but defer pictures until every position
             // and every picture slot has been checked. Never skip a broken question.
-            let (id, mut q) = tp_question(raw, &HashMap::new()).map_err(|_| {
+            let mut source = raw.clone();
+            prepare_content(&mut source, n)?;
+            if own { refresh_choice_hint(&mut source); }
+            let (id, mut q) = tp_question(&source, &HashMap::new()).map_err(|_| {
                 format!("Question {n} is incomplete or unsupported. Check its prompt and answer in MyOpenSTEM and export again.")
             })?;
+            // A pictured option still has a placeholder at this point. An
+            // empty option has neither printable text nor a picture.
+            if let Kind::Mc { answers } = &q.kind
+                && let Some(i) = answers.iter().position(|a| a.text.trim().is_empty())
+            {
+                return Err(format!("Question {n} has an empty choice {}. Add text or a picture in MyOpenSTEM and export again.", i + 1));
+            }
             if let Some(points) = raw.get("points") {
                 q.points = Some(score(points, n)?);
             }
@@ -170,7 +186,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             if lookup.insert((bank_id, id), (q.id.clone(), order)).is_some() {
                 return Err(format!("Question {n} repeats a question ID. Give each item its own ID in MyOpenSTEM and export again."));
             }
-            collect_pictures(raw, &media, n, &mut pictures)?;
+            collect_pictures(raw, &media, n, own, &mut pictures)?;
             questions.push(q);
         }
         let used: HashSet<_> = pictures[first_picture..].iter().filter_map(|p| field_str(p.media, "id")).collect();
@@ -180,12 +196,16 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
     }
     let mut exams = Vec::new();
     for exam in arr(package, "exams") {
+        if is_hidden(exam) { return Err(hidden.into()); }
         let title = field_str(exam, "name").filter(|s| !s.trim().is_empty())
             .ok_or("The worksheet needs a title. Name it in MyOpenSTEM and export again.")?;
         let mut items = Vec::new();
         for (i, pos) in arr(exam, "positions").iter().enumerate() {
             let n = i + 1;
             let reference = &pos["question"];
+            if is_hidden(pos) || is_hidden(reference) {
+                return Err(format!("Question {n} is hidden on this worksheet. Remove it in MyOpenSTEM and export again."));
+            }
             let key = (field_str(reference, "bank").unwrap_or(""), field_str(reference, "question").unwrap_or("").to_string());
             let (qid, order) = lookup.get(&key).ok_or_else(|| {
                 format!("Question {n} is missing from the worksheet bank. Restore it in MyOpenSTEM and export again.")
@@ -210,6 +230,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
 struct Picture<'a> {
     number: usize,
     choice: Option<usize>,
+    alt: Option<model::WorksheetPicture>,
     media: &'a Value,
 }
 
@@ -238,8 +259,65 @@ fn image_count(node: &Value) -> usize {
     }
 }
 
+fn is_hidden(node: &Value) -> bool {
+    node.get("hidden") == Some(&Value::Bool(true)) || node.get("visible") == Some(&Value::Bool(false))
+}
+
+// Arbitrary image metadata can contain instructor notes. Never flatten it
+// into a marker where it could be printed when a media file goes missing.
+fn prepare_content(node: &mut Value, n: usize) -> Result<(), String> {
+    if is_hidden(node) {
+        return Err(format!("Question {n} has hidden content. Remove it in MyOpenSTEM before exporting this worksheet."));
+    }
+    let picture = matches!(node_type(node), "block-image" | "inline-image");
+    match node {
+        Value::Array(a) => for child in a { prepare_content(child, n)?; },
+        Value::Object(o) if picture => { o.remove("alt"); o.remove("caption"); }
+        Value::Object(o) => for child in o.values_mut() { prepare_content(child, n)?; },
+        _ => {}
+    }
+    Ok(())
+}
+
+// A package editor can change the selection mode without updating the
+// generated instruction. Only replace an exact, tagged Studio instruction.
+fn refresh_choice_hint(q: &mut Value) {
+    if node_type(q) != "multiple-choice" { return; }
+    let multiple = q["allowMultiple"] == true
+        || arr(q, "choices").iter().filter(|c| c["correct"] == true).take(2).count() > 1;
+    let Some(blocks) = q.pointer_mut("/stem/content").and_then(Value::as_array_mut) else { return };
+    for block in blocks {
+        if node_type(block) != "paragraph" || block["worksheetChoiceHint"] != true { continue; }
+        let [run] = arr(block, "content") else { continue };
+        if node_type(run) == "text" && run["marks"] == serde_json::json!(["italic"])
+            && matches!(field_str(run, "text"), Some("Circle one." | "Circle all that apply."))
+        {
+            block["content"][0]["text"] = Value::from(if multiple { "Circle all that apply." } else { "Circle one." });
+            break;
+        }
+    }
+}
+
+fn student_picture(node: &Value, own: bool, n: usize) -> Result<Option<model::WorksheetPicture>, String> {
+    if !own { return Ok(None); }
+    let description = field_str(node, "worksheetStudentAlt").map(str::trim).filter(|s| !s.is_empty());
+    let Some(description) = description.filter(|_| node_type(node) == "block-image") else {
+        if node.get("worksheetAnswerSpaces").is_some() {
+            return Err(format!("Question {n} has numbered spaces without a described picture. Describe the picture in MyOpenSTEM and export again."));
+        }
+        return Ok(None);
+    };
+    let answer_spaces = match node.get("worksheetAnswerSpaces") {
+        None => 0,
+        Some(count) => count.as_u64().filter(|v| (1..=100).contains(v)).ok_or_else(|| {
+            format!("Question {n} has invalid picture answer spaces. Set 1 to 100 spaces on the picture in MyOpenSTEM and export again.")
+        })? as u8,
+    };
+    Ok(Some(model::WorksheetPicture { description: description.to_owned(), answer_spaces }))
+}
+
 fn collect_pictures<'a>(
-    raw: &Value, media: &HashMap<&str, &'a Value>, n: usize, pictures: &mut Vec<Picture<'a>>,
+    raw: &Value, media: &HashMap<&str, &'a Value>, n: usize, own: bool, pictures: &mut Vec<Picture<'a>>,
 ) -> Result<(), String> {
     let total = image_count(raw);
     if total == 0 { return Ok(()) }
@@ -259,7 +337,8 @@ fn collect_pictures<'a>(
         let entry = field_str(node, "asset").and_then(|id| media.get(id)).ok_or_else(|| {
             format!("Question {n} is missing the picture for its {location}. Reinsert it in MyOpenSTEM and export again.")
         })?;
-        pictures.push(Picture { number: n, choice, media: entry });
+        let alt = student_picture(node, own, n)?;
+        pictures.push(Picture { number: n, choice, alt, media: entry });
         Ok(())
     };
     collect(&raw["stem"], None)?;
@@ -313,7 +392,8 @@ fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Re
     }
     for pic in pictures {
         let n = pic.number;
-        let img = stored[field_str(pic.media, "id").unwrap_or_default()].clone();
+        let mut img = stored[field_str(pic.media, "id").unwrap_or_default()].clone();
+        img.worksheet_alt = pic.alt;
         let q = &mut questions[n - 1];
         if let Some(i) = pic.choice {
             let Kind::Mc { answers } = &mut q.kind else { unreachable!() };
@@ -329,6 +409,57 @@ fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Re
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_studio_student_fields_can_describe_a_worksheet_picture() {
+        let mut node = json!({"type":"block-image", "alt":"RAW", "caption":"CAPTION"});
+        assert!(student_picture(&node, true, 1).unwrap().is_none());
+        node["worksheetStudentAlt"] = json!("Student description");
+        assert!(student_picture(&node, false, 1).unwrap().is_none());
+        assert_eq!(student_picture(&node, true, 1).unwrap().unwrap().description, "Student description");
+        for invalid in [json!(0), json!(101), json!("2"), json!(2.5), json!(true)] {
+            node["worksheetAnswerSpaces"] = invalid;
+            assert!(student_picture(&node, true, 1).is_err());
+        }
+        node["worksheetAnswerSpaces"] = json!(100);
+        assert_eq!(student_picture(&node, true, 1).unwrap().unwrap().answer_spaces, 100);
+        node["worksheetStudentAlt"] = json!(" ");
+        assert!(student_picture(&node, true, 1).is_err());
+        assert!(student_picture(&node, false, 1).unwrap().is_none());
+        node["worksheetStudentAlt"] = json!("Student description");
+        node["type"] = json!("inline-image");
+        assert!(student_picture(&node, true, 1).is_err());
+        node.as_object_mut().unwrap().remove("worksheetAnswerSpaces");
+        assert!(student_picture(&node, true, 1).unwrap().is_none());
+        prepare_content(&mut node, 1).unwrap();
+        assert!(node.get("alt").is_none() && node.get("caption").is_none());
+    }
+
+    #[test]
+    fn worksheet_hidden_nodes_are_rejected_and_only_stock_choice_hints_change() {
+        for path in ["", "/stem", "/stem/content/0", "/choices/0", "/choices/0/content"] {
+            for (field, value) in [("hidden", true), ("visible", false)] {
+                let mut q = json!({"stem":{"content":[{"type":"paragraph"}]}, "choices":[{"content":{}}]});
+                q.pointer_mut(path).unwrap()[field] = json!(value);
+                assert!(prepare_content(&mut q, 7).unwrap_err().contains("Question 7"));
+            }
+        }
+        let mut q = json!({"type":"multiple-choice","allowMultiple":true,"choices":[],
+            "stem":{"content":[{"type":"paragraph","worksheetChoiceHint":true,
+                "content":[{"type":"text","marks":["italic"],"text":"Circle one."}]}]}});
+        let text = "/stem/content/0/content/0/text";
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "Circle all that apply.");
+        q["allowMultiple"] = json!(false);
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "Circle one.");
+        q["choices"] = json!([{"correct":true},{"correct":true}]);
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "Circle all that apply.");
+        *q.pointer_mut(text).unwrap() = json!("My own instruction.");
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "My own instruction.");
+    }
 
     fn worksheet() -> Value {
         let q = |id: &str, points: f64| json!({
@@ -347,6 +478,20 @@ mod tests {
 
     fn read(v: &Value) -> Result<ImportDoc, String> {
         crate::formats::detect_and_parse(&serde_json::to_vec(v).unwrap(), "layout.parrot.json")
+    }
+
+    #[test]
+    fn hidden_placements_and_containers_cannot_be_printed_as_visible() {
+        for path in ["", "/questionBanks/0", "/questionBanks/0/record", "/questionBanks/0/record/bank",
+                     "/exams/0", "/exams/0/positions/1", "/exams/0/positions/1/question"] {
+            for (key, flag) in [("hidden", true), ("visible", false)] {
+                let mut v = worksheet();
+                v.pointer_mut(path).unwrap()[key] = json!(flag);
+                assert!(read(&v).err().unwrap().contains("hidden"), "{path}");
+                v.pointer_mut(path).unwrap()[key] = json!(!flag);
+                assert!(read(&v).is_ok(), "{path}");
+            }
+        }
     }
 
     #[test]
@@ -495,6 +640,19 @@ mod tests {
             v["questionBanks"][0]["record"]["bank"]["questions"][1]["points"] = invalid;
             assert!(read(&v).unwrap_err().contains("0 to 9998"));
         }
+    }
+
+    #[test]
+    fn empty_worksheet_choice_is_reported_before_it_can_be_printed() {
+        let mut v = worksheet();
+        let q = &mut v["questionBanks"][0]["record"]["bank"]["questions"][1];
+        q["type"] = json!("multiple-choice");
+        q["choices"] = json!([
+            {"content":q["stem"],"correct":true},
+            {"content":{"type":"document","content":[]},"correct":false}
+        ]);
+        let msg = read(&v).unwrap_err();
+        assert!(msg.contains("Question 2") && msg.contains("empty choice 2"));
     }
 
     #[test]

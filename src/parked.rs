@@ -96,7 +96,7 @@ mod tests {
             points: None,
             difficulty: None,
             topics: vec![],
-            image: Some(ImageRef { file: "media/abc.png".into(), width: 4, height: 3 }),
+            image: Some(ImageRef { file: "media/abc.png".into(), width: 4, height: 3, worksheet_alt: None }),
             explanation: None,
             figure: None,
             created: 1,

@@ -2874,7 +2874,7 @@ pub(crate) mod tests {
         let part = |s: &str| Part { stem: s.into(), kind: PartKind::Short { sample: String::new() } };
         let mut prev = page_of(vec![page_question("Use the table.", Kind::Multipart { parts: vec![part("a"), part("b")] })], vec![saved(0, "4", Some(4), "saved", 0)]);
         let mut cont = page_question("", Kind::Multipart { parts: vec![part("c")] });
-        cont.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1 });
+        cont.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1, worksheet_alt: None });
         let mut next = page_of(vec![cont], vec![saved(0, "continued", None, "saved_continued", 0)]);
         next.figure_runs.push(figure_run(0));
         assert!(join_page_break(&mut prev, &mut next, 1));

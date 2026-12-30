@@ -7,17 +7,25 @@ use sha2::Digest;
 use std::io::{Cursor, Read};
 use vershion::{App, examui, formats, model, store};
 
+const DESCRIPTION: &str = r#"A bar on [3, 7] and a tick. "A" < "B" & δ."#;
+
+const OPTION_DESCRIPTION: &str = r#"A point in (3, 7] on the number line. "B" & δ."#;
+
 fn fixture() -> Value {
     let mut png = Cursor::new(Vec::new());
     image::RgbImage::from_pixel(32, 12, image::Rgb([18, 131, 127]))
         .write_to(&mut png, image::ImageFormat::Png).unwrap();
     let id = format!("sha256:{:x}", sha2::Sha256::digest(png.get_ref()));
     let bytes = base64::engine::general_purpose::STANDARD.encode(png.get_ref());
-    let pic = json!({"type":"block-image","asset":id});
+    let mut pic = json!({"type":"block-image","asset":id,"alt":"PRIVATE_ALT","caption":"CAPTION_ONLY",
+        "worksheetStudentAlt":DESCRIPTION,"worksheetAnswerSpaces":2});
     let doc = |text: &str| json!({"type":"document","content":[
         {"type":"paragraph","content":[{"type":"text","text":text}]}]});
     let mut with_image = doc("Picture");
     with_image["content"].as_array_mut().unwrap().push(pic.clone());
+    with_image["content"].as_array_mut().unwrap().push(doc("After the graph")["content"][0].clone());
+    pic["worksheetAnswerSpaces"] = json!(3);
+    pic["worksheetStudentAlt"] = json!(OPTION_DESCRIPTION);
     let qs = json!([
         {"id":"a","type":"short-answer","points":0,"stem":with_image,"suggestedAnswer":doc("KEY_ONLY")},
         {"id":"b","type":"multiple-choice","points":2.75,"stem":doc("Choice"),"choices":[
@@ -28,7 +36,7 @@ fn fixture() -> Value {
         "question":{"bank":"sheet","question":id}, "workLines":lines, "space":space, "pageBreak":true
     });
     json!({"format":"test-parrot/package","formatVersion":"0.1.0","generator":{"name":"MyOpenSTEM","version":"3"},
-        "questionBanks":[{"id":"sheet","record":{"format":"test-parrot/question-bank","formatVersion":"0.10.0",
+        "questionBanks":[{"id":"sheet","record":{"generator":{"name":"MyOpenSTEM","version":"3"},"format":"test-parrot/question-bank","formatVersion":"0.10.0",
             "bank":{"name":"Synthetic","questions":qs},"media":[{"id":id,"mimeType":"image/png","data":bytes}]}}],
         "exams":[{"format":"test-parrot/exam","formatVersion":"0.5.0","name":"Synthetic","positions":[
             pos("b",0,"blank"),pos("a",4,"lines"),pos("b",3,"grid")]}]})
@@ -61,6 +69,15 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     let media = root.path().join("media");
     assert!(!media.exists() || media.read_dir().unwrap().next().is_none());
 
+    let mut legacy = file.clone();
+    let rec = &mut legacy["questionBanks"][0]["record"];
+    rec.as_object_mut().unwrap().remove("generator");
+    let old = formats::detect_and_parse(&serde_json::to_vec(&legacy).unwrap(), "old.parrot.json").unwrap();
+    assert!(old.questions[0].image.as_ref().unwrap().worksheet_alt.is_none());
+    assert!(!old.questions[0].stem.contains("PRIVATE_ALT"));
+    let model::Kind::Mc { answers } = &old.questions[1].kind else { panic!() };
+    assert!(answers[1].image.as_ref().unwrap().worksheet_alt.is_none());
+    assert!(answers[1].text.is_empty());
     let bytes = serde_json::to_vec(&file).unwrap();
     let parsed = formats::detect_and_parse(&bytes, "test.parrot.json").unwrap();
     let bank = app.finish_import(parsed, "test.parrot.json", "file", None);
@@ -76,6 +93,8 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert_eq!((q(0).points, q(1).points), (Some(2.75), Some(0.0)));
     let model::Kind::Mc { answers } = &q(0).kind else { panic!() };
     assert!(answers[1].correct && answers.iter().all(|a| a.locked));
+    assert_eq!(vershion::layout::split_at_picture(&q(1).stem), Some(("Picture".into(), "After the graph".into())));
+    assert!(answers[1].text.is_empty(), "a picture description must not become choice text");
     let picture = q(1).image.as_ref().unwrap();
     assert_eq!(answers[1].image.as_ref().unwrap().file, picture.file);
     assert!(store::media_exists(picture));
@@ -101,6 +120,18 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert!(student.find("Choice").unwrap() < student.find("Picture</w:t>").unwrap());
     assert!(student.contains("0 points") && student.contains("2.75 points") && student.contains("5.5 points"));
     assert!(key.contains("KEY_ONLY") && !student.contains("KEY_ONLY"));
+    assert!(!student.contains("PRIVATE_ALT") && !student.contains("CAPTION_ONLY"));
+    assert_eq!(student.matches("For keyboard entry, choice B").count(), 2);
+    assert_eq!(student.matches("For keyboard entry, picture 1").count(), 1);
+    assert_eq!(student.matches("3. __________").count(), 2);
+    assert!(student.contains("1. __________") && student.contains("2. __________"));
+    assert!(!key.contains("For keyboard entry"));
+    let doc = roxmltree::Document::parse(&student).unwrap();
+    let body = doc.descendants().filter(|node| node.is_text()).filter_map(|node| node.text()).collect::<String>();
+    assert!(body.contains("After the graph") && !body.contains("and a tick") && !body.contains("on the number line"));
+    let descriptions = doc.descendants().filter(|n| n.tag_name().name() == "docPr")
+        .map(|n| n.attribute("descr")).collect::<Vec<_>>();
+    assert_eq!(descriptions, [Some(OPTION_DESCRIPTION), Some(DESCRIPTION), Some(OPTION_DESCRIPTION)]);
     assert_eq!(student.matches("<w:pageBreakBefore/>").count(), 2);
     assert_eq!(student.matches("<w:drawing>").count(), 3);
     assert_eq!(student.matches(r#"<w:trHeight w:val="461" w:hRule="exact"/>"#).count(), 4);

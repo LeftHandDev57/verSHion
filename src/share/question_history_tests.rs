@@ -666,7 +666,7 @@ struct Pics(Mutex<usize>);
 impl ImageSink for Pics {
     fn put(&self, bytes: &[u8]) -> Result<ImageRef, String> {
         *self.0.lock().unwrap() += 1;
-        Ok(ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2 })
+        Ok(ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2, worksheet_alt: None })
     }
 }
 
@@ -701,7 +701,7 @@ fn d2_a_restored_picture_is_fetched_by_its_hash_and_never_half_written() {
     assert_eq!(done.local_id, a);
     // a copy that already has that picture needs no fetch
     let mut b2 = vec![bank.clone()];
-    b2[0].questions[0].image = Some(ImageRef { file: format!("media/{sha}.webp"), width: 2, height: 2 });
+    b2[0].questions[0].image = Some(ImageRef { file: format!("media/{sha}.webp"), width: 2, height: 2, worksheet_alt: None });
     b2[0].questions[0].stem = "Edited".into();
     assert!(restore_question(&mut b2, &ask(&link, Some(&a), QA, &pic_body), &sink, &ok, NOW + 1000).is_ok());
     assert_eq!(b2[0].questions[0].image.as_ref().map(|i| i.file.clone()), Some(format!("media/{sha}.webp")));
@@ -1224,7 +1224,7 @@ fn d2i_a_circle_picture_the_store_keeps_as_webp_is_the_same_picture() {
     let nine = body(9, &[q.clone()], false);
     let mut theirs = circle_theirs(&payload(&[q]), NOW);
     for t in &mut theirs {
-        t.q.image = Some(ImageRef { file: local_file.clone(), width: 3, height: 2 });
+        t.q.image = Some(ImageRef { file: local_file.clone(), width: 3, height: 2, worksheet_alt: None });
     }
     let bank = QuestionBank { id: LOCAL.into(), name: "Cells".into(), questions: theirs.iter().map(|t| t.q.clone()).collect(), created: NOW / 1000, modified: NOW / 1000, details: Default::default() };
     let head = BankHead { id: BID.into(), title: "Cells".into(), license: "CC-BY-4.0".into(), version: 9, version_id: format!("{:032x}", 9), committed_at: NOW - DAY, ..BankHead::default() };
@@ -1323,7 +1323,7 @@ fn d2m_a_picture_fetch_does_not_skip_the_not_countable_guard() {
     let mut banks = vec![bank];
     let before = json_of(&banks);
     let sink = LogRestore { log: Arc::default(), copy: Mutex::new(None) };
-    let picture = ImageRef { file: file.clone(), width: 3, height: 2 };
+    let picture = ImageRef { file: file.clone(), width: 3, height: 2, worksheet_alt: None };
     let store = move || Ok(picture.clone());
     let with = RestoreAsk { store_picture: Some(&store), ..ask(&link, Some(&a), QA, &b) };
     let r = restore_question(&mut banks, &with, &sink, &|_: &[QuestionBank]| Ok(()), NOW + 100_000);
@@ -1386,7 +1386,7 @@ fn d2m_a_picture_a_restore_stored_under_its_own_name_compares_as_the_same_pictur
     let mut banks = vec![bank];
     let sink = LogRestore { log: Arc::default(), copy: Mutex::new(None) };
     let (p2f, p2w, p2h) = (stored_file.clone(), prepared.width, prepared.height);
-    let store = move || -> Result<ImageRef, String> { Ok(ImageRef { file: p2f.clone(), width: p2w, height: p2h }) };
+    let store = move || -> Result<ImageRef, String> { Ok(ImageRef { file: p2f.clone(), width: p2w, height: p2h, worksheet_alt: None }) };
     let with = RestoreAsk { link: &link, local_id: Some(&a), qid: QA, body: &six, picture: None, store_picture: Some(&store), removed_in_circle: false };
     let done = restore_question(&mut banks, &with, &sink, &|_| Ok(()), NOW + 1000).unwrap();
     assert_eq!(done.version, 6);
@@ -1566,7 +1566,7 @@ fn d2n_an_unpaired_restore_compares_as_the_same_picture() {
     let (mut bank, mut link) = linked_with(&v9q);
     let a = local_of(&link, QA);
     link.base.iter_mut().find(|b| b.local_id == a).unwrap().local_image = Some(stored_file.clone());
-    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: stored_file.clone(), width: prepared.width, height: prepared.height });
+    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: stored_file.clone(), width: prepared.width, height: prepared.height, worksheet_alt: None });
     link.mark_bank(&bank);
     // version 6 has QA with the SAME circle picture
     let mut q6 = mc(QA, "Question A as of version 6", 2.0);
@@ -1639,7 +1639,7 @@ fn d2o_picture_records_kept_below_the_cap_still_compare() {
     let six = body(6, &v6q, false);
     let sink = LogRestore { log: Arc::default(), copy: Mutex::new(None) };
     for i in 0..n {
-        let pic = ImageRef { file: stored(i), width: 3, height: 2 };
+        let pic = ImageRef { file: stored(i), width: 3, height: 2, worksheet_alt: None };
         let with = RestoreAsk { link: &link, local_id: Some(&locals[i]), qid: &qid(i), body: &six, picture: Some(pic), store_picture: None, removed_in_circle: true };
         let done = restore_question(&mut banks, &with, &sink, &|_| Ok(()), NOW + 1000 + i as i64).unwrap();
         link = done.link.clone().unwrap_or(link);
@@ -1709,7 +1709,7 @@ fn d2o_an_unpaired_restore_that_stores_the_picture_compares_as_the_same() {
     let mut banks = vec![bank];
     let sink = LogRestore { log: Arc::default(), copy: Mutex::new(None) };
     let (f, w, h) = (stored_file.clone(), prepared.width, prepared.height);
-    let store = move || -> Result<ImageRef, String> { Ok(ImageRef { file: f.clone(), width: w, height: h }) };
+    let store = move || -> Result<ImageRef, String> { Ok(ImageRef { file: f.clone(), width: w, height: h, worksheet_alt: None }) };
     // the circle removed QA: the restore brings it back new (unpaired) and must store the picture
     let with = RestoreAsk { link: &link, local_id: Some(&a), qid: QA, body: &six, picture: None, store_picture: Some(&store), removed_in_circle: true };
     let done = restore_question(&mut banks, &with, &sink, &|_| Ok(()), NOW + 1000).unwrap();
@@ -1772,7 +1772,7 @@ fn d2o_a_partial_send_keeps_a_held_back_restored_pictures_name() {
     let mut banks = vec![bank];
     let sink = LogRestore { log: Arc::default(), copy: Mutex::new(None) };
     let (f, w, h) = (stored_file.clone(), prepared.width, prepared.height);
-    let store = move || -> Result<ImageRef, String> { Ok(ImageRef { file: f.clone(), width: w, height: h }) };
+    let store = move || -> Result<ImageRef, String> { Ok(ImageRef { file: f.clone(), width: w, height: h, worksheet_alt: None }) };
     let with = RestoreAsk { link: &link, local_id: Some(&a), qid: QA, body: &six, picture: None, store_picture: Some(&store), removed_in_circle: false };
     let done = restore_question(&mut banks, &with, &sink, &|_| Ok(()), NOW + 1000).unwrap();
     let kept = done.link.clone().unwrap();
@@ -1818,7 +1818,7 @@ fn d2p_a_merge_keeps_the_picture_record_of_an_unpaired_restore() {
     let a = local_of(&link, QA);
     let file = format!("media/{}.webp", format!("{:064x}", 0x33u8));
     let sha = format!("{:064x}", 0x44u8);
-    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
     link.base.retain(|b| b.local_id != a);
     link.qids.retain(|q| q.local != a);
     link.picture_files.push((file.clone(), sha.clone()));
@@ -1838,7 +1838,7 @@ fn d2p_two_questions_sharing_one_stored_picture_keep_the_held_back_ones_name() {
     let file = format!("media/{}.webp", format!("{:064x}", 0x55u8));
     let sha = format!("{:064x}", 0x66u8);
     for id in [&a, &b] {
-        bank.questions.iter_mut().find(|q| q.id == *id).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+        bank.questions.iter_mut().find(|q| q.id == *id).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
     }
     link.picture_files.push((file.clone(), sha.clone()));
     // A is sent with the picture (its rebuilt record names the file); B is held back (its record is the base body's)
@@ -1902,7 +1902,7 @@ fn d2o_a_stale_picture_record_must_not_override_the_base_record() {
         b.local_image = Some(file.clone());
         b.snap.image = Some(s_new.clone());
     }
-    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
     link.picture_files.push((file.clone(), s_old.clone()));
     assert_eq!(
         picture_sha_on_circle(&link, &bank.questions[0]).as_deref(),
@@ -1923,7 +1923,7 @@ fn d2o_a_tampered_picture_record_must_not_make_a_different_picture_the_same() {
         b.local_image = Some(file.clone());
         b.snap.image = Some(actual.clone());
     }
-    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
     link.picture_files.push((file.clone(), lie.clone()));
     let mut q = mc(QA, "Question A as of version 9", 1.0);
     q["image"] = json!({"file": format!("media/{lie}.png"), "width": 1, "height": 1});
@@ -2006,7 +2006,7 @@ fn d2p_r10_a_whole_bank_send_without_a_kept_base_drops_stale_picture_names() {
     let own = format!("{:064x}", 0xaau8);
     let old = format!("{:064x}", 0xbbu8);
     let file = format!("media/{own}.webp");
-    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
     link.picture_files.push((file.clone(), old.clone()));
     let sent = super::circles_api::SentBank { circle_id: CID.into(), bank_id: BID.into(), version: 10, version_id: format!("{:032x}", 10), qids: Vec::new(), ..Default::default() };
     let after = super::circle_links::after_send(&link, &bank, &sent);
@@ -2037,7 +2037,7 @@ fn d2p_r10_a_partial_send_without_a_kept_base_keeps_only_the_held_back_name() {
         let file = if i == 0 { held_file.clone() } else { format!("media/{}.webp", format!("{:064x}", 0x1000u64 + i as u64)) };
         let mut q = with_figure(&qid, 1);
         q.id = local.clone();
-        q.image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+        q.image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
         // the held-back question is sent as the base body has it (the base body has no picture of its own here)
         let in_payload = if i == 0 { let mut b = q.clone(); b.image = None; b } else { q.clone() };
         composed.push(ComposedQuestion {
@@ -2078,7 +2078,7 @@ fn d2p_r10_a_held_back_reencoded_picture_keeps_this_stores_file() {
     let circle_sha = format!("{:064x}", 0xa1u8);
     {
         let q = bank.questions.iter_mut().find(|q| q.id == a).unwrap();
-        q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1 });
+        q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1, worksheet_alt: None });
         // a held-back figure-only edit: the snapshot cannot count it (plan 13.9), so it must not show as a change
         q.figure = Some(crate::model::FigureSpec { id: "triangle".into(), params: [("a".to_string(), json!(3))].into_iter().collect() });
     }
@@ -2114,7 +2114,7 @@ fn d2p_r10_a_picture_sent_under_the_circles_identity_matches_the_sent_version() 
     let a = local_of(&link, QA);
     let file = format!("media/{}.webp", format!("{:064x}", 0xb2u8));
     let circle_sha = format!("{:064x}", 0xa1u8);
-    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1 });
+    bank.questions.iter_mut().find(|q| q.id == a).unwrap().image = Some(ImageRef { file: file.clone(), width: 1, height: 1, worksheet_alt: None });
     {
         let b = link.base.iter_mut().find(|b| b.local_id == a).unwrap();
         b.local_image = Some(file.clone());
@@ -2125,7 +2125,7 @@ fn d2p_r10_a_picture_sent_under_the_circles_identity_matches_the_sent_version() 
     assert!(super::circle_edit::same_picture_on_circle(&link, &q, &t), "the person's own send, named by the circle's identity, is not recognised");
     // a genuinely different picture still does not match, and the plain matcher still reads the file's own hash
     let mut other = q.clone();
-    other.image = Some(ImageRef { file: format!("media/{}.webp", format!("{:064x}", 0xc3u8)), width: 1, height: 1 });
+    other.image = Some(ImageRef { file: format!("media/{}.webp", format!("{:064x}", 0xc3u8)), width: 1, height: 1, worksheet_alt: None });
     assert!(!super::circle_edit::same_picture_on_circle(&link, &other, &t));
     assert!(!super::circle_edit::same_picture(&q, &t));
 }
@@ -2152,11 +2152,11 @@ fn d2p_r10_a_large_banks_partial_send_keeps_the_held_back_pictures_circle_name()
         let mut q = with_figure(&qid, 1);
         q.id = local.clone();
         if i == 0 {
-            q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1 });
+            q.image = Some(ImageRef { file: local_file.clone(), width: 1, height: 1, worksheet_alt: None });
         }
         let in_payload = if i == 0 {
             let mut b = q.clone();
-            b.image = Some(ImageRef { file: circle_file.clone(), width: 1, height: 1 });
+            b.image = Some(ImageRef { file: circle_file.clone(), width: 1, height: 1, worksheet_alt: None });
             b
         } else {
             q.clone()

@@ -38,6 +38,27 @@ screen directly (for screenshot/test harnesses).
 - **Light & dark**: warm dark palette in the same hue family; the sun/moon switch at the
   bottom of the sidebar persists in `settings.json` (`"dark": true`). The exam page preview
   and figure sheets stay paper-white in dark mode (they preview the printed sheet).
+
+## Worksheets from MyOpenSTEM
+
+Keep the original `.parrot.json` file for the teacher. It can contain answers.
+Import it to open the question bank and the arranged worksheet. Share the student
+PDF or Word file with the class and keep the separate key private. A bank backup
+alone omits the worksheet order, page breaks and work spaces.
+
+Word uses the student description attached to each picture, including when two
+choices use the same image. Numbered spaces on a picture also have a line for
+keyboard entry under that picture in student Word files. Older worksheets without
+student descriptions use “Figure”. Export again from MyOpenSTEM for updated
+descriptions. On the first import after adding descriptions, a previously imported
+question can appear as a separate version to preserve both copies.
+
+An older worksheet may store a caption directly in the prompt. A later closing
+bracket, even in math, can make the end of the caption uncertain. In that case,
+preview and export stop at the affected question. Reimport the original teacher file or edit
+the bank prompt to replace the entire old description with `[picture]`. Keep
+the instructions around it and check the student copy before sharing.
+
 ## MyOpenMath transfer on the web
 
 D.A.D. previews and scores questions locally in the web browser using its

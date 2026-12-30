@@ -268,7 +268,7 @@ mod tests {
 
     #[test]
     fn a_choice_that_is_a_picture_counts_as_filled() {
-        let pic = |c: bool| Answer { image: Some(crate::model::ImageRef { file: "media/p.png".into(), width: 1, height: 1 }), correct: c, ..Default::default() };
+        let pic = |c: bool| Answer { image: Some(crate::model::ImageRef { file: "media/p.png".into(), width: 1, height: 1, worksheet_alt: None }), correct: c, ..Default::default() };
         let k = Kind::Mc { answers: vec![pic(false), pic(true), pic(false)] };
         assert!(check("Which spinner?", &k).is_empty(), "{:?}", check("Which spinner?", &k));
         let none = Kind::Mc { answers: vec![Answer::default(), pic(true)] };

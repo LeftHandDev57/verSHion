@@ -1715,6 +1715,22 @@ pub(super) fn media_sha(file: &str) -> Option<String> {
     (is_sha256(stem) && matches!(ext, "png" | "jpg" | "gif" | "webp")).then(|| stem.to_string())
 }
 
+/// Public worksheet descriptions and entry spaces are local to a print file.
+/// Keep the existing shared-pool image format, including on nested MC choices.
+/// Apply only to local data, never to a held-back raw question from the server.
+pub(super) fn omit_worksheet_pictures(value: &mut Value) {
+    match value {
+        Value::Array(a) => a.iter_mut().for_each(omit_worksheet_pictures),
+        Value::Object(o) => {
+            if let Some(image) = o.get_mut("image").and_then(Value::as_object_mut) {
+                image.remove("worksheet_alt");
+            }
+            o.values_mut().for_each(omit_worksheet_pictures);
+        }
+        _ => {}
+    }
+}
+
 /// The picture files a raw question names: its own `image.file` first, then every picture choice's
 /// (`kind.Mc.answers[i].image.file`, and those of a Multipart's Mc parts), in order, each once. A choice picture
 /// takes the same path through sharing as the question's own: uploaded, checked and served alike.

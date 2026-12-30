@@ -109,7 +109,7 @@ fn fixtures() -> Vec<(&'static str, serde_json::Value, String)> {
     });
 
     let mut figure = q("q00801a2b3c", "What volume does the micropipette read?", Kind::Short { sample: "15.7 µL".into() });
-    figure.image = Some(ImageRef { file: format!("media/{HASH}.png"), width: 640, height: 480 });
+    figure.image = Some(ImageRef { file: format!("media/{HASH}.png"), width: 640, height: 480, worksheet_alt: None });
     figure.figure = Some(pipette_spec());
     figure.explanation = Some("Read the three digits on the display.".into());
 
@@ -127,8 +127,8 @@ fn fixtures() -> Vec<(&'static str, serde_json::Value, String)> {
     // Not in `bank_all_kinds`, so the older fixtures stay as they were.
     let mut pictures = q("q01001a2b3c", "Which chart shows one quarter shaded?", Kind::Mc {
         answers: vec![
-            Answer { image: Some(ImageRef { file: format!("media/{HASH}.png"), width: 200, height: 200 }), ..ans("", false) },
-            Answer { image: Some(ImageRef { file: format!("media/{HASH2}.webp"), width: 240, height: 180 }), figure: Some(pipette_spec()), ..ans("Chart B", true) },
+            Answer { image: Some(ImageRef { file: format!("media/{HASH}.png"), width: 200, height: 200, worksheet_alt: None }), ..ans("", false) },
+            Answer { image: Some(ImageRef { file: format!("media/{HASH2}.webp"), width: 240, height: 180, worksheet_alt: None }), figure: Some(pipette_spec()), ..ans("Chart B", true) },
             Answer { locked: true, ..ans("None of these", false) },
         ],
     });

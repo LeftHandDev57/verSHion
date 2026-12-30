@@ -2706,7 +2706,7 @@ mod tests {
     use egui::Event;
 
     fn pic(file: &str) -> ImageRef {
-        ImageRef { file: file.into(), width: 4, height: 3 }
+        ImageRef { file: file.into(), width: 4, height: 3, worksheet_alt: None }
     }
 
     fn spec() -> crate::model::FigureSpec {
@@ -3935,7 +3935,7 @@ mod picture_choice_tests {
     use crate::model::FigureSpec;
 
     fn img(file: &str) -> ImageRef {
-        ImageRef { file: file.to_string(), width: 160, height: 120 }
+        ImageRef { file: file.to_string(), width: 160, height: 120, worksheet_alt: None }
     }
 
     fn pic(file: &str, correct: bool) -> Answer {

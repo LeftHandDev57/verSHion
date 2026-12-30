@@ -203,7 +203,7 @@ struct Pics(Mutex<usize>);
 impl super::browse::ImageSink for Pics {
     fn put(&self, bytes: &[u8]) -> Result<crate::model::ImageRef, String> {
         *self.0.lock().unwrap() += 1;
-        Ok(crate::model::ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2 })
+        Ok(crate::model::ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2, worksheet_alt: None })
     }
 }
 

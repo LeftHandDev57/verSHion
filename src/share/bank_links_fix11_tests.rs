@@ -416,7 +416,7 @@ fn c83_i2_what_a_send_carried_is_matched_to_the_version_it_made() {
 fn c83_a_question_the_send_added_whose_picture_changed_since_is_still_to_send() {
     let (mut m, s, mut banks, ctx, mut acct) = rig();
     let mut added: crate::model::Question = serde_json::from_value(qjson("new-local", ADDED)).unwrap();
-    added.image = Some(crate::model::ImageRef { file: "media/aaaa.png".into(), width: 2, height: 2 });
+    added.image = Some(crate::model::ImageRef { file: "media/aaaa.png".into(), width: 2, height: 2, worksheet_alt: None });
     banks[0].questions.push(added);
     banks[0].modified += 5;
     let sent = banks[0].clone();
@@ -425,7 +425,7 @@ fn c83_a_question_the_send_added_whose_picture_changed_since_is_still_to_send() 
         l.sent_record = Some(record);
         true
     });
-    banks[0].questions[1].image = Some(crate::model::ImageRef { file: "media/bbbb.png".into(), width: 2, height: 2 });
+    banks[0].questions[1].image = Some(crate::model::ImageRef { file: "media/bbbb.png".into(), width: 2, height: 2, worksheet_alt: None });
     banks[0].modified += 5;
     let mut pictured = qjson(QN, ADDED);
     pictured["image"] = json!({"file": "media/aaaa.png", "width": 2, "height": 2});
