@@ -7079,6 +7079,8 @@ fn worksheet_picture_fallbacks(mut q: DocQ, pictures: &[Option<model::ImageRef>]
     if !q.worksheet { return q; }
     if q.image.is_none() {
         for line in &mut q.text {
+            // Keep an ambiguous legacy marker intact for the export warning.
+            if crate::bankops::unclear_worksheet_marker(line) { continue; }
             let mut start = 0;
             while let Some((range, _)) = crate::bankops::find_marker(&line[start..]) {
                 let at = start + range.start;
@@ -8800,6 +8802,30 @@ mod tests {
         let doc = snap.to_doc();
         assert_eq!(doc.questions[0].text, ["Before [picture] After"]);
         assert_eq!(doc.questions[0].choices, ["A. [picture]", "B. Printed"]);
+    }
+
+    #[test]
+    fn worksheet_ambiguous_legacy_captions_stop_preview_and_both_exports() {
+        for stem in [
+            "[picture: Teacher draft ] KEY_ONLY]",
+            "[picture: Teacher draft\nKEY_ONLY]",
+            r"[picture: draft (teacher, revised] Use \frac{1}{2} on ]0, 4].",
+        ] {
+            let snap = SnapDoc {
+                questions: vec![SnapQ {
+                    number: 3, worksheet: true, text: vec![stem.into()],
+                    image: Some(model::ImageRef { file: "media/missing-worksheet.png".into(), ..Default::default() }),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let doc = snap.to_doc();
+            assert_eq!(doc.questions[0].text, [stem]);
+            for msg in [crate::export::preview_pages(&doc).unwrap_err(), crate::export::render_pdf(&doc).unwrap_err(),
+                        crate::export::render_docx(&doc).unwrap_err()] {
+                assert!(msg.contains("Question 3") && msg.contains("[picture]") && !msg.contains("KEY_ONLY"));
+            }
+        }
     }
 
     #[test]

@@ -53,6 +53,11 @@ student descriptions use “Figure”. Export again from MyOpenSTEM for updated
 descriptions. On the first import after adding descriptions, a previously imported
 question can appear as a separate version to preserve both copies.
 
+If an older saved worksheet has an ambiguous picture description, preview and
+export stop at the affected question. Reimport the original teacher file or edit
+the bank prompt to replace the entire old description with `[picture]`. Keep
+the instructions around it and check the student copy before sharing.
+
 ## MyOpenMath transfer on the web
 
 D.A.D. previews and scores questions locally in the web browser using its

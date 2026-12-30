@@ -225,6 +225,20 @@ pub(crate) fn picture_marker(alt: &str) -> String {
     marker
 }
 
+/// Older worksheets pasted a raw caption into a single marker. A stray
+/// closing bracket can make private text look like the prompt, or make the
+/// prompt look like part of the caption. Do not guess at either boundary.
+/// Current worksheet imports store only a bare marker in the stem.
+pub(crate) fn unclear_worksheet_marker(text: &str) -> bool {
+    let Some((_, tail)) = text.split_once("[picture:") else { return false; };
+    let line = tail.split(['\r', '\n']).next().unwrap();
+    let Some(end) = marker_end(line) else { return true; };
+    let rest = &tail[end + 1..];
+    // A worksheet stem supports one picture. Balanced intervals and
+    // brackets in the actual prompt do not count as extra closers.
+    rest.contains("[picture:") || marker_end(rest).is_some()
+}
+
 /// Return the byte range and readable description together so preview, print
 /// and “describe picture” remove exactly the same characters.
 pub(crate) fn find_marker(s: &str) -> Option<(std::ops::Range<usize>, String)> {
@@ -604,6 +618,18 @@ mod tests {
         assert_eq!(split_pictures("[picture: [3, 7)] tail"), vec![Picture(Some("[3, 7)".into())), Text(" tail".into())]);
         assert_eq!(picture_marker("one\ntwo"), "[picture: one two]");
         assert_eq!(split_pictures("[picture: unfinished\n[picture]"), vec![Text("[picture: unfinished".into()), Picture(None)]);
+    }
+
+    #[test]
+    fn worksheet_markers_allow_math_and_new_description_free_placeholders() {
+        for s in [
+            "Before [picture: Plot of [0, 2)] After",
+            "[picture: curve on (0, 4] and a tick] Is x in [3, 5]? Use (0, 4].",
+            "[picture] Use ]0, 4].",
+            "The symbol ] closes a bracket.",
+        ] {
+            assert!(!unclear_worksheet_marker(s), "{s}");
+        }
     }
 
     #[test]

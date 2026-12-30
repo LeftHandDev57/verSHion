@@ -1525,6 +1525,15 @@ fn render_section(r: &mut R, s: &DocSection) {
     r.y -= r.body * 0.5;
 }
 
+fn check_worksheet_pictures(doc: &ExamDoc) -> Result<(), String> {
+    for q in &doc.questions {
+        if q.worksheet && q.text.iter().any(|s| crate::bankops::unclear_worksheet_marker(s)) {
+            return Err(format!("Question {} has an ambiguous picture description. Reimport the original worksheet or replace the full description with [picture] in the bank, keeping the question text.", q.number));
+        }
+    }
+    Ok(())
+}
+
 pub fn render_pdf(doc: &ExamDoc) -> Result<Vec<u8>, String> {
     assemble_pdf(layout_pdf(doc, true)?)
 }
@@ -1560,6 +1569,7 @@ pub fn preview_pages(doc: &ExamDoc) -> Result<PdfPreview, String> {
 /// Lays every page out; `encode` false skips picture JPEG encoding. Equation PNGs remain
 /// available to both live and thumbnail previews, at their exact PDF XObject indices.
 fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
+    check_worksheet_pictures(doc)?;
     // Prepare images first (decode -> RGB -> JPEG q85) in question order.
     let mut imgs: Vec<Px> = vec![];
     for q in &doc.questions {
@@ -3517,6 +3527,7 @@ fn docx_page_break(b: &mut String, start: usize) -> Result<(), String> {
 }
 
 pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
+    check_worksheet_pictures(doc)?;
     let tw = |mm: f64| (mm * 1440.0 / 25.4).round() as i64; // mm -> twips
     let body_sz = ((doc.body_pt as f64).clamp(6.0, 20.0) * 2.0).round() as i64; // half-points
     let head_sz = ((doc.heading_pt as f64).clamp(8.0, 36.0) * 2.0).round() as i64;
