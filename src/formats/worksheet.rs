@@ -169,6 +169,13 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             let (id, mut q) = tp_question(&source, &HashMap::new()).map_err(|_| {
                 format!("Question {n} is incomplete or unsupported. Check its prompt and answer in MyOpenSTEM and export again.")
             })?;
+            // A pictured option still has a placeholder at this point. An
+            // empty option has neither printable text nor a picture.
+            if let Kind::Mc { answers } = &q.kind
+                && let Some(i) = answers.iter().position(|a| a.text.trim().is_empty())
+            {
+                return Err(format!("Question {n} has an empty choice {}. Add text or a picture in MyOpenSTEM and export again.", i + 1));
+            }
             if let Some(points) = raw.get("points") {
                 q.points = Some(score(points, n)?);
             }
@@ -633,6 +640,19 @@ mod tests {
             v["questionBanks"][0]["record"]["bank"]["questions"][1]["points"] = invalid;
             assert!(read(&v).unwrap_err().contains("0 to 9998"));
         }
+    }
+
+    #[test]
+    fn empty_worksheet_choice_is_reported_before_it_can_be_printed() {
+        let mut v = worksheet();
+        let q = &mut v["questionBanks"][0]["record"]["bank"]["questions"][1];
+        q["type"] = json!("multiple-choice");
+        q["choices"] = json!([
+            {"content":q["stem"],"correct":true},
+            {"content":{"type":"document","content":[]},"correct":false}
+        ]);
+        let msg = read(&v).unwrap_err();
+        assert!(msg.contains("Question 2") && msg.contains("empty choice 2"));
     }
 
     #[test]
