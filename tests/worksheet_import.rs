@@ -9,6 +9,8 @@ use vershion::{App, examui, formats, model, store};
 
 const DESCRIPTION: &str = r#"A bar on [3, 7] and a tick. "A" < "B" & δ."#;
 
+const OPTION_DESCRIPTION: &str = r#"A point in (3, 7] on the number line. "B" & δ."#;
+
 fn fixture() -> Value {
     let mut png = Cursor::new(Vec::new());
     image::RgbImage::from_pixel(32, 12, image::Rgb([18, 131, 127]))
@@ -21,7 +23,7 @@ fn fixture() -> Value {
     let mut with_image = doc("Picture");
     with_image["content"].as_array_mut().unwrap().push(pic.clone());
     with_image["content"].as_array_mut().unwrap().push(doc("After the graph")["content"][0].clone());
-    pic["alt"] = json!("A point in (3, 7] on the number line.");
+    pic["alt"] = json!(OPTION_DESCRIPTION);
     let qs = json!([
         {"id":"a","type":"short-answer","points":0,"stem":with_image,"suggestedAnswer":doc("KEY_ONLY")},
         {"id":"b","type":"multiple-choice","points":2.75,"stem":doc("Choice"),"choices":[
@@ -110,7 +112,9 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     let doc = roxmltree::Document::parse(&student).unwrap();
     let body = doc.descendants().filter(|node| node.is_text()).filter_map(|node| node.text()).collect::<String>();
     assert!(body.contains("After the graph") && !body.contains("and a tick") && !body.contains("on the number line"));
-    assert!(doc.descendants().any(|node| node.tag_name().name() == "docPr" && node.attribute("descr") == Some(DESCRIPTION)));
+    let descriptions = doc.descendants().filter(|n| n.tag_name().name() == "docPr")
+        .map(|n| n.attribute("descr")).collect::<Vec<_>>();
+    assert_eq!(descriptions, [Some(OPTION_DESCRIPTION), Some(DESCRIPTION), Some(OPTION_DESCRIPTION)]);
     assert_eq!(student.matches("<w:pageBreakBefore/>").count(), 2);
     assert_eq!(student.matches("<w:drawing>").count(), 3);
     assert_eq!(student.matches(r#"<w:trHeight w:val="461" w:hRule="exact"/>"#).count(), 4);

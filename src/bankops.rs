@@ -639,7 +639,7 @@ mod tests {
             parts: vec![Part { stem: "a) [picture]".into(), kind: PartKind::Mc { answers: vec![Answer { text: "[picture]".into(), correct: true, locked: false, image: None, figure: None }] } }],
         };
         assert_eq!(pictures_needed(&m), 4);
-        m.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1 });
+        m.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1, worksheet_alt: None });
         assert_eq!(pictures_needed(&m), 3, "the attached picture covers one marker");
         assert_eq!(pictures_needed(&q("p", &[])), 0);
         // Short-answer model answers count too (multipart parts and plain short answers).
@@ -679,7 +679,7 @@ mod tests {
         );
         let fill = pq("Bonds [picture: acetyl chloride] ___", Kind::Blank { accept: vec![vec!["14".into()]] });
         let mut done = fill.clone();
-        done.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1 });
+        done.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 1, height: 1, worksheet_alt: None });
         let qs = vec![fill, multi, done];
         let slots = picture_slots(&qs);
         assert_eq!(slots.len(), qs.iter().map(pictures_needed).sum::<usize>());

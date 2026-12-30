@@ -80,7 +80,7 @@ fn list(reports: Vec<Value>, changed: usize, admin: bool) -> Value {
 }
 
 fn fig_req(stem: &str, note: &str) -> FigureRequest {
-    FigureRequest { question: Some("q-7".into()), crop: ImageRef { file: "media/abc.png".into(), width: 10, height: 10 }, stem: stem.into(), note: note.into(), time: 1, sent: false }
+    FigureRequest { question: Some("q-7".into()), crop: ImageRef { file: "media/abc.png".into(), width: 10, height: 10, worksheet_alt: None }, stem: stem.into(), note: note.into(), time: 1, sent: false }
 }
 
 struct World {

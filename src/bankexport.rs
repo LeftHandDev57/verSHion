@@ -495,7 +495,7 @@ fn dq_count(bank: &QuestionBank, k: QKind) -> usize {
 /// Reads a question's picture from the store for [`bank_doc`].
 pub fn store_image(img: &crate::model::ImageRef) -> Option<DocImage> {
     let bytes = crate::store::read_media(&img.file)?;
-    Some(DocImage { bytes, width_px: img.width, height_px: img.height })
+    Some(DocImage { bytes, width_px: img.width, height_px: img.height, worksheet_alt: None })
 }
 
 /// Suggested file name: "chemistry-chapter-4-quiz-5a-and-5b.question-bank.pdf".
@@ -558,7 +558,7 @@ pub fn restore_media(json: &[u8]) -> usize {
     let mut n = 0;
     for (file, data) in m {
         let Some(bytes) = data.as_str().and_then(b64_decode) else { continue };
-        let want = crate::model::ImageRef { file: file.clone(), width: 0, height: 0 };
+        let want = crate::model::ImageRef { file: file.clone(), width: 0, height: 0, worksheet_alt: None };
         if crate::store::media_exists(&want) {
             continue;
         }
@@ -1093,7 +1093,7 @@ mod text_only_golden_tests {
         let mut mc = make_question("Which is the **most** electronegative? [picture]".into(), Kind::Mc { answers: vec![a("Ge", false), a("Ca", false), a("O", true), a("C", false)] });
         mc.topics = vec!["Electronegativity".into()];
         mc.points = Some(2.0);
-        mc.image = Some(crate::model::ImageRef { file: "media/golden.png".into(), width: 40, height: 24 });
+        mc.image = Some(crate::model::ImageRef { file: "media/golden.png".into(), width: 40, height: 24, worksheet_alt: None });
         let ma = make_question("Which are metals?".into(), Kind::Mc { answers: vec![a("Copper", true), a("Sulfur", false), a("Zinc, the grey one", true)] });
         let tf = make_question("The sun is a star.".into(), Kind::Tf { correct: true });
         let m = make_question("Match".into(), Kind::Matching { pairs: vec![Pair { left: "Fe".into(), right: "Iron".into() }, Pair { left: "Pb".into(), right: "Lead".into() }], distractors: vec!["Tin".into()] });
@@ -1123,7 +1123,7 @@ mod text_only_golden_tests {
     fn digests() -> Vec<(String, u64)> {
         let b = text_bank();
         let pic = png();
-        let resolve = |_: &crate::model::ImageRef| Some(DocImage { bytes: pic.clone(), width_px: 40, height_px: 24 });
+        let resolve = |_: &crate::model::ImageRef| Some(DocImage { bytes: pic.clone(), width_px: 40, height_px: 24, worksheet_alt: None });
         let mut out = vec![
             ("csv".to_string(), fnv(bank_csv(&b).as_bytes())),
             ("aiken".to_string(), fnv(format!("{:?}", bank_aiken(&b)).as_bytes())),
@@ -1281,7 +1281,7 @@ mod picture_choice_tests {
     use crate::model::{Answer, ImageRef, Part};
 
     fn img(file: &str) -> Option<ImageRef> {
-        Some(ImageRef { file: file.into(), width: 40, height: 24 })
+        Some(ImageRef { file: file.into(), width: 40, height: 24, worksheet_alt: None })
     }
 
     fn png() -> Vec<u8> {
@@ -1306,7 +1306,7 @@ mod picture_choice_tests {
     }
 
     fn resolve(r: &ImageRef) -> Option<DocImage> {
-        (r.file != "media/missing.png").then(|| DocImage { bytes: png(), width_px: 40, height_px: 24 })
+        (r.file != "media/missing.png").then(|| DocImage { bytes: png(), width_px: 40, height_px: 24, worksheet_alt: None })
     }
 
     fn count(hay: &[u8], needle: &[u8]) -> usize {

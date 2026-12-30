@@ -70,7 +70,7 @@ struct Pics(Mutex<Vec<Vec<u8>>>);
 impl ImageSink for Pics {
     fn put(&self, bytes: &[u8]) -> Result<ImageRef, String> {
         self.0.lock().unwrap().push(bytes.to_vec());
-        Ok(ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2 })
+        Ok(ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2, worksheet_alt: None })
     }
 }
 
@@ -553,7 +553,7 @@ fn d3_a_missing_picture_on_our_own_question_keeps_the_missing_media_refusal_and_
     let media = Arc::new(MediaOnDisk::default());
     let (mut m, s, mut banks) = open_page_in(base_qs(), &|b| {
         let mut q = added_question();
-        q.image = Some(ImageRef { file: file.clone(), width: 4, height: 3 });
+        q.image = Some(ImageRef { file: file.clone(), width: 4, height: 3, worksheet_alt: None });
         b.questions.push(q);
     }, &[], model_with(images.clone(), media));
     // No blob GET is scripted: a fetch here would panic in the scripted session.
@@ -1563,7 +1563,7 @@ fn d3_a_picture_row_names_the_banks_question_and_the_request_keeps_the_payload_p
         base,
         &|b| {
             b.questions.remove(1); // C
-            b.questions[1].image = Some(ImageRef { file: file.clone(), width: 4, height: 3 }); // B
+            b.questions[1].image = Some(ImageRef { file: file.clone(), width: 4, height: 3, worksheet_alt: None }); // B
         },
         &[QC],
         model_with(images, media),

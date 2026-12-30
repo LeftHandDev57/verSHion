@@ -797,7 +797,7 @@ fn the_server_hears_fit_only_for_a_fit_shown_and_try_again_keeps_the_stronger_mo
     // the question changes under a running redraw (a new picture): the run is stopped and its fit is "failed"
     start(&mut h);
     let crop = h.state().qedit.as_ref().unwrap().image.clone();
-    h.state_mut().qedit.as_mut().unwrap().image = Some(crate::model::ImageRef { file: "media/another.png".into(), width: 10, height: 10 });
+    h.state_mut().qedit.as_mut().unwrap().image = Some(crate::model::ImageRef { file: "media/another.png".into(), width: 10, height: 10, worksheet_alt: None });
     h.step();
     tx.send(Outcome::Fit { spec, png, note: String::new() }).unwrap();
     for _ in 0..300 {

@@ -114,7 +114,7 @@ struct Mem(Mutex<Vec<Vec<u8>>>);
 impl ImageSink for Mem {
     fn put(&self, bytes: &[u8]) -> Result<ImageRef, String> {
         self.0.lock().unwrap().push(bytes.to_vec());
-        Ok(ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2 })
+        Ok(ImageRef { file: format!("media/{}.webp", sha256_hex(bytes)), width: 2, height: 2, worksheet_alt: None })
     }
 }
 

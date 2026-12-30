@@ -186,7 +186,7 @@ pub(super) fn shape(k: &Kind) -> String {
 /// under two names is not.
 fn canon_kind(k: &Kind) -> Kind {
     let b = |s: &str| canon::block(s).into_owned();
-    let pic = |i: &Option<crate::model::ImageRef>| i.as_ref().map(|_| crate::model::ImageRef { file: String::new(), width: 0, height: 0 });
+    let pic = |i: &Option<crate::model::ImageRef>| i.as_ref().map(|_| crate::model::ImageRef { file: String::new(), width: 0, height: 0, worksheet_alt: None });
     let answers = |a: &[crate::model::Answer]| a.iter().map(|x| crate::model::Answer { text: b(&x.text), correct: x.correct, locked: x.locked, image: pic(&x.image), figure: None }).collect();
     match k {
         Kind::Mc { answers: a } => Kind::Mc { answers: answers(a) },

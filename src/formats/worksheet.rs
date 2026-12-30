@@ -210,6 +210,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
 struct Picture<'a> {
     number: usize,
     choice: Option<usize>,
+    alt: Option<String>,
     media: &'a Value,
 }
 
@@ -259,7 +260,11 @@ fn collect_pictures<'a>(
         let entry = field_str(node, "asset").and_then(|id| media.get(id)).ok_or_else(|| {
             format!("Question {n} is missing the picture for its {location}. Reinsert it in MyOpenSTEM and export again.")
         })?;
-        pictures.push(Picture { number: n, choice, media: entry });
+        // The prompt keeps its description in the marker. A choice has no
+        // marker after attachment. Only take its student-facing image alt.
+        let alt = choice.and_then(|_| field_str(node, "alt")).map(str::trim)
+            .filter(|s| !s.is_empty()).map(str::to_owned);
+        pictures.push(Picture { number: n, choice, alt, media: entry });
         Ok(())
     };
     collect(&raw["stem"], None)?;
@@ -317,7 +322,7 @@ fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Re
         let q = &mut questions[n - 1];
         if let Some(i) = pic.choice {
             let Kind::Mc { answers } = &mut q.kind else { unreachable!() };
-            set_choice_picture(&mut answers[i], img);
+            set_choice_picture(&mut answers[i], model::ImageRef { worksheet_alt: pic.alt, ..img });
         } else {
             q.image = Some(img);
         }

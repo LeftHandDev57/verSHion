@@ -24,6 +24,10 @@ pub struct ImageRef {
     pub file: String,
     pub width: u32,
     pub height: u32,
+    /// Student-facing text for this use of a worksheet picture. Two choices
+    /// can use the same stored bytes with different descriptions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub worksheet_alt: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

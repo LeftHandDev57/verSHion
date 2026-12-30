@@ -2561,7 +2561,7 @@ mod tests {
 
     #[test]
     fn crop_rectangles_follow_a_scaled_down_stored_page() {
-        let stored = |w, h| crate::model::ImageRef { file: "media/p.webp".into(), width: w, height: h };
+        let stored = |w, h| crate::model::ImageRef { file: "media/p.webp".into(), width: w, height: h, worksheet_alt: None };
         assert_eq!(rect_on_stored_page([100, 200, 300, 400], 1000, 2000, &stored(1000, 2000)), Some([100, 200, 300, 400]));
         assert_eq!(rect_on_stored_page([100, 200, 300, 400], 8000, 4000, &stored(4000, 2000)), Some([50, 100, 150, 200]));
         // a page the store turned (EXIF orientation) is not the same picture: nothing is recorded

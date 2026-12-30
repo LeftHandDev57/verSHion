@@ -610,7 +610,7 @@ fn c78_i1_only_an_unlinked_question_the_same_in_everything_and_picture_is_matche
     let q = |id: &str, stem: &str| -> crate::model::Question { serde_json::from_value(qjson(id, stem)).unwrap() };
     bank.questions.push(q("mine-two", "Two"));
     let mut three = q("mine-three", "Three");
-    three.image = Some(crate::model::ImageRef { file: format!("media/{}.webp", "b".repeat(64)), width: 2, height: 2 });
+    three.image = Some(crate::model::ImageRef { file: format!("media/{}.webp", "b".repeat(64)), width: 2, height: 2, worksheet_alt: None });
     bank.questions.push(three);
     bank.questions.push(q("mine-four", "Four, my way"));
     let theirs = super::circle_links::circle_theirs(&payload(&[(QA, "One"), (QB, "Two"), (QC, "Three"), (QD, "Four"), (QN, "One")]), NOW);
@@ -626,7 +626,7 @@ fn c78_i1_only_an_unlinked_question_the_same_in_everything_and_picture_is_matche
     let t = |sha: Option<&str>| super::merge::Theirs { index: 0, qid: QC.into(), fp: String::new(), sha: sha.map(str::to_string), q: q("x", "Three") };
     let with = |file: &str| {
         let mut x = q("y", "Three");
-        x.image = Some(crate::model::ImageRef { file: file.into(), width: 2, height: 2 });
+        x.image = Some(crate::model::ImageRef { file: file.into(), width: 2, height: 2, worksheet_alt: None });
         x
     };
     let b = "b".repeat(64);

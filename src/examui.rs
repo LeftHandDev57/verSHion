@@ -6755,7 +6755,7 @@ struct Mapped {
 /// Reads one attached image's bytes from the store media dir.
 fn read_img(img_ref: &model::ImageRef) -> Option<DocImg> {
     let bytes = store::read_media(&img_ref.file)?;
-    Some(DocImg { bytes, width_px: img_ref.width, height_px: img_ref.height })
+    Some(DocImg { bytes, width_px: img_ref.width, height_px: img_ref.height, worksheet_alt: img_ref.worksheet_alt.clone() })
 }
 
 /// Print numbers for a resolved question list: matching consumes one number per
@@ -7333,10 +7333,10 @@ struct SnapQ {
     pub number: u32,
     pub text: Vec<String>,
     pub choices: Vec<String>,
-    pub image: Option<SnapImage>,
+    pub image: Option<model::ImageRef>,
     /// Pictures of the printed choices (absent in snapshots without picture choices).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub choice_images: Vec<Option<SnapImage>>,
+    pub choice_images: Vec<Option<model::ImageRef>>,
     pub key_text: String,
     pub rule_lines: u8,
     pub points: Option<f64>,
@@ -7365,21 +7365,6 @@ fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
-struct SnapImage {
-    pub file: String,
-    pub width: u32,
-    pub height: u32,
-}
-
-fn snap_image(r: &model::ImageRef) -> SnapImage {
-    SnapImage { file: r.file.clone(), width: r.width, height: r.height }
-}
-
-fn read_snap_image(s: &SnapImage) -> Option<DocImg> {
-    read_img(&model::ImageRef { file: s.file.clone(), width: s.width, height: s.height })
-}
-
 impl SnapDoc {
     #[cfg(test)]
     fn from_parts(
@@ -7402,12 +7387,8 @@ impl SnapDoc {
                     number: doc.questions[i].number,
                     text: doc.questions[i].text.clone(),
                     choices: doc.questions[i].choices.clone(),
-                    image: m.img.clone().map(|r| SnapImage {
-                        file: r.file,
-                        width: r.width,
-                        height: r.height,
-                    }),
-                    choice_images: if doc.questions[i].choice_images.is_empty() { Vec::new() } else { m.choice_imgs.iter().map(|r| r.as_ref().map(snap_image)).collect() },
+                    image: m.img.clone(),
+                    choice_images: if doc.questions[i].choice_images.is_empty() { Vec::new() } else { m.choice_imgs.clone() },
                     key_text: doc.questions[i].key_text.clone(),
                     rule_lines: doc.questions[i].rule_lines,
                     points: doc.questions[i].points,
@@ -7461,15 +7442,8 @@ impl SnapDoc {
                     number: q.number,
                     text: q.text.clone(),
                     choices: q.choices.clone(),
-                    image: q.image.as_ref().and_then(|s| {
-                        let img_ref = model::ImageRef {
-                            file: s.file.clone(),
-                            width: s.width,
-                            height: s.height,
-                        };
-                        read_img(&img_ref)
-                    }),
-                    choice_images: q.choice_images.iter().map(|s| s.as_ref().and_then(read_snap_image)).collect(),
+                    image: q.image.as_ref().and_then(read_img),
+                    choice_images: q.choice_images.iter().map(|s| s.as_ref().and_then(read_img)).collect(),
                     key_text: q.key_text.clone(),
                     rule_lines: q.rule_lines,
                     points: q.points,
@@ -8639,7 +8613,7 @@ mod tests {
             body_pt: 11.0,
             margin_mm: 18.0,
             questions: vec![
-                DocQ { number: 1, text: vec!["Name **these**:\nFormula | Name\nKI | ___".into()], image: Some(DocImage { bytes: png, width_px: 40, height_px: 30 }), ..Default::default() },
+                DocQ { number: 1, text: vec!["Name **these**:\nFormula | Name\nKI | ___".into()], image: Some(DocImage { bytes: png, width_px: 40, height_px: 30, worksheet_alt: None }), ..Default::default() },
             ],
             ..Default::default()
         };
@@ -8755,6 +8729,40 @@ mod tests {
             assert_eq!(textures[k], Some(app.image_texture(&ctx, &img.file).unwrap().id()));
         }
         assert!(export_preview(&mut app, &ctx, &id, Some(KeyLayout::List)).unwrap().1.is_empty());
+    }
+
+    #[test]
+    fn worksheet_choice_descriptions_follow_each_use_through_shuffle_and_reprint() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(8, 8, image::Rgb([1, 80, 69]))
+            .write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let pic = store::put_image(png.get_ref()).unwrap();
+        let old = serde_json::to_string(&pic).unwrap();
+        assert!(!old.contains("worksheet_alt"));
+        assert!(serde_json::from_str::<model::ImageRef>(&old).unwrap().worksheet_alt.is_none());
+        let mut question = q("a", "Shape", mc(&[("Left", false, false), ("Text", false, true), ("Right", true, false)]));
+        let Kind::Mc { answers } = &mut question.kind else { unreachable!() };
+        for (index, alt) in [(0, "First use"), (2, "Second use")] {
+            answers[index].image = Some(model::ImageRef { worksheet_alt: Some(alt.into()), ..pic.clone() });
+        }
+        shuffle_answers(&mut question, &mut || 0);
+        let mut it = item("b", "a");
+        it.worksheet = true;
+        let ex = exam(vec![it.clone()]);
+        let mut placed = [Placed { item: it, q: question }];
+        let mapped = map_placed(&placed, ex.paper_style);
+        let snap = SnapDoc::from_parts(&ex, &mapped, None, false, "x.docx".into());
+        let saved = serde_json::to_vec(&snap).unwrap();
+        let regenerated = serde_json::from_slice::<SnapDoc>(&saved).unwrap().to_doc();
+        let printed = &regenerated.questions[0];
+        assert_eq!(printed.choices, ["A. Right", "B. Text", "C. Left"]);
+        assert_eq!(printed.choice_images.iter().map(|im| im.as_ref().and_then(|p| p.worksheet_alt.as_deref()))
+            .collect::<Vec<_>>(), [Some("Second use"), None, Some("First use")]);
+        assert!(SnapDoc::from_parts(&ex, &mapped, None, true, "key.docx".into()).questions[0].choice_images.is_empty());
+        // A replacement in this slot has no description until one is supplied.
+        let Kind::Mc { answers } = &mut placed[0].q.kind else { unreachable!() };
+        answers[0].image = Some(pic);
+        assert!(map_placed(&placed, ex.paper_style)[0].choice_imgs[0].as_ref().unwrap().worksheet_alt.is_none());
     }
 
     #[test]
@@ -9097,7 +9105,7 @@ mod tests {
     #[test]
     fn picture_choices_reach_the_exported_paper_and_its_snapshot_but_not_the_compact_key() {
         // Holdout v7, NESA: four pie charts as options A-D.
-        let pic = |n: &str| model::ImageRef { file: format!("media/{n}.png"), width: 40, height: 40 };
+        let pic = |n: &str| model::ImageRef { file: format!("media/{n}.png"), width: 40, height: 40, worksheet_alt: None };
         let answers: Vec<model::Answer> = ["a", "b", "c", "d"].iter().enumerate()
             .map(|(i, n)| model::Answer { image: Some(pic(n)), correct: i == 1, ..Default::default() }).collect();
         let q = model::Question { id: "pies".into(), stem: "Which spinner?".into(), kind: Kind::Mc { answers }, points: None, difficulty: None, topics: vec![], image: None, explanation: None, figure: None, created: 0, modified: 0 };
@@ -9752,7 +9760,7 @@ mod examed_tests {
         q4.stem = "Which arrow? [picture]".into();
         let mut q3 = mcq("q3", &[("x", true, false), ("y", false, false)]);
         q3.stem = "Attached already [picture]".into();
-        q3.image = Some(model::ImageRef { file: "media/a.png".into(), width: 10, height: 10 });
+        q3.image = Some(model::ImageRef { file: "media/a.png".into(), width: 10, height: 10, worksheet_alt: None });
         st.banks.push(model::QuestionBank {
             id: "b".into(),
             name: "B".into(),
@@ -11564,7 +11572,7 @@ mod review_tests {
 
     #[test]
     fn the_add_button_sits_in_the_header_row_and_overlaps_nothing() {
-        let img = || Some(crate::model::ImageRef { file: "media/x.png".into(), width: 10, height: 10 });
+        let img = || Some(crate::model::ImageRef { file: "media/x.png".into(), width: 10, height: 10, worksheet_alt: None });
         let keyless = |id: &str, stem: &str| question(id, stem, Kind::Mc { answers: vec![Answer { text: "a".into(), correct: false, locked: false, image: None, figure: None }] }, Some(12.5), 100);
         let part = |s: &str| model::Part { stem: s.into(), kind: PartKind::Short { sample: "x".into() } };
         let mut a = keyless("long", &"A milliliter of cow's milk contains 0.026 g of casein protein. ".repeat(4));
@@ -11693,7 +11701,7 @@ mod review_tests {
         };
         let mut q = short("img", "Which of the following elements is the least electronegative?");
         q.points = Some(1.0);
-        q.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 10, height: 10 });
+        q.image = Some(crate::model::ImageRef { file: "media/x.png".into(), width: 10, height: 10, worksheet_alt: None });
         let (wide, _) = seen(q.clone(), SHELF_W);
         let pts = wide.points.expect("the points at full width");
         // The badge's drawn edge (before round 31 `badges_right` carried the 6 after it).
@@ -11952,7 +11960,7 @@ mod equation_export_preview_tests {
             .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).unwrap();
         let doc = ExamDoc { body_pt: 11.0, heading_pt: 16.0, margin_mm: 18.0,
             questions: vec![DocQ { number: 1, text: vec!["Before $[■(1&2@3&4)]$ after.".into()],
-                image: Some(crate::layout::DocImage { bytes: png, width_px: 12, height_px: 8 }), ..Default::default() }], ..Default::default() };
+                image: Some(crate::layout::DocImage { bytes: png, width_px: 12, height_px: 8, worksheet_alt: None }), ..Default::default() }], ..Default::default() };
         let pv = crate::export::preview_pages(&doc).unwrap();
         assert_eq!(pv.images.len(), 2);
         assert!(pv.equation_images[0].is_none(), "question image remains /Im1");
@@ -12075,7 +12083,7 @@ mod picture_choice_paper_tests {
     const FILES: [&str; 4] = ["media/pie-a.png", "media/pie-b.png", "media/pie-c.png", "media/pie-d.png"];
 
     fn pic(file: &str, text: &str, correct: bool) -> Answer {
-        Answer { text: text.into(), correct, image: Some(ImageRef { file: file.into(), width: 160, height: 120 }), ..Answer::default() }
+        Answer { text: text.into(), correct, image: Some(ImageRef { file: file.into(), width: 160, height: 120, worksheet_alt: None }), ..Answer::default() }
     }
 
     fn question(kind: Kind) -> model::Question {

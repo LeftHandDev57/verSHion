@@ -383,7 +383,7 @@ mod tests {
     fn quiz() -> Vec<Question> {
         let mut a = blank("Give the number of bonding and nonbonding electrons for the structure below: ___ ___", &["14", "10"]);
         a.points = Some(2.0);
-        a.image = Some(ImageRef { file: "media/x.webp".into(), width: 10, height: 10 });
+        a.image = Some(ImageRef { file: "media/x.webp".into(), width: 10, height: 10, worksheet_alt: None });
         vec![
             a,
             mc("Which of the following elements is the most electronegative?", &[("Ge", false), ("Ca", false), ("O", true), ("C", false)]),

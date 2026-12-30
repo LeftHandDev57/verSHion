@@ -1111,7 +1111,7 @@ pub fn restore_question(banks: &mut [QuestionBank], ask: &RestoreAsk, sink: &dyn
             // the record's own file stands for the picture: the strip sees no picture change then
             let mut judged = r.clone();
             if picture_same {
-                judged.image = b.local_image.clone().map(|file| ImageRef { file, width: 0, height: 0 });
+                judged.image = b.local_image.clone().map(|file| ImageRef { file, width: 0, height: 0, worksheet_alt: None });
             }
             // (round 8, critic T1) The record now holds the base version's figure, so this is no guess: a restore whose figure
             // is that one puts the base version's question back (it may undo a counted edit and the count drops to 0, which
