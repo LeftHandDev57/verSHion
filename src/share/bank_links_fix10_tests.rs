@@ -137,7 +137,6 @@ fn c81_i1_what_the_server_stores_is_the_same_question_on_many_inputs() {
 #[test]
 fn c81_i1_every_character_compares_as_the_server_stores_it() {
     use share_core::text::{Class, Max, check, clean, has_visible};
-    let mut skipped = 0;
     for cp in 0..=0x10FFFFu32 {
         let Some(c) = char::from_u32(cp) else { continue };
         let s = c.to_string();
@@ -149,16 +148,9 @@ fn c81_i1_every_character_compares_as_the_server_stores_it() {
             let t = share_core::format::served_text(&clean(&s, Class::Line, Max::Chars(64)).unwrap());
             let theirs: Vec<String> = if has_visible(&t) { vec![t] } else { Vec::new() };
             let ours = canon::topics(std::slice::from_ref(&s));
-            // (c81 minor 3) a letter or digit Unicode 17 added: the server's character tables (Unicode 16) do not count it
-            // as visible, this app's standard library (Unicode 17) knows it; accepted
-            if theirs.is_empty() && !ours.is_empty() && c.is_alphanumeric() {
-                skipped += 1;
-                continue;
-            }
             assert_eq!(ours, canon::topics(&theirs), "U+{cp:04X} as a topic");
         }
     }
-    assert!(skipped < 6000, "only Unicode 17's new letters and digits: {skipped}");
 }
 
 /// A question as a teacher pastes it from Word: Symbol-font characters, a topic twice and a blank one, an explanation
