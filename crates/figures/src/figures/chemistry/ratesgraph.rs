@@ -914,6 +914,15 @@ pub(super) fn ring(a: Pt, fs: f64, lh: f64, n: usize, lab: f64) -> Vec<Cand> {
     v
 }
 
+/// Liberation Sans has the ordinary subscript digits and powers 1–9, but
+/// lacks superscript zero and the raised/lowered signs. For these glyphs
+/// usvg may lay out the entire line in a wider face (e.g. DejaVu Sans Bold).
+/// Reserve 20% more advance for that text, consistently across devices.
+pub(super) fn wrap_readout(s: &str, fs: f64, max_w: f64) -> Vec<String> {
+    let fallback = s.chars().any(|c| matches!(c, '⁰' | '⁺'..='⁾' | '₊'..='₎'));
+    wrap(s, fs, if fallback { max_w / 1.2 } else { max_w })
+}
+
 /// Greedy word wrap to `max_w` px; a word longer than the line is broken.
 pub(super) fn wrap(s: &str, fs: f64, max_w: f64) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
@@ -1495,7 +1504,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let legend_h = if rows.is_empty() { 0.0 } else { 6.0 + rows.len() as f64 * leg_lh };
     let ro_lines: Vec<String> = if st.readout { readout(&st, ans, &drawn) } else { Vec::new() };
     let mut wrapped: Vec<String> = Vec::new();
-    for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, canvas_width - 40.0)); }
+    for line in &ro_lines { wrapped.extend(wrap_readout(line, fs_ro, canvas_width - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
     let caption_spacing = 1.4 * fs_ax;
     let caption_h = guide_captions.iter().map(|&(_, _, row, _)| row + 1).max().unwrap_or(0) as f64 * caption_spacing;

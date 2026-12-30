@@ -30,7 +30,7 @@
 //!   student copy draws no curve, only the axes and a dashed line at the volume asked about.
 use crate::figures::chart::{fmt, nice_step, Frame};
 use crate::figures::chemistry::equilibrium::{pretty, sf as sf_bin};
-use crate::figures::chemistry::ratesgraph::{given_fmt, path_d, sig4, text_el, text_w, wrap, FONT};
+use crate::figures::chemistry::ratesgraph::{given_fmt, path_d, sig4, text_el, text_w, wrap_readout, FONT};
 use crate::figures::interact::Handle;
 use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
@@ -1095,7 +1095,7 @@ fn wrap_u(s: &str, fs: f64, max_w: f64) -> Vec<String> {
         }
         t.push_str(w);
     }
-    wrap(&t, fs, max_w).into_iter().map(|l| l.replace('\u{a0}', " ")).collect()
+    wrap_readout(&t, fs, max_w).into_iter().map(|l| l.replace('\u{a0}', " ")).collect()
 }
 
 fn stroke_el(pts: &[Pt], c: &str, w: f64, dash: &str, kind: &str, feat: &str) -> String {

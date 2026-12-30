@@ -1696,6 +1696,23 @@ fn the_audit_catches_what_it_is_meant_to_catch() {
 }
 
 #[test]
+fn long_equilibrium_work_with_exponents_fits_the_canvas() {
+    for mode in [QUOT, ICE] {
+        for size in ["Small", "Medium", "Large"] {
+            let svg = svg_of(&[
+                s("mode", mode), s("task", T_EQ), s("label_size", size), b(SHOW_ANSWERS, true),
+                i("coef_a", 0), i("coef_b", 4), i("coef_c", 3), i("coef_d", 2),
+                s("phase_b", "gas (g)"), s("phase_c", "gas (g)"), s("phase_d", "gas (g)"),
+                f("init_b", 0.05), f("init_c", 123.4), f("init_d", 123.4), f("k", 0.01115218589401507),
+                s("dist", "Change the volume"), f("dist_factor", 2.0), f("dist_time", 8.0),
+            ]);
+            let report = crate::figures::clip::find(&svg).expect("valid equilibrium figure");
+            assert!(!report.is_clipped(), "{mode}, {size}: {:?}", report.cuts);
+        }
+    }
+}
+
+#[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn large_labels_never_clip() {
     let mut g = Glyphs::new();

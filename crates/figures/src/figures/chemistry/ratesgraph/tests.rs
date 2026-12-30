@@ -1757,6 +1757,19 @@ fn sweep_cases() -> Vec<Vec<(&'static str, Value)>> {
 }
 
 #[test]
+fn second_order_rate_with_units_fits_the_canvas() {
+    for size in ["Small", "Medium", "Large"] {
+        let svg = svg_of(&[
+            s("mode", CONC), s("order", "Second"), s("given", "Order and k given"),
+            s("label_size", size), b(SHOW_ANSWERS, true), b("tangent", true), b("half_lives", true),
+            b("initial", false), b("product", false),
+        ]);
+        let report = crate::figures::clip::find(&svg).expect("valid reaction rate graph");
+        assert!(!report.is_clipped(), "{size}: {:?}", report.cuts);
+    }
+}
+
+#[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn labels_clear_and_attributed_across_ten_thousand_cases_in_real_glyphs() {
     let cases = sweep_cases();
