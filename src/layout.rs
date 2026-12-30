@@ -170,16 +170,11 @@ pub const CHOICE_PICTURE_MAX_H_PT: f64 = 108.0;
 /// with any later markers kept as written). None when the stem has no marker. The attached
 /// picture prints at that spot (Test Parrot puts it where the marker is).
 pub fn split_at_picture(stem: &str) -> Option<(String, String)> {
-    use crate::bankops::StemPart;
-    let parts = crate::bankops::split_pictures(stem);
-    let first = parts.iter().position(|p| matches!(p, StemPart::Picture(_)))?;
-    let text = |p: &StemPart| match p {
-        StemPart::Text(t) => t.clone(),
-        StemPart::Picture(alt) => crate::bankops::picture_marker(alt.as_deref().unwrap_or_default()),
+    let (range, _) = crate::bankops::find_marker(stem)?;
+    let text = |s: &str| {
+        if s.trim().is_empty() { String::new() } else { s.trim_matches(['\n', '\r']).to_string() }
     };
-    let before: Vec<String> = parts[..first].iter().map(text).collect();
-    let after: Vec<String> = parts[first + 1..].iter().map(text).collect();
-    Some((before.join("\n"), after.join("\n")))
+    Some((text(&stem[..range.start]), text(&stem[range.end..])))
 }
 
 /// Rows of choice indices for `n` choices in `cols` columns, filled column-major as Test

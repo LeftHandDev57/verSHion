@@ -185,70 +185,53 @@ pub enum StemPart {
     Picture(Option<String>),
 }
 
-/// A marker occupies a single line. Escape literal delimiters, including an
-/// unmatched bracket in a half-open interval such as (3, 7].
-pub(crate) fn picture_marker(alt: &str) -> String {
-    let alt = alt.trim();
-    if alt.is_empty() {
-        return "[picture]".to_string();
-    }
-    let mut out = String::from("[picture: ");
-    for c in alt.chars() {
-        if matches!(c, '\\' | '[' | ']') {
-            out.push('\\');
-        }
-        out.push(if c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}') { ' ' } else { c });
-    }
-    out.push(']');
-    out
-}
-
-/// Look within one line only. Older imports wrote intervals such as [3, 7]
-/// literally. Balance those brackets, falling back to the first close for
-/// an old marker with an unmatched opening bracket.
+/// Match brackets in nested expressions and in closed or half-open intervals.
+/// The closing bracket of the marker itself is the first one at depth zero.
 fn marker_end(text: &str) -> Option<usize> {
-    let mut first = None;
-    let mut depth = 0;
-    let mut chars = text.char_indices();
-    while let Some((i, c)) = chars.next() {
+    let mut depth = 0usize;
+    for (i, c) in text.char_indices() {
         match c {
-            '\n' | '\r' => break,
-            '\\' => {
-                if let Some((_, '\\' | '[' | ']')) = chars.clone().next() {
-                    chars.next();
-                }
-            }
-            '[' => depth += 1,
+            '[' | '(' => depth += 1,
             ']' if depth == 0 => return Some(i),
-            ']' => {
-                first.get_or_insert(i);
-                depth -= 1;
-            }
+            ']' | ')' => depth = depth.saturating_sub(1),
             _ => {}
         }
     }
-    first
+    None
+}
+
+/// Keep normal descriptions verbatim, including LaTeX and file paths. Only
+/// unbalanced delimiters need character references to keep the marker on
+/// one line and prevent its text from mixing with the prompt that follows.
+pub(crate) fn picture_marker(alt: &str) -> String {
+    let alt = alt.trim().replace(|c: char| c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}'), " ");
+    if alt.is_empty() {
+        return "[picture]".to_string();
+    }
+    let mut marker = format!("[picture: {alt}]");
+    if marker_end(&marker["[picture: ".len()..]) != Some(alt.len()) ||
+        ["&#91;", "&#93;", "&#40;", "&amp;"].iter().any(|s| alt.contains(s))
+    {
+        let escaped = alt.replace('&', "&amp;").replace('[', "&#91;").replace(']', "&#93;").replace('(', "&#40;");
+        marker = format!("[picture: {escaped}]");
+    }
+    marker
 }
 
 /// Return the byte range and readable description together so preview, print
-/// and “describe picture” always remove exactly the same characters.
-fn find_marker(s: &str) -> Option<(std::ops::Range<usize>, String)> {
+/// and “describe picture” remove exactly the same characters.
+pub(crate) fn find_marker(s: &str) -> Option<(std::ops::Range<usize>, String)> {
     for (at, prefix) in s.match_indices("[picture") {
         let start = at + prefix.len();
         if s[start..].starts_with(']') {
             return Some((at..start + 1, String::new()));
         }
         let Some(tail) = s[start..].strip_prefix(':') else { continue };
-        let Some(end) = marker_end(tail) else { continue };
-        let mut alt = String::new();
-        let mut chars = tail[..end].trim().chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '\\' && matches!(chars.peek(), Some('\\' | '[' | ']')) {
-                alt.push(chars.next().unwrap());
-            } else {
-                alt.push(c);
-            }
-        }
+        let line = tail.split(['\r', '\n']).next().unwrap();
+        // A hand-written or older marker may contain an unmatched opening
+        // delimiter. In that case retain the original first-close behavior.
+        let Some(end) = marker_end(line).or_else(|| line.find(']')) else { continue };
+        let alt = line[..end].trim().replace("&#91;", "[").replace("&#93;", "]").replace("&#40;", "(").replace("&amp;", "&");
         return Some((at..start + end + 2, alt));
     }
     None
@@ -614,6 +597,27 @@ mod tests {
         assert_eq!(split_pictures("[picture: [3, 7)] tail"), vec![Picture(Some("[3, 7)".into())), Text(" tail".into())]);
         assert_eq!(picture_marker("one\ntwo"), "[picture: one two]");
         assert_eq!(split_pictures("[picture: unfinished\n[picture]"), vec![Text("[picture: unfinished".into()), Picture(None)]);
+    }
+
+    #[test]
+    fn legacy_picture_markers_leave_following_instructions_and_later_markers_intact() {
+        use StemPart::{Picture, Text};
+        for alt in [r"graph on [0, 5)", "curve on (0, 4] and a tick", r"folder C:\", r"$\left[0,1\right]$"] {
+            let marker = format!("[picture: {alt}]");
+            let tail = " Is x in [3, 5]? Use (0, 4]. Then [picture: (0, 4]] end";
+            let stem = format!("{marker}{tail}");
+            assert_eq!(picture_marker(alt), marker);
+            assert_eq!(crate::layout::split_at_picture(&stem), Some((String::new(), tail.to_string())));
+            assert_eq!(split_pictures(&stem), vec![
+                Picture(Some(alt.into())), Text(" Is x in [3, 5]? Use (0, 4]. Then ".into()),
+                Picture(Some("(0, 4]".into())), Text(" end".into())
+            ]);
+            assert_eq!(describe_marker(&stem, 0), format!("(Picture: {alt}){tail}"));
+        }
+        for alt in ["label ] and then text", "left [", "unclosed (", "literal &#93; &amp; [3, 7]"] {
+            let stem = format!("{} More ] to read.", picture_marker(alt));
+            assert_eq!(split_pictures(&stem), vec![Picture(Some(alt.into())), Text(" More ] to read.".into())]);
+        }
     }
 
     #[test]

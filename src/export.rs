@@ -3237,12 +3237,8 @@ fn docx_followed_by_workspace(q: &DocQ, split: Option<&(DocQ, DocQ)>, marked: bo
 // identify its description as student-facing. Never use a key or a later marker.
 fn worksheet_picture_description(q: &DocQ) -> Option<String> {
     if !q.worksheet { return None; }
-    for part in q.text.iter().flat_map(|text| crate::bankops::split_pictures(text)) {
-        if let crate::bankops::StemPart::Picture(alt) = part {
-            return alt;
-        }
-    }
-    None
+    let (_, alt) = q.text.iter().find_map(|text| crate::bankops::find_marker(text))?;
+    (!alt.is_empty()).then_some(alt)
 }
 
 /// Appends a question's picture as an inline drawing in its own paragraph, indented `ind`
