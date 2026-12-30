@@ -29,7 +29,7 @@ use egui::{
 };
 use crate::kit::{self, ViewMode};
 use crate::layout::KeyLayout;
-use crate::model::{self, ExamItem, Id, Kind, PartKind, QKind, ResponseSpace};
+use crate::model::{self, letter, ExamItem, Id, Kind, PartKind, QKind, ResponseSpace};
 use crate::{bankui, screens, store, theme};
 type DocImg = crate::layout::DocImage;
 type DocQ = crate::layout::DocQ;
@@ -317,15 +317,6 @@ fn danger_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
             .corner_radius(CornerRadius::same(17))
             .min_size(Vec2::new(0.0, 34.0)),
     )
-}
-
-/// A/B/.. letters (wraps past Z as AA, AB, …).
-fn letter(i: usize) -> String {
-    if i < 26 {
-        char::from(b'A' + i as u8).to_string()
-    } else {
-        format!("{}{}", letter((i / 26) - 1), letter(i % 26))
-    }
 }
 
 fn version_letter(v: usize) -> String {

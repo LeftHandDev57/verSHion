@@ -121,7 +121,8 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert!(student.contains("0 points") && student.contains("2.75 points") && student.contains("5.5 points"));
     assert!(key.contains("KEY_ONLY") && !student.contains("KEY_ONLY"));
     assert!(!student.contains("PRIVATE_ALT") && !student.contains("CAPTION_ONLY"));
-    assert_eq!(student.matches("For keyboard entry").count(), 3);
+    assert_eq!(student.matches("For keyboard entry, choice B").count(), 2);
+    assert_eq!(student.matches("For keyboard entry, picture 1").count(), 1);
     assert_eq!(student.matches("3. __________").count(), 2);
     assert!(student.contains("1. __________") && student.contains("2. __________"));
     assert!(!key.contains("For keyboard entry"));

@@ -3244,9 +3244,12 @@ fn worksheet_picture<'a>(q: &DocQ, im: &'a DocImage, key: bool) -> (Option<&'a s
 
 // A flattened cover has numbered positions for paper. Word also needs
 // places to type, immediately under the corresponding picture.
-fn docx_keyboard_entries(b: &mut String, spaces: u8, ind: i64, body_sz: i64) {
+fn docx_keyboard_entries(b: &mut String, spaces: u8, choice: Option<usize>, ind: i64, body_sz: i64) {
     if spaces == 0 { return; }
-    let mut line = String::from("For keyboard entry");
+    let mut line = match choice {
+        Some(i) => format!("For keyboard entry, choice {}", crate::model::letter(i)),
+        None => String::from("For keyboard entry, picture 1"),
+    };
     for i in 1..=spaces {
         line.push_str(&format!("     {i}. __________"));
     }
@@ -3710,7 +3713,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                 let (alt, spaces) = worksheet_picture(q, im, doc.is_key);
                 let keep = spaces > 0 || docx_followed_by_workspace(q, split.as_ref(), marked);
                 if docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, keep, alt) {
-                    docx_keyboard_entries(&mut b, spaces, ind_w, body_sz);
+                    docx_keyboard_entries(&mut b, spaces, None, ind_w, body_sz);
                 } else {
                     wpara(&mut b, &Par { italic: true, center: true, ..Par::body("[picture]") }, body_sz);
                 }
@@ -3740,7 +3743,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                     if let Some(im) = im {
                         let (alt, spaces) = worksheet_picture(q, im, doc.is_key);
                         if docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, spaces > 0, crate::layout::choice_picture_size_pt, "40", alt) {
-                            docx_keyboard_entries(&mut b, spaces, pic_ind, body_sz);
+                            docx_keyboard_entries(&mut b, spaces, Some(ci), pic_ind, body_sz);
                         } else {
                             wpara(&mut b, &Par { italic: true, ind: pic_ind, ..Par::body("[picture]") }, body_sz);
                         }

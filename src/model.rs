@@ -55,6 +55,15 @@ impl QKind {
     }
 }
 
+/// A/B/.. letters (wraps past Z as AA, AB, …).
+pub(crate) fn letter(i: usize) -> String {
+    if i < 26 {
+        char::from(b'A' + i as u8).to_string()
+    } else {
+        format!("{}{}", letter((i / 26) - 1), letter(i % 26))
+    }
+}
+
 /// One answer choice. `locked` means exporting/shuffling must not move it (Test Parrot's
 /// "Lock answer position" button). `correct` marks the right answer(s). A choice can be a
 /// picture (four pie charts as options A-D): `image` holds it, with or without `text`.

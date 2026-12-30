@@ -125,6 +125,8 @@ fn preserve_parts(raw: &Value, parts: &mut [model::Part], n: usize) -> Result<()
 }
 
 pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, String> {
+    let hidden = "The worksheet has hidden content. Remove it in MyOpenSTEM before exporting this worksheet.";
+    if is_hidden(package) { return Err(hidden.into()); }
     let mut questions = Vec::new();
     let mut lookup = HashMap::new();
     let mut name = "";
@@ -134,6 +136,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             .ok_or("A worksheet bank has no ID. Export the worksheet again from MyOpenSTEM.")?;
         let record = &entry["record"];
         let bank = &record["bank"];
+        if [entry, record, bank].into_iter().any(is_hidden) { return Err(hidden.into()); }
         if name.is_empty() {
             name = field_str(bank, "name").unwrap_or("");
         }
@@ -142,6 +145,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
         }
         let mut media = HashMap::new();
         for m in arr(record, "media") {
+            if is_hidden(m) { return Err(hidden.into()); }
             let id = field_str(m, "id").filter(|s| !s.is_empty())
                 .ok_or("A worksheet picture has no ID. Reinsert it in MyOpenSTEM and export again.")?;
             if media.insert(id, m).is_some() {
@@ -185,12 +189,16 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
     }
     let mut exams = Vec::new();
     for exam in arr(package, "exams") {
+        if is_hidden(exam) { return Err(hidden.into()); }
         let title = field_str(exam, "name").filter(|s| !s.trim().is_empty())
             .ok_or("The worksheet needs a title. Name it in MyOpenSTEM and export again.")?;
         let mut items = Vec::new();
         for (i, pos) in arr(exam, "positions").iter().enumerate() {
             let n = i + 1;
             let reference = &pos["question"];
+            if is_hidden(pos) || is_hidden(reference) {
+                return Err(format!("Question {n} is hidden on this worksheet. Remove it in MyOpenSTEM and export again."));
+            }
             let key = (field_str(reference, "bank").unwrap_or(""), field_str(reference, "question").unwrap_or("").to_string());
             let (qid, order) = lookup.get(&key).ok_or_else(|| {
                 format!("Question {n} is missing from the worksheet bank. Restore it in MyOpenSTEM and export again.")
@@ -244,10 +252,14 @@ fn image_count(node: &Value) -> usize {
     }
 }
 
+fn is_hidden(node: &Value) -> bool {
+    node.get("hidden") == Some(&Value::Bool(true)) || node.get("visible") == Some(&Value::Bool(false))
+}
+
 // Arbitrary image metadata can contain instructor notes. Never flatten it
 // into a marker where it could be printed when a media file goes missing.
 fn prepare_content(node: &mut Value, n: usize) -> Result<(), String> {
-    if node.get("hidden") == Some(&Value::Bool(true)) || node.get("visible") == Some(&Value::Bool(false)) {
+    if is_hidden(node) {
         return Err(format!("Question {n} has hidden content. Remove it in MyOpenSTEM before exporting this worksheet."));
     }
     let picture = matches!(node_type(node), "block-image" | "inline-image");
@@ -280,8 +292,12 @@ fn refresh_choice_hint(q: &mut Value) {
 }
 
 fn student_picture(node: &Value, own: bool, n: usize) -> Result<Option<model::WorksheetPicture>, String> {
-    if !own || node_type(node) != "block-image" { return Ok(None); }
-    let Some(description) = field_str(node, "worksheetStudentAlt").map(str::trim).filter(|s| !s.is_empty()) else {
+    if !own { return Ok(None); }
+    let description = field_str(node, "worksheetStudentAlt").map(str::trim).filter(|s| !s.is_empty());
+    let Some(description) = description.filter(|_| node_type(node) == "block-image") else {
+        if node.get("worksheetAnswerSpaces").is_some() {
+            return Err(format!("Question {n} has numbered spaces without a described picture. Describe the picture in MyOpenSTEM and export again."));
+        }
         return Ok(None);
     };
     let answer_spaces = match node.get("worksheetAnswerSpaces") {
@@ -400,7 +416,13 @@ mod tests {
         }
         node["worksheetAnswerSpaces"] = json!(100);
         assert_eq!(student_picture(&node, true, 1).unwrap().unwrap().answer_spaces, 100);
+        node["worksheetStudentAlt"] = json!(" ");
+        assert!(student_picture(&node, true, 1).is_err());
+        assert!(student_picture(&node, false, 1).unwrap().is_none());
+        node["worksheetStudentAlt"] = json!("Student description");
         node["type"] = json!("inline-image");
+        assert!(student_picture(&node, true, 1).is_err());
+        node.as_object_mut().unwrap().remove("worksheetAnswerSpaces");
         assert!(student_picture(&node, true, 1).unwrap().is_none());
         prepare_content(&mut node, 1).unwrap();
         assert!(node.get("alt").is_none() && node.get("caption").is_none());
@@ -449,6 +471,20 @@ mod tests {
 
     fn read(v: &Value) -> Result<ImportDoc, String> {
         crate::formats::detect_and_parse(&serde_json::to_vec(v).unwrap(), "layout.parrot.json")
+    }
+
+    #[test]
+    fn hidden_placements_and_containers_cannot_be_printed_as_visible() {
+        for path in ["", "/questionBanks/0", "/questionBanks/0/record", "/questionBanks/0/record/bank",
+                     "/exams/0", "/exams/0/positions/1", "/exams/0/positions/1/question"] {
+            for (key, flag) in [("hidden", true), ("visible", false)] {
+                let mut v = worksheet();
+                v.pointer_mut(path).unwrap()[key] = json!(flag);
+                assert!(read(&v).err().unwrap().contains("hidden"), "{path}");
+                v.pointer_mut(path).unwrap()[key] = json!(!flag);
+                assert!(read(&v).is_ok(), "{path}");
+            }
+        }
     }
 
     #[test]
