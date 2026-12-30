@@ -384,6 +384,9 @@ fn make_editable_with_ai_warns_runs_in_the_background_and_uses_or_discards() {
     let rx = Arc::new(Mutex::new(rx));
     let answered: Runner = Arc::new(move |_req, _cancel| rx.lock().unwrap().recv().unwrap_or(Outcome::NoFit { reason: "closed".into() }));
     h.state_mut().ai_redraw.runner = Some(answered.clone());
+    // This scenario exercises the own-key confirmation without a saved key.
+    h.state_mut().ai_redraw.route_override = Some(crate::airedraw::RouteKind::OwnKey);
+    settle(&mut h);
     let crop = h.state().qedit.as_ref().unwrap().image.clone().unwrap();
     let modal = egui::LayerId::new(egui::Order::Foreground, UiId::new(crate::airedraw::MODAL_ID));
     let flow = |h: &Harness<'_, crate::App>| match &h.state().ai_redraw.flow {

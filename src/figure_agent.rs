@@ -2761,9 +2761,12 @@ mod strict_and_docs_tests {
         }
     }
 
-    fn pic() -> Vec<u8> {
+    fn reference_svg() -> String {
         let d = find("pie-chart").unwrap();
-        figures::to_png(&d.svg(&figures::start_params(d)), 1.0).unwrap()
+        d.svg(&figures::start_params(d))
+    }
+    fn pic() -> Vec<u8> {
+        figures::to_png(&reference_svg(), 1.0).unwrap()
     }
     fn strict() -> CheapContext { CheapContext::default().with_tool_flags(true, false) }
     fn attempt(replies: &[Json], cheap: &CheapContext) -> (AgentRun, Vec<String>) {
@@ -2775,10 +2778,9 @@ mod strict_and_docs_tests {
     fn get(id: &str) -> Json { json!({"tool":"get_figure","args":{"id":id}}) }
     fn draw(id: &str, params: Json) -> Json { json!({"tool":"render_figure","args":{"id":id,"params":params}}) }
 
-    /// Every turn the loop sends, hashed, for a scripted run that touches the first turn (with and
-    /// without a TYPE_IN_CODE preload), get_figure, geometry-diagram errors, the geometry recovery,
-    /// renders and a final. The system prompt includes the full figure catalog. The hashes include
-    /// the eight science entries. With both switches off every byte must stay the same.
+    /// Pin the full catalog, preloads, tool replies, recovery steps and final spec. The same SVG
+    /// can rasterize differently depending on the system fonts. Compare each PNG byte for byte
+    /// with the local render and use the corresponding SVG in the cross-platform snapshot.
     fn transcript_digest(cheap: &CheapContext) -> String {
         struct Keep { replies: Vec<String>, all: Vec<Vec<Turn>> }
         impl Chat for Keep {
@@ -2790,27 +2792,72 @@ mod strict_and_docs_tests {
         let geo_bad = json!({"diagram":{"nodes":{"A":[10,10],"B":[200,10]},"segments":[{"from":"A","to":"B","width":0},{"from":"A","to":"C"}]}});
         let geo_inline = json!({"diagram":{"segments":[{"from":[10,10],"to":[200,10]}]}});
         let geo_good = json!({"diagram":{"nodes":{"A":[10,10],"B":[200,10]},"segments":[{"from":"A","to":"B"}]}});
-        let replies = [get("pie-chart"), draw("pie-chart", json!({"data":"Red, 3\nBlue, 1"})), json!({"cannot":"no"}),
+        let pie_values = json!({"data":"Red, 3\nBlue, 1"});
+        let replies = [get("pie-chart"), draw("pie-chart", pie_values.clone()), json!({"cannot":"no"}),
             draw("geometry-diagram", geo_bad), draw("geometry-diagram", geo_inline), draw("geometry-diagram", geo_good.clone()),
-            json!({"final":{"id":"geometry-diagram","params":geo_good,"note":"line"}})];
+            json!({"final":{"id":"geometry-diagram","params":geo_good.clone(),"note":"line"}})];
         let mut chat = Keep { replies: replies.iter().rev().map(Json::to_string).collect(), all: Vec::new() };
         let pic = pic();
         let run = crate::ai::block_on(run_with_reference_budget_async("Copy the figure.", Some(&pic), &mut BlockingChat(&mut chat), None, AgentBudget::DEFAULT, cheap));
+        assert_eq!(chat.all.len(), replies.len());
         let last = chat.all.last().unwrap();
-        let text: Vec<String> = last.iter().map(|t| format!("{}\u{1}{}\u{1}{}", t.role, t.text, t.images.iter().map(|i| trace::digest(i)).collect::<Vec<_>>().join(","))).collect();
+        for (round, turns) in chat.all.iter().enumerate() {
+            assert_eq!(turns.len(), (round + 1) * 2);
+            for (t, end) in turns.iter().zip(last) {
+                assert!(t.role == end.role && t.text == end.text && t.images == end.images, "history changed at round {round}");
+                assert!(t.calls.is_empty() && t.answers.is_none());
+                assert_eq!(t.mime, "image/png");
+            }
+        }
+        // Build the expected attachments independently of render_context. A change in
+        // preview scale, transparency or delivered bytes must still fail this test.
+        let preview = |id: &str, values: &Json| {
+            let d = find(id).unwrap();
+            let svg = d.svg(&build_params_context(d, values, true).0);
+            let png = figures::to_png(&svg, 1.0).unwrap();
+            (flatten_white(&png).unwrap(), svg)
+        };
+        let mut expected = [
+            (pic, reference_svg()),
+            preview("pie-chart", &pie_values),
+            preview("geometry-diagram", &geo_good),
+        ].into_iter();
+        let text: Vec<String> = last.iter().enumerate().map(|(n, t)| {
+            let images: Vec<String> = t.images.iter().map(|actual| {
+                let (png, svg) = expected.next().expect("unexpected extra image");
+                assert!(actual == &png, "wrong image in turn {n}");
+                trace::digest(svg.as_bytes())
+            }).collect();
+            format!("{}\u{1}{}\u{1}{}", t.role, t.text, images.join(","))
+        }).collect();
+        assert!(expected.next().is_none(), "missing a reference or rendered image");
         let steps: Vec<String> = run.steps.iter().map(|s| format!("{}:{}", s.tool, s.summary)).collect();
         trace::digest(format!("{}\u{2}{}\u{2}{:?}", text.join("\u{3}"), steps.join("\u{3}"), run.spec).as_bytes())
     }
 
     #[test]
-    // Pins re-taken at the merge onto main (2026-12-07): main's own prompt and tool changes moved them;
-    // with the flags off nothing of theirs is added.
+    fn preview_raster_keeps_scale_ink_and_a_white_background_without_fonts() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="8">
+            <rect width="8" height="8" fill="#1166cc"/>
+            <rect x="8" width="8" height="8" fill="black" fill-opacity="0.5"/>
+        </svg>"##;
+        let raw = figures::to_png(svg, 1.0).unwrap();
+        let png = flatten_white(&raw).unwrap();
+        let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap().to_rgba8();
+        assert_eq!(image.dimensions(), (24, 8));
+        assert_eq!(image.get_pixel(4, 4).0, [17, 102, 204, 255]);
+        let [r, g, b, alpha] = image.get_pixel(12, 4).0;
+        assert!((127..=128).contains(&r) && r == g && r == b && alpha == 255);
+        assert_eq!(image.get_pixel(20, 4).0, [255; 4]);
+    }
+
+    #[test]
     fn prefill_and_geo_friendly_off_keep_the_whole_transcript_byte_identical() {
-        assert_eq!(transcript_digest(&CheapContext::default()), "9ff065ddfc241500b839edae34f4be464483a20391b91e79bef8bb18ca4b655a");
+        assert_eq!(transcript_digest(&CheapContext::default()), "c9e4e498cefc84acd43fcf4373b94d2011d11c018d28e96c81391f1b6798bbfd");
         let preload = CheapContext { preload: vec!["pie-chart", "bar-chart"], ..CheapContext::default() };
-        assert_eq!(transcript_digest(&preload), "2b1ca95168db78bcbb7541a184f5879422f2b5befa42c08a2d243bb5070fed0f");
+        assert_eq!(transcript_digest(&preload), "d79b661da5b5bb7835bc19c10712a36b0805a297157f2635a07fcfe46be14714");
         let docs = CheapContext { preload: vec!["pie-chart"], ..CheapContext::default() }.with_tool_flags(true, true);
-        assert_eq!(transcript_digest(&docs), "fe8a79a78df282fc17e1f1281ed687e0fcfe74ba351718c4cb85cac8e05702f6");
+        assert_eq!(transcript_digest(&docs), "5dd6ec520b167b86af7c4a92e20743dd0f1f8dcd01aa939b325ba5981fe0de73");
     }
 
     #[test]

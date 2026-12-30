@@ -8,16 +8,14 @@
 //! the same when they are canonically equivalent: their full canonical decompositions (NFD, equal exactly when their NFC
 //! is) are the same. `bank_links_fix10_tests` checks this against share-core itself, every character and many questions.
 //!
-//! No dependency: the tables are in `canon_tables`. (critic 81 minor 4: `icu_normalizer` is in the web build's tree only
-//! as a dependency of a dependency; naming it would mean adding it to `Cargo.toml`.) The tables are Unicode 16, as the
-//! server's are (`unicode-normalization` 0.1.25, `unicode-general-category` 1.1.0). (critic 81 minor 3) This app's
-//! standard library is Unicode 17: a letter Unicode 17 added counts as visible here, where the server drops a topic of
-//! nothing else. Accepted: such a topic is new text, so at worst it shows as a change.
+//! The decomposition, combining class and topic visibility tables in `canon_tables` use Unicode 16,
+//! matching the server. A newer Rust standard library can recognize letters the server still treats as
+//! unassigned. Using the same ranges keeps a blank topic from appearing as a local edit after a sync.
 
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
-use super::canon_tables::{CCC, DECOMP, MARKS};
+use super::canon_tables::{CCC, DECOMP, VISIBLE};
 
 /// A multi-line text (a stem, a choice, an explanation) in the form it is compared in.
 pub fn block(s: &str) -> Cow<'_, str> {
@@ -157,12 +155,9 @@ fn emoji_part(c: char) -> bool {
     matches!(c as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F)
 }
 
-/// A character the server counts as visible in a topic it keeps (share-core `text::is_visible`, for the characters a
-/// topic may have): not white space, a direction mark, a joiner or a combining mark. (Tag characters and fillers are
-/// invisible too, but the server refuses a topic that has them, except a flag, which is visible.)
+/// A topic needs at least one visible letter, number, punctuation mark or symbol.
 fn visible(c: char) -> bool {
-    let cp = c as u32;
-    !c.is_whitespace() && !matches!(cp, 0x200C..=0x200F) && MARKS.binary_search_by(|&(first, last)| in_range(first, last, cp)).is_err()
+    VISIBLE.binary_search_by(|&(first, last)| in_range(first, last, c as u32)).is_ok()
 }
 
 fn in_range(first: u32, last: u32, cp: u32) -> Ordering {
@@ -267,5 +262,12 @@ fn reorder(v: &mut [char]) {
             i += 1;
         }
         v[start..i].sort_by_key(|c| class(*c));
+    }
+}
+
+#[test]
+fn topic_visibility_matches_the_server_for_every_scalar() {
+    for c in char::MIN..=char::MAX {
+        assert_eq!(visible(c), share_core::text::is_visible(c), "U+{:04X}", c as u32);
     }
 }
