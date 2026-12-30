@@ -19,8 +19,8 @@
 //! Source Serif 4 lacks them, the STIX Two Math fallback (F9, a Type 3 font of the drawn
 //! outlines with a ToUnicode CMap); only what neither has becomes '?' (see [`enc`] and
 //! `docs/fonts.md`). `` `code` `` prints in Liberation Mono (F10, a subset embedded only when
-//! a document has code) on a light tint. Images decode via the `image` crate and
-//! re-encode to JPEG quality 85, embedded as DCTDecode XObjects. Content streams are
+//! a document has code) on a light tint. Images decode via the `image` crate. Worksheet
+//! PNGs use lossless RGB when smaller than the default quality-85 JPEG. Content streams are
 //! uncompressed; the xref table carries exact byte offsets, verified by a unit test that
 //! resolves every object entry to its `N obj` header.
 //!
@@ -1007,9 +1007,13 @@ fn stem_nodes(text: &[String]) -> Vec<Node> {
 
 // ---------------------------------------------------------------- PDF writer
 
+enum PictureStream {
+    Jpeg(Vec<u8>),
+    Flate(Vec<u8>),
+}
+
 struct Px {
-    /// JPEG for pictures; deflated raw RGB for equation rasters.
-    jpeg: Vec<u8>,
+    stream: PictureStream,
     alpha: Option<Vec<u8>>,
     /// Retained for the export preview, aligned with the same /Im index as the PDF.
     equation_png: Option<Vec<u8>>,
@@ -1256,7 +1260,7 @@ impl R {
                     let mut alpha = Vec::with_capacity((rgba.width() * rgba.height()) as usize);
                     for pixel in rgba.pixels() { rgb.extend_from_slice(&pixel.0[..3]); alpha.push(pixel[3]); }
                     let idx = self.imgs.len();
-                    self.imgs.push(Px { jpeg: fonts::deflate(&rgb), alpha: Some(fonts::deflate(&alpha)),
+                    self.imgs.push(Px { stream: PictureStream::Flate(fonts::deflate(&rgb)), alpha: Some(fonts::deflate(&alpha)),
                         equation_png: Some(m.raster.png.clone()), w: rgba.width(), h: rgba.height() });
                     self.math_images.insert(key, idx);
                     idx
@@ -1570,14 +1574,14 @@ pub fn preview_pages(doc: &ExamDoc) -> Result<PdfPreview, String> {
 /// available to both live and thumbnail previews, at their exact PDF XObject indices.
 fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
     check_worksheet_pictures(doc)?;
-    // Prepare images first (decode -> RGB -> JPEG q85) in question order.
+    // Prepare images first in question order. The preview needs only their sizes.
     let mut imgs: Vec<Px> = vec![];
     for q in &doc.questions {
         if let Some(im) = &q.image {
             if encode {
-                imgs.push(prepare_image(im)?);
+                imgs.push(prepare_image(im, q.worksheet)?);
             } else {
-                imgs.push(Px { jpeg: Vec::new(), alpha: None, equation_png: None, w: im.width_px.max(1), h: im.height_px.max(1) });
+                imgs.push(Px { stream: PictureStream::Jpeg(Vec::new()), alpha: None, equation_png: None, w: im.width_px.max(1), h: im.height_px.max(1) });
             }
         }
     }
@@ -1590,7 +1594,7 @@ fn layout_pdf(doc: &ExamDoc, encode: bool) -> Result<R, String> {
             for im in &q.choice_images {
                 row.push(match im {
                     Some(im) => {
-                        imgs.push(if encode { prepare_image(im)? } else { Px { jpeg: Vec::new(), alpha: None, equation_png: None, w: im.width_px.max(1), h: im.height_px.max(1) } });
+                        imgs.push(if encode { prepare_image(im, q.worksheet)? } else { Px { stream: PictureStream::Jpeg(Vec::new()), alpha: None, equation_png: None, w: im.width_px.max(1), h: im.height_px.max(1) } });
                         Some(imgs.len() - 1)
                     }
                     None => None,
@@ -2391,9 +2395,21 @@ fn place_image(r: &mut R, idx: usize, x: f64, w: f64, h: f64) {
     r.y = yb;
 }
 
-fn prepare_image(im: &DocImage) -> Result<Px, String> {
+fn prepare_image(im: &DocImage, worksheet: bool) -> Result<Px, String> {
     let img = image::load_from_memory(&im.bytes).map_err(|e| format!("image decode: {e}"))?;
-    let rgb = img.to_rgb8();
+    let paper_png = worksheet && im.bytes.starts_with(b"\x89PNG\r\n\x1a\n");
+    // Match the white paper behind Studio's diagrams. Dropping the alpha
+    // channel alone would make fully transparent pixels visible.
+    let rgb = if paper_png && img.color().has_alpha() {
+        let rgba = img.into_rgba8();
+        image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+            let [r, g, b, a] = rgba.get_pixel(x, y).0;
+            let on_white = |c: u8| 255 - ((u16::from(255 - c) * u16::from(a) + 127) / 255) as u8;
+            image::Rgb([on_white(r), on_white(g), on_white(b)])
+        })
+    } else {
+        img.into_rgb8()
+    };
     let (w, h) = (rgb.width(), rgb.height());
     if w == 0 || h == 0 {
         return Err("image decode: empty image".into());
@@ -2404,7 +2420,21 @@ fn prepare_image(im: &DocImage) -> Result<Px, String> {
     let enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85);
     enc.write_image(rgb.as_raw(), w, h, image::ExtendedColorType::Rgb8)
         .map_err(|e| format!("image encode: {e}"))?;
-    Ok(Px { jpeg, alpha: None, equation_png: None, w, h })
+    // Lines and small labels often compress better without JPEG artifacts.
+    // Stop as soon as the lossless stream would take as much space as JPEG.
+    let stream = if paper_png {
+        use std::io::Read as _;
+        let encoder = flate2::read::ZlibEncoder::new(rgb.as_raw().as_slice(), flate2::Compression::fast());
+        let mut bytes = Vec::new();
+        if encoder.take(jpeg.len() as u64).read_to_end(&mut bytes).is_ok() && bytes.len() < jpeg.len() {
+            PictureStream::Flate(bytes)
+        } else {
+            PictureStream::Jpeg(jpeg)
+        }
+    } else {
+        PictureStream::Jpeg(jpeg)
+    };
+    Ok(Px { stream, alpha: None, equation_png: None, w, h })
 }
 
 /// Subset tag ("ABCDEF+") naming which glyphs a face's embedded subset holds.
@@ -2601,15 +2631,18 @@ fn assemble_pdf(r: R) -> Result<Vec<u8>, String> {
         let refs: Vec<String> = r.annots.iter().enumerate().filter(|(_, a)| a.0 == p).map(|(k, _)| format!("{} 0 R", annots_at + k)).collect();
         if refs.is_empty() { String::new() } else { format!(" /Annots [{}]", refs.join(" ")) }
     };
-    // obj 7..: image XObjects (JPEG bytes embedded raw, no deflate).
+    // obj 7..: image XObjects. A soft mask is independent of the RGB encoding.
     let mut imgs = r.imgs;
-    for Px { jpeg, alpha, w, h, .. } in imgs.drain(..) {
+    for Px { stream, alpha, w, h, .. } in imgs.drain(..) {
         let mask = alpha.as_ref().map_or(String::new(), |_| format!(" /SMask {} 0 R", bodies.len() + 2));
-        let filter = if alpha.is_some() { "FlateDecode" } else { "DCTDecode" };
+        let (filter, bytes) = match stream {
+            PictureStream::Flate(data) => ("FlateDecode", data),
+            PictureStream::Jpeg(data) => ("DCTDecode", data),
+        };
         let mut b = format!(
-            "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /{filter}{mask} /Length {} >>\nstream\n", jpeg.len()
+            "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /{filter}{mask} /Length {} >>\nstream\n", bytes.len()
         ).into_bytes();
-        b.extend_from_slice(&jpeg); b.extend_from_slice(b"\nendstream\n"); bodies.push(b);
+        b.extend_from_slice(&bytes); b.extend_from_slice(b"\nendstream\n"); bodies.push(b);
         if let Some(alpha) = alpha {
             let mut b = format!("<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length {} >>\nstream\n", alpha.len()).into_bytes();
             b.extend_from_slice(&alpha); b.extend_from_slice(b"\nendstream\n"); bodies.push(b);
@@ -4191,6 +4224,65 @@ mod tests {
         let pdf = render_pdf(&doc).expect("render");
         assert!(find_sub(&pdf, b"/Subtype /Image").is_some());
         assert!(find_sub(&pdf, b"/DCTDecode").is_some());
+        verify_xref(&pdf);
+    }
+
+    #[test]
+    fn worksheet_png_plots_retain_pixel_values_in_stems_and_choices() {
+        use std::io::Read as _;
+        let mut rgba = image::RgbaImage::from_pixel(128, 64, image::Rgba([255, 255, 255, 255]));
+        for x in 2..126 {
+            rgba.put_pixel(x, 32, image::Rgba([12, 53, 97, 255]));
+        }
+        rgba.put_pixel(5, 4, image::Rgba([37, 50, 88, 0]));
+        rgba.put_pixel(6, 4, image::Rgba([1, 3, 5, 128]));
+        let mut output = std::io::Cursor::new(Vec::new());
+        rgba.write_to(&mut output, image::ImageFormat::Png).unwrap();
+        let plot = DocImage { bytes: output.into_inner(), width_px: 128, height_px: 64, worksheet_alt: None };
+        let mut doc = sample_doc();
+        doc.questions.truncate(1);
+        doc.questions[0].worksheet = true;
+        doc.questions[0].image = Some(plot.clone());
+        doc.questions[0].choice_images = vec![None, Some(plot), None, None];
+        let pdf = render_pdf(&doc).unwrap();
+        verify_xref(&pdf);
+        let mut tail = pdf.as_slice();
+        let mut found = 0;
+        while let Some(at) = find_sub(tail, b"/Subtype /Image /Width 128 /Height 64 ") {
+            tail = &tail[at..];
+            let sep = b"\nstream\n";
+            let stream = find_sub(tail, sep).unwrap();
+            assert!(find_sub(&tail[..stream], b"/Filter /FlateDecode").is_some());
+            assert!(find_sub(&tail[..stream], b"/SMask").is_none());
+            tail = &tail[stream + sep.len()..];
+            let mut rgb = Vec::new();
+            flate2::read::ZlibDecoder::new(tail).read_to_end(&mut rgb).unwrap();
+            let image = image::RgbImage::from_raw(128, 64, rgb).unwrap();
+            assert_eq!(image.get_pixel(70, 32).0, [12, 53, 97]);
+            assert_eq!(image.get_pixel(70, 31).0, [255; 3]);
+            assert_eq!(image.get_pixel(5, 4).0, [255; 3]);
+            assert_eq!(image.get_pixel(6, 4).0, [128, 129, 130]);
+            found += 1;
+        }
+        assert_eq!(found, 2);
+    }
+
+    #[test]
+    fn worksheet_png_photos_keep_the_smaller_jpeg_encoding() {
+        let mut n = 17u32;
+        let pixels = image::RgbImage::from_fn(192, 128, |_, _| {
+            n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+            let [_, r, g, b] = n.to_le_bytes();
+            image::Rgb([r, g, b])
+        });
+        let mut output = std::io::Cursor::new(Vec::new());
+        pixels.write_to(&mut output, image::ImageFormat::Png).unwrap();
+        let mut doc = sample_doc();
+        doc.questions.truncate(1);
+        doc.questions[0].worksheet = true;
+        doc.questions[0].image = Some(DocImage { bytes: output.into_inner(), width_px: 192, height_px: 128, worksheet_alt: None });
+        let pdf = render_pdf(&doc).unwrap();
+        assert!(find_sub(&pdf, b"/Filter /DCTDecode").is_some());
         verify_xref(&pdf);
     }
 
