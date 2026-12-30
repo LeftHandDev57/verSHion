@@ -8808,6 +8808,9 @@ mod tests {
     fn worksheet_ambiguous_legacy_captions_stop_preview_and_both_exports() {
         for stem in [
             "[picture: Teacher draft ] KEY_ONLY]",
+            "[picture: Teacher draft ] KEY_ONLY []",
+            "[picture: Teacher draft ] KEY_ONLY [x] After",
+            "[picture] then [picture: KEY_ONLY]",
             "[picture: Teacher draft\nKEY_ONLY]",
             r"[picture: draft (teacher, revised] Use \frac{1}{2} on ]0, 4].",
         ] {

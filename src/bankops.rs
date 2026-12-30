@@ -230,13 +230,13 @@ pub(crate) fn picture_marker(alt: &str) -> String {
 /// prompt look like part of the caption. Do not guess at either boundary.
 /// Current worksheet imports store only a bare marker in the stem.
 pub(crate) fn unclear_worksheet_marker(text: &str) -> bool {
-    let Some((_, tail)) = text.split_once("[picture:") else { return false; };
+    let Some((before, tail)) = text.split_once("[picture:") else { return false; };
     let line = tail.split(['\r', '\n']).next().unwrap();
     let Some(end) = marker_end(line) else { return true; };
-    let rest = &tail[end + 1..];
-    // A worksheet stem supports one picture. Balanced intervals and
-    // brackets in the actual prompt do not count as extra closers.
-    rest.contains("[picture:") || marker_end(rest).is_some()
+    // A raw description could itself contain any suffix ending in ']',
+    // including a balanced pair. Only the final ']' can prove that no
+    // caption text follows. The worksheet has one picture per prompt.
+    before.contains("[picture]") || tail[end + 1..].contains(']')
 }
 
 /// Return the byte range and readable description together so preview, print
@@ -624,7 +624,8 @@ mod tests {
     fn worksheet_markers_allow_math_and_new_description_free_placeholders() {
         for s in [
             "Before [picture: Plot of [0, 2)] After",
-            "[picture: curve on (0, 4] and a tick] Is x in [3, 5]? Use (0, 4].",
+            "[picture: curve on (0, 4] and a tick] Give the unit.",
+            "[picture] Is x in [3, 5]? Use (0, 4].",
             "[picture] Use ]0, 4].",
             "The symbol ] closes a bracket.",
         ] {
