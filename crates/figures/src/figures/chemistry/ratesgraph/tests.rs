@@ -1757,6 +1757,128 @@ fn sweep_cases() -> Vec<Vec<(&'static str, Value)>> {
 }
 
 #[test]
+fn readouts_budget_for_glyphs_that_need_a_fallback_font() {
+    for s in ["10⁰", "10⁻²", "₊"] {
+        assert_eq!(rate_width(s, 14.0), text_w(s, 14.0) * 1.2);
+    }
+    for s in ["10²", "10⁴", "[A]₀", "rate"] {
+        assert_eq!(rate_width(s, 14.0), text_w(s, 14.0));
+    }
+    let s = "Initial rate = 5.00 × 10⁻² M/s";
+    let width = text_w(s, 14.0) * 1.1;
+    assert_eq!(wrap(s, 14.0, width), [s]);
+    let lines = wrap_readout(s, 14.0, width);
+    assert!(lines.len() > 1);
+    assert_eq!(lines.join(" "), s);
+    assert!(lines.iter().any(|line| line.contains("5.00 × 10⁻² M/s")));
+}
+
+#[test]
+fn shared_tangent_keeps_its_slope_and_fits_with_a_bundled_fallback() {
+    // A machine with a full system Noto Sans can otherwise skip the fallback.
+    use crate::fonts::Face;
+    let primary = Face::LiberationSansRegular.bytes();
+    let fallback = Face::SansRegular.bytes();
+    let mut db = resvg::usvg::fontdb::Database::new();
+    for (bytes, has_minus) in [(primary, false), (fallback, true)] {
+        let face = ttf_parser::Face::parse(bytes, 0).unwrap();
+        assert_eq!(face.glyph_index('⁻').is_some(), has_minus);
+        db.load_font_data(bytes.to_vec());
+    }
+    db.set_sans_serif_family(crate::fonts::family_name(fallback).unwrap());
+    let mut opt = resvg::usvg::Options::default();
+    opt.fontdb = std::sync::Arc::new(db);
+    let mut fixed = Glyphs { opt, memo: HashMap::new() };
+    let mut native = Glyphs::new();
+    for unit in units::CONCENTRATIONS {
+        let mut p = with(&[
+            s("mode", CONC), s("order", "Zero"), s("time_series", "Data points"), s("label_size", "Large"),
+            b(SHOW_ANSWERS, true), b("initial", true), b("tangent", true), f("k", 0.05), f("a0", 100.0),
+            f("t_tan", 1234.0), i("dec", 4), s("concentration_unit", unit),
+        ]);
+        let svg = def().svg(&p);
+        let (w, _) = crate::figures::svg_size(&svg);
+        let ts = texts(&svg);
+        let title = ts.iter().find(|t| t.text.starts_with("Initial-rate tangent and")).unwrap();
+        let slope = ts.iter().find(|t| t.text.starts_with("slope = ")).expect("a separate slope line");
+        assert!(title.text.ends_with("1234 s:") && slope.text.contains("5.0000 × 10⁻²"));
+        assert!(slope.y > title.y && slope.x == title.x);
+        for t in [title, slope] {
+            assert!(t.x + rate_width(&t.text, t.fs) <= w, "{}", t.text);
+            for glyphs in [&mut fixed, &mut native] {
+                assert!(glyphs.ink(t).unwrap().1 <= w, "{}", t.text);
+            }
+        }
+        let mut minus = texts(&svg).pop().unwrap();
+        minus.text = "⁻".into();
+        assert!(fixed.ink(&minus).is_some(), "the fallback must render the exponent sign");
+        p.set_b(SHOW_ANSWERS, false);
+        assert!(!notes_text(&def().svg(&p)).contains("slope = "));
+    }
+}
+
+#[test]
+fn explicit_half_life_caption_stays_inside_the_time_axis_frame() {
+    let mut glyphs = Glyphs::new();
+    for label in ["Medium", "Large"] {
+        let svg = svg_of(&[
+            s("mode", CONC), s("order", "Zero"), s("label_size", label), b(SHOW_ANSWERS, true),
+            b("half_lives", true), s("guide_labels", "Times"), s("guide_count", "1"), i("dec", 4),
+            f("k", 0.5 / 0.09999), f("a0", 1.0), f("tmax", 0.09999 * 1.0000001),
+        ]);
+        // Also check the reserved space, even on hosts whose first face
+        // already has every exponent glyph.
+        let (width, _) = crate::figures::svg_size(&svg);
+        let caption = texts(&svg).into_iter().find(|t| t.kind == "label" && t.feat == "hl1v").unwrap();
+        assert!(caption.text.contains("10⁻") && caption.anchor == "middle");
+        let half = rate_width(&caption.text, caption.fs) / 2.0;
+        assert!(caption.x - half >= 0.0 && caption.x + half <= width, "{label}: {caption:?}");
+        let problems = audit(&svg, &mut glyphs, svg::label_factor(label));
+        assert!(problems.is_empty(), "{label}: {problems:?}");
+    }
+}
+
+#[test]
+fn scientific_notation_clears_the_axes_slope_triangle_and_legend() {
+    // Regression cases from the real-glyph sweep, including a minus sign
+    // that can widen the whole label, even its ordinary digits.
+    let mut glyphs = Glyphs::new();
+    let cases = [
+        vec![s("mode", RATE), s("order", "First"), s("given", GIVENS[0]), s("label_size", "Large")],
+        vec![
+            s("mode", LIN), s("order", "First"), s("given", GIVENS[0]), s("label_size", "Medium"),
+            s("style", "Print"), f("k", 2.0013836351021976e-5), f("a0", 0.002380976386763611),
+            f("tmax", 0.0), f("t_tan", 930.9274485671615), f("a_rate", 0.0), i("dec", 1),
+            b("half_lives", true), b("tangent", true), b("initial", false), b("product", false),
+        ],
+        vec![
+            s("mode", CONC), s("order", "Zero"), s("given", CURVE_GIVEN), s("label_size", "Large"),
+            f("k", 0.6647298721348175), f("a0", 0.08410798007291487), f("tmax", 966.0364205227589),
+            f("t_tan", 44.640125613008145), i("dec", 4), b("half_lives", true), b("tangent", true),
+        ],
+    ];
+    for mut case in cases {
+        case.push(b(SHOW_ANSWERS, true));
+        let params = with(&case);
+        let problems = audit(&def().svg(&params), &mut glyphs, svg::label_factor(params.s("label_size")));
+        assert!(problems.is_empty(), "{case:?}: {problems:?}");
+    }
+}
+
+#[test]
+fn second_order_rate_with_units_fits_the_canvas() {
+    for size in ["Small", "Medium", "Large"] {
+        let svg = svg_of(&[
+            s("mode", CONC), s("order", "Second"), s("given", "Order and k given"),
+            s("label_size", size), b(SHOW_ANSWERS, true), b("tangent", true), b("half_lives", true),
+            b("initial", false), b("product", false),
+        ]);
+        let report = crate::figures::clip::find(&svg).expect("valid reaction rate graph");
+        assert!(!report.is_clipped(), "{size}: {:?}", report.cuts);
+    }
+}
+
+#[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn labels_clear_and_attributed_across_ten_thousand_cases_in_real_glyphs() {
     let cases = sweep_cases();

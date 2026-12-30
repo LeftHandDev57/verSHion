@@ -1100,6 +1100,20 @@ fn the_audit_catches_what_it_is_meant_to_catch() {
 }
 
 #[test]
+fn formulas_and_charges_fit_at_every_label_size() {
+    // A single raised charge can select a wider fallback for the entire line.
+    for (mode, task) in [(WASB, T_EQ), (WBSA, T_PH), (BUF, T_BUF)] {
+        for size in ["Small", "Medium", "Large"] {
+            for answers in [true, false] {
+                let svg = svg_of(&[s("mode", mode), s("task", task), s("label_size", size), b(SHOW_ANSWERS, answers)]);
+                let report = crate::figures::clip::find(&svg).expect("valid buffer curve");
+                assert!(!report.is_clipped(), "{mode}, {task}, {size}, answers={answers}: {:?}", report.cuts);
+            }
+        }
+    }
+}
+
+#[test]
 #[cfg_attr(not(feature = "slow-tests"), ignore = "slow: cargo test --profile figtest --lib --features slow-tests")]
 fn large_labels_never_clip() {
     let mut g = Glyphs::new();

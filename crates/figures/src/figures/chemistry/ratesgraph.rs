@@ -837,10 +837,19 @@ impl Placer {
     /// The best place over `variants` (the same label on one line or wrapped) and `cands`; the rings around `anchor`
     /// are tried only when no near place reads as the feature's. Records the box.
     pub(super) fn place(&mut self, own: &str, variants: &[Vec<String>], fs: f64, lh: f64, anchor: Pt, lab: f64, cands: &dyn Fn(usize) -> Vec<Cand>) -> (usize, Cand, (u8, f64, usize)) {
+        self.place_measured(own, variants, fs, lh, anchor, lab, cands, text_w)
+    }
+
+    // Rate labels can switch font for scientific notation. Keep the other
+    // diagrams' original width function and their existing placement.
+    fn place_measured(
+        &mut self, own: &str, variants: &[Vec<String>], fs: f64, lh: f64, anchor: Pt, lab: f64,
+        cands: &dyn Fn(usize) -> Vec<Cand>, width: fn(&str, f64) -> f64,
+    ) -> (usize, Cand, (u8, f64, usize)) {
         let mut best: Option<((u8, f64, usize, usize, usize), usize, Cand, Bx)> = None;
         for phase in 0..2 {
             for (vi, lines) in variants.iter().enumerate() {
-                let w = lines.iter().map(|l| text_w(l, fs)).fold(0.0, f64::max);
+                let w = lines.iter().map(|l| width(l, fs)).fold(0.0, f64::max);
                 let n = lines.len();
                 let list = if phase == 0 { cands(n) } else { ring(anchor, fs, lh, n, lab) };
                 for (ci, c) in list.into_iter().enumerate() {
@@ -912,6 +921,22 @@ pub(super) fn ring(a: Pt, fs: f64, lh: f64, n: usize, lab: f64) -> Vec<Cand> {
         }
     }
     v
+}
+
+/// Liberation Sans has the ordinary subscript digits and powers 1–9, but
+/// lacks superscript zero and the raised/lowered signs. For these glyphs
+/// usvg may lay out the entire line in a wider face (e.g. DejaVu Sans Bold).
+/// Reserve 20% more advance for that text, consistently across devices.
+fn fallback_factor(s: &str) -> f64 {
+    if s.chars().any(|c| matches!(c, '⁰' | '⁺'..='⁾' | '₊'..='₎')) { 1.2 } else { 1.0 }
+}
+
+fn rate_width(s: &str, fs: f64) -> f64 {
+    text_w(s, fs) * fallback_factor(s)
+}
+
+pub(super) fn wrap_readout(s: &str, fs: f64, max_w: f64) -> Vec<String> {
+    wrap(s, fs, max_w / fallback_factor(s))
 }
 
 /// Greedy word wrap to `max_w` px; a word longer than the line is broken.
@@ -1151,7 +1176,7 @@ pub fn build(p: &Params) -> (String, Report) {
         Mode::Rate => vec![at_axis(kin.rate_of(st.a_rate), dec, ya.exp)],
         Mode::Transformed(_) => Vec::new(),
     };
-    let ytw = ya.ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_all.iter().map(|s| text_w(s, fs_ax))).fold(0.0, f64::max);
+    let ytw = ya.ticks.iter().map(|t| text_w(&t.1, fs_ax)).chain(y_ann_all.iter().map(|s| rate_width(s, fs_ax))).fold(0.0, f64::max);
     let l = (18.0 + 1.12 * fs_t + ytw).round();
     let last_xt = xa.ticks.last().map_or(0.0, |t| text_w(&t.1, fs_ax));
     let r = (16.0f64).max(last_xt / 2.0 + 8.0).round();
@@ -1245,7 +1270,7 @@ pub fn build(p: &Params) -> (String, Report) {
                             anns.push(('x', xc, xs(t), format!("hl{n}v")));
                         }
                     } else if let Some(caption) = st.guide_labels.caption(n, || at_axis(t, dec, st.axis_exponent(xa.exp)), ans) {
-                        let half_width = text_w(&caption, fs_ax) / 2.0;
+                        let half_width = rate_width(&caption, fs_ax) / 2.0;
                         let center = xc.clamp(half_width + 3.0, w - half_width - 3.0);
                         let row = caption_rows.iter()
                             .position(|right| center - half_width >= right + 8.0 * lab)
@@ -1451,7 +1476,7 @@ pub fn build(p: &Params) -> (String, Report) {
         let mut score = (0, 0, 0, 0, 0.0);
         for &j in order {
             let jb = &jobs[j];
-            let (vi, c, (tier, cost, sx)) = pl.place(&jb.own, &jb.variants, fs_lab, lh, jb.anchor, lab, &*jb.cands);
+            let (vi, c, (tier, cost, sx)) = pl.place_measured(&jb.own, &jb.variants, fs_lab, lh, jb.anchor, lab, &*jb.cands, rate_width);
             if tier >= 5 { score.0 += 1; } else if tier == 4 { score.1 += 1; } else if tier >= 2 { score.2 += 1; }
             score.3 += sx;
             score.4 += cost;
@@ -1479,14 +1504,24 @@ pub fn build(p: &Params) -> (String, Report) {
     }
 
     // ---- the legend and the working under the plot
-    let mut rows: Vec<Vec<(Sty, String, bool, f64)>> = Vec::new();
+    struct LegendLine<'a> { mark: Option<(Sty, bool)>, text: &'a str, x: f64 }
+    let mut rows: Vec<Vec<LegendLine>> = Vec::new();
     {
         let mut x = left;
-        let mut row: Vec<(Sty, String, bool, f64)> = Vec::new();
+        let mut row = Vec::new();
         for (sty, s, dot) in &legend {
-            let ew = 34.0 * lab + text_w(s, fs_ro) + 18.0 * lab;
+            let width = rate_width(s, fs_ro);
+            let ew = 34.0 * lab + width + 18.0 * lab;
             if !row.is_empty() && x + ew > w - 10.0 { rows.push(std::mem::take(&mut row)); x = left; }
-            row.push((*sty, s.clone(), *dot, x));
+            let mark = Some((*sty, *dot));
+            // The two tangents can share one line on the graph. Keep the
+            // slope legible below a long caption, with just one legend mark.
+            if let Some(i) = s.find(": slope = ").filter(|_| width > w - x - 44.0 * lab) {
+                rows.push(vec![LegendLine { mark, text: &s[..=i], x }]);
+                rows.push(vec![LegendLine { mark: None, text: &s[i + 2..], x }]);
+                continue;
+            }
+            row.push(LegendLine { mark, text: s, x });
             x += ew;
         }
         if !row.is_empty() { rows.push(row); }
@@ -1495,7 +1530,7 @@ pub fn build(p: &Params) -> (String, Report) {
     let legend_h = if rows.is_empty() { 0.0 } else { 6.0 + rows.len() as f64 * leg_lh };
     let ro_lines: Vec<String> = if st.readout { readout(&st, ans, &drawn) } else { Vec::new() };
     let mut wrapped: Vec<String> = Vec::new();
-    for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, canvas_width - 40.0)); }
+    for line in &ro_lines { wrapped.extend(wrap_readout(line, fs_ro, canvas_width - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
     let caption_spacing = 1.4 * fs_ax;
     let caption_h = guide_captions.iter().map(|&(_, _, row, _)| row + 1).max().unwrap_or(0) as f64 * caption_spacing;
@@ -1552,7 +1587,7 @@ pub fn build(p: &Params) -> (String, Report) {
     // the values sit 2 px lower than the tick numbers: a power of ten's superscript reaches above their cap height
     let base_a = base_x + 2.0;
     let ann_box = |a: &(char, f64, String, String)| -> (Bx, f64) {
-        let wa = text_w(&a.2, fs_ax);
+        let wa = rate_width(&a.2, fs_ax);
         if a.0 == 'x' {
             let x = a.1.clamp(wa / 2.0 + 3.0, w - wa / 2.0 - 3.0);
             ((x - wa / 2.0, x + wa / 2.0, base_a - 0.86 * fs_ax, base_a + 0.3 * fs_ax), x)
@@ -1623,15 +1658,16 @@ pub fn build(p: &Params) -> (String, Report) {
         y += 6.0;
         for row in &rows {
             let ly = y + 0.76 * fs_ro + 2.0;
-            for (sty, s, dot, x) in row {
-                if *dot {
+            for &LegendLine { mark, text: s, x } in row {
+                if let Some((sty, true)) = mark {
                     let fill = if s.starts_with("End") { "#ffffff" } else { sty.c };
                     d.raw(&format!(r##"<circle cx="{:.3}" cy="{:.3}" r="3.4" fill="{fill}" stroke="{}" stroke-width="1.6" data-o="legend"/>"##, x + 14.0 * lab, ly - 0.32 * fs_ro, sty.c));
-                } else {
+                } else if let Some((sty, false)) = mark {
                     let dash = if sty.dash.is_empty() { String::new() } else { format!(r#" stroke-dasharray="{}""#, sty.dash) };
                     d.raw(&format!(r##"<line x1="{x:.2}" y1="{:.2}" x2="{:.2}" y2="{:.2}" stroke="{}" stroke-width="{}"{dash} data-o="legend"/>"##, ly - 0.32 * fs_ro, x + 28.0 * lab, ly - 0.32 * fs_ro, sty.c, sty.w));
                 }
-                let legend_font = if st.uses_default_labels() { fs_ro } else { fit_label_font(s, fs_ro, (w - x - 44.0 * lab).max(1.0)) };
+                let available = (w - x - 44.0 * lab).max(1.0);
+                let legend_font = fs_ro * (available / rate_width(s, fs_ro)).min(1.0);
                 d.raw(&text_el(x + 34.0 * lab, ly, legend_font, "start", ink_c, s, "note"));
             }
             y += leg_lh;

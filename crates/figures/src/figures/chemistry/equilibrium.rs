@@ -32,7 +32,7 @@
 //!   are the answer, so the student copy draws no curve that would show the direction.
 //! - "Read the equilibrium values off the graph": the curves are the given and K is not printed.
 use crate::figures::chart::{fmt, nice_step, Frame};
-use crate::figures::chemistry::ratesgraph::{given_fmt, path_d, sig4, text_el, text_w, wrap, FONT};
+use crate::figures::chemistry::ratesgraph::{given_fmt, path_d, sig4, text_el, text_w, wrap, wrap_readout, FONT};
 use crate::figures::interact::Handle;
 use crate::figures::svg::{self, esc, Doc, Fills};
 use crate::figures::{answers_param, Example, FigureDef, ParamDef, Params, Subject, Value, SHOW_ANSWERS};
@@ -2391,8 +2391,8 @@ fn draw_plot(m: &Model, p: &Params, ans: bool, lab: f64, print: bool, mut notes:
     // ---- assemble
     let ro_lines: Vec<String> = if st.readout { readout(m, ans) } else { Vec::new() };
     let mut wrapped: Vec<String> = Vec::new();
-    for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, w - 40.0)); }
-    if !caption.is_empty() { wrapped.extend(wrap(&caption, fs_ro, w - 40.0)); }
+    for line in &ro_lines { wrapped.extend(wrap_readout(line, fs_ro, w - 40.0)); }
+    if !caption.is_empty() { wrapped.extend(wrap_readout(&caption, fs_ro, w - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
     let (eq_svg, eq_h) = if st.notes { equation_rows(st, 20.0, ph + 8.0, fs_ro, w, ink_c) } else { (String::new(), 0.0) };
     let h = (ph + 8.0 + eq_h + 4.0 + if wrapped.is_empty() { 0.0 } else { wrapped.len() as f64 * ro_lh + 6.0 }).ceil();
@@ -2589,7 +2589,7 @@ fn draw_ice(m: &Model, ans: bool, lab: f64, print: bool, notes: Vec<String>, wit
     }
     let ro_lines: Vec<String> = if with_readout { readout(m, ans) } else { Vec::new() };
     let mut wrapped: Vec<String> = Vec::new();
-    for line in &ro_lines { wrapped.extend(wrap(line, fs_ro, w - 40.0)); }
+    for line in &ro_lines { wrapped.extend(wrap_readout(line, fs_ro, w - 40.0)); }
     let ro_lh = 1.45 * fs_ro;
     let h = (y + wrapped.len() as f64 * ro_lh + 10.0).ceil();
     let mut d = Doc::new(w, h);
