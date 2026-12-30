@@ -7081,6 +7081,30 @@ fn resolve_items(st: &store::Store, exam: &model::Exam) -> Vec<Placed> {
     out
 }
 
+/// Old worksheets kept descriptions in stem text. If a file has gone
+/// missing, print a neutral placeholder instead of the old metadata or an
+/// empty choice. This is shared by first print and saved reprints.
+fn worksheet_picture_fallbacks(mut q: DocQ, pictures: &[Option<model::ImageRef>]) -> DocQ {
+    if !q.worksheet { return q; }
+    if q.image.is_none() {
+        for line in &mut q.text {
+            let mut start = 0;
+            while let Some((range, _)) = crate::bankops::find_marker(&line[start..]) {
+                let at = start + range.start;
+                line.replace_range(at..start + range.end, "[picture]");
+                start = at + "[picture]".len();
+            }
+        }
+    }
+    for ((choice, source), image) in q.choices.iter_mut().zip(pictures).zip(&q.choice_images) {
+        if source.is_some() && image.is_none() && !choice.ends_with("[picture]") {
+            if !choice.ends_with(' ') { choice.push(' '); }
+            choice.push_str("[picture]");
+        }
+    }
+    q
+}
+
 /// Maps placed questions (numbering continues across sections) in a paper style.
 fn map_placed(placed: &[Placed], style: model::PaperStyle) -> Vec<Mapped> {
     let qs: Vec<model::Question> = placed.iter().map(|p| p.q.clone()).collect();
@@ -7093,6 +7117,7 @@ fn map_placed(placed: &[Placed], style: model::PaperStyle) -> Vec<Mapped> {
             m.dq.section = p.item.section.as_ref().map(|s| crate::layout::DocSection { title: s.title.clone(), directions: s.directions.clone() });
             m.dq.work_lines = p.item.work_lines;
             m.dq.worksheet = p.item.is_worksheet();
+            m.dq = worksheet_picture_fallbacks(m.dq, &m.choice_imgs);
             m.dq.response_space = p.item.response_space;
             m.dq.page_break = p.item.page_break;
             if m.dq.response_space.is_some() {
@@ -7438,7 +7463,7 @@ impl SnapDoc {
             questions: self
                 .questions
                 .iter()
-                .map(|q| DocQ {
+                .map(|q| worksheet_picture_fallbacks(DocQ {
                     number: q.number,
                     text: q.text.clone(),
                     choices: q.choices.clone(),
@@ -7457,7 +7482,7 @@ impl SnapDoc {
                     correct: q.correct.clone(),
                     key_marks: q.key_marks.clone(),
                     ..Default::default()
-                })
+                }, &q.choice_images))
                 .collect(),
         }
     }
@@ -8743,7 +8768,10 @@ mod tests {
         let mut question = q("a", "Shape", mc(&[("Left", false, false), ("Text", false, true), ("Right", true, false)]));
         let Kind::Mc { answers } = &mut question.kind else { unreachable!() };
         for (index, alt) in [(0, "First use"), (2, "Second use")] {
-            answers[index].image = Some(model::ImageRef { worksheet_alt: Some(alt.into()), ..pic.clone() });
+            answers[index].image = Some(model::ImageRef {
+                worksheet_alt: Some(model::WorksheetPicture { description: alt.into(), answer_spaces: 0 }),
+                ..pic.clone()
+            });
         }
         shuffle_answers(&mut question, &mut || 0);
         let mut it = item("b", "a");
@@ -8756,13 +8784,31 @@ mod tests {
         let regenerated = serde_json::from_slice::<SnapDoc>(&saved).unwrap().to_doc();
         let printed = &regenerated.questions[0];
         assert_eq!(printed.choices, ["A. Right", "B. Text", "C. Left"]);
-        assert_eq!(printed.choice_images.iter().map(|im| im.as_ref().and_then(|p| p.worksheet_alt.as_deref()))
+        assert_eq!(printed.choice_images.iter().map(|im| im.as_ref().and_then(|p| p.worksheet_alt.as_ref().map(|a| a.description.as_str())))
             .collect::<Vec<_>>(), [Some("Second use"), None, Some("First use")]);
         assert!(SnapDoc::from_parts(&ex, &mapped, None, true, "key.docx".into()).questions[0].choice_images.is_empty());
         // A replacement in this slot has no description until one is supplied.
         let Kind::Mc { answers } = &mut placed[0].q.kind else { unreachable!() };
         answers[0].image = Some(pic);
         assert!(map_placed(&placed, ex.paper_style)[0].choice_imgs[0].as_ref().unwrap().worksheet_alt.is_none());
+    }
+
+    #[test]
+    fn worksheet_missing_media_does_not_print_legacy_metadata_or_empty_choices() {
+        let missing = model::ImageRef { file: "media/missing-worksheet.png".into(), ..Default::default() };
+        let snap = SnapDoc {
+            questions: vec![SnapQ {
+                worksheet: true,
+                text: vec!["Before [picture: PRIVATE_METADATA [0, 2)] After".into()],
+                choices: vec!["A. ".into(), "B. Printed".into()],
+                image: Some(missing.clone()), choice_images: vec![Some(missing), None],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let doc = snap.to_doc();
+        assert_eq!(doc.questions[0].text, ["Before [picture] After"]);
+        assert_eq!(doc.questions[0].choices, ["A. [picture]", "B. Printed"]);
     }
 
     #[test]

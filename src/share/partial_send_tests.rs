@@ -48,6 +48,32 @@ fn case() -> Case {
     Case { bank, link, base }
 }
 
+#[test]
+fn worksheet_picture_fields_stay_in_the_local_store_on_every_send() {
+    let mut c = case();
+    let img = ImageRef {
+        file: format!("media/{}.png", "e".repeat(64)), width: 20, height: 30,
+        worksheet_alt: Some(crate::model::WorksheetPicture { description: "LOCAL_DESCRIPTION".into(), answer_spaces: 2 }),
+    };
+    let q = &mut c.bank.questions[0];
+    q.image = Some(img.clone());
+    let Kind::Mc { answers } = &mut q.kind else { unreachable!() };
+    answers[0].image = Some(img.clone());
+    let id = q.id.clone();
+    let src = super::publish::ShareSource::from_bank(&c.bank).unwrap();
+    let sent = [
+        src.payload(2),
+        super::circle_links::payload_of(&c.link, &c.bank).unwrap(),
+        compose_partial(&c.link, &c.bank, &c.base, &set(&[&id]), &set(&[&id])).unwrap(),
+    ];
+    for bytes in sent {
+        let body = String::from_utf8(bytes).unwrap();
+        assert!(!body.contains("worksheet_alt") && !body.contains("LOCAL_DESCRIPTION"));
+        assert_eq!(body.matches(&img.file).count(), 2);
+    }
+    assert!(serde_json::to_string(&src.bank().unwrap()).unwrap().contains("LOCAL_DESCRIPTION"));
+}
+
 /// The local id the bank has for a circle question.
 fn local_of(link: &CircleLink, qid: &str) -> String {
     link.qids.iter().find(|q| q.qid == qid).unwrap().local.clone()

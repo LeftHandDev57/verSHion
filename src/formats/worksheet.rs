@@ -148,6 +148,8 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
                 return Err("Two pictures have the same ID. Replace the duplicate in MyOpenSTEM and export again.".into());
             }
         }
+        let own = field_str(&record["generator"], "name") == Some("MyOpenSTEM")
+            && field_str(&record["generator"], "version") == Some("3");
         let first_picture = pictures.len();
         for raw in arr(bank, "questions") {
             let n = questions.len() + 1;
@@ -157,7 +159,13 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             }
             // Use the native question mapper, but defer pictures until every position
             // and every picture slot has been checked. Never skip a broken question.
-            let (id, mut q) = tp_question(raw, &HashMap::new()).map_err(|_| {
+            let mut clean;
+            let source = if image_count(raw) == 0 { raw } else {
+                clean = raw.clone();
+                omit_picture_metadata(&mut clean);
+                &clean
+            };
+            let (id, mut q) = tp_question(source, &HashMap::new()).map_err(|_| {
                 format!("Question {n} is incomplete or unsupported. Check its prompt and answer in MyOpenSTEM and export again.")
             })?;
             if let Some(points) = raw.get("points") {
@@ -170,7 +178,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             if lookup.insert((bank_id, id), (q.id.clone(), order)).is_some() {
                 return Err(format!("Question {n} repeats a question ID. Give each item its own ID in MyOpenSTEM and export again."));
             }
-            collect_pictures(raw, &media, n, &mut pictures)?;
+            collect_pictures(raw, &media, n, own, &mut pictures)?;
             questions.push(q);
         }
         let used: HashSet<_> = pictures[first_picture..].iter().filter_map(|p| field_str(p.media, "id")).collect();
@@ -210,7 +218,7 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
 struct Picture<'a> {
     number: usize,
     choice: Option<usize>,
-    alt: Option<String>,
+    alt: Option<model::WorksheetPicture>,
     media: &'a Value,
 }
 
@@ -239,8 +247,34 @@ fn image_count(node: &Value) -> usize {
     }
 }
 
+// Arbitrary image metadata can contain instructor notes. Never flatten it
+// into a marker where it could be printed when a media file goes missing.
+fn omit_picture_metadata(node: &mut Value) {
+    let picture = matches!(node_type(node), "block-image" | "inline-image");
+    match node {
+        Value::Array(a) => a.iter_mut().for_each(omit_picture_metadata),
+        Value::Object(o) if picture => { o.remove("alt"); o.remove("caption"); }
+        Value::Object(o) => o.values_mut().for_each(omit_picture_metadata),
+        _ => {}
+    }
+}
+
+fn student_picture(node: &Value, own: bool, n: usize, choice: Option<usize>) -> Result<Option<model::WorksheetPicture>, String> {
+    if !own || node_type(node) != "block-image" { return Ok(None); }
+    let Some(description) = field_str(node, "worksheetStudentAlt").map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let answer_spaces = match node.get("worksheetAnswerSpaces") {
+        None => 0,
+        Some(count) => count.as_u64().filter(|v| choice.is_none() && (1..=100).contains(v)).ok_or_else(|| {
+            format!("Question {n} has invalid picture answer spaces. Set 1 to 100 spaces on a prompt picture in MyOpenSTEM and export again.")
+        })? as u8,
+    };
+    Ok(Some(model::WorksheetPicture { description: description.to_owned(), answer_spaces }))
+}
+
 fn collect_pictures<'a>(
-    raw: &Value, media: &HashMap<&str, &'a Value>, n: usize, pictures: &mut Vec<Picture<'a>>,
+    raw: &Value, media: &HashMap<&str, &'a Value>, n: usize, own: bool, pictures: &mut Vec<Picture<'a>>,
 ) -> Result<(), String> {
     let total = image_count(raw);
     if total == 0 { return Ok(()) }
@@ -260,10 +294,7 @@ fn collect_pictures<'a>(
         let entry = field_str(node, "asset").and_then(|id| media.get(id)).ok_or_else(|| {
             format!("Question {n} is missing the picture for its {location}. Reinsert it in MyOpenSTEM and export again.")
         })?;
-        // The prompt keeps its description in the marker. A choice has no
-        // marker after attachment. Only take its student-facing image alt.
-        let alt = choice.and_then(|_| field_str(node, "alt")).map(str::trim)
-            .filter(|s| !s.is_empty()).map(str::to_owned);
+        let alt = student_picture(node, own, n, choice)?;
         pictures.push(Picture { number: n, choice, alt, media: entry });
         Ok(())
     };
@@ -318,11 +349,12 @@ fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Re
     }
     for pic in pictures {
         let n = pic.number;
-        let img = stored[field_str(pic.media, "id").unwrap_or_default()].clone();
+        let mut img = stored[field_str(pic.media, "id").unwrap_or_default()].clone();
+        img.worksheet_alt = pic.alt;
         let q = &mut questions[n - 1];
         if let Some(i) = pic.choice {
             let Kind::Mc { answers } = &mut q.kind else { unreachable!() };
-            set_choice_picture(&mut answers[i], model::ImageRef { worksheet_alt: pic.alt, ..img });
+            set_choice_picture(&mut answers[i], img);
         } else {
             q.image = Some(img);
         }
@@ -334,6 +366,26 @@ fn attach_pictures(questions: &mut [Question], pictures: Vec<Picture<'_>>) -> Re
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn only_studio_student_fields_can_describe_a_worksheet_picture() {
+        let mut node = json!({"type":"block-image", "alt":"RAW", "caption":"CAPTION"});
+        assert!(student_picture(&node, true, 1, None).unwrap().is_none());
+        node["worksheetStudentAlt"] = json!("Student description");
+        assert!(student_picture(&node, false, 1, None).unwrap().is_none());
+        assert_eq!(student_picture(&node, true, 1, Some(0)).unwrap().unwrap().description, "Student description");
+        for invalid in [json!(0), json!(101), json!("2"), json!(2.5), json!(true)] {
+            node["worksheetAnswerSpaces"] = invalid;
+            assert!(student_picture(&node, true, 1, None).is_err());
+        }
+        node["worksheetAnswerSpaces"] = json!(100);
+        assert_eq!(student_picture(&node, true, 1, None).unwrap().unwrap().answer_spaces, 100);
+        assert!(student_picture(&node, true, 1, Some(0)).is_err());
+        node["type"] = json!("inline-image");
+        assert!(student_picture(&node, true, 1, None).unwrap().is_none());
+        omit_picture_metadata(&mut node);
+        assert!(node.get("alt").is_none() && node.get("caption").is_none());
+    }
 
     fn worksheet() -> Value {
         let q = |id: &str, points: f64| json!({

@@ -33,8 +33,8 @@ pub struct DocImage {
     pub bytes: Vec<u8>,
     pub width_px: u32,
     pub height_px: u32,
-    /// The imported choice picture's public description for Word.
-    pub worksheet_alt: Option<String>,
+    /// The imported picture's public description and numbered entry spaces.
+    pub worksheet_alt: Option<crate::model::WorksheetPicture>,
 }
 
 #[derive(Clone, Debug, Default)]

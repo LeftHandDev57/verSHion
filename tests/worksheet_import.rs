@@ -17,13 +17,15 @@ fn fixture() -> Value {
         .write_to(&mut png, image::ImageFormat::Png).unwrap();
     let id = format!("sha256:{:x}", sha2::Sha256::digest(png.get_ref()));
     let bytes = base64::engine::general_purpose::STANDARD.encode(png.get_ref());
-    let mut pic = json!({"type":"block-image","asset":id,"alt":DESCRIPTION});
+    let mut pic = json!({"type":"block-image","asset":id,"alt":"PRIVATE_ALT","caption":"CAPTION_ONLY",
+        "worksheetStudentAlt":DESCRIPTION,"worksheetAnswerSpaces":2});
     let doc = |text: &str| json!({"type":"document","content":[
         {"type":"paragraph","content":[{"type":"text","text":text}]}]});
     let mut with_image = doc("Picture");
     with_image["content"].as_array_mut().unwrap().push(pic.clone());
     with_image["content"].as_array_mut().unwrap().push(doc("After the graph")["content"][0].clone());
-    pic["alt"] = json!(OPTION_DESCRIPTION);
+    pic.as_object_mut().unwrap().remove("worksheetAnswerSpaces");
+    pic["worksheetStudentAlt"] = json!(OPTION_DESCRIPTION);
     let qs = json!([
         {"id":"a","type":"short-answer","points":0,"stem":with_image,"suggestedAnswer":doc("KEY_ONLY")},
         {"id":"b","type":"multiple-choice","points":2.75,"stem":doc("Choice"),"choices":[
@@ -34,7 +36,7 @@ fn fixture() -> Value {
         "question":{"bank":"sheet","question":id}, "workLines":lines, "space":space, "pageBreak":true
     });
     json!({"format":"test-parrot/package","formatVersion":"0.1.0","generator":{"name":"MyOpenSTEM","version":"3"},
-        "questionBanks":[{"id":"sheet","record":{"format":"test-parrot/question-bank","formatVersion":"0.10.0",
+        "questionBanks":[{"id":"sheet","record":{"generator":{"name":"MyOpenSTEM","version":"3"},"format":"test-parrot/question-bank","formatVersion":"0.10.0",
             "bank":{"name":"Synthetic","questions":qs},"media":[{"id":id,"mimeType":"image/png","data":bytes}]}}],
         "exams":[{"format":"test-parrot/exam","formatVersion":"0.5.0","name":"Synthetic","positions":[
             pos("b",0,"blank"),pos("a",4,"lines"),pos("b",3,"grid")]}]})
@@ -109,6 +111,10 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert!(student.find("Choice").unwrap() < student.find("Picture</w:t>").unwrap());
     assert!(student.contains("0 points") && student.contains("2.75 points") && student.contains("5.5 points"));
     assert!(key.contains("KEY_ONLY") && !student.contains("KEY_ONLY"));
+    assert!(!student.contains("PRIVATE_ALT") && !student.contains("CAPTION_ONLY"));
+    assert_eq!(student.matches("For keyboard entry").count(), 1);
+    assert!(student.contains("1. __________") && student.contains("2. __________"));
+    assert!(!key.contains("For keyboard entry"));
     let doc = roxmltree::Document::parse(&student).unwrap();
     let body = doc.descendants().filter(|node| node.is_text()).filter_map(|node| node.text()).collect::<String>();
     assert!(body.contains("After the graph") && !body.contains("and a tick") && !body.contains("on the number line"));

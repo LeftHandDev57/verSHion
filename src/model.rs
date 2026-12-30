@@ -18,6 +18,15 @@ pub fn new_id() -> Id {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Difficulty { Low, Medium, High }
 
+/// Per-occurrence data supplied explicitly for students by Worksheet Studio.
+/// The stored image bytes and the same drawing in other questions are unchanged.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct WorksheetPicture {
+    pub description: String,
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub answer_spaces: u8,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ImageRef {
     /// Path relative to the store dir, e.g. "media/<sha256>.png".
@@ -27,7 +36,7 @@ pub struct ImageRef {
     /// Student-facing text for this use of a worksheet picture. Two choices
     /// can use the same stored bytes with different descriptions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub worksheet_alt: Option<String>,
+    pub worksheet_alt: Option<WorksheetPicture>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

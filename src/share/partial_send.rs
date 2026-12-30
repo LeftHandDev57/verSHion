@@ -381,6 +381,7 @@ fn question_of(value: &Value) -> Result<Question, String> {
 /// This bank's question with the `published` block a send gives it (none for a question new to the circle).
 fn ours(link: &CircleLink, q: &Question) -> Value {
     let mut v = serde_json::to_value(q).unwrap_or(Value::Null);
+    super::pool::omit_worksheet_pictures(&mut v);
     if let Some(published) = published_block(link, &q.id)
         && let Some(o) = v.as_object_mut()
     {

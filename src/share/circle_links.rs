@@ -764,6 +764,7 @@ pub fn payload_of(link: &CircleLink, bank: &QuestionBank) -> Result<Vec<u8>, Str
         return Err("The bank has no questions. A circle bank needs at least one.".into());
     }
     let mut v = serde_json::to_value(bank).map_err(|e| e.to_string())?;
+    super::pool::omit_worksheet_pictures(&mut v);
     if let Some(qs) = v.get_mut("questions").and_then(Value::as_array_mut) {
         for q in qs {
             let local = q.get("id").and_then(Value::as_str).unwrap_or("").to_string();

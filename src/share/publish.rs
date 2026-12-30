@@ -175,6 +175,12 @@ impl ShareSource {
 
     /// `{"schema_version": n, "bank": ...}`.
     pub fn payload(&self, schema: u32) -> Vec<u8> {
+        if self.bank_json.contains("worksheet_alt")
+            && let Ok(mut v) = serde_json::from_str::<Value>(&self.bank_json)
+        {
+            super::pool::omit_worksheet_pictures(&mut v);
+            return format!("{{\"schema_version\":{schema},\"bank\":{v}}}").into_bytes();
+        }
         format!("{{\"schema_version\":{schema},\"bank\":{}}}", self.bank_json).into_bytes()
     }
 
@@ -184,6 +190,7 @@ impl ShareSource {
     pub fn payload_linked(&self, schema: u32, link: Option<&PublishedRecord>) -> Vec<u8> {
         let Some(rec) = link.filter(|r| !r.qids.is_empty() && schema >= SCHEMA_REPUBLISH) else { return self.payload(schema) };
         let Ok(mut v) = serde_json::from_str::<Value>(&self.bank_json) else { return self.payload(schema) };
+        super::pool::omit_worksheet_pictures(&mut v);
         if let Some(qs) = v.get_mut("questions").and_then(Value::as_array_mut) {
             for q in qs {
                 let local = q.get("id").and_then(Value::as_str).unwrap_or("");

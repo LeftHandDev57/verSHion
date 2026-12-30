@@ -188,12 +188,19 @@ pub enum StemPart {
 /// Match brackets in nested expressions and in closed or half-open intervals.
 /// The closing bracket of the marker itself is the first one at depth zero.
 fn marker_end(text: &str) -> Option<usize> {
-    let mut depth = 0usize;
+    // An opening parenthesis can pair with ']' for an interval such as
+    // (0, 4], but an unmatched one in an old caption must not eat the
+    // instructions that follow it. Track separators at their own depth.
+    let mut nested = Vec::new();
     for (i, c) in text.char_indices() {
         match c {
-            '[' | '(' => depth += 1,
-            ']' if depth == 0 => return Some(i),
-            ']' | ')' => depth = depth.saturating_sub(1),
+            '[' | '(' => nested.push((c, false)),
+            ',' | ';' => if let Some((_, separator)) = nested.last_mut() { *separator = true; },
+            ']' => match nested.pop() {
+                Some(('[', _) | ('(', true)) => {}
+                _ => return Some(i),
+            },
+            ')' if matches!(nested.last(), Some(('(', _) | ('[', true))) => { nested.pop(); }
             _ => {}
         }
     }
@@ -613,6 +620,12 @@ mod tests {
                 Picture(Some("(0, 4]".into())), Text(" end".into())
             ]);
             assert_eq!(describe_marker(&stem, 0), format!("(Picture: {alt}){tail}"));
+        }
+        for (stem, tail) in [
+            ("[picture: note (draft] Keep [3, 5]. Then ] Continue.", " Keep [3, 5]. Then ] Continue."),
+            ("[picture: face :( here] Solve on ]2, 5]. Show work.", " Solve on ]2, 5]. Show work."),
+        ] {
+            assert_eq!(crate::layout::split_at_picture(stem), Some((String::new(), tail.into())));
         }
         for alt in ["label ] and then text", "left [", "unclosed (", "literal &#93; &amp; [3, 7]"] {
             let stem = format!("{} More ] to read.", picture_marker(alt));

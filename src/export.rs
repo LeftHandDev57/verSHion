@@ -3233,12 +3233,10 @@ fn docx_followed_by_workspace(q: &DocQ, split: Option<&(DocQ, DocQ)>, marked: bo
     rule_count(q) > 0 || q.work_lines > 0
 }
 
-// The first marker locates the attached picture. Only MyOpenSTEM worksheets
-// identify its description as student-facing. Never use a key or a later marker.
-fn worksheet_picture_description(q: &DocQ) -> Option<String> {
-    if !q.worksheet { return None; }
-    let (_, alt) = q.text.iter().find_map(|text| crate::bankops::find_marker(text))?;
-    (!alt.is_empty()).then_some(alt)
+// Only the producer's student field can supply a description. In particular,
+// never infer one from a caption, a legacy text marker, a key or an image file.
+fn worksheet_picture_description<'a>(q: &DocQ, im: &'a DocImage) -> Option<&'a str> {
+    q.worksheet.then(|| im.worksheet_alt.as_ref().map_or("Figure", |p| p.description.as_str()))
 }
 
 /// Appends a question's picture as an inline drawing in its own paragraph, indented `ind`
@@ -3695,8 +3693,8 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             if q.image.is_some() || docx_followed_by_workspace(q, split.as_ref(), marked) { docx_keep_attachment_boundary(&mut stem)?; }
             b.push_str(&stem);
             if let Some(im) = &q.image {
-                let alt = worksheet_picture_description(q);
-                if !docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, docx_followed_by_workspace(q, split.as_ref(), marked), alt.as_deref()) {
+                let alt = worksheet_picture_description(q, im);
+                if !docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, docx_followed_by_workspace(q, split.as_ref(), marked), alt) {
                     wpara(&mut b, &Par { italic: true, center: true, ..Par::body("[picture]") }, body_sz);
                 }
             }
@@ -3707,6 +3705,18 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                 }
             }
 
+            // A flattened cover has numbered positions for paper. Word also
+            // needs places to type, independent of the question's work rows.
+            if q.worksheet && !doc.is_key
+                && let Some(pic) = q.image.as_ref().and_then(|im| im.worksheet_alt.as_ref())
+                && (1..=100).contains(&pic.answer_spaces)
+            {
+                let mut line = String::from("For keyboard entry");
+                for i in 1..=pic.answer_spaces {
+                    line.push_str(&format!("     {i}. __________"));
+                }
+                wpara(&mut b, &Par { ind: ind_w, ..Par::body(&line) }, body_sz);
+            }
             // Choices.
             if tf && marked && !q.correct.is_empty() {
                 let t = if q.correct.contains(&0) { "\u{2713} **True**   False" } else { "True   \u{2713} **False**" };
@@ -3723,7 +3733,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                     let im = q.choice_images.get(ci).and_then(Option::as_ref);
                     choice_para_keep(&mut b, &style.choice_label(c), ind, body_sz, im.is_some());
                     if let Some(im) = im {
-                        let alt = if q.worksheet { im.worksheet_alt.as_deref() } else { None };
+                        let alt = worksheet_picture_description(q, im);
                         if !docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, false, crate::layout::choice_picture_size_pt, "40", alt) {
                             wpara(&mut b, &Par { italic: true, ind: pic_ind, ..Par::body("[picture]") }, body_sz);
                         }
@@ -5970,7 +5980,7 @@ mod choice_picture_tests {
     #[test]
     fn only_worksheet_choice_drawings_receive_public_descriptions() {
         let mut im = png(16, 8);
-        im.worksheet_alt = Some("Public & visible".into());
+        im.worksheet_alt = Some(crate::model::WorksheetPicture { description: "Public & visible".into(), answer_spaces: 0 });
         let mut d = doc(vec![Some(im), Some(png(16, 8))]);
         d.questions[0].key_text = "KEY_ONLY".into();
         for worksheet in [false, true] {
@@ -5979,7 +5989,8 @@ mod choice_picture_tests {
             let mut xml = String::new();
             archive.by_name("word/document.xml").unwrap().read_to_string(&mut xml).unwrap();
             assert_eq!(xml.matches("Public &amp; visible").count(), usize::from(worksheet));
-            assert_eq!(xml.matches(" descr=").count(), usize::from(worksheet));
+            assert_eq!(xml.matches(" descr=").count(), 2 * usize::from(worksheet));
+            assert_eq!(xml.matches(r#"descr="Figure""#).count(), usize::from(worksheet));
             assert!(!xml.contains("KEY_ONLY"));
         }
     }
