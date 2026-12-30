@@ -3235,8 +3235,22 @@ fn docx_followed_by_workspace(q: &DocQ, split: Option<&(DocQ, DocQ)>, marked: bo
 
 // Only the producer's student field can supply a description. In particular,
 // never infer one from a caption, a legacy text marker, a key or an image file.
-fn worksheet_picture_description<'a>(q: &DocQ, im: &'a DocImage) -> Option<&'a str> {
-    q.worksheet.then(|| im.worksheet_alt.as_ref().map_or("Figure", |p| p.description.as_str()))
+fn worksheet_picture<'a>(q: &DocQ, im: &'a DocImage, key: bool) -> (Option<&'a str>, u8) {
+    if !q.worksheet { return (None, 0); }
+    let Some(pic) = &im.worksheet_alt else { return (Some("Figure"), 0) };
+    let spaces = if key || pic.answer_spaces > 100 { 0 } else { pic.answer_spaces };
+    (Some(&pic.description), spaces)
+}
+
+// A flattened cover has numbered positions for paper. Word also needs
+// places to type, immediately under the corresponding picture.
+fn docx_keyboard_entries(b: &mut String, spaces: u8, ind: i64, body_sz: i64) {
+    if spaces == 0 { return; }
+    let mut line = String::from("For keyboard entry");
+    for i in 1..=spaces {
+        line.push_str(&format!("     {i}. __________"));
+    }
+    wpara(b, &Par { ind, ..Par::body(&line) }, body_sz);
 }
 
 /// Appends a question's picture as an inline drawing in its own paragraph, indented `ind`
@@ -3693,8 +3707,11 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             if q.image.is_some() || docx_followed_by_workspace(q, split.as_ref(), marked) { docx_keep_attachment_boundary(&mut stem)?; }
             b.push_str(&stem);
             if let Some(im) = &q.image {
-                let alt = worksheet_picture_description(q, im);
-                if !docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, docx_followed_by_workspace(q, split.as_ref(), marked), alt) {
+                let (alt, spaces) = worksheet_picture(q, im, doc.is_key);
+                let keep = spaces > 0 || docx_followed_by_workspace(q, split.as_ref(), marked);
+                if docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, keep, alt) {
+                    docx_keyboard_entries(&mut b, spaces, ind_w, body_sz);
+                } else {
                     wpara(&mut b, &Par { italic: true, center: true, ..Par::body("[picture]") }, body_sz);
                 }
             }
@@ -3705,18 +3722,6 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                 }
             }
 
-            // A flattened cover has numbered positions for paper. Word also
-            // needs places to type, independent of the question's work rows.
-            if q.worksheet && !doc.is_key
-                && let Some(pic) = q.image.as_ref().and_then(|im| im.worksheet_alt.as_ref())
-                && (1..=100).contains(&pic.answer_spaces)
-            {
-                let mut line = String::from("For keyboard entry");
-                for i in 1..=pic.answer_spaces {
-                    line.push_str(&format!("     {i}. __________"));
-                }
-                wpara(&mut b, &Par { ind: ind_w, ..Par::body(&line) }, body_sz);
-            }
             // Choices.
             if tf && marked && !q.correct.is_empty() {
                 let t = if q.correct.contains(&0) { "\u{2713} **True**   False" } else { "True   \u{2713} **False**" };
@@ -3733,8 +3738,10 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                     let im = q.choice_images.get(ci).and_then(Option::as_ref);
                     choice_para_keep(&mut b, &style.choice_label(c), ind, body_sz, im.is_some());
                     if let Some(im) = im {
-                        let alt = worksheet_picture_description(q, im);
-                        if !docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, false, crate::layout::choice_picture_size_pt, "40", alt) {
+                        let (alt, spaces) = worksheet_picture(q, im, doc.is_key);
+                        if docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, spaces > 0, crate::layout::choice_picture_size_pt, "40", alt) {
+                            docx_keyboard_entries(&mut b, spaces, pic_ind, body_sz);
+                        } else {
                             wpara(&mut b, &Par { italic: true, ind: pic_ind, ..Par::body("[picture]") }, body_sz);
                         }
                     }

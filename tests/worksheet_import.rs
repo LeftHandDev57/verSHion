@@ -24,7 +24,7 @@ fn fixture() -> Value {
     let mut with_image = doc("Picture");
     with_image["content"].as_array_mut().unwrap().push(pic.clone());
     with_image["content"].as_array_mut().unwrap().push(doc("After the graph")["content"][0].clone());
-    pic.as_object_mut().unwrap().remove("worksheetAnswerSpaces");
+    pic["worksheetAnswerSpaces"] = json!(3);
     pic["worksheetStudentAlt"] = json!(OPTION_DESCRIPTION);
     let qs = json!([
         {"id":"a","type":"short-answer","points":0,"stem":with_image,"suggestedAnswer":doc("KEY_ONLY")},
@@ -69,6 +69,15 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     let media = root.path().join("media");
     assert!(!media.exists() || media.read_dir().unwrap().next().is_none());
 
+    let mut legacy = file.clone();
+    let rec = &mut legacy["questionBanks"][0]["record"];
+    rec.as_object_mut().unwrap().remove("generator");
+    let old = formats::detect_and_parse(&serde_json::to_vec(&legacy).unwrap(), "old.parrot.json").unwrap();
+    assert!(old.questions[0].image.as_ref().unwrap().worksheet_alt.is_none());
+    assert!(!old.questions[0].stem.contains("PRIVATE_ALT"));
+    let model::Kind::Mc { answers } = &old.questions[1].kind else { panic!() };
+    assert!(answers[1].image.as_ref().unwrap().worksheet_alt.is_none());
+    assert!(answers[1].text.is_empty());
     let bytes = serde_json::to_vec(&file).unwrap();
     let parsed = formats::detect_and_parse(&bytes, "test.parrot.json").unwrap();
     let bank = app.finish_import(parsed, "test.parrot.json", "file", None);
@@ -112,7 +121,8 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert!(student.contains("0 points") && student.contains("2.75 points") && student.contains("5.5 points"));
     assert!(key.contains("KEY_ONLY") && !student.contains("KEY_ONLY"));
     assert!(!student.contains("PRIVATE_ALT") && !student.contains("CAPTION_ONLY"));
-    assert_eq!(student.matches("For keyboard entry").count(), 1);
+    assert_eq!(student.matches("For keyboard entry").count(), 3);
+    assert_eq!(student.matches("3. __________").count(), 2);
     assert!(student.contains("1. __________") && student.contains("2. __________"));
     assert!(!key.contains("For keyboard entry"));
     let doc = roxmltree::Document::parse(&student).unwrap();

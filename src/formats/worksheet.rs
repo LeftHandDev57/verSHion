@@ -159,13 +159,10 @@ pub(super) fn parse(package: &Value, fallback_name: &str) -> Result<ImportDoc, S
             }
             // Use the native question mapper, but defer pictures until every position
             // and every picture slot has been checked. Never skip a broken question.
-            let mut clean;
-            let source = if image_count(raw) == 0 { raw } else {
-                clean = raw.clone();
-                omit_picture_metadata(&mut clean);
-                &clean
-            };
-            let (id, mut q) = tp_question(source, &HashMap::new()).map_err(|_| {
+            let mut source = raw.clone();
+            prepare_content(&mut source, n)?;
+            if own { refresh_choice_hint(&mut source); }
+            let (id, mut q) = tp_question(&source, &HashMap::new()).map_err(|_| {
                 format!("Question {n} is incomplete or unsupported. Check its prompt and answer in MyOpenSTEM and export again.")
             })?;
             if let Some(points) = raw.get("points") {
@@ -249,25 +246,48 @@ fn image_count(node: &Value) -> usize {
 
 // Arbitrary image metadata can contain instructor notes. Never flatten it
 // into a marker where it could be printed when a media file goes missing.
-fn omit_picture_metadata(node: &mut Value) {
+fn prepare_content(node: &mut Value, n: usize) -> Result<(), String> {
+    if node.get("hidden") == Some(&Value::Bool(true)) || node.get("visible") == Some(&Value::Bool(false)) {
+        return Err(format!("Question {n} has hidden content. Remove it in MyOpenSTEM before exporting this worksheet."));
+    }
     let picture = matches!(node_type(node), "block-image" | "inline-image");
     match node {
-        Value::Array(a) => a.iter_mut().for_each(omit_picture_metadata),
+        Value::Array(a) => for child in a { prepare_content(child, n)?; },
         Value::Object(o) if picture => { o.remove("alt"); o.remove("caption"); }
-        Value::Object(o) => o.values_mut().for_each(omit_picture_metadata),
+        Value::Object(o) => for child in o.values_mut() { prepare_content(child, n)?; },
         _ => {}
+    }
+    Ok(())
+}
+
+// A package editor can change the selection mode without updating the
+// generated instruction. Only replace an exact, tagged Studio instruction.
+fn refresh_choice_hint(q: &mut Value) {
+    if node_type(q) != "multiple-choice" { return; }
+    let multiple = q["allowMultiple"] == true
+        || arr(q, "choices").iter().filter(|c| c["correct"] == true).take(2).count() > 1;
+    let Some(blocks) = q.pointer_mut("/stem/content").and_then(Value::as_array_mut) else { return };
+    for block in blocks {
+        if node_type(block) != "paragraph" || block["worksheetChoiceHint"] != true { continue; }
+        let [run] = arr(block, "content") else { continue };
+        if node_type(run) == "text" && run["marks"] == serde_json::json!(["italic"])
+            && matches!(field_str(run, "text"), Some("Circle one." | "Circle all that apply."))
+        {
+            block["content"][0]["text"] = Value::from(if multiple { "Circle all that apply." } else { "Circle one." });
+            break;
+        }
     }
 }
 
-fn student_picture(node: &Value, own: bool, n: usize, choice: Option<usize>) -> Result<Option<model::WorksheetPicture>, String> {
+fn student_picture(node: &Value, own: bool, n: usize) -> Result<Option<model::WorksheetPicture>, String> {
     if !own || node_type(node) != "block-image" { return Ok(None); }
     let Some(description) = field_str(node, "worksheetStudentAlt").map(str::trim).filter(|s| !s.is_empty()) else {
         return Ok(None);
     };
     let answer_spaces = match node.get("worksheetAnswerSpaces") {
         None => 0,
-        Some(count) => count.as_u64().filter(|v| choice.is_none() && (1..=100).contains(v)).ok_or_else(|| {
-            format!("Question {n} has invalid picture answer spaces. Set 1 to 100 spaces on a prompt picture in MyOpenSTEM and export again.")
+        Some(count) => count.as_u64().filter(|v| (1..=100).contains(v)).ok_or_else(|| {
+            format!("Question {n} has invalid picture answer spaces. Set 1 to 100 spaces on the picture in MyOpenSTEM and export again.")
         })? as u8,
     };
     Ok(Some(model::WorksheetPicture { description: description.to_owned(), answer_spaces }))
@@ -294,7 +314,7 @@ fn collect_pictures<'a>(
         let entry = field_str(node, "asset").and_then(|id| media.get(id)).ok_or_else(|| {
             format!("Question {n} is missing the picture for its {location}. Reinsert it in MyOpenSTEM and export again.")
         })?;
-        let alt = student_picture(node, own, n, choice)?;
+        let alt = student_picture(node, own, n)?;
         pictures.push(Picture { number: n, choice, alt, media: entry });
         Ok(())
     };
@@ -370,21 +390,46 @@ mod tests {
     #[test]
     fn only_studio_student_fields_can_describe_a_worksheet_picture() {
         let mut node = json!({"type":"block-image", "alt":"RAW", "caption":"CAPTION"});
-        assert!(student_picture(&node, true, 1, None).unwrap().is_none());
+        assert!(student_picture(&node, true, 1).unwrap().is_none());
         node["worksheetStudentAlt"] = json!("Student description");
-        assert!(student_picture(&node, false, 1, None).unwrap().is_none());
-        assert_eq!(student_picture(&node, true, 1, Some(0)).unwrap().unwrap().description, "Student description");
+        assert!(student_picture(&node, false, 1).unwrap().is_none());
+        assert_eq!(student_picture(&node, true, 1).unwrap().unwrap().description, "Student description");
         for invalid in [json!(0), json!(101), json!("2"), json!(2.5), json!(true)] {
             node["worksheetAnswerSpaces"] = invalid;
-            assert!(student_picture(&node, true, 1, None).is_err());
+            assert!(student_picture(&node, true, 1).is_err());
         }
         node["worksheetAnswerSpaces"] = json!(100);
-        assert_eq!(student_picture(&node, true, 1, None).unwrap().unwrap().answer_spaces, 100);
-        assert!(student_picture(&node, true, 1, Some(0)).is_err());
+        assert_eq!(student_picture(&node, true, 1).unwrap().unwrap().answer_spaces, 100);
         node["type"] = json!("inline-image");
-        assert!(student_picture(&node, true, 1, None).unwrap().is_none());
-        omit_picture_metadata(&mut node);
+        assert!(student_picture(&node, true, 1).unwrap().is_none());
+        prepare_content(&mut node, 1).unwrap();
         assert!(node.get("alt").is_none() && node.get("caption").is_none());
+    }
+
+    #[test]
+    fn worksheet_hidden_nodes_are_rejected_and_only_stock_choice_hints_change() {
+        for path in ["", "/stem", "/stem/content/0", "/choices/0", "/choices/0/content"] {
+            for (field, value) in [("hidden", true), ("visible", false)] {
+                let mut q = json!({"stem":{"content":[{"type":"paragraph"}]}, "choices":[{"content":{}}]});
+                q.pointer_mut(path).unwrap()[field] = json!(value);
+                assert!(prepare_content(&mut q, 7).unwrap_err().contains("Question 7"));
+            }
+        }
+        let mut q = json!({"type":"multiple-choice","allowMultiple":true,"choices":[],
+            "stem":{"content":[{"type":"paragraph","worksheetChoiceHint":true,
+                "content":[{"type":"text","marks":["italic"],"text":"Circle one."}]}]}});
+        let text = "/stem/content/0/content/0/text";
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "Circle all that apply.");
+        q["allowMultiple"] = json!(false);
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "Circle one.");
+        q["choices"] = json!([{"correct":true},{"correct":true}]);
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "Circle all that apply.");
+        *q.pointer_mut(text).unwrap() = json!("My own instruction.");
+        refresh_choice_hint(&mut q);
+        assert_eq!(q.pointer(text).unwrap(), "My own instruction.");
     }
 
     fn worksheet() -> Value {
