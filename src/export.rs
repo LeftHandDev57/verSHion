@@ -3635,6 +3635,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
     // Embedded pictures: (bytes, file extension) of word/media/image{k+1}.{ext}.
     let mut media: Vec<(Vec<u8>, &'static str)> = Vec::new();
     let questions = printed_questions(doc);
+    let worksheet = questions.iter().any(|q| q.worksheet || q.response_space.is_some() || q.page_break);
     let marked = doc.is_key && doc.key_layout == KeyLayout::Marked;
     let section_key = doc.is_key && doc.key_layout == KeyLayout::Section;
     if section_key {
@@ -3832,9 +3833,10 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                 rule_par(&mut b, 0);
             }
             work(&mut b, q, ind);
-            // A full spacer at a page boundary can strand the running
-            // name line on an otherwise empty page.
-            if style != PaperStyle::Condensed && questions.get(qi + 1).is_some_and(|next| doc.is_key || !next.page_break) {
+            // At a worksheet page boundary a full spacer can strand the
+            // name line on an otherwise empty page. Keep bank output stable.
+            let separate = !worksheet || questions.get(qi + 1).is_some_and(|next| doc.is_key || !next.page_break);
+            if style != PaperStyle::Condensed && separate {
                 wpara(&mut b, &Par::body(""), body_sz);
             }
         }
@@ -3846,7 +3848,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
 
     // Give Word a minimal final paragraph after a table so it need not
     // insert a full line of its own. All requested response rows stay intact.
-    if b.ends_with("</w:tbl>") {
+    if worksheet && b.ends_with("</w:tbl>") {
         b.push_str(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="10" w:lineRule="exact"/></w:pPr></w:p>"#);
     }
 
@@ -5118,6 +5120,7 @@ mod style_tests {
     fn docx_spacers_only_separate_questions_that_share_a_page() {
         let spacer = "<w:p><w:pPr></w:pPr></w:p>";
         let mut d = doc(PaperStyle::Standard);
+        assert!(docx_xml(&d).contains(&format!("{spacer}<w:sectPr>")), "legacy exam spacing");
         for q in &mut d.questions {
             q.response_space = Some(ResponseSpace::Lines);
             q.work_lines = 3;
