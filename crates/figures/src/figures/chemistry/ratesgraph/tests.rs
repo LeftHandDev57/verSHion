@@ -1826,6 +1826,13 @@ fn explicit_half_life_caption_stays_inside_the_time_axis_frame() {
             b("half_lives", true), s("guide_labels", "Times"), s("guide_count", "1"), i("dec", 4),
             f("k", 0.5 / 0.09999), f("a0", 1.0), f("tmax", 0.09999 * 1.0000001),
         ]);
+        // Also check the reserved space, even on hosts whose first face
+        // already has every exponent glyph.
+        let (width, _) = crate::figures::svg_size(&svg);
+        let caption = texts(&svg).into_iter().find(|t| t.kind == "label" && t.feat == "hl1v").unwrap();
+        assert!(caption.text.contains("10⁻") && caption.anchor == "middle");
+        let half = rate_width(&caption.text, caption.fs) / 2.0;
+        assert!(caption.x - half >= 0.0 && caption.x + half <= width, "{label}: {caption:?}");
         let problems = audit(&svg, &mut glyphs, svg::label_factor(label));
         assert!(problems.is_empty(), "{label}: {problems:?}");
     }
