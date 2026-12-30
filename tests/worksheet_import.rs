@@ -7,17 +7,21 @@ use sha2::Digest;
 use std::io::{Cursor, Read};
 use vershion::{App, examui, formats, model, store};
 
+const DESCRIPTION: &str = r#"A bar on [3, 7] and a tick. "A" < "B" & δ."#;
+
 fn fixture() -> Value {
     let mut png = Cursor::new(Vec::new());
     image::RgbImage::from_pixel(32, 12, image::Rgb([18, 131, 127]))
         .write_to(&mut png, image::ImageFormat::Png).unwrap();
     let id = format!("sha256:{:x}", sha2::Sha256::digest(png.get_ref()));
     let bytes = base64::engine::general_purpose::STANDARD.encode(png.get_ref());
-    let pic = json!({"type":"block-image","asset":id});
+    let mut pic = json!({"type":"block-image","asset":id,"alt":DESCRIPTION});
     let doc = |text: &str| json!({"type":"document","content":[
         {"type":"paragraph","content":[{"type":"text","text":text}]}]});
     let mut with_image = doc("Picture");
     with_image["content"].as_array_mut().unwrap().push(pic.clone());
+    with_image["content"].as_array_mut().unwrap().push(doc("After the graph")["content"][0].clone());
+    pic["alt"] = json!("A point in (3, 7] on the number line.");
     let qs = json!([
         {"id":"a","type":"short-answer","points":0,"stem":with_image,"suggestedAnswer":doc("KEY_ONLY")},
         {"id":"b","type":"multiple-choice","points":2.75,"stem":doc("Choice"),"choices":[
@@ -76,6 +80,8 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert_eq!((q(0).points, q(1).points), (Some(2.75), Some(0.0)));
     let model::Kind::Mc { answers } = &q(0).kind else { panic!() };
     assert!(answers[1].correct && answers.iter().all(|a| a.locked));
+    assert_eq!(vershion::layout::split_at_picture(&q(1).stem), Some(("Picture".into(), "After the graph".into())));
+    assert!(answers[1].text.is_empty(), "a picture description must not become choice text");
     let picture = q(1).image.as_ref().unwrap();
     assert_eq!(answers[1].image.as_ref().unwrap().file, picture.file);
     assert!(store::media_exists(picture));
@@ -101,6 +107,10 @@ fn worksheet_reopens_with_media_and_separate_student_and_key_pages() {
     assert!(student.find("Choice").unwrap() < student.find("Picture</w:t>").unwrap());
     assert!(student.contains("0 points") && student.contains("2.75 points") && student.contains("5.5 points"));
     assert!(key.contains("KEY_ONLY") && !student.contains("KEY_ONLY"));
+    let doc = roxmltree::Document::parse(&student).unwrap();
+    let body = doc.descendants().filter(|node| node.is_text()).filter_map(|node| node.text()).collect::<String>();
+    assert!(body.contains("After the graph") && !body.contains("and a tick") && !body.contains("on the number line"));
+    assert!(doc.descendants().any(|node| node.tag_name().name() == "docPr" && node.attribute("descr") == Some(DESCRIPTION)));
     assert_eq!(student.matches("<w:pageBreakBefore/>").count(), 2);
     assert_eq!(student.matches("<w:drawing>").count(), 3);
     assert_eq!(student.matches(r#"<w:trHeight w:val="461" w:hRule="exact"/>"#).count(), 4);

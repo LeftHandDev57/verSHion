@@ -185,36 +185,87 @@ pub enum StemPart {
     Picture(Option<String>),
 }
 
-/// Splits `stem` into text runs and picture placeholders, in order. Text runs are kept
+/// A marker occupies a single line. Escape literal delimiters, including an
+/// unmatched bracket in a half-open interval such as (3, 7].
+pub(crate) fn picture_marker(alt: &str) -> String {
+    let alt = alt.trim();
+    if alt.is_empty() {
+        return "[picture]".to_string();
+    }
+    let mut out = String::from("[picture: ");
+    for c in alt.chars() {
+        if matches!(c, '\\' | '[' | ']') {
+            out.push('\\');
+        }
+        out.push(if c.is_control() || matches!(c, '\u{fffe}' | '\u{ffff}') { ' ' } else { c });
+    }
+    out.push(']');
+    out
+}
+
+/// Look within one line only. Older imports wrote intervals such as [3, 7]
+/// literally. Balance those brackets, falling back to the first close for
+/// an old marker with an unmatched opening bracket.
+fn marker_end(text: &str) -> Option<usize> {
+    let mut first = None;
+    let mut depth = 0;
+    let mut chars = text.char_indices();
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\n' | '\r' => break,
+            '\\' => {
+                if let Some((_, '\\' | '[' | ']')) = chars.clone().next() {
+                    chars.next();
+                }
+            }
+            '[' => depth += 1,
+            ']' if depth == 0 => return Some(i),
+            ']' => {
+                first.get_or_insert(i);
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    first
+}
+
+/// Return the byte range and readable description together so preview, print
+/// and “describe picture” always remove exactly the same characters.
+fn find_marker(s: &str) -> Option<(std::ops::Range<usize>, String)> {
+    for (at, prefix) in s.match_indices("[picture") {
+        let start = at + prefix.len();
+        if s[start..].starts_with(']') {
+            return Some((at..start + 1, String::new()));
+        }
+        let Some(tail) = s[start..].strip_prefix(':') else { continue };
+        let Some(end) = marker_end(tail) else { continue };
+        let mut alt = String::new();
+        let mut chars = tail[..end].trim().chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\\' && matches!(chars.peek(), Some('\\' | '[' | ']')) {
+                alt.push(chars.next().unwrap());
+            } else {
+                alt.push(c);
+            }
+        }
+        return Some((at..start + end + 2, alt));
+    }
+    None
+}
+
+/// Splits the stem into text runs and picture placeholders, in order. Text runs are kept
 /// verbatim except that the line breaks hugging a marker are dropped; empty runs vanish.
 pub fn split_pictures(stem: &str) -> Vec<StemPart> {
     let mut out = Vec::new();
     let mut rest = stem;
-    while let Some(at) = find_marker(rest) {
-        let (before, after) = rest.split_at(at);
-        let close = after.find(']').expect("find_marker checks the bracket");
-        let inner = &after[1..close];
-        let alt = inner.strip_prefix("picture").unwrap_or("").trim_start_matches(':').trim();
-        push_text(&mut out, before);
-        out.push(StemPart::Picture((!alt.is_empty()).then(|| alt.to_string())));
-        rest = &after[close + 1..];
+    while let Some((range, alt)) = find_marker(rest) {
+        push_text(&mut out, &rest[..range.start]);
+        out.push(StemPart::Picture((!alt.is_empty()).then_some(alt)));
+        rest = &rest[range.end..];
     }
     push_text(&mut out, rest);
     out
-}
-
-fn find_marker(s: &str) -> Option<usize> {
-    let mut from = 0;
-    while let Some(i) = s[from..].find("[picture") {
-        let at = from + i;
-        let tail = &s[at + "[picture".len()..];
-        let ok = tail.starts_with(']') || (tail.starts_with(':') && tail.find(']').is_some_and(|j| !tail[..j].contains('\n')));
-        if ok {
-            return Some(at);
-        }
-        from = at + 1;
-    }
-    None
 }
 
 fn push_text(out: &mut Vec<StemPart>, s: &str) {
@@ -416,17 +467,13 @@ pub fn picture_slots(qs: &[Question]) -> Vec<PictureSlot> {
 pub fn describe_marker(text: &str, nth: usize) -> String {
     let mut from = 0;
     let mut k = 0;
-    while let Some(i) = find_marker(&text[from..]) {
-        let at = from + i;
-        let close = at + text[at..].find(']').expect("find_marker checks the bracket");
+    while let Some((range, alt)) = find_marker(&text[from..]) {
         if k == nth {
-            let inner = &text[at + 1..close];
-            let alt = inner.strip_prefix("picture").unwrap_or("").trim_start_matches(':').trim();
             let words = if alt.is_empty() { "(Picture)".to_string() } else { format!("(Picture: {alt})") };
-            return format!("{}{}{}", &text[..at], words, &text[close + 1..]);
+            return format!("{}{}{}", &text[..from + range.start], words, &text[from + range.end..]);
         }
         k += 1;
-        from = close + 1;
+        from += range.end;
     }
     text.to_string()
 }
@@ -549,6 +596,24 @@ mod tests {
         b.kind = Kind::Tf { correct: true };
         let c = q("3", &[]);
         assert_eq!(type_counts(&[a, b, c]), [1, 1, 0, 0, 1, 0]);
+    }
+
+    #[test]
+    fn picture_descriptions_keep_literal_brackets_out_of_the_prompt() {
+        use StemPart::{Picture, Text};
+        for alt in [r"π ∈ [3, 7] with a tick", "(3, 7] and [8, 9)", r"C:\plots\[m] after [picture]"] {
+            let text = format!("See\n{}\nThen [picture].", picture_marker(alt));
+            assert_eq!(
+                split_pictures(&text),
+                vec![Text("See".into()), Picture(Some(alt.into())), Text("Then ".into()), Picture(None), Text(".".into())]
+            );
+            assert_eq!(describe_marker(&text, 0), format!("See\n(Picture: {alt})\nThen [picture]."));
+            assert_eq!(describe_marker(&text, 1), format!("See\n{}\nThen (Picture).", picture_marker(alt)));
+        }
+        assert_eq!(split_pictures("[picture: [3, 7] and a tick]"), vec![Picture(Some("[3, 7] and a tick".into()))]);
+        assert_eq!(split_pictures("[picture: [3, 7)] tail"), vec![Picture(Some("[3, 7)".into())), Text(" tail".into())]);
+        assert_eq!(picture_marker("one\ntwo"), "[picture: one two]");
+        assert_eq!(split_pictures("[picture: unfinished\n[picture]"), vec![Text("[picture: unfinished".into()), Picture(None)]);
     }
 
     #[test]

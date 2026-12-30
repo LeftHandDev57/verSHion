@@ -175,8 +175,7 @@ pub fn split_at_picture(stem: &str) -> Option<(String, String)> {
     let first = parts.iter().position(|p| matches!(p, StemPart::Picture(_)))?;
     let text = |p: &StemPart| match p {
         StemPart::Text(t) => t.clone(),
-        StemPart::Picture(None) => "[picture]".to_string(),
-        StemPart::Picture(Some(a)) => format!("[picture: {a}]"),
+        StemPart::Picture(alt) => crate::bankops::picture_marker(alt.as_deref().unwrap_or_default()),
     };
     let before: Vec<String> = parts[..first].iter().map(text).collect();
     let after: Vec<String> = parts[first + 1..].iter().map(text).collect();

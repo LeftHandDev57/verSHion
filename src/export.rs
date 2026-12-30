@@ -3233,12 +3233,24 @@ fn docx_followed_by_workspace(q: &DocQ, split: Option<&(DocQ, DocQ)>, marked: bo
     rule_count(q) > 0 || q.work_lines > 0
 }
 
+// The first marker locates the attached picture. Only MyOpenSTEM worksheets
+// identify its description as student-facing. Never use a key or a later marker.
+fn worksheet_picture_description(q: &DocQ) -> Option<String> {
+    if !q.worksheet { return None; }
+    for part in q.text.iter().flat_map(|text| crate::bankops::split_pictures(text)) {
+        if let crate::bankops::StemPart::Picture(alt) = part {
+            return alt;
+        }
+    }
+    None
+}
+
 /// Appends a question's picture as an inline drawing in its own paragraph, indented `ind`
 /// twips, sized by `layout::picture_size_pt` in the column (as the PDF prints it). PNG and
 /// JPEG embed as they are; other formats are re-encoded to PNG. False when the bytes do not
 /// decode (the caller then prints the `[picture]` placeholder).
-fn docx_picture(b: &mut String, media: &mut Vec<(Vec<u8>, &'static str)>, im: &DocImage, ind: i64, text_w_tw: i64, keep_first_work: bool) -> bool {
-    docx_picture_sized(b, media, im, ind, text_w_tw, keep_first_work, crate::layout::picture_size_pt, "120")
+fn docx_picture(b: &mut String, media: &mut Vec<(Vec<u8>, &'static str)>, im: &DocImage, ind: i64, text_w_tw: i64, keep_first_work: bool, alt: Option<&str>) -> bool {
+    docx_picture_sized(b, media, im, ind, text_w_tw, keep_first_work, crate::layout::picture_size_pt, "120", alt)
 }
 
 /// [`docx_picture`] at a given printed size (`size(w_px, h_px, column_pt)`) and paragraph
@@ -3253,6 +3265,7 @@ fn docx_picture_sized(
     keep_first_work: bool,
     size: fn(u32, u32, f64) -> (f64, f64),
     spacing: &str,
+    alt: Option<&str>,
 ) -> bool {
     let fmt = image::guess_format(&im.bytes).ok();
     let (bytes, ext, (wpx, hpx)) = match fmt {
@@ -3281,8 +3294,12 @@ fn docx_picture_sized(
     media.push((bytes, ext));
     let n = media.len();
     let keep = if keep_first_work { "<w:keepNext/>" } else { "" };
+    let description = alt.map(|s| {
+        let clean = s.replace(|ch: char| ch.is_control() || matches!(ch, '\u{fffe}' | '\u{ffff}'), " ");
+        format!(" descr=\"{}\"", xml_esc(&clean))
+    }).unwrap_or_default();
     b.push_str(&format!(
-        "<w:p><w:pPr><w:keepLines/>{keep}<w:spacing w:before=\"{spacing}\" w:after=\"{spacing}\"/><w:ind w:left=\"{ind}\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Picture {n}\"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"image{n}.{ext}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdM{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
+        "<w:p><w:pPr><w:keepLines/>{keep}<w:spacing w:before=\"{spacing}\" w:after=\"{spacing}\"/><w:ind w:left=\"{ind}\"/></w:pPr><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/><wp:docPr id=\"{n}\" name=\"Picture {n}\"{description}/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"image{n}.{ext}\"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed=\"rIdM{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
     ));
     true
 }
@@ -3682,7 +3699,8 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
             if q.image.is_some() || docx_followed_by_workspace(q, split.as_ref(), marked) { docx_keep_attachment_boundary(&mut stem)?; }
             b.push_str(&stem);
             if let Some(im) = &q.image {
-                if !docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, docx_followed_by_workspace(q, split.as_ref(), marked)) {
+                let alt = worksheet_picture_description(q);
+                if !docx_picture(&mut b, &mut media, im, ind_w, text_w_tw, docx_followed_by_workspace(q, split.as_ref(), marked), alt.as_deref()) {
                     wpara(&mut b, &Par { italic: true, center: true, ..Par::body("[picture]") }, body_sz);
                 }
             }
@@ -3709,7 +3727,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                     let im = q.choice_images.get(ci).and_then(Option::as_ref);
                     choice_para_keep(&mut b, &style.choice_label(c), ind, body_sz, im.is_some());
                     if let Some(im) = im {
-                        if !docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, false, crate::layout::choice_picture_size_pt, "40") {
+                        if !docx_picture_sized(&mut b, &mut media, im, pic_ind, text_w_tw, false, crate::layout::choice_picture_size_pt, "40", None) {
                             wpara(&mut b, &Par { italic: true, ind: pic_ind, ..Par::body("[picture]") }, body_sz);
                         }
                     }

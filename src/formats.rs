@@ -1918,7 +1918,7 @@ fn node_alt(node: &serde_json::Value) -> &str {
 }
 
 fn picture_text(alt: &str) -> String {
-    if alt.is_empty() { "[picture]".to_string() } else { format!("[picture: {alt}]") }
+    crate::bankops::picture_marker(alt)
 }
 
 /// One node's inline text: text, hard breaks, `___` blanks (each collects its answer),
