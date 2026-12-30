@@ -2809,9 +2809,19 @@ mod strict_and_docs_tests {
                 assert_eq!(t.mime, "image/png");
             }
         }
-        let pie = render_context("pie-chart", &pie_values, true).unwrap();
-        let geometry = render_context("geometry-diagram", &geo_good, true).unwrap();
-        let mut expected = [(pic, reference_svg()), (pie.png, pie.svg), (geometry.png, geometry.svg)].into_iter();
+        // Build the expected attachments independently of render_context. A change in
+        // preview scale, transparency or delivered bytes must still fail this test.
+        let preview = |id: &str, values: &Json| {
+            let d = find(id).unwrap();
+            let svg = d.svg(&build_params_context(d, values, true).0);
+            let png = figures::to_png(&svg, 1.0).unwrap();
+            (flatten_white(&png).unwrap(), svg)
+        };
+        let mut expected = [
+            (pic, reference_svg()),
+            preview("pie-chart", &pie_values),
+            preview("geometry-diagram", &geo_good),
+        ].into_iter();
         let text: Vec<String> = last.iter().enumerate().map(|(n, t)| {
             let images: Vec<String> = t.images.iter().map(|actual| {
                 let (png, svg) = expected.next().expect("unexpected extra image");
@@ -2823,6 +2833,22 @@ mod strict_and_docs_tests {
         assert!(expected.next().is_none(), "missing a reference or rendered image");
         let steps: Vec<String> = run.steps.iter().map(|s| format!("{}:{}", s.tool, s.summary)).collect();
         trace::digest(format!("{}\u{2}{}\u{2}{:?}", text.join("\u{3}"), steps.join("\u{3}"), run.spec).as_bytes())
+    }
+
+    #[test]
+    fn preview_raster_keeps_scale_ink_and_a_white_background_without_fonts() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="8">
+            <rect width="8" height="8" fill="#1166cc"/>
+            <rect x="8" width="8" height="8" fill="black" fill-opacity="0.5"/>
+        </svg>"##;
+        let raw = figures::to_png(svg, 1.0).unwrap();
+        let png = flatten_white(&raw).unwrap();
+        let image = image::load_from_memory_with_format(&png, image::ImageFormat::Png).unwrap().to_rgba8();
+        assert_eq!(image.dimensions(), (24, 8));
+        assert_eq!(image.get_pixel(4, 4).0, [17, 102, 204, 255]);
+        let [r, g, b, alpha] = image.get_pixel(12, 4).0;
+        assert!((127..=128).contains(&r) && r == g && r == b && alpha == 255);
+        assert_eq!(image.get_pixel(20, 4).0, [255; 4]);
     }
 
     #[test]
