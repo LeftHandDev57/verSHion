@@ -2425,7 +2425,9 @@ fn prepare_image(im: &DocImage, worksheet: bool) -> Result<Px, String> {
     // Stop as soon as the lossless stream would take as much space as JPEG.
     let stream = if worksheet {
         use std::io::Read as _;
-        let encoder = flate2::read::ZlibEncoder::new(rgb.as_raw().as_slice(), flate2::Compression::fast());
+        // Search beyond short runs. Repeated hatching and anti-aliased
+        // curves can otherwise miss the size cutoff and turn into JPEG.
+        let encoder = flate2::read::ZlibEncoder::new(rgb.as_raw().as_slice(), flate2::Compression::default());
         let mut bytes = Vec::new();
         if encoder.take(jpeg.len() as u64).read_to_end(&mut bytes).is_ok() && bytes.len() < jpeg.len() {
             PictureStream::Flate(bytes)
@@ -4279,6 +4281,30 @@ mod tests {
             found += 1;
         }
         assert_eq!(found, 2);
+    }
+
+    #[test]
+    fn worksheet_shading_preserves_the_exact_tones_when_smaller_than_jpeg() {
+        use std::io::Read as _;
+        // A subtle repeating tint. The quickest compression misses long
+        // repeats and would discard fine differences between adjacent shades.
+        let tint = image::RgbImage::from_fn(240, 160, |x, y| {
+            let offset = if (x * x + y * y) % 23 < 10 { (x + y) % 24 } else { 0 };
+            image::Rgb([255 - offset as u8; 3])
+        });
+        let mut output = std::io::Cursor::new(Vec::new());
+        tint.write_to(&mut output, image::ImageFormat::Png).unwrap();
+        let im = DocImage { bytes: output.into_inner(), width_px: 240, height_px: 160, worksheet_alt: None };
+        let PictureStream::Jpeg(jpeg) = prepare_image(&im, false).unwrap().stream else {
+            panic!("ordinary bank picture encoding changed");
+        };
+        let PictureStream::Flate(bytes) = prepare_image(&im, true).unwrap().stream else {
+            panic!("lost shading despite a smaller lossless representation");
+        };
+        assert!(bytes.len() < jpeg.len());
+        let mut actual = Vec::new();
+        flate2::read::ZlibDecoder::new(bytes.as_slice()).read_to_end(&mut actual).unwrap();
+        assert_eq!(actual, tint.into_raw());
     }
 
     #[test]
