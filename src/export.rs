@@ -3635,6 +3635,7 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
     // Embedded pictures: (bytes, file extension) of word/media/image{k+1}.{ext}.
     let mut media: Vec<(Vec<u8>, &'static str)> = Vec::new();
     let questions = printed_questions(doc);
+    let worksheet = questions.iter().any(|q| q.worksheet || q.response_space.is_some() || q.page_break);
     let marked = doc.is_key && doc.key_layout == KeyLayout::Marked;
     let section_key = doc.is_key && doc.key_layout == KeyLayout::Section;
     if section_key {
@@ -3832,14 +3833,23 @@ pub fn render_docx(doc: &ExamDoc) -> Result<Vec<u8>, String> {
                 rule_par(&mut b, 0);
             }
             work(&mut b, q, ind);
-            if style != PaperStyle::Condensed {
-                wpara(&mut b, &Par::body(""), body_sz); // breathing room after each question
+            // At a worksheet page boundary a full spacer can strand the
+            // name line on an otherwise empty page. Keep bank output stable.
+            let separate = !worksheet || questions.get(qi + 1).is_some_and(|next| doc.is_key || !next.page_break);
+            if style != PaperStyle::Condensed && separate {
+                wpara(&mut b, &Par::body(""), body_sz);
             }
         }
         docx_separate_first_workspace_rule(&mut b, question_start)?;
         if qi > 0 && q.page_break && !doc.is_key {
             docx_page_break(&mut b, block_start)?;
         }
+    }
+
+    // Give Word a minimal final paragraph after a table so it need not
+    // insert a full line of its own. All requested response rows stay intact.
+    if worksheet && b.ends_with("</w:tbl>") {
+        b.push_str(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="10" w:lineRule="exact"/></w:pPr></w:p>"#);
     }
 
     // The Name/Class/Date line repeats on every page (Test Parrot does the same): a Word
@@ -5104,6 +5114,30 @@ mod style_tests {
         let mut x = String::new();
         z.by_name("word/document.xml").unwrap().read_to_string(&mut x).unwrap();
         x
+    }
+
+    #[test]
+    fn docx_spacers_only_separate_questions_that_share_a_page() {
+        let spacer = "<w:p><w:pPr></w:pPr></w:p>";
+        let mut d = doc(PaperStyle::Standard);
+        assert!(docx_xml(&d).contains(&format!("{spacer}<w:sectPr>")), "legacy exam spacing");
+        for q in &mut d.questions {
+            q.response_space = Some(ResponseSpace::Lines);
+            q.work_lines = 3;
+        }
+        let x = docx_xml(&d);
+        assert_eq!(x.matches("<w:trHeight ").count(), 6);
+        assert_eq!(x.matches(&format!("</w:tbl>{spacer}")).count(), 1);
+        assert!(x.contains(r#"</w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="10" w:lineRule="exact"/></w:pPr></w:p><w:sectPr>"#));
+        d.questions[1].page_break = true;
+        let x = docx_xml(&d);
+        assert!(!x.contains(&format!("</w:tbl>{spacer}")));
+        assert_eq!(x.matches("<w:pageBreakBefore/>").count(), 1);
+        assert_eq!(x.matches("<w:trHeight ").count(), 6);
+        d.questions[1].work_lines = 0;
+        let x = docx_xml(&d);
+        assert!(!x.contains(&format!("{spacer}<w:sectPr>")));
+        assert!(x.contains("Explain tides."));
     }
 
     #[test]
