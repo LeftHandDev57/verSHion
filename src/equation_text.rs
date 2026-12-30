@@ -529,7 +529,15 @@ fn source_linear_notation(content: &str, preserve_grouping: bool) -> String {
                 i += 1;
             }
             let command: String = ch[start..i].iter().collect();
-            if literal_math_command(&command) {
+            if matches!(command.as_str(), "left" | "right") {
+                let dot = notation_space(&ch, i);
+                if ch.get(dot) == Some(&'.') {
+                    // TeX's null delimiter is invisible. Retain the command
+                    // as a grouping boundary and separate it from any letters.
+                    replacements.push((i, dot + 1, r"\!"));
+                    i = dot + 1;
+                }
+            } else if literal_math_command(&command) {
                 while i < ch.len() && ch[i].is_whitespace() {
                     i += 1;
                 }
@@ -734,6 +742,26 @@ fn scripts_to_unicode(s: &str) -> String {
 mod notation_tests {
     use super::*;
     use equashion_math::Node;
+
+    #[test]
+    fn worksheet_math_invisible_delimiters_do_not_add_decimal_points() {
+        for (source, expected) in [
+            (r"\displaystyle{\left.{d}{t}\right.}", r"\displaystyle{{d}{t}}"),
+            (r"\frac{{\left.{q}\right.}}{{\left.{p}\right.}}", r"\frac{{{q}}}{{{p}}}"),
+            (r"\left.2.75\right.", "2.75"),
+            (r"\left .2.5\right .", "2.5"),
+            (r"\left. 2.5 \right.", " 2.5 "),
+        ] {
+            assert_eq!(parse(source), parse(expected), "{source}");
+            assert_eq!(to_plain_text(source), to_plain_text(expected), "{source}");
+        }
+        let sum = parse(r"\left.\sum_{i=1}^{n} i\right. x").unwrap();
+        assert!(matches!(sum.body.as_slice(), [Node::Nary { .. }, Node::Text(after)] if after.trim() == "x"), "{sum:?}");
+        // Do not consume ordinary periods, escaped backslashes or literal text.
+        for s in [r"\left(.25\right)", r"2.5x", r"\text{a \left. b \right.}", r"\\left."] {
+            assert_eq!(source_linear_notation(s, true), s);
+        }
+    }
 
     #[test]
     fn explicit_trig_groups_retain_all_original_argument_nodes() {

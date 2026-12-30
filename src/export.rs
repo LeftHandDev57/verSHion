@@ -2843,6 +2843,24 @@ fn wrun_x(xml: &mut String, text: &str, bold: bool, italic: bool, strike: bool, 
     xml.push_str("</w:t></w:r>");
 }
 
+// Inline response blanks can live outside an equation. Writer renders a
+// missing operand when the OMML itself ends in "=". Only detach a final
+// top-level sign, leaving fractions, scripts and nested groups unchanged.
+fn word_response_equals(math: &mut equashion_math::Math) -> bool {
+    let has_prefix = math.body.len() > 1;
+    let Some(equashion_math::Node::Text(end)) = math.body.last_mut() else { return false };
+    let Some(left) = end.trim_end().strip_suffix('=') else { return false };
+    let left = left.trim_end();
+    if (left.is_empty() && !has_prefix) || left.ends_with(['=', '<', '>', ':']) {
+        return false;
+    }
+    end.truncate(left.len());
+    if end.is_empty() {
+        math.body.pop();
+    }
+    true
+}
+
 /// Inline math is real editable OMML from the same parsed AST used by the PDF typesetter.
 /// Ordinary text, styles and Unicode scripts remain normal Word runs.
 fn wline(xml: &mut String, line: &richtext::Line, sz: i64, force_bold: bool) {
@@ -2854,10 +2872,14 @@ fn wfrags(xml: &mut String, frags: &[Frag], sz: i64) {
         if f.math {
             if let Some(mut math) = crate::equation::parse(&f.text) {
                 math.para = false;
+                let response = word_response_equals(&mut math);
                 let omml = equashion_math::to_omml(&math);
                 // Word's equation runs inherit an explicit body size, including headings.
                 let props = format!("<w:rPr><w:rFonts w:ascii=\"Cambria Math\" w:hAnsi=\"Cambria Math\"/><w:sz w:val=\"{sz}\"/></w:rPr>");
                 xml.push_str(&omml.replace("<m:t ", &format!("{props}<m:t ")));
+                if response {
+                    wrun(xml, "\u{a0}=", false, false, 0, sz);
+                }
                 continue;
             }
         }
@@ -5884,6 +5906,24 @@ mod math_export_tests {
         assert!(preview.equation_images.iter().all(Option::is_some));
         assert_eq!(preview.pages, r.pages.iter().map(|p| p.0.clone()).collect::<Vec<_>>(), "preview and PDF use identical measured math layout");
         tests::verify_xref(&assemble_pdf(r).unwrap());
+    }
+
+    #[test]
+    fn worksheet_math_blanks_leave_complete_equations_editable() {
+        // An equals sign expecting an answer outside the equation displays
+        // as a missing operand in Writer if it stays inside the OMML.
+        let x = xml(&doc(r"Find $u=$ ____ and $\displaystyle{g}{\left({s}\right)}=$ ____. Check $a=b$, $a=b=$ ____ and $5! =$ ____."));
+        let tree = roxmltree::Document::parse(&x).unwrap();
+        let maths: Vec<String> = tree.descendants()
+            .filter(|n| n.has_tag_name((equashion_math::OMML_NS, "oMath")))
+            .map(|m| m.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect())
+            .collect();
+        assert_eq!(maths, ["u", "gs", "a=b", "a=b", "5!"]);
+        let runs: String = tree.descendants()
+            .filter(|n| n.has_tag_name(("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "t")))
+            .filter_map(|n| n.text()).collect();
+        assert_eq!(runs.matches('=').count(), 4, "{runs}");
+        assert_eq!(runs.matches("= ____").count(), 4, "{runs}");
     }
 
     #[test]

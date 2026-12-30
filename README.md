@@ -46,6 +46,10 @@ Import it to open the question bank and the arranged worksheet. Share the studen
 PDF or Word file with the class and keep the separate key private. A bank backup
 alone omits the worksheet order, page breaks and work spaces.
 
+When a worksheet asks for a value such as `x = ____`, the Word export puts the
+equals sign beside the editable equation. This keeps Writer from inserting an
+error mark where the answer belongs.
+
 Word uses the student description attached to each picture, including when two
 choices use the same image. Numbered spaces on a picture also have a line for
 keyboard entry under that picture in student Word files. Older worksheets without
