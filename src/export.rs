@@ -2851,7 +2851,7 @@ fn word_response_equals(math: &mut equashion_math::Math) -> bool {
     let Some(equashion_math::Node::Text(end)) = math.body.last_mut() else { return false };
     let Some(left) = end.trim_end().strip_suffix('=') else { return false };
     let left = left.trim_end();
-    if (left.is_empty() && !has_prefix) || left.ends_with(['=', '<', '>', '!', ':']) {
+    if (left.is_empty() && !has_prefix) || left.ends_with(['=', '<', '>', ':']) {
         return false;
     }
     end.truncate(left.len());
@@ -5912,18 +5912,18 @@ mod math_export_tests {
     fn worksheet_math_blanks_leave_complete_equations_editable() {
         // An equals sign expecting an answer outside the equation displays
         // as a missing operand in Writer if it stays inside the OMML.
-        let x = xml(&doc(r"Find $u=$ ____ and $\displaystyle{g}{\left({s}\right)}=$ ____. Check $a=b$ and $a=b=$ ____."));
+        let x = xml(&doc(r"Find $u=$ ____ and $\displaystyle{g}{\left({s}\right)}=$ ____. Check $a=b$, $a=b=$ ____ and $5! =$ ____."));
         let tree = roxmltree::Document::parse(&x).unwrap();
         let maths: Vec<String> = tree.descendants()
             .filter(|n| n.has_tag_name((equashion_math::OMML_NS, "oMath")))
             .map(|m| m.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect())
             .collect();
-        assert_eq!(maths, ["u", "gs", "a=b", "a=b"]);
+        assert_eq!(maths, ["u", "gs", "a=b", "a=b", "5!"]);
         let runs: String = tree.descendants()
             .filter(|n| n.has_tag_name(("http://schemas.openxmlformats.org/wordprocessingml/2006/main", "t")))
             .filter_map(|n| n.text()).collect();
-        assert_eq!(runs.matches('=').count(), 3, "{runs}");
-        assert_eq!(runs.matches("= ____").count(), 3, "{runs}");
+        assert_eq!(runs.matches('=').count(), 4, "{runs}");
+        assert_eq!(runs.matches("= ____").count(), 4, "{runs}");
     }
 
     #[test]

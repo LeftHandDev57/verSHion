@@ -532,9 +532,9 @@ fn source_linear_notation(content: &str, preserve_grouping: bool) -> String {
             if matches!(command.as_str(), "left" | "right") {
                 let dot = notation_space(&ch, i);
                 if ch.get(dot) == Some(&'.') {
-                    // TeX's null delimiter is invisible. Keep a no-op token
-                    // between adjacent command names and letters.
-                    replacements.push((start - 1, dot + 1, r"\!"));
+                    // TeX's null delimiter is invisible. Retain the command
+                    // as a grouping boundary and separate it from any letters.
+                    replacements.push((i, dot + 1, r"\!"));
                     i = dot + 1;
                 }
             } else if literal_math_command(&command) {
@@ -755,6 +755,8 @@ mod notation_tests {
             assert_eq!(parse(source), parse(expected), "{source}");
             assert_eq!(to_plain_text(source), to_plain_text(expected), "{source}");
         }
+        let sum = parse(r"\left.\sum_{i=1}^{n} i\right. x").unwrap();
+        assert!(matches!(sum.body.as_slice(), [Node::Nary { .. }, Node::Text(after)] if after.trim() == "x"), "{sum:?}");
         // Do not consume ordinary periods, escaped backslashes or literal text.
         for s in [r"\left(.25\right)", r"2.5x", r"\text{a \left. b \right.}", r"\\left."] {
             assert_eq!(source_linear_notation(s, true), s);
